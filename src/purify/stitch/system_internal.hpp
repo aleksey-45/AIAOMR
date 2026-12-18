@@ -156,8 +156,8 @@ common::Image crop_band_image(const common::Image& image, const SystemBand& band
 // 按系统带裁出整页宽的掩码；尺寸不匹配时返回空白掩码。
 Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width);
 
-// [y0, y1) 行区间里的谱线中心：暗像素占宽 >= 35% 的行按相邻 <= 3px 聚类，取簇中心。
-// P2.5 跨帧合并用线网格对齐；不做任何灰度相关，只依赖“整行都是线”的行投影。
+// [y0, y1) 行区间里的谱线中心：暗像素占宽 >= 35% 的行先按连续段成线，线内小断口容差
+// 由观测到的典型线行厚度导出。P2.5 跨帧合并用线网格对齐；不做灰度相关，只依赖行投影。
 std::vector<int> line_centers(const GrayImage& gray, int y0, int y1);
 
 // [y0, y1) 行区间里的竖线（小节线）x：列内暗像素（<170）占该区间行数 >= 85% 的列按连续

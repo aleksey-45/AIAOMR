@@ -7,12 +7,12 @@
 
 - thresholds（skeleton）：8/8 组、114/114 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，92 键为层内常量）。
 - measure 阈值结构（第二阶段）：4/4 结构、14/14 组、125/125 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，116 键为结构默认值）；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5/§8）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
-- constexpr：扫描 283 条声明 / 273 个唯一名；登记阈值候选 197 条（194 名），豁免 86 条（格式不变量 36、运行限制 46、哨兵/保护 4），未分类 0。
+- constexpr：扫描 282 条声明 / 272 个唯一名；登记阈值候选 191 条（188 名），豁免 91 条（格式不变量 41、运行限制 46、哨兵/保护 4），未分类 0。
 - 样本引用：139 行（src 125 + include api 14；含样本名 51 行 = src 45 + api 6）；映射 30 行 → 24 条规则（constexpr + measure 阈值字段/组）；未映射 109 行（原因见 §7）。
-- 证据：measured 2 / comment_only 22 / none 412（skeleton 114 + measure 125 + constexpr 197 = 436 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- 规则分类（436 条：**decision 357** / pipeline_support 79）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
-- status：calibrated 2 / comment_evidence 22 / uncalibrated 412；owner 已认领 4 / unassigned 432；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
-- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 436 条中 calibrated 2 / comment_only 22 / uncalibrated 412；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 16 条（其中 decision px 1 条）+ px 豁免 4 条、`px_threshold_manifest.json` legacy 59 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
+- 证据：measured 2 / comment_only 22 / none 406（skeleton 114 + measure 125 + constexpr 191 = 430 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
+- 规则分类（430 条：**decision 353** / pipeline_support 77）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
+- status：calibrated 2 / comment_evidence 22 / uncalibrated 406；owner 已认领 4 / unassigned 426；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 430 条中 calibrated 2 / comment_only 22 / uncalibrated 406；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 16 条（其中 decision px 1 条）+ px 豁免 4 条、`px_threshold_manifest.json` legacy 59 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
 - 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；`holdout_audit.py` 仅作遗留 split 覆盖/缺口观测，不是准入门/前置，不阻塞任何事项；旧 holdout 计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。
 
 ## 2. 冻结口径
@@ -35,7 +35,7 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 283 条声明 / 273 个唯一名（其中 src-only 281 条 / 272 名，api-only 2 条 / 2 名；另有 69 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 197 条、`unrecorded` 0 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 282 条声明 / 272 个唯一名（其中 src-only 280 条 / 271 名，api-only 2 条 / 2 名；另有 69 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 191 条、`unrecorded` 0 条（不编造单位）。
 
 ### 2.4 样本引用
 
@@ -43,7 +43,7 @@
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 281、样本引用 125（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+14 样本引用），故为 283/139；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
+`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 280、样本引用 125（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+14 样本引用），故为 282/139；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
 
 ## 3. 字段与状态
 
@@ -52,7 +52,7 @@
 - `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure 结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 `cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。
 - `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry 回写代码）。
 - `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。
-- `selection_method`：`unrecorded` 432 / 已记录 4；`owner`：`unassigned` 432 / 已认领 4；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
+- `selection_method`：`unrecorded` 426 / 已记录 4；`owner`：`unassigned` 426 / 已认领 4；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
 - `repro`：`python tools/check_calibration_registry.py`（校验命令）。
 
 ## 4. thresholds（SkeletonThresholds，8 组 / 114 键）
@@ -493,14 +493,14 @@
 | cli | 6 | 0 | 6 |
 | common | 1 | 0 | 1 |
 | measure | 101 | 85 | 16 |
-| purify | 125 | 87 | 38 |
+| purify | 124 | 81 | 43 |
 | recognition | 4 | 0 | 4 |
 | skeleton | 41 | 25 | 16 |
 | writers | 3 | 0 | 3 |
 
 > `api` = `include/aiaomr/*/api.hpp`（本阶段只纳入 2 条 constexpr，均为豁免项）。
 
-### 6.1 已登记阈值候选（197 条）
+### 6.1 已登记阈值候选（191 条）
 
 默认单位按名字后缀推断；`unrecorded` 表示源码未标明单位（未编造）。证据只来自 §7 的注释映射。
 
@@ -594,7 +594,7 @@
 | `cal.ce.measure.tab.tab_slides.kEdgeBandPx` | 2 | px | src/measure/tab/tab_slides.cpp:236 | none |
 | `cal.ce.measure.tab.tab_slides.kEdgeTouchPx` | 2 | px | src/measure/tab/tab_slides.cpp:273 | none |
 
-#### 6.1 purify（87 条）
+#### 6.1 purify（81 条）
 
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
@@ -644,14 +644,13 @@
 | `cal.ce.purify.stitch.system.band.kBandPadMinSpacings` | 0.5 | deg | src/purify/stitch/system/band.cpp:33 | none |
 | `cal.ce.purify.stitch.system.band.kPageBandGapSpacings` | 4.0 | deg | src/purify/stitch/system/band.cpp:36 | none |
 | `cal.ce.purify.stitch.system.merge.kMergeMinConfidence` | 0.8 | score | src/purify/stitch/system/merge.cpp:26 | none |
-| `cal.ce.purify.stitch.system.merge.kStripMaxLines` | 2 | count | src/purify/stitch/system/merge.cpp:28 | none |
-| `cal.ce.purify.stitch.system.merge.kStripMaxFraction` | 0.35 | ratio | src/purify/stitch/system/merge.cpp:30 | none |
-| `cal.ce.purify.stitch.system.merge.kMergeMinHeightRatio` | 0.9 | ratio | src/purify/stitch/system/merge.cpp:31 | none |
-| `cal.ce.purify.stitch.system.merge.kMergeMaxHeightRatio` | 1.9 | ratio | src/purify/stitch/system/merge.cpp:32 | none |
-| `cal.ce.purify.stitch.system.merge.kMergeDegTolerance` | 1.0 | ratio | src/purify/stitch/system/merge.cpp:33 | none |
-| `cal.ce.purify.stitch.system.merge.kMergeGridMinConfidence` | 0.8 | score | src/purify/stitch/system/merge.cpp:34 | none |
-| `cal.ce.purify.stitch.system.merge.kMergePixelFloor` | 0.6 | score | src/purify/stitch/system/merge.cpp:35 | none |
-| `cal.ce.purify.stitch.system.merge.kMergeNccWeight` | 0.25 | ratio | src/purify/stitch/system/merge.cpp:36 | none |
+| `cal.ce.purify.stitch.system.merge.kStripMaxFraction` | 0.35 | ratio | src/purify/stitch/system/merge.cpp:29 | none |
+| `cal.ce.purify.stitch.system.merge.kMergeMinHeightRatio` | 0.9 | ratio | src/purify/stitch/system/merge.cpp:30 | none |
+| `cal.ce.purify.stitch.system.merge.kMergeMaxHeightRatio` | 1.9 | ratio | src/purify/stitch/system/merge.cpp:31 | none |
+| `cal.ce.purify.stitch.system.merge.kMergeDegTolerance` | 1.0 | ratio | src/purify/stitch/system/merge.cpp:32 | none |
+| `cal.ce.purify.stitch.system.merge.kMergeGridMinConfidence` | 0.8 | score | src/purify/stitch/system/merge.cpp:33 | none |
+| `cal.ce.purify.stitch.system.merge.kMergePixelFloor` | 0.6 | score | src/purify/stitch/system/merge.cpp:34 | none |
+| `cal.ce.purify.stitch.system.merge.kMergeNccWeight` | 0.25 | ratio | src/purify/stitch/system/merge.cpp:35 | none |
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowDupMaxDegDelta` | 1.0 | deg | src/purify/stitch/system/seam_dedupe.cpp:15 | none |
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowDupMinHeightRatio` | 0.85 | ratio | src/purify/stitch/system/seam_dedupe.cpp:16 | none |
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowDupMaxHeightRatio` | 1.2 | ratio | src/purify/stitch/system/seam_dedupe.cpp:17 | none |
@@ -660,22 +659,17 @@
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowDupClippedNumberNcc` | 0.88 | score | src/purify/stitch/system/seam_dedupe.cpp:22 | none |
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowDupClippedPhasePx` | 3 | px | src/purify/stitch/system/seam_dedupe.cpp:23 | none |
 | `cal.ce.purify.stitch.system.seam_dedupe.kRowNoiseSmoothHalfSpanPx` | 2 | px | src/purify/stitch/system/seam_dedupe.cpp:26 | none |
-| `cal.ce.purify.stitch.system.seam_projection.kDarkThreshold` | 170.0 | luma8 | src/purify/stitch/system/seam_projection.cpp:15 | none |
-| `cal.ce.purify.stitch.system.seam_projection.kLinePixelFraction` | 0.35 | ratio | src/purify/stitch/system/seam_projection.cpp:16 | none |
-| `cal.ce.purify.stitch.system.seam_projection.kContentInkCut` | 210 | luma8 | src/purify/stitch/system/seam_projection.cpp:18 | none |
-| `cal.ce.purify.stitch.system.seam_projection.kContentBlankRun` | 6 | count | src/purify/stitch/system/seam_projection.cpp:20 | none |
-| `cal.ce.purify.stitch.system.seam_projection.kLineClusterGap` | 3 | count | src/purify/stitch/system/seam_projection.cpp:22 | none |
+| `cal.ce.purify.stitch.system.seam_projection.kDarkThreshold` | 170.0 | luma8 | src/purify/stitch/system/seam_projection.cpp:16 | none |
+| `cal.ce.purify.stitch.system.seam_projection.kLinePixelFraction` | 0.35 | ratio | src/purify/stitch/system/seam_projection.cpp:17 | none |
+| `cal.ce.purify.stitch.system.seam_projection.kContentInkCut` | 210 | luma8 | src/purify/stitch/system/seam_projection.cpp:19 | none |
+| `cal.ce.purify.stitch.system.seam_projection.kContentBlankRun` | 6 | count | src/purify/stitch/system/seam_projection.cpp:21 | none |
 | `cal.ce.purify.stitch.system_internal.kRowDupContentNcc` | 0.9 | score | src/purify/stitch/system_internal.hpp:21 | none |
 | `cal.ce.purify.stitch.system_internal.kRowDupNumberNcc` | 0.82 | score | src/purify/stitch/system_internal.hpp:22 | none |
 | `cal.ce.purify.system.detect.kMinRowFraction` | 0.25 | ratio | src/purify/system/detect.cpp:89 | none |
 | `cal.ce.purify.system.detect.kRelativeRowFraction` | 0.75 | ratio | src/purify/system/detect.cpp:90 | none |
 | `cal.ce.purify.system.detect.kMinResidualRows` | 40 | count | src/purify/system/detect.cpp:91 | none |
-| `cal.ce.purify.system.detect.kMinStaffLines` | 3 | count | src/purify/system/detect.cpp:92 | none |
-| `cal.ce.purify.system.detect.kMinTabLines` | 3 | count | src/purify/system/detect.cpp:93 | none |
 | `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` | 0.05 | ratio | src/purify/system/detect/band_spacing.cpp:51 | measured |
 | `cal.ce.purify.system.detect.internal.kDarkThreshold` | 170.0 | luma8 | src/purify/system/detect/internal.hpp:20 | none |
-| `cal.ce.purify.system.layout.kTabLineGapToDeg` | 1.5 | deg | src/purify/system/layout.cpp:19 | none |
-| `cal.ce.purify.system.layout.kDegRoundScale` | 10.0 | deg | src/purify/system/layout.cpp:21 | none |
 | `cal.ce.purify.video.frame_cleanup.kMinChroma` | 8 | chroma8 | src/purify/video/frame_cleanup.cpp:46 | none |
 | `cal.ce.purify.video.frame_cleanup.kMinBright` | 120 | luma8 | src/purify/video/frame_cleanup.cpp:47 | none |
 | `cal.ce.purify.video.frame_cleanup.kStrongChroma` | 60 | chroma8 | src/purify/video/frame_cleanup.cpp:48 | none |
@@ -716,11 +710,11 @@
 | `cal.ce.skeleton.system.printed.count_bar.kLongBarRunSpacings` | 3.5 | deg | src/skeleton/system/printed/count_bar.cpp:90 | none |
 | `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` | 0.6 | deg | src/skeleton/system/printed/count_bar.cpp:185 | comment_only |
 
-### 6.2 豁免（86 条）
+### 6.2 豁免（91 条）
 
 豁免由脚本内显式名字表分类；`reason` 逐条记录（未登记为阈值候选，不参与阈值校验）。
 
-#### 6.2.1 format_invariant（36 条）
+#### 6.2.1 format_invariant（41 条）
 
 | rule_id | value | source | reason |
 |---|---|---|---|
@@ -743,11 +737,16 @@
 | `cal.ex.measure.tab.tab_glyphs.kGlyphCanvasHeight` | `24` | src/measure/tab/tab_glyphs.hpp:5 | TAB 字形画布 16×24（表示格式） |
 | `cal.ex.measure.tab.tab_glyphs.kGlyphClassCount` | `11` | src/measure/tab/tab_glyphs.hpp:24 | TAB 字形类别数 11（表示格式） |
 | `cal.ex.measure.tab.tab_glyphs.kMuteLabel` | `10` | src/measure/tab/tab_glyphs.hpp:25 | TAB 闷音标签 10（表示格式） |
+| `cal.ex.purify.internal.system_band.kStaffLineCount` | `5` | src/purify/internal/system_band.hpp:13 | 五线谱固定 5 条谱线（格式不变量） |
+| `cal.ex.purify.internal.system_band.kCompleteTabStrings` | `4` | src/purify/internal/system_band.hpp:14 | 完整 TAB 行 4 弦（格式不变量） |
+| `cal.ex.purify.internal.system_band.kMinStaffLines` | `kStaffLineCount - 2` | src/purify/internal/system_band.hpp:15 | 最小可识别 staff 线数 = 5−2（格式派生，非校准阈值） |
+| `cal.ex.purify.internal.system_band.kMinTabLines` | `kCompleteTabStrings - 1` | src/purify/internal/system_band.hpp:16 | 最小可识别 TAB 弦数 = 4−1（格式派生，非校准阈值） |
+| `cal.ex.purify.internal.system_band.kMaxMissingStaffLines` | `kStaffLineCount - kMinStaffLines` | src/purify/internal/system_band.hpp:17 | 缺失带最多 2 根 staff 线 = 5−3（格式派生，非校准阈值） |
 | `cal.ex.purify.stitch.row.row_model.kRowCompleteStaffLines` | `5` | src/purify/stitch/row/row_model.hpp:26 | 行配对假设的 staff 线数 5（格式不变量） |
 | `cal.ex.purify.stitch.row.row_model.kRowMinTabLines` | `3` | src/purify/stitch/row/row_model.hpp:27 | 行配对假设的 TAB 最少 3 弦（格式不变量） |
-| `cal.ex.purify.stitch.system.merge.kCompleteStaffLines` | `5` | src/purify/stitch/system/merge.cpp:29 | 完整 staff 行 5 线（格式不变量） |
-| `cal.ex.purify.stitch.system_seam.kCompleteStaffLines` | `5` | src/purify/stitch/system_seam.cpp:21 | 完整 staff 行 5 线（格式不变量） |
-| `cal.ex.purify.stitch.system_seam.kCompleteTabStrings` | `4` | src/purify/stitch/system_seam.cpp:22 | 完整 TAB 行 4 弦（格式不变量） |
+| `cal.ex.purify.stitch.system.merge.kCompleteStaffLines` | `5` | src/purify/stitch/system/merge.cpp:28 | 完整 staff 行 5 线（格式不变量） |
+| `cal.ex.purify.system.layout.kTabLineGapToDeg` | `1.5` | src/purify/system/layout.cpp:19 | TAB 弦距→staff 线距的固定换算系数 1.5（格式关系，非校准阈值） |
+| `cal.ex.purify.system.layout.kDegRoundScale` | `10.0` | src/purify/system/layout.cpp:21 | deg 保留 1 位小数的量化尺度 10（输出精度，非判定阈值） |
 | `cal.ex.skeleton.internal.barline_evidence.kRepeatDotRows` | `{1.5, 2.5}` | src/skeleton/internal/barline_evidence.cpp:12 | 反复圆点所在行位 {1.5, 2.5}deg（记谱格式） |
 | `cal.ex.skeleton.system.common.kWidth` | `16` | src/skeleton/system/common.hpp:73 | 16×24 字形画布宽（表示格式） |
 | `cal.ex.skeleton.system.common.kHeight` | `24` | src/skeleton/system/common.hpp:74 | 16×24 字形画布高（表示格式） |
@@ -828,8 +827,8 @@
 | reason | 行数 |
 |---|---|
 | api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） | 8 |
-| 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） | 61 |
-| 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） | 39 |
+| 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） | 62 |
+| 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） | 38 |
 | 注释块紧随 constexpr 豁免项（非阈值候选） | 1 |
 
 | id | source | sample_names | tags | mapping / reason |
@@ -943,7 +942,7 @@
 | sr-107 | src/purify/system/detect/band_spacing.cpp:47 | kletka, old_man_and_sea, staff_gallery | measured, sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
 | sr-108 | src/purify/system/detect/band_spacing.cpp:157 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-109 | src/purify/system/detect/band_spacing.cpp:262 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-110 | src/purify/system/layout.cpp:246 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-110 | src/purify/system/layout.cpp:246 | staff_gallery | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-111 | src/purify/video/frame_cleanup.cpp:50 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
 | sr-112 | src/purify/video/frame_cleanup.cpp:232 | da_shi, hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-113 | src/purify/video/frame_cleanup.cpp:233 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |

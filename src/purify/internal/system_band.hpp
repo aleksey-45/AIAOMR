@@ -8,6 +8,14 @@
 
 namespace aiaomr::purify::detail {
 
+// 格式常量（非校准阈值）：staff 固定 5 线、TAB 固定 4 弦；最小可识别线数/缺失带上限
+// 由格式容限派生，不再作为独立可调阈值登记。
+inline constexpr int kStaffLineCount = 5;
+inline constexpr int kCompleteTabStrings = 4;
+inline constexpr int kMinStaffLines = kStaffLineCount - 2;                     // 至少 3 线
+inline constexpr int kMinTabLines = kCompleteTabStrings - 1;                   // 至少 3 弦
+inline constexpr int kMaxMissingStaffLines = kStaffLineCount - kMinStaffLines; // 最多缺 2 线
+
 // 帧边切残方向：完整副本可能在相邻帧，只有这类带允许按“前缀/后缀”匹配。
 enum class ClipEdge { kNone, kTop, kBottom };
 

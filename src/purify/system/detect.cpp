@@ -89,8 +89,6 @@ void append_short_bottom_band(const GrayImage& gray, double dark_cut,
     constexpr double kMinRowFraction = 0.25;
     constexpr double kRelativeRowFraction = 0.75;
     constexpr int kMinResidualRows = 40;
-    constexpr int kMinStaffLines = 3;
-    constexpr int kMinTabLines = 3;
     if (bands->empty()) {
         return;
     }

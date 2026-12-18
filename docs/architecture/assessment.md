@@ -930,9 +930,9 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
     30 行 → 24 条规则（注释块只映射其后
     第一条声明），未映射 109 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 8 行
     保持 unmapped）。
-- 证据现状（2026-12-18 单位/px 清理后）：skeleton 114 + measure 125 + constexpr 197 共 436 条规则中
-  `calibrated=2`、`comment_evidence=22`、`uncalibrated=412`；`owner=unassigned 432`、
-  `selection_method=unrecorded 432`；`unrecorded` unit 0（measure 组级记录另 14 条，不计入
+- 证据现状（2026-12-18 单位/px + 聚类/结构派生 wave 1 后）：skeleton 114 + measure 125 +
+  constexpr 191 共 430 条规则中 `calibrated=2`、`comment_evidence=22`、`uncalibrated=406`；
+  `owner=unassigned 426`、`selection_method=unrecorded 426`；`unrecorded` unit 0（measure 组级记录另 14 条，不计入
   规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
   **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
 - 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
@@ -1218,8 +1218,8 @@ tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默
 
 ### 7.3 C4 证据准入（CAL-1）
 
-`tools/calibration_evidence_manifest.json` 冻结 **436 条**规则（2026-12-18 去重/单位/px 清理后；
-**decision 357 / pipeline_support 79**；calibrated=2、comment_only=22、uncalibrated=412；
+`tools/calibration_evidence_manifest.json` 冻结 **430 条**规则（2026-12-18 去重/单位/px + wave 1 后；
+**decision 353 / pipeline_support 77**；calibrated=2、comment_only=22、uncalibrated=406；
 `unrecorded` unit 0；px=16（15 support + 1 decision）+ px 豁免 4；`px_threshold_manifest.json`
 legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stitch、skeleton UI 竖线及
 机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）流程支持常量
@@ -1231,6 +1231,10 @@ legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stit
 不得作为新默认门；calibrated 不得回退，uncalibrated/comment_only/owner/selection/px/legacy
 预算超出即 fail。分层数字与迁移清单见 `.../calibration/admission_baseline.md`；迁移后
 `python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）。C4 仍不编造分布。
+2026-12-18 wave 1：`kLineClusterGap` 删除，线行断口容差改为观测线厚中位数；`kMinStaffLines`/
+`kMinTabLines`/`kStripMaxLines` 由格式常量派生；`kTabLineGapToDeg`/`kDegRoundScale` 转为格式
+不变量；新增 5 个格式常量（豁免，不进规则），新增校准参数 0。seam 投影 Otsu luma 试验因
+dev 质量混合（stay unexplained +0.26pp、yuai −0.13pp）回退，未入库。
 **C4 证据准入只看规则自身证据（unit/measured 或 derivation + owner + selection_method），
 不依赖 C1、不要求 holdout 纯度；缺 measured/owner/selection 的 legacy 规则按迁移清单继续补
 即可，工程可继续。**
@@ -1301,6 +1305,6 @@ legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stit
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
 - **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 483 passed/5 skipped；health 7/7。
-  C4 registry 单位/px 清理后 `--strict-evidence` 通过（436 条：decision 357 / pipeline_support 79；
-  calibrated 2/comment 22/uncalibrated 412；unrecorded 0；px 16=15 support+1 decision；px legacy 59）；
+  C4 registry wave 1 后 `--strict-evidence` 通过（430 条：decision 353 / pipeline_support 77；
+  calibrated 2/comment 22/uncalibrated 406；unrecorded 0；px 16=15 support+1 decision；px legacy 59）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。

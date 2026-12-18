@@ -162,6 +162,8 @@ FORMAT_INVARIANT_NAMES = frozenset(
         "kCountMaxDigits", "kExitCodeOk", "kExitCodeRuntime", "kExitCodeWriteOrTool",
         "kExitCodeBadArguments", "kEventSchemaVersion", "kNeighborX", "kNeighborY",
         "kRepeatDotRows", "kSoftLevels", "kMaxGlyphsPerBlock", "kWidth", "kHeight",
+        "kMinStaffLines", "kMinTabLines", "kMaxMissingStaffLines", "kTabLineGapToDeg",
+        "kDegRoundScale",
         "kTemplateBlurSigma",
     }
 )
@@ -186,6 +188,11 @@ SENTINEL_OR_GUARD_NAMES = frozenset(
 EXEMPT_DETAILS = {
     "kPi": "圆周率常量（数学常量）",
     "kTicksPerQuarter": "GP5 四分音符 960 ticks（格式常量）",
+    "kMinStaffLines": "最小可识别 staff 线数 = 5−2（格式派生，非校准阈值）",
+    "kMinTabLines": "最小可识别 TAB 弦数 = 4−1（格式派生，非校准阈值）",
+    "kMaxMissingStaffLines": "缺失带最多 2 根 staff 线 = 5−3（格式派生，非校准阈值）",
+    "kTabLineGapToDeg": "TAB 弦距→staff 线距的固定换算系数 1.5（格式关系，非校准阈值）",
+    "kDegRoundScale": "deg 保留 1 位小数的量化尺度 10（输出精度，非判定阈值）",
     "kDefaultTimeBeats": "默认拍号 4/4 的分子（格式默认）",
     "kDefaultTimeBeatType": "默认拍号 4/4 的分母（格式默认）",
     "kStaffLineCount": "五线谱固定 5 条谱线（格式不变量）",

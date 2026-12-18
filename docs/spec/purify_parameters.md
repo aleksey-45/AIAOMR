@@ -88,12 +88,8 @@
 | `kMinRowFraction` | double | 0.25 | ratio | — | src/purify/system/detect.cpp:89 | 最小行比例；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
 | `kRelativeRowFraction` | double | 0.75 | ratio | — | src/purify/system/detect.cpp:90 | Relative行比例；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
 | `kMinResidualRows` | int | 40 | count | — | src/purify/system/detect.cpp:91 | 最小残差Rows；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
-| `kMinStaffLines` | int | 3 | count | — | src/purify/system/detect.cpp:92 | 最小谱表Lines；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
-| `kMinTabLines` | int | 3 | count | — | src/purify/system/detect.cpp:93 | 最小TABLines；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
 | `kSpacingGapToleranceRatio` | double | 0.05 | ratio | — | src/purify/system/detect/band_spacing.cpp:50 | 间距间隙Tolerance比例；行心取整/缩放会带来抖动：同一线距的 gap 会被拆成相邻整数（如 19/20 各 2 次）。base 选择主路径按“与组首 gap 差 ≤ceil(0.05×组首 gap)”并组（组首为界防链式桥接），取组计数 ≥`min_spacing_gap_count` 的最小 gap 作 base；deg/px 无关的 ratio。 |
 | `kDarkThreshold` | double | 170.0 | — | — | src/purify/system/detect/internal.hpp:20 | 暗阈值；V 拼接路径沿用的固定灰度阈值：抽取前就是这个值，改它会改变 V 拼接结果。 |
-| `kTabLineGapToDeg` | double | 1.5 | deg | — | src/purify/system/layout.cpp:19 | TAB谱线间隙To角度；契约 §3：只有 TAB 行时把弦距换算成“谱线间距”，系数固定 1.5。 |
-| `kDegRoundScale` | double | 10.0 | deg | — | src/purify/system/layout.cpp:21 | 角度Round尺度；deg 统一保留 1 位小数：dump 与跨层阈值都按它比较，避免浮点尾巴造成 diff。 |
 
 ## 6. 行拼接（row）
 
@@ -126,7 +122,6 @@
 | `kBandPadMinSpacings` | double | 0.5 | deg | — | src/purify/stitch/system/band.cpp:33 | 带外扩最小Spacings；印刷小节号在五线上方约 1-2 个线距；五线外的加线高音/超高符梁可能更高。 |
 | `kPageBandGapSpacings` | double | 4.0 | deg | — | src/purify/stitch/system/band.cpp:36 | 页带间隙Spacings；页内系统间空白（相对 staff 线距）的下限：约 4 个线距，保证“系统之间”明显宽于“系统内 staff→TAB”，否则后阶段按间隙分带会把两条系统并成一条。 |
 | `kMergeMinConfidence` | double | 0.8 | score | — | src/purify/stitch/system/merge.cpp:26 | 合并置信度下限（契约 §5.1 初值） |
-| `kStripMaxLines` | int | 2 | count | — | src/purify/stitch/system/merge.cpp:28 | 缺失带最多含的线行数（再多说明吞进了整条系统） |
 | `kStripMaxFraction` | double | 0.35 | ratio | — | src/purify/stitch/system/merge.cpp:30 | 缺失带高占上帧高的上限 |
 | `kMergeMinHeightRatio` | double | 0.9 | ratio | — | src/purify/stitch/system/merge.cpp:31 | 合并带高 / 参考带高 的合理区间 |
 | `kMergeMaxHeightRatio` | double | 1.9 | ratio | — | src/purify/stitch/system/merge.cpp:32 | 合并最大高度比例；以下像素余量全部按线距/带高缩放，不再写死 px。 |
@@ -148,13 +143,15 @@
 | `kLinePixelFraction` | double | 0.35 | ratio | — | src/purify/stitch/system/seam_projection.cpp:16 | 谱线Pixel比例；---- P2.5 跨帧合并的行结构工具（系统带无重叠时用）---- |
 | `kContentInkCut` | int | 210 | — | — | src/purify/stitch/system/seam_projection.cpp:18 | 内容墨迹裁切；行内容检测阈值比谱线阈值宽：视频高亮会把谱线压到 170–210 灰，只认 < 170 会漏线。 |
 | `kContentBlankRun` | int | 6 | — | — | src/purify/stitch/system/seam_projection.cpp:20 | 内容空白连续段；内容块起点扫描：连续这么多行无墨迹就认为进入了系统间空白。 |
-| `kLineClusterGap` | int | 3 | — | — | src/purify/stitch/system/seam_projection.cpp:22 | 谱线聚类间隙；线行聚类：同一根线内部允许的行距。 |
 | 内联阈值 | int | 170 | luma8 | — | src/purify/stitch/system/band_metrics.cpp:19 | 内联绝对 luma8 阈值：`dark += sample.at(x, y) < 170 ? 1 : 0;` |
 | 内联阈值 | int | 8 | count_px | — | src/purify/stitch/system/band_metrics.cpp:20 | 存量像素计数门（连通/墨迹计数） |
 | 内联阈值 | int | 170 | luma8 | — | src/purify/stitch/system/band_metrics.cpp:43 | 内联绝对 luma8 阈值：`dark += gray.at(x, y) < 170 ? 1 : 0;` |
 | 内联阈值 | int | 200 | luma8 | — | src/purify/stitch/system/seam_dedupe.cpp:170 | 内联绝对 luma8 阈值：`dark += image.at(x, y) < 200 ? 1 : 0;` |
 | 内联阈值 | int | 2 | count_px | — | src/purify/stitch/system/seam_projection.cpp:87 | 存量像素计数门（连通/墨迹计数） |
 | 内联阈值 | int | 200 | luma8 | — | src/purify/stitch/system/sequence.cpp:166 | 内联绝对 luma8 阈值：`dark += upper_gray.at(x, y) < 200 ? 1 : 0;` |
+
+> 线行聚类：`line_centers` 先按连续暗行成线，线内小断口的容差取**观测线行厚度中位数**；
+> 不再使用固定 `kLineClusterGap=3px`。
 
 ## 8. 拼接规划
 
@@ -246,7 +243,12 @@
 | kMaxRowShift | 6 | — | src/purify/stitch/system/seam_dedupe.cpp:350 | 去重行移搜索上限（搜索范围） |
 | kBandSampleWidth | 160 | — | src/purify/stitch/system_seam.cpp:17 | 拼接带采样宽（性能/采样） |
 | kMaxOverlapBands | 3 | — | src/purify/stitch/system_seam.cpp:18 | 拼接重叠带上限（性能限制） |
-| kCompleteStaffLines | 5 | count | src/purify/stitch/system_seam.cpp:21 | 完整 staff 行 5 线（格式不变量） |
-| kCompleteTabStrings | 4 | — | src/purify/stitch/system_seam.cpp:22 | 完整 TAB 行 4 弦（格式不变量） |
+| kStaffLineCount | 5 | count | src/purify/internal/system_band.hpp:13 | staff 固定 5 线（格式常量） |
+| kCompleteTabStrings | 4 | count | src/purify/internal/system_band.hpp:14 | TAB 固定 4 弦（格式常量） |
+| kMinStaffLines | 3 | count | src/purify/internal/system_band.hpp:15 | 至少 3 线 = 5−2（由格式常数派生） |
+| kMinTabLines | 3 | count | src/purify/internal/system_band.hpp:16 | 至少 3 弦 = 4−1（由格式常数派生） |
+| kMaxMissingStaffLines | 2 | count | src/purify/internal/system_band.hpp:17 | 缺失带最多 2 线 = 5−3（由格式常数派生） |
+| kTabLineGapToDeg | 1.5 | deg | src/purify/system/layout.cpp:19 | TAB 弦距→staff 线距的固定换算系数（格式关系） |
+| kDegRoundScale | 10 | deg | src/purify/system/layout.cpp:21 | deg 保留 1 位小数的量化尺度（输出精度） |
 | kPageLabelWidth | 3 | — | src/purify/system/apply.cpp:24 | 页标签编号宽度（输出布局） |
 | kMinPageSidePx | 8 | px | src/purify/warnings.hpp:21 | 输入页边长合法性下限（流程保护，不是检测阈值） |

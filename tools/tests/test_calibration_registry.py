@@ -823,12 +823,12 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
         for rule in registry.get(section, [])
     ]
-    assert len(rules) == 436
+    assert len(rules) == 430
     classes = {rule.get("classification") for rule in rules}
     assert classes == {"decision", "pipeline_support"}
     support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
-    assert len(support) == 79
-    assert sum(1 for rule in rules if rule["classification"] == "decision") == 357
+    assert len(support) == 77
+    assert sum(1 for rule in rules if rule["classification"] == "decision") == 353
     assert all(rule["unit"] != "unrecorded" for rule in rules)
     support_prefixes = (
         "cal.ce.purify.mask.ui.",
@@ -863,11 +863,23 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         "kHollowLargeCheckCentroidOffsetMax"
     ]
     assert "kMaxLineShiftPx" not in {rule["key"] for rule in rules}
-    # 机械/布局常量移入豁免（不进规则计数）。
+    # 机械/布局/格式常量移入豁免（不进规则计数）。
     exemptions = {item["name"]: item for item in registry["constexpr_exemptions"]}
-    for name in ("kAabbPad", "kShift", "kTemplateBlurSigma"):
+    for name in (
+        "kAabbPad",
+        "kShift",
+        "kTemplateBlurSigma",
+        "kMinStaffLines",
+        "kMinTabLines",
+        "kMaxMissingStaffLines",
+        "kTabLineGapToDeg",
+        "kDegRoundScale",
+    ):
         assert name in exemptions
         assert exemptions[name]["rule_id"] not in {rule["rule_id"] for rule in rules}
+    # 线行聚类 px 阈值已删除（改由观测线厚导出，见 purify 单测）；格式常量不再作为规则。
+    assert "kLineClusterGap" not in {rule["key"] for rule in rules}
+    assert "kStripMaxLines" not in {rule["key"] for rule in rules}
 
     # 同语义副本合并为单一共享定义（数值未变）。
     expected_sources = {

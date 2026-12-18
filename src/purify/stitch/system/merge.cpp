@@ -25,7 +25,6 @@ namespace {
 // 只按输入顺序合并，线网格/结构对不上就保留两条独立带（宁可重复，也不丢小节）。
 constexpr double kMergeMinConfidence = 0.80; // 合并置信度下限（契约 §5.1 初值）
 // 以下像素余量全部按线距/带高缩放，不再写死 px。
-constexpr int kStripMaxLines = 2;            // 缺失带最多含的线行数（再多说明吞进了整条系统）
 constexpr int kCompleteStaffLines = 5;       // 合并后 staff 线数目标（契约 §5.1）
 constexpr double kStripMaxFraction = 0.35;   // 缺失带高占上帧高的上限
 constexpr double kMergeMinHeightRatio = 0.9; // 合并带高 / 参考带高 的合理区间
@@ -262,7 +261,7 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
     // ⑦ 结构校验：缺失带只该有号行与 1–2 根五线，拼接后 staff 线数达到完整值。
     const int strip_lines = count_line_rows(upper_gray, strip_top, strip_top + strip_height);
     const int staff_total = strip_lines + first.staff_lines;
-    if (strip_lines > kStripMaxLines || staff_total != kCompleteStaffLines) {
+    if (strip_lines > kMaxMissingStaffLines || staff_total != kCompleteStaffLines) {
         plan->reason = "row structure mismatch (strip_lines=" + std::to_string(strip_lines) +
                        ", staff_lines=" + std::to_string(first.staff_lines) + ")";
         return;

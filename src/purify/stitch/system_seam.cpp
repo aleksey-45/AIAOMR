@@ -18,8 +18,6 @@ constexpr int kBandSampleWidth = 160;
 constexpr int kMaxOverlapBands = 3;
 // 完整度得分的饱和值：五线谱 5 线、低音 TAB 4 弦即视为“完整”，
 // 多出来的线（5/6 弦 TAB、UI 横线）不再加分，避免把带 UI 线的帧选进来。
-constexpr int kCompleteStaffLines = 5;
-constexpr int kCompleteTabStrings = 4;
 
 // 帧边残带：贴帧上/下边界且缺 staff 线或 TAB 块。完整带即使贴边也不标。
 ClipEdge clip_edge_of(const SystemBand& band, int frame_height) {
@@ -28,7 +26,7 @@ ClipEdge clip_edge_of(const SystemBand& band, int frame_height) {
     // TAB 块可能只被切掉一半（4 根剩 2 根）：少于完整弦数同样算残带，
     // 否则帧底残带拿不到 kBottom，跨帧去重不会把它和完整副本配成一行。
     const bool incomplete =
-        band.tab_lines < kCompleteTabStrings || band.staff_lines < kCompleteStaffLines;
+        band.tab_lines < kCompleteTabStrings || band.staff_lines < kStaffLineCount;
     if (!incomplete) {
         return ClipEdge::kNone;
     }
@@ -131,7 +129,7 @@ FrameBands extract_bands(const common::Image& image) {
     std::vector<SystemBand> bands = detect_system_bands_by_spacing(gray, SystemDetectParams{});
     result.bands.reserve(bands.size());
     for (SystemBand& band : bands) {
-        if (band.staff_lines < kCompleteStaffLines || band.tab_lines < kCompleteTabStrings) {
+        if (band.staff_lines < kStaffLineCount || band.tab_lines < kCompleteTabStrings) {
             continue;
         }
         result.bands.push_back(std::move(band));

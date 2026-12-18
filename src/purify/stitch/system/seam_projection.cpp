@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "../../internal/image_ops.hpp"
@@ -18,8 +19,6 @@ constexpr double kLinePixelFraction = 0.35;
 constexpr int kContentInkCut = 210;
 // 内容块起点扫描：连续这么多行无墨迹就认为进入了系统间空白。
 constexpr int kContentBlankRun = 6;
-// 线行聚类：同一根线内部允许的行距。
-constexpr int kLineClusterGap = 3;
 
 // 行墨迹数（< cut）。
 int row_ink_count(const uint8_t* row, int width, int cut) {
@@ -41,34 +40,45 @@ std::vector<int> line_centers(const GrayImage& gray, int y0, int y1) {
     const int end = std::min(y1, gray.height);
     const int min_pixels =
         std::max(8, static_cast<int>(std::lround(gray.width * kLinePixelFraction)));
-    bool in_cluster = false;
-    int cluster_begin = 0;
-    int cluster_end = 0;
+    std::vector<std::pair<int, int>> runs;
     for (int y = begin; y < end; ++y) {
         const int ink = row_ink_count(gray.pixels.data() + gray.index(0, y), gray.width,
                                       static_cast<int>(kDarkThreshold));
-        const bool line_row = ink >= min_pixels;
-        if (!line_row) {
-            if (in_cluster) {
-                centers.push_back((cluster_begin + cluster_end) / 2);
-                in_cluster = false;
-            }
+        if (ink < min_pixels) {
             continue;
         }
-        if (!in_cluster) {
-            in_cluster = true;
-            cluster_begin = y;
-            cluster_end = y;
-        } else if (y - cluster_end <= kLineClusterGap) {
-            cluster_end = y;
+        if (runs.empty() || y > runs.back().second + 1) {
+            runs.emplace_back(y, y);
         } else {
-            centers.push_back((cluster_begin + cluster_end) / 2);
-            cluster_begin = y;
-            cluster_end = y;
+            runs.back().second = y;
         }
     }
-    if (in_cluster) {
-        centers.push_back((cluster_begin + cluster_end) / 2);
+    if (runs.empty()) {
+        return centers;
+    }
+    // 线内小断口的容差由观察到的线行厚度导出：断口不大于典型线厚时仍视为同一根线。
+    std::vector<int> thickness;
+    thickness.reserve(runs.size());
+    for (const auto& run : runs) {
+        thickness.push_back(run.second - run.first + 1);
+    }
+    std::sort(thickness.begin(), thickness.end());
+    const std::size_t middle = thickness.size() / 2;
+    const int typical_thickness = thickness.size() % 2 == 1
+                                      ? thickness[middle]
+                                      : (thickness[middle - 1] + thickness[middle]) / 2;
+    const int gap_tolerance = std::max(1, typical_thickness);
+    std::vector<std::pair<int, int>> merged;
+    for (const auto& run : runs) {
+        if (!merged.empty() && run.first - merged.back().second - 1 <= gap_tolerance) {
+            merged.back().second = run.second;
+        } else {
+            merged.push_back(run);
+        }
+    }
+    centers.reserve(merged.size());
+    for (const auto& run : merged) {
+        centers.push_back((run.first + run.second) / 2);
     }
     return centers;
 }

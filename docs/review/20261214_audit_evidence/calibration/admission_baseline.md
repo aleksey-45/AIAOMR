@@ -1,9 +1,10 @@
 # C4 证据准入基线（CAL-1，2026-12-17）
 
 > **2026-12-18 更新**：原 CAL-1 快照（444 条 / uncalibrated 420 / px legacy 61）为历史基线。
-> 经同语义 constexpr 去重、单位补齐（`unrecorded` 0）、机械/布局量移入豁免与 px 分类后，
-> `tools/calibration_evidence_manifest.json` 已经 `--freeze` 下调为 **436 条**（decision 357 /
-> pipeline_support 79；calibrated 2 / comment_only 22 / uncalibrated 412；434 缺 measured；
+> 经同语义 constexpr 去重、单位补齐（`unrecorded` 0）、机械/布局量移入豁免与 px 分类、以及
+> 聚类/结构派生 wave 1（删 `kLineClusterGap`、线数/缺失带上限格式派生、换算/量化转格式不变量）后，
+> `tools/calibration_evidence_manifest.json` 已经 `--freeze` 下调为 **430 条**（decision 353 /
+> pipeline_support 77；calibrated 2 / comment_only 22 / uncalibrated 406；428 缺 measured；
 > `unrecorded` unit 0；px 规则 16=15 support+1 decision；px legacy 59）。本文旧计数为 CAL-1
 > 当时值；当前以 `docs/spec/calibration_registry.md` 与 manifest 为准。
 >

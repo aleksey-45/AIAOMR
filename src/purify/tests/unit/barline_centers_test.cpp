@@ -31,6 +31,15 @@ void paint_column(purify::detail::GrayImage& gray, int x0, int x1, int y0, int y
     }
 }
 
+void paint_row(purify::detail::GrayImage& gray, int y, uint8_t value) {
+    if (y < 0 || y >= gray.height) {
+        return;
+    }
+    for (int x = 0; x < gray.width; ++x) {
+        gray.pixels[gray.index(x, y)] = value;
+    }
+}
+
 } // namespace
 
 TEST_CASE("barline_centers: 列覆盖率/像素阈值/粗块排除/取段中点", "[purify][stitch][barline]") {
@@ -63,4 +72,13 @@ TEST_CASE("barline_centers: 窗口不足 8 行返回空、y 越界夹取、空�
     purify::detail::GrayImage empty;
     CHECK(purify::detail::barline_centers(empty, 0, 20).empty());
     CHECK(purify::detail::barline_centers(blank_gray(10, 10), 0, 10).empty());
+}
+
+TEST_CASE("seam projection: 线内小断口容差由观察到的线厚导出", "[purify][stitch][projection]") {
+    purify::detail::GrayImage gray = blank_gray(100, 40);
+    // 两根 5 行厚的线，中间隔 4 行断口；典型线厚 5 → 断口 4 仍并成同一根（旧固定 3px 会拆开）。
+    for (const int y : {10, 11, 12, 13, 14, 19, 20, 21, 22, 23}) {
+        paint_row(gray, y, 0);
+    }
+    CHECK(purify::detail::line_centers(gray, 0, 40) == std::vector<int>{16});
 }
