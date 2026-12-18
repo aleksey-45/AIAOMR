@@ -55,13 +55,13 @@ inline constexpr double kSolidCheckRingWhiteMin = 0.30;
 // （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。
 // 纵向（上/下）不放：符干、符尾、连音弧都长在上下两侧。
 inline constexpr double kSolidCheckRingHorizontalWhiteMin = 0.70;
-inline constexpr double kHollowLargeCheckCentroidOffsetMax = 1.3;
 // 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
 // 干净的大椭圆环。仅对 HollowLarge 保留一条几何检查（入口：raw≥kHollowGeometryCheckNccMin）：
 // 覆盖率、洞比例、实测宽高比、洞圆度与相对洞心偏移同时满足才收，避免把梁间白隙/休止钩当全音符。
 inline constexpr double kWholeNoteGeometryMinCoverage = 0.82;
 inline constexpr double kWholeNoteGeometryMinHoleRatio = 0.18;
 inline constexpr double kWholeNoteGeometryMinCircularity = 0.65;
+// 相对头宽的偏移上限；不再叠加固定 px 下限（窄符头也按比例判）。
 inline constexpr double kWholeNoteGeometryMaxCentroidFraction = 0.10;
 
 // 模板命中点（复核前的候选；字段顺序/类型与旧实现一致，输出只经由 RawNoteHead）。

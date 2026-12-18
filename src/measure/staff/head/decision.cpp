@@ -84,16 +84,15 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     const bool coverage_ok = !hollow || o.coverage >= kHollowCoverageMin || narrow;
     const double measured_aspect =
         o.measured_height > 0 ? static_cast<double>(o.measured_width) / o.measured_height : 0.0;
-    const bool whole_ok = o.group == TemplateGroup::kHollowLarge &&
-                          measured_aspect >= kHollowCheckMinMeasuredAspect &&
-                          measured_aspect <= kHollowCheckMaxMeasuredAspect &&
-                          o.coverage >= kWholeNoteGeometryMinCoverage &&
-                          o.hole_ratio >= kWholeNoteGeometryMinHoleRatio &&
-                          o.hole_stats.aspect <= kHollowMaxHoleAspect &&
-                          o.hole_stats.circularity >= kWholeNoteGeometryMinCircularity &&
-                          o.hole_stats.centroid_offset <=
-                              std::max(kHollowLargeCheckCentroidOffsetMax,
-                                       kWholeNoteGeometryMaxCentroidFraction * o.measured_width);
+    const bool whole_ok =
+        o.group == TemplateGroup::kHollowLarge &&
+        measured_aspect >= kHollowCheckMinMeasuredAspect &&
+        measured_aspect <= kHollowCheckMaxMeasuredAspect &&
+        o.coverage >= kWholeNoteGeometryMinCoverage &&
+        o.hole_ratio >= kWholeNoteGeometryMinHoleRatio &&
+        o.hole_stats.aspect <= kHollowMaxHoleAspect &&
+        o.hole_stats.circularity >= kWholeNoteGeometryMinCircularity &&
+        o.hole_stats.centroid_offset <= kWholeNoteGeometryMaxCentroidFraction * o.measured_width;
     const bool whole_required = s.hollow_extended;
     set(HeadRule::kWholeNoteGeometry, o.coverage, kWholeNoteGeometryMinCoverage,
         !whole_required || whole_ok,

@@ -256,6 +256,14 @@ TEST_CASE("B1 head decision table: 空心扩展检查只走 whole_note_geometry 
     expect_rejected(decide(whole(0.45, Group::kHollowLarge, 0.70, 20, 4.0)),
                     "head.check.whole_note_geometry", "whole_note_geometry_failed");
 
+    // 窄符头不再有 1.3px 绝对垫底：width=10 → 纯 0.10×width=1.0；0.9 过、1.1 拒。
+    headscan::HeadObservation narrow = whole(0.45, Group::kHollowLarge, 0.70, 10, 0.9);
+    narrow.measured_height = 6;
+    d = decide(narrow);
+    CHECK(d.accepted);
+    narrow.hole_stats.centroid_offset = 1.1;
+    expect_rejected(decide(narrow), "head.check.whole_note_geometry", "whole_note_geometry_failed");
+
     // raw 低于空心几何检查入口 0.40 → 族硬门拒绝，无 trace。
     d = decide(whole(0.35, Group::kHollowLarge, 0.70, 41, 3.9));
     expect_rejected(d, "head.gate.family_ncc", "family_ncc_below_gate");

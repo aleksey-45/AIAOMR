@@ -227,11 +227,10 @@
 | `kHollowCheckMaxMeasuredAspect` | double | 2.6 | ratio | — | src/measure/staff/head/internal.hpp:51 | 空心Check最大Measured长宽比；空心几何检查入口：raw≥0.40 的空心候选进入 whole_note_geometry 检查。 |
 | `kSolidCheckRingWhiteMin` | double | 0.3 | — | — | src/measure/staff/head/internal.hpp:53 | 实心Check环白下限；进入内部墨检查的候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。 |
 | `kSolidCheckRingHorizontalWhiteMin` | double | 0.7 | — | — | src/measure/staff/head/internal.hpp:57 | 实心Check环Horizontal白下限；进入内部墨检查的候选还必须满足“横向两侧是白纸”：横梁是横向实心带，梁端/梁体的左右两侧都被墨占满 （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。 |
-| `kHollowLargeCheckCentroidOffsetMax` | double | 1.3 | — | — | src/measure/staff/head/internal.hpp:58 | 空心LargeCheckCentroid偏移上限；进入内部墨检查的候选还必须满足“横向两侧是白纸”：横梁是横向实心带，梁端/梁体的左右两侧都被墨占满 （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。 |
 | `kWholeNoteGeometryMinCoverage` | double | 0.82 | ratio | — | src/measure/staff/head/internal.hpp:62 | 全Note几何最小覆盖率；视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是 干净的大椭圆环。 |
 | `kWholeNoteGeometryMinHoleRatio` | double | 0.18 | ratio | — | src/measure/staff/head/internal.hpp:63 | 全Note几何最小洞比例；视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是 干净的大椭圆环。 |
 | `kWholeNoteGeometryMinCircularity` | double | 0.65 | ratio | — | src/measure/staff/head/internal.hpp:64 | 全Note几何最小圆度；视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是 干净的大椭圆环。 |
-| `kWholeNoteGeometryMaxCentroidFraction` | double | 0.1 | ratio | — | src/measure/staff/head/internal.hpp:65 | 全Note几何最大Centroid比例；视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是 干净的大椭圆环。 |
+| `kWholeNoteGeometryMaxCentroidFraction` | double | 0.1 | ratio | — | src/measure/staff/head/internal.hpp:64 | 全Note几何最大Centroid比例；候选洞心偏移 ≤ 0.10×measured_width，不再叠加 1.3px 绝对下限。 |
 | `kCoarseNccMin` | double | 0.45 | score | — | src/measure/staff/head/scan.cpp:112 | 符头：CoarseNCC下限 |
 | `kNccMin` | double | 0.45 | score | — | src/measure/staff/head/scan.cpp:193 | 符头：NCC下限 |
 | `kShift` | int | 2 | — | — | src/measure/staff/head/verify.cpp:86 | Shift；在候选附近 ±kShiftPx 内做 WZNCC 局部对齐取最大：matchTemplate 峰值常偏移 1–2px， 直接按峰值位置算会让真符头的内部墨与模板错位、WZNCC 被压低（实测 0.65–0.73）。 |

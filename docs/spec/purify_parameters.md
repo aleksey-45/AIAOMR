@@ -2,6 +2,10 @@
 
 按功能组列出净化层参数：名称、类型、默认值、单位、配置键、来源、说明。`—` 表示不适用或未标注。
 
+> 2026-12-18 台账迁移：`kPBudgetPx`/`kVSBudgetPx`/`kMinLineThicknessPx`/`kMinStaffSpacingPx`/
+> `kMinMeasurableStaffSpacingPx` 已作为运营豁免移出 C4 阈值规则（仍保留职责说明）；px 清单
+> legacy 59 仍跟踪。`kLineClusterGap` 已删除，线内断口容差改由观测线厚中位数导出。
+
 ## 1. 配置与类画像
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |

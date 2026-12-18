@@ -823,12 +823,12 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
         for rule in registry.get(section, [])
     ]
-    assert len(rules) == 415
+    assert len(rules) == 414
     classes = {rule.get("classification") for rule in rules}
     assert classes == {"decision", "pipeline_support"}
     support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
     assert len(support) == 62
-    assert sum(1 for rule in rules if rule["classification"] == "decision") == 353
+    assert sum(1 for rule in rules if rule["classification"] == "decision") == 352
     assert all(rule["unit"] != "unrecorded" for rule in rules)
     support_prefixes = (
         "cal.ce.purify.mask.ui.",
@@ -854,13 +854,15 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
     ):
         rule = next(item for item in rules if item["rule_id"] == rule_id)
         assert rule["classification"] == "pipeline_support"
-    # px：15 条机械/运营/支持常量已移入 constexpr 豁免；规则里只剩 1 条决策 px。
+    # px：15 条机械/运营/支持常量已移入 constexpr 豁免；最后一条决策 px 也已按 0.10×width 相对化。
     px_rules = [rule for rule in rules if rule["unit"] == "px"]
-    assert len(px_rules) == 1
-    assert px_rules[0]["key"] == "kHollowLargeCheckCentroidOffsetMax"
-    assert px_rules[0]["classification"] == "decision"
+    assert px_rules == []
     assert all(rule["unit"] != "px" for rule in support)
     assert "kMaxLineShiftPx" not in {rule["key"] for rule in rules}
+    assert "kHollowLargeCheckCentroidOffsetMax" not in {rule["key"] for rule in rules}
+    # 仅存的 2 条 calibrated 不能被误删；kSpacingGapToleranceRatio 的自适应试验因此保留原规则。
+    calibrated = [rule["key"] for rule in rules if rule.get("status") == "calibrated"]
+    assert calibrated == ["kSpacingGapToleranceRatio", "kSolidRunMinPageFraction"]
     # 机械/布局/格式常量移入豁免（不进规则计数）。
     exemptions = {item["name"]: item for item in registry["constexpr_exemptions"]}
     for name in (
