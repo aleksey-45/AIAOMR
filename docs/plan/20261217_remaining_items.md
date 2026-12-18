@@ -1,17 +1,28 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-17（HEAD `3ed55ad`）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-18（HEAD `02efcf6` + 文档收尾；最终 exe sha256 `6e0b32b5…bd8964`）。
 
-## 已完成（本轮）
+## 已完成（本轮，2026-12-17/18）
 
 - 过时文档归档（已经完成）：旧计划、旧审计/评审、旧 Python v0 调研、旧 manual_review 计划、旧 C1 holdout 计划移入 `docs/archive/`；当前权威架构/规范/评估证据保留；`20261214` 主计划按约定原处保留。归档说明见 `docs/archive/README.md`。
+- A6 config 单源（已经完成）：`recognition_spec.md` 补 `recognition.toml` 默认值表，`string_count` optional-hint 语义有 spec 覆盖，`spec_covered 53/53`；行为由 recognition config_test（0/4..12/1..3）覆盖。
+- 多尺度 core 6 格（已经完成）：核心 66/66 全过、0 gate。
+  - hanabi `m2×0.70` rest 2 门、`m2×1.00` 1 FN：rest 模板按 confidence 降序合并；6/8 字形用既有判别性覆盖率口径消歧；rest 残条加 1 行光栅底。
+  - kletka `±2°×0.70` 2 格：purify 线距估计按相对容差并组选 base；rest 残条 1 行光栅底；65/65、F1 1.0、rest 4/4。
+  - hanabi `noise σ15` 3 格：skeleton 右缘改用系统自身竖线右端；purify 内部离群 staff 线修剪；69/69、F1 1.0、staff 303/303；σ15@1.40 的 rest 门随之清零。
+  - V-M2 残余（已经完成）：`rotate_m2deg` 1 FN 与 rest 侧门由上述 6/8 判别/rest 排序消除；hanabi 15 个 core 格全过，C3 109 中 hanabi 20/20 F1 1.0。
+- full 156 新增 5 格（已经完成）：`V_contrast/hanabi/contrast-0.90×0.70` 与 `dpi-200×1.40` 由 skeleton 2px 细右端线候选修复；`dpi-200×1.00` 由线距并组修复；`P_jpeg/kletka/jpeg-q80×1.40` 与 `P_contrast/kletka/contrast-1.10×0.70` 的假滑音由 Hough 段沿线墨迹连续性门清除。
+- C3 109 最终 exe 全量重跑（已经完成）：109/109 records，`exit≠0=0`、崩溃 0、超时 0、`gate_failures=0`；dev measure 80/80 F1 1.0（TAB micro TP 23660 / FP 0 / FN 0），staff truth 45/45；旧 exe 4 崩溃 + 13 门失败共 17 cell 全部转 pass，92 个保持 pass，**0 回归**；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`（旧 `perturbation_full.json` 未覆盖）。
+- 收尾（已经完成）：C++ **593 cases / 20,463 assertions** 全过；pytest **482 passed / 5 skipped**；health **7/7**；`check_px_thresholds.py`/tests 的 8 项 ruff 已清；C4 registry 重建后 `--strict-evidence` 通过（444 条：calibrated 2 / comment 22 / uncalibrated 420，无新增阈值值）。
 
 > **C1 口径（2026-12-17 用户确认）**：C1 就是**扩充测试集**（增加真实单元/GP5 truth/测试覆盖），不再要求“未参与调参的 holdout”，也**不作为任何事项的前置或准入门**；C3/C4/P0 等都不等待 C1。是否具备泛化证据只按实际测试覆盖表述。
+>
+> **多尺度证据边界**：以下 core/full 与 C3 109 都只是 dev/回归网格，**不能据此宣称泛化**；exe 为最终 `6e0b32b5…`。final 结果在 `build/tmp/grid_final/`（基线 `build/tmp/grid_full_baseline/`、`build/tmp/calibration/multiscale/` 保留），摘要见 `docs/review/20261214_audit_evidence/calibration/multiscale_grid.{json,md}`。
 
 ## A
 
 ### A6 — config 单源（已经完成）
-- 完成：`recognition_spec.md` 补 `recognition.toml` 默认值表，`string_count` 的 optional-hint 语义有 spec 覆盖；`spec_covered 53/53`（唯一 skip 仍是该 optional hint 的 struct 标量比较，行为由 recognition `config_test` 的 0/4..12/1..3 用例覆盖）。
+- 完成：`recognition_spec.md` 补 `recognition.toml` 默认值表；`string_count` 的 optional-hint 语义有 spec 覆盖（`spec_covered 53/53`）；三方值比较仍显式 skip（optional hint 无 struct 标量默认值），行为由 recognition `config_test` 的 0/4..12/1..3 用例覆盖。
 - 无其它 A6 行为项。
 
 ### A12 — 二级模块契约（残余）
@@ -33,11 +44,11 @@
 - 覆盖观测：`tools/assessment/protocols/holdout_audit.py` 的 P=0/2、V=0/1、S=0/1 只作现有 split 的缺口记录；`--strict` 不接入 health，不作为任何事项的前置。
 
 ### C3 — LOO/扰动/OOD/消融/敏感性（部分完成）
-- 已完成：扰动协议、旧树 109 条件全量、rescue/check 消融、多尺度 core 66（V-M2 后 gate 8→6）。
-- 未完成：最终 exe 上 C3 109 全量未重跑；现有/新增测试单元上的 OOD/LOO 未做（不依赖 C1）；多尺度 full 156 未跑；敏感性/消融未在扩充后的测试集上复核。
+- 已完成：扰动协议、旧树 109 条件全量、rescue/check 消融、多尺度 core 66 与 full 156（最终 exe：core 66/66、full 154/156 通过）、最终 exe C3 109 全量（109/109、0 崩溃/0 门失败，17 个旧失败全修复、0 回归）。
+- 未完成：现有/新增测试单元上的 OOD/LOO 未做（不依赖 C1）；敏感性/消融未在最终 exe/扩充后的测试集上复核；多尺度 full 余 2 个低 DPI 格（见下）。
 
 ### C4 — 决策 trace + 阈值校准 registry（部分完成）
-- 已完成：444 条 registry、trace schema v2、`--strict-evidence` 入 health、px manifest（76 条，legacy 61）、evidence/manifest 基线。
+- 已完成：444 条 registry、trace schema v2、`--strict-evidence` 入 health、px manifest（76 条，legacy 61）、evidence/manifest 基线；本轮改动的 `kSpacingGapToleranceRatio`/`kLineResidueMaxHeightDeg` 证据/选择说明已同步，无新增 rule_id/默认值。
 - 未完成：444 条中 **calibrated 2 / comment_only 22 / uncalibrated 420**；**442 条缺 measured**；`owner_unassigned 440`、`selection_method_unrecorded 440`；61 条 px legacy 存量；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
 - 需要：逐项 measured/derivation/owner/selection；可用现有测试/网格/新增单元的数据并记录来源与口径，不编造分布；不依赖 C1。
 
@@ -62,7 +73,7 @@
 
 ### P2-8 — 死代码/大函数/TU 拆分（基本完成，残余）
 - 主要拆分已完成（page_finalize、gp5 encode、assemble/rhythm、header、validate 等），dead code sweep 两轮已做。
-- 残余：大文件/长函数/测试体量仍可逐项审计；测试树仍约 3.45 万行（两轮压缩后）。
+- 残余：大文件/长函数/测试体量仍可逐项审计；测试树仍约 3.5 万行（两轮压缩后；本轮新增回归测试约 +400 行）。
 
 ## P0 残余
 
@@ -80,10 +91,12 @@
 
 ## 未编号的当前残余（后续波次产生，非原计划编号）
 
-- **多尺度 core（基线 fea5e92f）**：66/66 exit0，6 gate-failing cells：hanabi `m2×0.70` rest 2 门、kletka `±2°×0.70` 2 格、hanabi `noise σ15` 3 格（修复在途/已实现待回归）。
-- **多尺度 full 156（基线 fea5e92f，已跑）**：156/156 exit0、crashes 0、无 timeout、**13 个 gate-failing cells / 71 条 gate**（core 6 + 新增 7）。新增 7：`V_contrast/hanabi/contrast-0.90×0.70`（F1 .6311）、`V_dpi/hanabi/dpi-150×0.70`（actual 0，F1 null）、`dpi-200×0.70`（F1 .1838）、`dpi-200×1.00`（F1 .9277）、`dpi-200×1.40`（F1 .6311）、`P_jpeg/kletka/jpeg-q80×1.40`（多 1 个 intoFromBelow slide）、`P_contrast/kletka/contrast-1.10×0.70`（多 1 个 intoFromAbove slide）；后两格仅 `tab_slide_notes` 门失败，F1 1.0。V_jpeg 12/12、V_screenshot 6/6 通过。仅作 C3 回归网格（非 C1/泛化）；证据 `build/tmp/grid_full_baseline/`。V 新增失败诊断在途。
-- **`stay_with_me`**：当前 exe 仍 `E_WRITE: measure 93 beat 5: 同拍同弦重复`（exit 2）；无 truth，未定位是数据约定还是产品问题。
-- **V-M2 残余**：`rotate_m2deg` 仍有 1 个 TAB 品数 FN（F1 .9980）；rest 侧门（`rest_tab_clear`/`rest_glyph_f1`/`rest_fabrication`）在部分 scale 残余。
-- **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff 小风格**已经完成**；内联几何谓词无 AST 硬门。
+- **多尺度 full 156 残余 2 格（仅低 DPI，已诊断）**：full 156/156 exit0、crashes 0、timeout 0，**2 个 gate-failing cells / 14 条 gate**（基线 13 格 / 71 条，11 格修复、0 新失败）。
+  - `V_dpi/hanabi/dpi-150×0.70`：F1 0.0、coverage 0.0145，6 门失败（tab_note_f1/measure_coverage/crop_ok/rest_glyph_f1/rest_cell_exact/rest_coverage）。首退化在 purify `estimate_staff_spacing_px`：低分辨率线心并/漏把 27/18 等倍数选成众数（应约 9），各帧尺度不一致→stitch fallback→单页 1 系统/1 小节。建议按 fundamental/约数+跨帧一致性重估，勿按样本取 px；未实现。
+  - `V_dpi/hanabi/dpi-200×0.70`：F1 0.2111、coverage 0.5652，8 门失败（多 fabrication/rest_coverage）；首退化在 purify 逐帧系统带/线心：低分辨率 + `max_input_upscale=2.0` 截断（有效 deg 16）使线心碎裂，只有 8/13 系统。建议评估相对音区列跨度的覆盖率/允许足够上采样；未实现。
+  - 诊断证据：`build/tmp/diag/full-v/report.md`（基线）；final 结果 `build/tmp/grid_final/`。**只作 C3 回归，不是泛化证明。**
+- **dev 拟合/校准风险（不能写成已校准/泛化）**：本轮全部改动来自 dev/C3/full 失败观察；以下 4 处应优先复核：① skeleton 细右端线候选 `run.width() >= 2`（新形态下限，无 C4 measured/derived；仅失败格+对照+合成测试）；② purify 内部离群 staff 修剪（沿用既有 1.6× 中位 gap，但用于内部 gap 是新用法；C4 无 derived 记录，真非均匀 6/7 线块有误裁风险）；③ rest `max(1 行, 0.05·deg)` 的 1.0 仅光栅量化底（deg<20 新行为；`kLineResidueMaxHeightDeg` 仍 comment_evidence/uncalibrated）；④ measure 6/8 分支复用 5/6 的覆盖率阈值数值且未改 `accept_min`/`margin_min`，但为新增数字对分支，P/未见来源无独立验证。相对更稳：rest 按 score 排序、skeleton 右缘用系统自身 run、purify 线距并组、slide 沿线墨迹连续性（无新数值阈值）。C4 仍只有 2 条 calibrated。
+- **`stay_with_me`**：旧 exe 报 `E_WRITE: measure 93 beat 5: 同拍同弦重复`（exit 2）；新 exe 未复核（V 无完整 truth），数据约定还是产品问题待定位。
+- **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff **已经完成**；内联几何谓词无 AST 硬门。
 - **测试**：两轮压缩后仍有 `test_staff_fixture` 497、`test_protocols.py` 910、`test_report_c6` 661、`test_check_layers` 543、`test_cli` 423 等未压；再压需牺牲唯一覆盖。
 - **组级删除/参数迁移**：尚未执行（参数事实见 `docs/spec/{purify,skeleton,measure}_parameters.md`；原清理分组计划已撤回）。

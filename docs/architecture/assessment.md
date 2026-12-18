@@ -1280,3 +1280,21 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
   整帧绕中心不扩边旋转产生（C3 语义/视频截图常态），角上内容可能被画布裁掉（内容在页内/
   已被 clean 裁边时无影响）；C1 测试集尚未补齐真 GP5 单元（S 暂缺）——仅测试集扩充缺口，
   不阻塞本项，旧 holdout 计划已归档；C3 通过仍只作回归、不宣称泛化。
+
+### 7.5 最终回归收尾（2026-12-17/18，exe `6e0b32b5…`）
+
+- **多尺度**：core 66/66 全过（0 gate）；full 156/156 exit0、crashes 0、timeout 0，**2 gate-failing
+  cells / 14 gates**（基线 13 cells / 71 gates；11 格修复、0 新增失败）。仅余
+  `V_dpi/hanabi/dpi-150×0.70` 与 `dpi-200×0.70` 两个低 DPI 格（purify 线距估计/低分辨率线心与
+  上采样上限问题；诊断见 `build/tmp/diag/full-v/report.md`，未修、未调阈值掩盖）。修复覆盖：
+  skeleton 右缘改用系统自身竖线右端 + 2px 细右端线候选；purify 线距相对容差并组 + 内部离群
+  staff 修剪；measure rest 模板按 score 合并 + 1px 残条光栅底 + 6/8 字形判别 + slide 沿线墨迹
+  连续性。摘要见 `calibration/multiscale_grid.{json,md}`；完整 records 在 `build/tmp/grid_final/`。
+  **仍只作 C3 回归；C1 仅扩充测试集，不是准入门。**
+- **C3 109 最终 exe**：109/109、`exit≠0=0`、崩溃/超时 0、`gate_failures=0`；dev measure 80/80
+  F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门（17 cells）全修、92 保持
+  pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
+  （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
+- **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 482 passed/5 skipped；health 7/7。
+  C4 registry 更新后 `--strict-evidence` 通过（444 条：calibrated 2/comment 22/uncalibrated 420）；
+  新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。

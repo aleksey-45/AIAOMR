@@ -44,8 +44,8 @@
 | `min_measure_width_deg` | double | 0.15 | deg | skeleton.split.min_measure_width_deg | include/aiaomr/skeleton/api.hpp:319 | 最小小节框宽（deg；0.15deg≈3px@20deg） |
 | `interior_margin_deg` | double | 0.25 | deg | skeleton.split.interior_margin_deg | include/aiaomr/skeleton/api.hpp:320 | 剔除系统首尾竖线的内缩量（deg） |
 | `tab_band_trusted_deg` | double | 2.5 | deg | skeleton.split.tab_band_trusted_deg | include/aiaomr/skeleton/api.hpp:321 | TAB 带可信的最小高度（deg） |
-| `edge_gap_deg` | double | 5.0 | deg | skeleton.split.edge_gap_deg | include/aiaomr/skeleton/api.hpp:322 | 所选带终点距右缘超过该值时补线（deg） |
-| `edge_take_deg` | double | 3.5 | deg | skeleton.split.edge_take_deg | include/aiaomr/skeleton/api.hpp:323 | 补线：另一带贴右缘的容差（deg） |
+| `edge_gap_deg` | double | 5.0 | deg | skeleton.split.edge_gap_deg | include/aiaomr/skeleton/api.hpp:322 | 所选带终点距系统自身右端（两带 run 的 max(last)；无 run 回退页右端）超过该值时补线（deg） |
+| `edge_take_deg` | double | 3.5 | deg | skeleton.split.edge_take_deg | include/aiaomr/skeleton/api.hpp:323 | 补线：另一带竖线落在系统右端 ±该容差内才接受（deg） |
 | `edge_clear_deg` | double | 2.0 | deg | skeleton.split.edge_clear_deg | include/aiaomr/skeleton/api.hpp:324 | 补线：与已选末条线的净距（deg） |
 
 ## 5. 裁片

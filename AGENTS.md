@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-17。
+给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-18。
 
 ## 0. 简介与必读
 
@@ -26,8 +26,8 @@ recognition → purify → skeleton → measure → writers
 
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
-- C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；**V `rotate_m2deg` 已由 raw-deskew-before-clean 修到 F1 .998 / 69 measures / 0 gate fail**（V-M2；剩 1 FN）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`。**C1 现口径＝扩充测试集**（增加真实单元/GP5 truth/覆盖；不是 holdout/准入门，**没有事项依赖 C1**）：现有 5 个 GP5 truth 单元（P4/V1），da_shi/stay_with_me/yuai 无完整 truth，S 暂缺；`holdout_audit.py` 只作现有 split 覆盖缺口观测。`PX-1`/`DE-RESCUE`/`CAL-1`/`V-M2`/`GRID-2` 与 TEST-COMPRESS 两轮已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；**多尺度 core 66 复跑 66/66 exit0、gate 8→6**，残余 6 格：hanabi m2@0.70 rest 2 门、kletka ±2°@0.70 2 格、hanabi noise σ15 3 格；full 156 未跑；测试第二轮去冗余 **−1,287 行**（含 tests/support；C++ 577 cases，pytest 482 passed）；下一步修多尺度残余/full 156，并按需扩充测试集。
+- C3：最终 exe `6e0b32b5…` 下 109/109 → `exit≠0=0`、崩溃 0、gate 0；dev measure 80/80 F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门全修、0 回归；多尺度 core 66/66 通过、full 156 154/156（余 `dpi-150×0.70`、`dpi-200×0.70` 低 DPI 两格）。**C3/网格只作 dev/回归，不是泛化。**
+- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；health 用 `--strict-evidence`。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS）完成；C++ **593 cases/20,463 assertions**、pytest **482 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
 
 ### 1.3 文档与工具
 
@@ -37,7 +37,7 @@ recognition → purify → skeleton → measure → writers
 - 生成物/一次性数据只写 `build/tmp/`；C3/C4 结果 JSON 已单行化，**不要新增巨大 JSON 入库**，摘要/脚本优先。
 - 分层参数参考（描述性）：[`purify_parameters.md`](docs/spec/purify_parameters.md)、[`skeleton_parameters.md`](docs/spec/skeleton_parameters.md)、[`measure_parameters.md`](docs/spec/measure_parameters.md)（按功能组分章、逐参数列类型/默认值/单位/配置键/来源/说明）。
 - 未完成项（原编号抽取）：[`20261217_remaining_items.md`](docs/plan/20261217_remaining_items.md)（A/B/C/P2/P0 及未编号残余；主计划 `20261214_...` 保留不再维护）。**C1＝扩充测试集，不阻塞任何事项。**
-- 归档：`docs/archive/` 只放过期历史资料（旧 plan/旧 review/旧 survey/旧 manual_review 计划/旧 holdout 计划），不作当前指令；当前权威仍是 `docs/architecture/{outline,module_contracts,threshold_policy,assessment}.md`、`docs/spec/*_spec.md`、`docs/build.md`、`README.md`、本文件；`20261214` 主计划与 `20261214_audit_evidence` 保留。
+- 归档：`docs/archive/` 只放过期历史资料（旧 plan/旧 review/旧 survey/旧 manual_review 计划/旧 holdout 计划），不作当前指令；当前权威见上；`20261214` 主计划与 `20261214_audit_evidence` 保留。
 
 ## 2. 工作纪律
 
@@ -125,4 +125,4 @@ Python 3.10+，仅用于 `python/aiaomr_assess/`、assessment/测试工具；ruf
 
 - **构建/测试**：`cmake --preset dev-ninja`；新测试/CMake 改动后 reconfigure（GLOB）；本机 VerifyGlobs 卡住时用 `build/tmp/audit/scripts/{gen_noglob.py,build_p1_parallel.py}`（本地脚本，不入库）；**不要并发构建**。C++ 测试 `build/ninja/src/{common,cli,measure,skeleton,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、`PATH` 含 `build/ninja/src/cli`；细节见 `docs/build.md`。
 - **门禁**：`ctest --test-dir build/ninja -L health --output-on-failure`（layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds 7 项；calibration 已带 `--strict-evidence`，违规必败）；`check_layers [--strict-submodules]`、`check_format`、`check_config_defaults`、`check_spec_counts`、`calibration_registry --build`→`check_calibration_registry.py --strict-evidence`、`check_px_thresholds.py --strict`、`git diff --check`。pytest：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests tools\tests tools\assessment\protocols\tests -q`。
-- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；V-M2 后 core 已复跑 gate 8→6，摘要 7.4KB；full 未跑）。C1/测试集：`holdout_audit.py` 只作现有 split 覆盖缺口观测（当前 P0/V0/S0，S 暂缺）；C1＝扩充测试集，不阻塞其它事项。
+- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；2026-12-17 最终 exe 下 core 0 gate、full 154/156，余 2 个低 DPI 格；摘要见 `calibration/multiscale_grid.{json,md}`）。C1/测试集：`holdout_audit.py` 只作现有 split 覆盖缺口观测（当前 P0/V0/S0，S 暂缺）；C1＝扩充测试集，不阻塞其它事项。
