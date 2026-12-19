@@ -417,7 +417,6 @@ struct StaffSymbolOptions {
         // 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。
         double thickness_max_deg{0.80};
         double thickness_min_ratio{1.5}; // 梁厚/符干宽下限；只卡“梁比符干还薄”
-        double thickness_cv_max{0.50};   // 过滤后列厚度变异系数上限
         double max_stack_gap_deg{0.6};   // 同一 stem 柱上相邻梁层之间允许的最大间隙
         int max_layers{3};               // 最多梁层数；pair 扫描与层计数/灰度补层共用
         // 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, 0.25deg) 且跳过 y 门。

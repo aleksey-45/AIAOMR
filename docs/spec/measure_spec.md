@@ -450,12 +450,14 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 `rest.override.tab_unavailable`→`rest.check.tab_unavailable`；trace `rescue_kind`→`check_kind`；
 schema_version 1→2；`ablation_disabled` reason 已随开关删除。
 
-### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C，2026-12-19）
+### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C / Wave 3-C，2026-12-19）
 
 逐项默认值/来源行号见 `docs/spec/measure_parameters.md` §4–§6；这里固定职责边界。Wave 1
 范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并，不改默认阈值；
 Wave 2 已完成 `Stems::aspect_min` 删除（W2-A）与 stem 宽统一夹取（W2-B；10 个 dev 单元
-A/B 输出一致）；其余 Wave 2 项（符尾阈值参数化、coverage/ratio 消融等）尚未做。
+A/B 输出一致）；Wave 3 已完成 `Beams::thickness_cv_max` 删除（10 个 dev 单元 A/B 与 Wave 2
+candidate 对比一致）。其余消融（coverage 门、`thickness_min_ratio`/adaptive 双源等）与
+符尾阈值参数化尚未做。
 
 - **符干（`Stems`，9 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
   `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
@@ -468,7 +470,7 @@ A/B 输出一致）；其余 Wave 2 项（符尾阈值参数化、coverage/ratio
   （`stems_marks.cpp` 调用处再转 `float`）。Wave 2-A 已删除 `aspect_min`：默认
   `length_min_deg`/`width_max_deg` 下该长宽比门在常规谱表尺度被长度/宽度门隐含（仅极小
   deg 的 1px 取整边缘可能独立生效），仓库内无调用方覆写；10 个 dev 单元 A/B 输出一致后删除。
-- **横梁（`Beams`，22 项）**：
+- **横梁（`Beams`，21 项）**：
   - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
     首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
     `min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距上下限；后者在 ≥2 个间距样本时被 adaptive
@@ -481,8 +483,10 @@ A/B 输出一致）；其余 Wave 2 项（符尾阈值参数化、coverage/ratio
     最大列间隙。`thickness_min_deg`/`thickness_max_deg` 是初始厚度门：pair 预筛按
     `0.5×/1.6×` 放宽，终审在 `build_band` 的 adaptive 厚度门（≥4 个梁厚样本时 min 取
     `min(初始, 0.5×实测)`、max 取 `max(初始, 1.1×实测)`）；`thickness_min_ratio` 只卡
-    梁厚/符干宽的下限，上限交给厚度门；`thickness_cv_max` 卡过滤后列厚度离散度；
-    `slope_tol` 卡上下边斜率差，≥4 个梁厚样本时 adaptive 按实测梁厚放大。
+    梁厚/符干宽的下限，上限交给厚度门；`slope_tol` 卡上下边斜率差，≥4 个梁厚样本时 adaptive
+    按实测梁厚放大。Wave 3 已删除 `thickness_cv_max`：过滤后列厚仅保留在 `[0.6, 1.6]×median`
+    内，CV（标准差/均值）数学上界约 0.5103，原阈值 0.50 只在 `(0.50, 0.5103]` 极窄窗口可触发；
+    10 个 dev 单元 A/B 输出一致后删除。
   - 层数与符干宽：`max_layers` 用于 pair 扫描建层、逐 stem 层计数与灰度补层（Wave 1 起
     pair 也按 `options.max_layers` 动态建层，≤0 关闭 pair 建层（负值按 0）；默认 3 行为不变）；
     `thickness_layer_tolerance` 决定已认领带是否计入该 stem 层数。
@@ -764,12 +768,12 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
-也不做“只接一半”的 half-config。C4 registry 已登记其中 124 个可解析字段（`RestThresholds::types`
+也不做“只接一半”的 half-config。C4 registry 已登记其中 123 个可解析字段（`RestThresholds::types`
 84 个位置为 `out_of_scope`）。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|
-| `StaffSymbolOptions` | 8 组 / 94 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 94 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
+| `StaffSymbolOptions` | 8 组 / 93 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 93 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
 | `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
 | `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
 | `RestThresholds::types` | 7 类 × 12 = 84 | 可选 `[measure.rests.types.<kind>]` 由 `load_rest_options` 读取；`configs/measure.toml` 不写默认键（缺省 = `RestTypeSpec` 默认值）；C4 registry 记为 `out_of_scope` |

@@ -165,3 +165,32 @@
 - [x] C++ 7 exe 全过（222 cases / 13,960 assertions）、pytest 64、health 7/7、全部门禁通过；
   reviewer 独立复核无阻断，文档/计数残留已按复核修正。
 - [x] 提交并推送 origin/master。
+
+## Wave 3（2026-12-19 续，A/B 消融：thickness_cv_max）
+
+候选：`Beams::thickness_cv_max`（默认 0.50）。`band.cpp` 已先把每列厚度限制在
+`[0.6, 1.6] × median`，再对 `filtered` 计算 CV；该区间内 CV 的数学上界约 **0.5103**
+（均值约 0.873×median 时取到），故 0.50 只在 (0.50, 0.5103] 的极窄窗口可能拒绝。
+先做 10 单元 A/B：若默认输出不变（5 个 staff/measure JSON 逐字节一致），删除字段与 CV 门，
+Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；否则保留并记录该门可能承重的证据。
+基线为 Wave 2 候选产物 `build/tmp/wave2/candidate/`。
+
+### Wave 3 结果
+
+- A/B：10 个 dev 单元 5 个 staff/measure JSON 共 50/50 逐字节一致；递归 2868 个产物 2858 个
+  相同，余 10 个为各单元 `dump/purify/report.json` 且仅 `duration_ms` 不同
+  （`build/tmp/wave3/AB_REPORT.md`）。
+- `band.cpp` 删除 mean/var/CV 闸（−16 行），保留 `[0.6,1.6]×median` 列过滤、厚度/斜率/
+  ratio/coverage 等门；C++ 222 cases / 13,960 assertions 全过。
+- 计数：Beams 22→21、`StaffSymbolOptions` 94→93、measure 字段 124→123、exemptions 291→290；
+  C4 413→412（calibrated 2 / comment_only 21 / uncalibrated 389）；evidence baseline freeze
+  到 rules_total 412 / uncalibrated 389 / owner_unassigned 409。
+- 文档：`measure_parameters.md` 123 个 api 字段行号、generator 123/93/114、`measure_spec`
+  §4.3、`exemptions.py`、AGENTS/remaining/assessment/threshold_policy 计数同步。
+
+### Wave 3 验收清单
+
+- [x] `thickness_cv_max` 字段与 CV 门删除；A/B 默认输出一致；数学上界与窗口说明写入文档。
+- [x] Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；无新阈值/px 规则。
+- [x] C++ 222 cases / 13,960 assertions、pytest 64、health 7/7、全部门禁通过。
+- [x] 提交并推送 origin/master。

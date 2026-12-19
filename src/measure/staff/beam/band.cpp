@@ -177,22 +177,6 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
             return false;
         }
     }
-    double mean = 0.0;
-    for (double value : filtered) {
-        mean += value;
-    }
-    mean /= static_cast<double>(filtered.size());
-    if (mean <= 1e-9) {
-        return false;
-    }
-    double var = 0.0;
-    for (double value : filtered) {
-        const double delta = value - mean;
-        var += delta * delta;
-    }
-    if (std::sqrt(var / static_cast<double>(filtered.size())) / mean > options.thickness_cv_max) {
-        return false;
-    }
     out = Band{};
     out.columns = std::move(columns);
     out.x0 = out.columns.front().x;
