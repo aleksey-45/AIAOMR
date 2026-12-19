@@ -143,20 +143,19 @@
 | `kRowDupClippedNumberNcc` | double | 0.88 | score | — | src/purify/stitch/system/seam_dedupe.cpp:24 | 行重复裁切数字NCC；帧边残带缺一根 staff 线时证据更弱：号行必须可用且分数更高，内容也更严。 |
 | `kRowDupClippedPhasePx` | int | 3 | px | — | src/purify/stitch/system/seam_dedupe.cpp:25 | 行重复裁切Phasepx；帧边残带缺一根 staff 线时证据更弱：号行必须可用且分数更高，内容也更严。 |
 | `kRowNoiseSmoothHalfSpanPx` | int | 2 | px | — | src/purify/stitch/system/seam_dedupe.cpp:28 | 行噪声平滑半跨度px；C3-noise 行样本平滑核半宽（5×5 盒式）：噪声方差压到 1/25，仍为固定 px 核、未随 deg/scale 推导；PX-1 记 legacy_fixed_kernel（见 PX-1 清单），待按线距/尺度迁移。 |
-| `kDarkThreshold` | double | 170.0 | — | — | src/purify/stitch/system/seam_projection.cpp:16 | 暗阈值；---- P2.5 跨帧合并的行结构工具（系统带无重叠时用）---- |
-| `kLineRowPeakFraction` | double | 0.5 | ratio | — | src/purify/stitch/system/seam_projection.cpp:20 | 线行门 = 整帧行投影观测峰值 × 该比例（derived：derivation + owner=stitch + selection_method；不再固定 0.35×页宽，也无 px）；`line_centers` 与 `count_line_rows` 共用 |
-| `kContentInkCut` | int | 210 | — | — | src/purify/stitch/system/seam_projection.cpp:22 | 内容墨迹裁切；行内容检测阈值比谱线阈值宽：视频高亮会把谱线压到 170–210 灰，只认 < 170 会漏线。 |
+| `kDarkThreshold` | double | 170.0 | — | — | src/purify/stitch/system/seam_projection.cpp:15 | 暗阈值；---- P2.5 跨帧合并的行结构工具（系统带无重叠时用）---- |
+| `kLinePixelFraction` | double | 0.35 | ratio | — | src/purify/stitch/system/seam_projection.cpp:16 | 谱线Pixel比例；---- P2.5 跨帧合并的行结构工具（系统带无重叠时用）---- |
+| `kContentInkCut` | int | 210 | — | — | src/purify/stitch/system/seam_projection.cpp:18 | 内容墨迹裁切；行内容检测阈值比谱线阈值宽：视频高亮会把谱线压到 170–210 灰，只认 < 170 会漏线。 |
+| `kContentBlankRun` | int | 6 | — | — | src/purify/stitch/system/seam_projection.cpp:20 | 内容空白连续段；内容块起点扫描：连续这么多行无墨迹就认为进入了系统间空白。 |
 | 内联阈值 | int | 170 | luma8 | — | src/purify/stitch/system/band_metrics.cpp:19 | 内联绝对 luma8 阈值：`dark += sample.at(x, y) < 170 ? 1 : 0;` |
 | 内联阈值 | int | 8 | count_px | — | src/purify/stitch/system/band_metrics.cpp:20 | 存量像素计数门（连通/墨迹计数） |
 | 内联阈值 | int | 170 | luma8 | — | src/purify/stitch/system/band_metrics.cpp:43 | 内联绝对 luma8 阈值：`dark += gray.at(x, y) < 170 ? 1 : 0;` |
 | 内联阈值 | int | 200 | luma8 | — | src/purify/stitch/system/seam_dedupe.cpp:170 | 内联绝对 luma8 阈值：`dark += image.at(x, y) < 200 ? 1 : 0;` |
-| 内联阈值 | int | 2 | count_px | — | src/purify/stitch/system/seam_projection.cpp:113 | 存量像素计数门（连通/墨迹计数） |
+| 内联阈值 | int | 2 | count_px | — | src/purify/stitch/system/seam_projection.cpp:87 | 存量像素计数门（连通/墨迹计数） |
 | 内联阈值 | int | 200 | luma8 | — | src/purify/stitch/system/sequence.cpp:166 | 内联绝对 luma8 阈值：`dark += upper_gray.at(x, y) < 200 ? 1 : 0;` |
 
 > 线行聚类：`line_centers` 先按连续暗行成线，线内小断口的容差取**观测线行厚度中位数**；
-> 不再使用固定 `kLineClusterGap=3px`。seam 线行门改为**整帧行投影观测峰值 × `kLineRowPeakFraction=0.5`**；
-> 内容块顶先跳过**至多一档观测线距**的前导空白，进入内容块后**首个空行即停**（不再使用
-> `kContentBlankRun=6`，线距取调用方已有 `lower_spacing`/`prior.staff_spacing`）。
+> 不再使用固定 `kLineClusterGap=3px`。
 
 ## 8. 拼接规划
 

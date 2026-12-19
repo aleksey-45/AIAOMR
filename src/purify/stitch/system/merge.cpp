@@ -243,13 +243,13 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
     skip = std::min(skip, std::max(0, lower_out_y1 - 1));
     int split_row = shift + skip; // 拼接点在上帧的行号（也是缺失带的下边界，不含）
     // 缺失带上边界：从拼接点向上找内容块顶；不越过上一条系统的带底（避免把 TAB 尾巴带进来）。
-    int strip_top = find_content_top(upper_gray, last.y1, split_row, lower_spacing);
+    int strip_top = find_content_top(upper_gray, last.y1, split_row);
     int strip_height = split_row - strip_top;
     if (strip_height < min_strip_px) {
         // 切点落在系统间空白里时退回按帧底拼接：缺失带 = 上帧 [内容块顶, 帧底)。
         skip = overlap_rows;
         split_row = upper_height;
-        strip_top = find_content_top(upper_gray, last.y1, split_row, lower_spacing);
+        strip_top = find_content_top(upper_gray, last.y1, split_row);
         strip_height = split_row - strip_top;
     }
     if (strip_height < min_strip_px ||

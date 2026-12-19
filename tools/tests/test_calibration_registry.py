@@ -22,8 +22,8 @@ REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-import calibration_evidence as ce
 import calibration_registry as cr
+import calibration_evidence as ce
 import check_calibration_registry as checker
 import check_spec_counts as csc
 
@@ -149,27 +149,14 @@ def test_strict_evidence_passes_with_frozen_legacy_baseline() -> None:
     proc = _run(TOOLS_DIR / "check_calibration_registry.py", "--strict-evidence")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     total_rules = _total_rules(cr.build_inventory(REPO_ROOT))
-    registry = cr.load_json(REGISTRY_PATH)
-    calibrated = _calibrated(registry)
-    derived = sum(
-        1
-        for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
-        for rule in registry[section]
-        if rule.get("derivation") and rule.get("unit") in checker.DERIVATION_UNITS
-    )
+    calibrated = _calibrated(cr.load_json(REGISTRY_PATH))
     budgets = _manifest()["budgets"]
     assert calibrated > 0 and budgets["calibrated"] == calibrated
-    _, stats = checker.run_admission_checks(
-        registry, _manifest(), px_manifest_path=REPO_ROOT / "tools" / "px_threshold_manifest.json"
-    )
-    current_uncalibrated = stats["current"]["uncalibrated"]
     px, legacy = budgets["px_rules"], budgets["px_manifest_legacy"]
     expected = [
-        (
-            f"evidence_admission: measured={calibrated} derived={derived} "
-            f"legacy={total_rules - calibrated - derived} new_or_changed=0"
-        ),
-        f"uncalibrated={current_uncalibrated}/{budgets['uncalibrated']}",
+        f"evidence_admission: measured={calibrated} derived=0 "
+        f"legacy={total_rules - calibrated} new_or_changed=0",
+        f"uncalibrated={budgets['uncalibrated']}/{budgets['uncalibrated']}",
         f"px_rules={px}/{px} px_manifest_legacy={legacy}/{legacy} violations=0",
     ]
     for text in expected:
@@ -228,14 +215,13 @@ def test_admission_new_rule_requires_measured_or_derived() -> None:
         data["constexpr_rules"].append(rule)
         _assert_admission(data, *needles)
 
-    base_derived = _assert_admission(_registry())["derived_rules"]
     data = _registry()
     data["constexpr_rules"].append(
         _new_rule(owner="purify", selection_method="geometric: 2*band gap",
                   derivation="2 * band gap (deg)")
     )
     stats = _assert_admission(data)
-    assert (stats["derived_rules"], stats["new_or_changed_rules"]) == (base_derived + 1, 1)
+    assert (stats["derived_rules"], stats["new_or_changed_rules"]) == (1, 1)
 
 
 def test_admission_changed_measured_requires_applies_to_default_and_owner() -> None:
@@ -300,10 +286,7 @@ def test_admission_px_new_rule_and_legacy_budget_fail(tmp_path: Path) -> None:
 
     # strict-evidence 证据预算超基线：CLI 退出 1 并报具体计数。
     budget_manifest = _manifest()
-    _, stats = checker.run_admission_checks(
-        _registry(), _manifest(), px_manifest_path=REPO_ROOT / "tools" / "px_threshold_manifest.json"
-    )
-    current = stats["current"]["uncalibrated"]
+    current = budget_manifest["budgets"]["uncalibrated"]
     budget_manifest["budgets"]["uncalibrated"] = current - 1
     path = tmp_path / "baseline.json"
     path.write_text(json.dumps(budget_manifest, ensure_ascii=False), encoding="utf-8")
@@ -840,11 +823,11 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
         for rule in registry.get(section, [])
     ]
-    assert len(rules) == 413
+    assert len(rules) == 414
     classes = {rule.get("classification") for rule in rules}
     assert classes == {"decision", "pipeline_support"}
     support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
-    assert len(support) == 61
+    assert len(support) == 62
     assert sum(1 for rule in rules if rule["classification"] == "decision") == 352
     assert all(rule["unit"] != "unrecorded" for rule in rules)
     support_prefixes = (
@@ -911,18 +894,6 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
     # 线行聚类 px 阈值已删除（改由观测线厚导出，见 purify 单测）；格式常量不再作为规则。
     assert "kLineClusterGap" not in {rule["key"] for rule in rules}
     assert "kStripMaxLines" not in {rule["key"] for rule in rules}
-    # seam 行投影：固定 0.35×页宽门与 6 行空白容忍已删除；线行门改按整帧观测峰值派生
-    # （kLineRowPeakFraction，有 derivation/owner/selection 的派生规则），内容块顶按观测
-    # 线距的前导空白 + 块内首个空行确定（无新增校准规则）。
-    keys = {rule["key"] for rule in rules}
-    assert "kLinePixelFraction" not in keys
-    assert "kContentBlankRun" not in keys
-    seam_peak = next(rule for rule in rules if rule["key"] == "kLineRowPeakFraction")
-    assert seam_peak["default"] == 0.5
-    assert seam_peak["unit"] == "ratio"
-    assert seam_peak["derivation"]
-    assert seam_peak["owner"] != "unassigned"
-    assert seam_peak["selection_method"] != "unrecorded"
     assert exemptions["kRowNoiseSmoothHalfSpanPx"]["category"] == "mechanical_pixel"
     assert exemptions["kPBudgetPx"]["category"] == "operational_limit"
 

@@ -1,13 +1,11 @@
 # C4 证据准入基线（CAL-1，2026-12-17）
 
-> **2026-12-19 更新**：原 CAL-1 快照（444 条 / uncalibrated 420 / px legacy 61）为历史基线。
+> **2026-12-18 更新**：原 CAL-1 快照（444 条 / uncalibrated 420 / px legacy 61）为历史基线。
 > 经同语义 constexpr 去重、单位补齐（`unrecorded` 0）、机械/布局量移入豁免与 px 分类、以及
 > 聚类/结构派生 wave 1、px 台账迁移 wave 2（15 条 px 支持常量移入机械像素/运营豁免）、wave 3
-> （最后 1 条 decision px 改为纯头宽比例）、seam 行投影 wave 4（`kLinePixelFraction` → 整帧观测峰值
-> 相对门 `kLineRowPeakFraction`，derived 1 条；`kContentBlankRun` → 一档观测线距前导空白 + 块内首空行）
-> 后，`tools/calibration_evidence_manifest.json` 已经 `--freeze` 下调为 **413 条**（decision 352 /
-> pipeline_support 61；calibrated 2 / comment_only 21 / uncalibrated 390；derived 1；411 缺 measured；
-> `unrecorded` unit 0；px 规则 0 + 豁免 19；px legacy 59）。本文旧计数为 CAL-1
+> （最后 1 条 decision px 改为纯头宽比例）后，`tools/calibration_evidence_manifest.json` 已经
+> `--freeze` 下调为 **414 条**（decision 352 / pipeline_support 62；calibrated 2 / comment_only 21 /
+> uncalibrated 391；412 缺 measured；`unrecorded` unit 0；px 规则 0 + 豁免 19；px legacy 59）。本文旧计数为 CAL-1
 > 当时值；当前以 `docs/spec/calibration_registry.md` 与 manifest 为准。
 >
 > 机器可读：`tools/calibration_evidence_manifest.json`（冻结 444 条规则的 `rule_id/section/
