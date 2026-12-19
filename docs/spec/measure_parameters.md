@@ -3,10 +3,12 @@
 按功能组列出小节层参数：名称、类型、默认值、单位、配置键、来源、说明。`—` 表示不适用或未标注。
 
 > 范围：本文件是 **measure 层**的参数参考；TAB、staff、rests、audit 都是 measure 内部子模块，
-> 不存在独立的 TAB 参数文件或配置段。TAB 读取本身参数很少：`MeasureThresholds` 中 20 个内部
-> 默认值（§12–15）+ 14 个内部 constexpr（§22），**没有 TOML 配置键**。参数大头在 staff 符号
-> （§3–10、§16–21）与 rests（§11、§24）；用户可配项只有 `[measure.rests]`（9 个全局键 + 可选
-> `types.<kind>`）。`configs/measure.toml` 也只暴露这一子段。
+> 不存在独立的 TAB 参数文件或配置段。除顶层配置（1 项）与 audit（8 项）外，measure 参数只有
+> 两类：**TAB 34 项**（§12–15 的 20 个 `MeasureThresholds` 内部默认 + §22 的 14 个 constexpr）与
+> **staff 254 项**（含 rests：符号参数 `StaffSymbolOptions` 95 + staff constexpr 56 + rests
+> `RestThresholds` 93 + rest constexpr 10；§3–11、§16–21、§24）。两者都没有 TOML 配置键；用户
+> 可配项只有 `[measure.rests]`（9 个全局键 + 可选 `types.<kind>`）。`configs/measure.toml` 也只
+> 暴露这一子段。
 
 ## 1. 配置与选项
 
