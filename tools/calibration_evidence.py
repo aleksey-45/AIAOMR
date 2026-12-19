@@ -58,6 +58,7 @@ MAX_BUDGETS = (
     "px_manifest_legacy",
 )
 MIN_BUDGETS = ("calibrated",)
+DERIVATION_UNITS = ("deg", "deg^2", "ratio", "score", "count")
 PX_MANIFEST_LEGACY_CATEGORIES = ("legacy_threshold", "legacy_fixed_kernel")
 PHOTOMETRIC_UNITS = ("luma8", "chroma8", "luma8^2")
 MIGRATION = {
@@ -240,6 +241,31 @@ def build_manifest(
     """由当前 registry 生成基线；已有基线时 budgets 只减不增（calibrated 只增不减）。"""
     rules = flatten_rules(registry)
     current = summarize(rules)
+    # 证据预算口径与 check_calibration_registry --strict-evidence 对齐：带 derivation 且
+    # unit 可推导的新规则不计入 legacy uncalibrated/comment_only/unmeasured 预算。
+    derived_ids = {
+        str(rule.get("rule_id"))
+        for rule in rules
+        if str(rule.get("derivation") or "").strip()
+        and rule.get("unit") in DERIVATION_UNITS
+    }
+    current["uncalibrated"] = sum(
+        1
+        for rule in rules
+        if rule.get("status") == "uncalibrated" and str(rule.get("rule_id")) not in derived_ids
+    )
+    current["comment_only"] = sum(
+        1
+        for rule in rules
+        if rule.get("evidence_status") == "comment_only"
+        and str(rule.get("rule_id")) not in derived_ids
+    )
+    current["unmeasured"] = sum(
+        1
+        for rule in rules
+        if rule.get("evidence_status") != "measured"
+        and str(rule.get("rule_id")) not in derived_ids
+    )
     px_path = px_manifest_path or (ROOT / PX_MANIFEST_REL)
     px_legacy = px_manifest_legacy_count(px_path) if px_path.is_file() else 0
     current["px_manifest_legacy"] = px_legacy

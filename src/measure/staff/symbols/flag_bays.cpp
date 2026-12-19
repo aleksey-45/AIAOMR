@@ -12,9 +12,10 @@
 
 namespace aiaomr::measure::detail::staff {
 
-BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
+BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg,
+                          const StaffSymbolOptions::Flags& options) {
     BayResult result;
-    if (deg <= 0.0 || ink.size() < deg_area(kMinInkAreaDeg2, deg, 8)) {
+    if (deg <= 0.0 || ink.size() < deg_area(options.min_ink_area_deg2, deg, 8)) {
         return result;
     }
     int min_x = std::numeric_limits<int>::max();
@@ -36,7 +37,8 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     max_y += margin;
     const int width = max_x - min_x + 1;
     const int height = max_y - min_y + 1;
-    if (width < deg_px(kMinBoxDeg, deg, 3) || height < deg_px(kMinBoxDeg, deg, 3)) {
+    if (width < deg_px(options.min_box_deg, deg, 3) ||
+        height < deg_px(options.min_box_deg, deg, 3)) {
         return result;
     }
     cv::Mat barrier = cv::Mat::zeros(height, width, CV_8U);
@@ -72,7 +74,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
                             ++thickness;
                         }
                     }
-                    if (thickness <= deg_px(kBayMaxThicknessDeg, deg, 2)) {
+                    if (thickness <= deg_px(options.bay_mask_max_thickness_deg, deg, 2)) {
                         for (int xx = run_start; xx < x; ++xx) {
                             barrier.at<uint8_t>(y, xx) = 0;
                         }
@@ -101,8 +103,9 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     cv::Mat barrier_distance;
     cv::distanceTransform(white, bay_distance, cv::DIST_L2, 5);
     cv::distanceTransform(barrier, barrier_distance, cv::DIST_L2, 5);
-    const int min_area = std::max(4, static_cast<int>(std::lround(0.04 * deg * deg)));
-    const int max_area = static_cast<int>(width * height * 0.55);
+    const int min_area =
+        std::max(4, static_cast<int>(std::lround(options.bay_min_area_deg2 * deg * deg)));
+    const int max_area = static_cast<int>(width * height * options.bay_max_area_fraction);
     std::vector<std::pair<float, float>> bays; // center_y, bay area
     for (int label = 1; label < count; ++label) {
         const int area = stats.at<int>(label, cv::CC_STAT_AREA);
@@ -168,7 +171,8 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
             }
         }
         const double perimeter = static_cast<double>(std::max(1, 2 * (w + h)));
-        if (contact <= 0 || contact / perimeter < 0.10 || barrier_count < 3) {
+        if (contact <= 0 || contact / perimeter < options.bay_min_contact_ratio ||
+            barrier_count < options.bay_min_barrier_count) {
             continue;
         }
         double local_bay_thickness = 0.0;
@@ -184,7 +188,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
             local_bay_thickness = max_bay;
         }
         const double barrier_thickness = barrier_sum / static_cast<double>(barrier_count);
-        if (!flag_bay_thickness_accepted(local_bay_thickness, barrier_thickness, deg)) {
+        if (!flag_bay_thickness_accepted(local_bay_thickness, barrier_thickness, deg, options)) {
             continue;
         }
         bays.emplace_back(static_cast<float>(centroids.at<double>(label, 1)),
@@ -196,7 +200,8 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     return result;
 }
 
-bool flag_bay_thickness_accepted(double bay_thickness_px, double barrier_thickness_px, double deg) {
+bool flag_bay_thickness_accepted(double bay_thickness_px, double barrier_thickness_px, double deg,
+                                 const StaffSymbolOptions::Flags& options) {
     if (deg <= 0.0 || bay_thickness_px <= 0.0 || barrier_thickness_px <= 0.0) {
         return false;
     }
@@ -204,11 +209,10 @@ bool flag_bay_thickness_accepted(double bay_thickness_px, double barrier_thickne
     // 不用 white/dark 厚度比值：dark 厚度是 2×distanceTransform 的局部最大，光栅化会随
     // 分辨率放大（deg17 0.28–0.32deg vs deg30 0.22–0.24deg），同一比值在高分辨率下
     // 反而把真符尾白区（1.55–1.61）拒掉。单位统一为 deg 后 P/V/任意缩放同一含义。
-    constexpr double kBayThicknessMinDeg = 0.18;
-    constexpr double kBayThicknessMaxDeg = 0.60;
     const double bay_thickness_deg = bay_thickness_px / deg;
-    return bay_thickness_deg >= kBayThicknessMinDeg && bay_thickness_deg <= kBayThicknessMaxDeg &&
-           barrier_thickness_px >= std::max(1.0, kMinBarrierThicknessDeg * deg);
+    return bay_thickness_deg >= options.bay_thickness_min_deg &&
+           bay_thickness_deg <= options.bay_thickness_max_deg &&
+           barrier_thickness_px >= std::max(1.0, options.min_barrier_thickness_deg * deg);
 }
 
 } // namespace aiaomr::measure::detail::staff

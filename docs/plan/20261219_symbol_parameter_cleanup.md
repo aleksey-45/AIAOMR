@@ -194,3 +194,37 @@ Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；否则保留并记�
 - [x] Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；无新阈值/px 规则。
 - [x] C++ 222 cases / 13,960 assertions、pytest 64、health 7/7、全部门禁通过。
 - [x] 提交并推送 origin/master。
+
+## Wave 4（全部剩余项，2026-12-19 团队目标）
+
+目标：不再按单项收尾，将剩余项全部纳入团队 goal/tasks 并逐项验收：
+
+1. **attach_tol / orphan_tol 显式化**：新增 `Beams::orphan_tol_deg{0.25}`，替换 pair.cpp
+   的隐藏 `0.25*deg`（源 stem 容差下限 + 无主 band 救援）；默认行为 A/B 不变，C4 以几何
+   推导登记（owner/selection），参数表/spec 同步。
+2. **coverage/thickness A/B 消融**：对 `min_ink_coverage`、`min_column_coverage`、
+   `min_column_fraction`、`thickness_min_ratio`、pair 预筛 vs adaptive 厚度门做逐项 A/B；
+   记录“承重/近惰性”结论，只删除有证据的冗余项。
+3. **Flags 接受阈值参数化**：把稳定、非机械的符尾接受阈值迁入
+   `StaffSymbolOptions::Flags`（ROI 之外），旧 constexpr/字面量删除；每项在 C4 中给出
+   基于既有实测注释/几何的 derivation + owner + selection；不得新建无证据 px 门。
+4. **synthesize_dangling_beam_stems 常量**：评估并把可参数化常量显式化（或给出保留
+   internal 的证据/理由），同步 spec 与 C4；不得把未标定 px 决策门塞进 options。
+5. **max_layers 边界**：补 `max_layers>3` 与负值（按 0）的最小行为验证。
+6. 每项：A/B、C++/pytest/health/门禁、计数/生成器/文档、reviewer 复核、提交推送。
+
+### Wave 4 已落地（2026-12-19，A/B 进行中）
+
+- **W4-A**：`Beams::orphan_tol_deg{0.25}` 显式化；pair.cpp 不再硬编码 0.25；C4 以几何推导登记
+  （`measure.staff.beam`）。
+- **W4-C**：`Flags` 14 个接受阈值迁入（2 ROI + 14 接受阈值 = 16 字段）；旧 8 个 flag constexpr
+  删除；机械 floor/pad/margin/radius/run 留内部；C4 17 条新/改规则均为 derived（14 flags +
+  orphan + 2 rescue）。
+- **W4-D**：`Stems::rescue_x_tol_deg{1.0}`、`rescue_min_len_deg{1.5}`；3px 救援框宽、0.5
+  confidence 留内部并注释。
+- **W4-E**：`max_layers` 测试扩为 4 层 + 负值（case 仍 1 个，assertions +4）。
+- A/B：10 单元 5 个 staff/measure JSON 50/50 逐字节一致；C++ 222 cases / 13,964 assertions
+  全过；C4 421（raw cal 2/comment 19/uncal 400，derived 17；freeze 预算 uncal 383 /
+  unmeasured 402 / owner 409? → 401）；exemptions 307；docs 140 行号。
+- **W4-B**（coverage 三门、thickness_min_ratio、pair/adaptive 双源消融）由 ab-owner 生成变体，
+  lead 串行构建/对比；结果待补。

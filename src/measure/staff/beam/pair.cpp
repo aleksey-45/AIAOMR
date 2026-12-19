@@ -184,12 +184,12 @@ void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
                   const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive, double deg) {
     const double attach_tol = options.attach_tol_deg * deg;
     const double attach_band = options.attach_band_deg * deg;
-    // 认领规则（既有策略，不改行为）：attach_tol 只约束非源 stem 的 x 门（还须过 attach_band 的
-    // y 门）；源 stem 的 x 容差取 max(attach_tol, 0.25deg) 且跳过 y 门，保证总能认领回自己的梁。
-    // orphan_tol=0.25deg 是已有救援：成对扫描的 band 若因 x0 比源符干右移 3–4px 而一个 stem
-    // 都没认领，会被当成噪声删掉；只有这种“即将被丢”的孤立 partial 梁才放宽到源符干
-    // 0.25deg 内认领，已有 stem 的带不动。
-    const double orphan_tol = 0.25 * deg;
+    // 认领规则：attach_tol 只约束非源 stem 的 x 门（还须过 attach_band 的 y 门）；源 stem 的
+    // x 容差取 max(attach_tol, orphan_tol_deg) 且跳过 y 门，保证总能认领回自己的梁。
+    // orphan_tol_deg（默认 0.25，已显式化）是救援容差：成对扫描的 band 若因 x0 比源符干
+    // 右移 3–4px 而一个 stem 都没认领，会被当成噪声删掉；只有这种“即将被丢”的孤立 partial
+    // 梁才在源符干 orphan_tol_deg 内认领，已有 stem 的带不动。
+    const double orphan_tol = options.orphan_tol_deg * deg;
     for (Band& band : bands) {
         for (std::size_t index = 0; index < stems.size(); ++index) {
             const Stem& stem = stems[index];

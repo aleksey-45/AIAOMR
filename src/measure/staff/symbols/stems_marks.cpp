@@ -25,8 +25,9 @@ namespace {
 
 // 梁的一端悬空（只挂到 1 根 stem）而另一端正对某个无符干符头的顶点时，补一根符干：
 // 有梁必有干；V 视频帧低对比度会把灰符干二值化漏掉，这里用梁端几何补回，不补音符。
-void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& heads,
-                                    std::vector<Stem>& stems, std::vector<BeamMark>& beams) {
+void synthesize_dangling_beam_stems(double deg, const StaffSymbolOptions::Stems& options,
+                                    const std::vector<NoteHead>& heads, std::vector<Stem>& stems,
+                                    std::vector<BeamMark>& beams) {
     std::vector<uint8_t> head_has_stem(heads.size(), false);
     for (const Stem& stem : stems) {
         for (int index : stem.notehead_indices) {
@@ -35,8 +36,10 @@ void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& hea
             }
         }
     }
-    const double x_tol = 1.0 * deg;
-    const double min_len = 1.5 * deg;
+    const double x_tol = options.rescue_x_tol_deg * deg;
+    const double min_len = options.rescue_min_len_deg * deg;
+    // 救援路径没有实测干宽：仅按中心列 ±1px（含抗锯齿）写框，不参与候选判定。
+    const int rescue_stem_width_px = 3;
     for (BeamMark& beam : beams) {
         if (beam.stems.size() != 1) {
             continue;
@@ -89,7 +92,8 @@ void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& hea
         const int x = static_cast<int>(std::lround(vertex.x));
         const int y_a = static_cast<int>(std::lround(target_y));
         const int y_b = static_cast<int>(std::lround(vertex.y));
-        stem.box = common::Rect{x - 1, std::min(y_a, y_b), 3, std::max(1, std::abs(y_b - y_a))};
+        stem.box = common::Rect{x - rescue_stem_width_px / 2, std::min(y_a, y_b),
+                                rescue_stem_width_px, std::max(1, std::abs(y_b - y_a))};
         stem.x = vertex.x;
         stem.y_top = static_cast<float>(std::min(y_a, y_b));
         stem.y_bottom = static_cast<float>(std::max(y_a, y_b));
@@ -97,6 +101,7 @@ void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& hea
         stem.length_deg = static_cast<float>(std::abs(y_b - y_a) / deg);
         stem.notehead_indices = {best};
         stem.beam_layers = std::max(1, beam.layer);
+        // 救援干未经正常检测链确认：固定低置信，仅写入产物、不参与判定。
         stem.confidence = 0.5f;
         const int new_index = static_cast<int>(stems.size());
         stems.push_back(std::move(stem));
@@ -173,7 +178,8 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     result.timings.beams =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();
-    synthesize_dangling_beam_stems(deg, result.noteheads, result.stems, result.beams);
+    synthesize_dangling_beam_stems(deg, options.stems, result.noteheads, result.stems,
+                                   result.beams);
     const auto t_flags_start = std::chrono::steady_clock::now();
     detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags);
     result.timings.flags =

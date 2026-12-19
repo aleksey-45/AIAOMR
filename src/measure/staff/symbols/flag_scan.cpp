@@ -43,7 +43,7 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     const int y_b = std::clamp(free_y + direction * max_len, 0, binary.rows - 1);
     const int y0 = std::min(y_a, y_b);
     const int y1 = std::max(y_a, y_b) + 1;
-    const int min_box = deg_px(kMinBoxDeg, deg, 2);
+    const int min_box = deg_px(options.min_box_deg, deg, 2);
     if (x1 - x0 < min_box || y1 - y0 < min_box) {
         return out;
     }
@@ -105,8 +105,8 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     }
     // 面积阈值必须按 deg^2 归一（M-74：原 0.10*deg 是长度当面积）。
     // 默认 0.015deg^2 在常见 deg≈17 时约 4px^2（与原 max(4, ...) 对齐），随缩放正确变化。
-    constexpr double kFlagMinAreaDeg2 = 0.015;
-    const int min_area = std::max(1, static_cast<int>(std::lround(kFlagMinAreaDeg2 * deg * deg)));
+    const int min_area =
+        std::max(1, static_cast<int>(std::lround(options.min_root_area_deg2 * deg * deg)));
     if (area < min_area || max_x - min_x + 1 < min_box || max_y - min_y + 1 < min_box) {
         return out;
     }
@@ -117,10 +117,10 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     return out;
 }
 
-std::vector<std::vector<common::PointF>> split_ink_by_bands(const std::vector<common::PointF>& ink,
-                                                            int hook_count, common::PointF root,
-                                                            double deg) {
-    if (hook_count <= 1 || ink.size() < deg_area(kMinInkAreaDeg2, deg, 8)) {
+std::vector<std::vector<common::PointF>>
+split_ink_by_bands(const std::vector<common::PointF>& ink, int hook_count, common::PointF root,
+                   double deg, const StaffSymbolOptions::Flags& options) {
+    if (hook_count <= 1 || ink.size() < deg_area(options.min_ink_area_deg2, deg, 8)) {
         return {ink};
     }
     std::vector<float> ys;
@@ -174,7 +174,7 @@ std::vector<std::vector<common::PointF>> split_ink_by_bands(const std::vector<co
     }
     groups[0].push_back(root);
     for (const auto& group : groups) {
-        if (group.size() < deg_area(kMinGroupAreaDeg2, deg, 6)) {
+        if (group.size() < deg_area(options.min_group_area_deg2, deg, 6)) {
             return {ink};
         }
     }
@@ -218,7 +218,7 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             }
             cleaned_ink.push_back(point);
         }
-        if (cleaned_ink.size() < deg_area(kMinGroupAreaDeg2, deg, 6)) {
+        if (cleaned_ink.size() < deg_area(options.min_group_area_deg2, deg, 6)) {
             stem.flag_hooks = 0;
             continue;
         }
@@ -241,8 +241,8 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             // 符尾是较大的弯钩：宽度/高度都有下限。横条（partial 梁 stub，26x12）和
             // 符干抗锯齿细条（5x50）会被高度/宽度下限排除；真实符尾在 deg=17 时约
             // 17-27 x 22-69 px（gallery 实测）。
-            const double min_width = std::max(3.0, 0.55 * deg);
-            const double min_height = std::max(3.0, 0.90 * deg);
+            const double min_width = std::max(3.0, options.min_glyph_width_deg * deg);
+            const double min_height = std::max(3.0, options.min_glyph_height_deg * deg);
             if (static_cast<double>(width) < min_width ||
                 static_cast<double>(height) < min_height) {
                 stem.flag_hooks = 0;
@@ -250,10 +250,11 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             }
         }
 
-        const BayResult bays = count_flag_bays(component.ink, deg);
+        const BayResult bays = count_flag_bays(component.ink, deg, options);
         const int hook_count = std::clamp(1 + bays.count, 1, 3);
-        const std::vector<std::vector<common::PointF>> hook_groups = split_ink_by_bands(
-            component.ink, hook_count, common::PointF{component.root_x, component.root_y}, deg);
+        const std::vector<std::vector<common::PointF>> hook_groups =
+            split_ink_by_bands(component.ink, hook_count,
+                               common::PointF{component.root_x, component.root_y}, deg, options);
         stem.flag_hooks = std::min(hook_count, static_cast<int>(hook_groups.size()));
         for (std::size_t hook = 0; hook < hook_groups.size(); ++hook) {
             FlagMark mark;

@@ -10,7 +10,7 @@ C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
   8 空格 `type key{value};` 字段）。
 - measure_thresholds（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构
   AuditOptions / StaffSymbolOptions / RestThresholds / MeasureThresholds 中可解析的标量
-   默认值（14 组 / 123 字段）；RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值
+   默认值（14 组 / 140 字段）；RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值
   未建立行号→休止类型映射，明确列为未登记（不编造）。与 skeleton thresholds 分开计数，
   不改 `check_spec_counts.py` 的 114/8 口径。
 - constexpr：`src/{cli,common,measure,purify,recognition,skeleton,writers}` 非测试、非生成模板
@@ -536,7 +536,7 @@ MEASURE_ROOT_FIELD_RE = re.compile(
 MEASURE_ARRAY_MEMBER_RE = re.compile(r"^    std::array<(\w+),\s*(\d+)>\s+(\w+)\s*\{")
 MEASURE_UNIT_RATIO_TOKENS = ("overlap", "coverage", "aspect", "fill", "fraction", "tolerance")
 MEASURE_UNIT_SCORE_KEYS = ("accept_min", "margin_min", "score_min", "precision_min")
-MEASURE_UNIT_COUNT_KEYS = ("max_layers", "max_dots_per_note")
+MEASURE_UNIT_COUNT_KEYS = ("max_layers", "max_dots_per_note", "bay_min_barrier_count")
 MEASURE_UNIT_RATIO_KEYS = (
     "slope_tol",
     "outer_ring_scale",
@@ -1465,6 +1465,165 @@ def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str
     return new
 
 
+# 新增 measure 参数的几何推导种子（不编造 measured 分布；--build 写入后由准入检查验证）。
+MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
+    "cal.mt.staff_symbols.beams.orphan_tol_deg": {
+        "owner": "measure.staff.beam",
+        "selection_method": "geometric_derivation_from_beam_start_shift",
+        "derivation": (
+            "beam ink starts at the stem's right edge; observed x0 shifts 3-4px from the "
+            "stem center (0.18-0.24deg at deg17); 0.25deg (~4.25px at deg17) is the "
+            "source-stem x tolerance floor and orphan-band rescue radius; non-source x "
+            "tolerance stays attach_tol_deg and source uses max(attach_tol_deg, orphan_tol_deg)"
+        ),
+    },
+    "cal.mt.staff_symbols.stems.rescue_x_tol_deg": {
+        "owner": "measure.staff.stems",
+        "selection_method": "geometric_derivation_from_rescue_search_window",
+        "derivation": (
+            "dangling-beam rescue matches an unstemmed head vertex to the beam end; "
+            "1.0deg covers one head half-axis (kHollowMinWidth 1.05..kHollowMaxWidth 2.05 -> "
+            "half-axis ~0.5..1.0deg) plus one column of slack; only used for single-stem "
+            "beams with no-stem heads; explicit old 1.0*deg value"
+        ),
+    },
+    "cal.mt.staff_symbols.stems.rescue_min_len_deg": {
+        "owner": "measure.staff.stems",
+        "selection_method": "geometric_derivation_from_rescue_min_length_ratio",
+        "derivation": (
+            "rescue may synthesize a partly occluded short stem; 1.5deg = 0.75 * normal "
+            "length_min_deg (2.0deg), keeping the old 1.5*deg floor for the rescue path only"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_root_area_deg2": {
+        "owner": "measure.staff.flags",
+        "selection_method": "area_normalization_from_deg17_px_floor",
+        "derivation": (
+            "old max(4px^2) raster floor at deg17 normalized by deg^2: 0.015*17^2~4.3px^2; "
+            "rejects root AA specks, true flag roots are larger"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_ink_area_deg2": {
+        "owner": "measure.staff.flags",
+        "selection_method": "area_normalization_from_deg17_px_floor",
+        "derivation": (
+            "old 12px^2 total-ink floor at deg17 normalized by deg^2: "
+            "0.042*17^2~12.1px^2 (M-74 area units); used before bay counting / hook split"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_group_area_deg2": {
+        "owner": "measure.staff.flags",
+        "selection_method": "area_normalization_from_deg17_px_floor",
+        "derivation": (
+            "old 8px^2 at deg17 normalized by deg^2: 0.028*17^2~8.1px^2; cleaned-ink and "
+            "post-split per-hook group floor"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_box_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "linear_normalization_from_deg17_px_floor",
+        "derivation": (
+            "old 4px side at deg17: 0.24*17~4.1px; applies to ROI, root and bay boxes; "
+            "2-3px raster floors remain internal"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_glyph_width_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "measured_gallery_range_margin",
+        "derivation": (
+            "gallery deg17 true flags are 17-27px wide; 0.55*17~9.4px is below true flags "
+            "and above stem AA streak (5px) / partial-beam stub (26x12); 3px floor internal"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_glyph_height_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "measured_gallery_range_margin",
+        "derivation": (
+            "gallery deg17 true flags are 22-69px high; 0.90*17~15.3px is below true flags "
+            "and above partial-beam stub (12px high); 3px floor internal"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_thickness_min_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "measured_bay_thickness_range_margin",
+        "derivation": (
+            "existing measured comment: true hook-to-hook white bay 0.33-0.42deg at deg17/30; "
+            "0.18~0.55*0.33 lower margin excludes AA seams; white/dark ratio not used"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_thickness_max_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "measured_bay_thickness_range_margin",
+        "derivation": (
+            "existing measured comment: true bay 0.33-0.42deg at deg17/30; "
+            "0.60~1.43*0.42 upper margin excludes background cavities/rest whitespace"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_mask_max_thickness_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "geometric_derivation_from_thin_line_thickness",
+        "derivation": (
+            "staff/ledger vertical raster 2-3px at deg17 -> 0.18deg; only decides which "
+            "thin horizontal lines are passable in bay white-space connectivity, no ink deletion"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.min_barrier_thickness_deg": {
+        "owner": "measure.staff.flags",
+        "selection_method": "raster_floor_normalized_to_deg",
+        "derivation": (
+            "1px raster at deg17 -> 0.0588deg, rounded to 0.06deg; combined with max(1px, ...) "
+            "so barrier thickness is measurable"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_min_area_deg2": {
+        "owner": "measure.staff.flags",
+        "selection_method": "geometric_derivation_from_bay_diameter",
+        "derivation": (
+            "minimum bay thickness 0.18deg as inscribed diameter gives pi*(0.09)^2~0.0254deg^2; "
+            "0.04deg^2 is ~1.57x that and keeps the 4px raster floor"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_max_area_fraction": {
+        "owner": "measure.staff.flags",
+        "selection_method": "geometric_derivation_from_bbox_fill",
+        "derivation": (
+            "bay area above 55% of its local bbox means most of the box is open space "
+            "(background/rest cavity), not a stroke-enclosed hook bay (old plan 3.4.1)"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_min_contact_ratio": {
+        "owner": "measure.staff.flags",
+        "selection_method": "geometric_derivation_from_contact_perimeter",
+        "derivation": (
+            "contact pixels / bbox perimeter >= 0.10 means the bay is enclosed by strokes "
+            "rather than a freestanding white region (old plan 3.4)"
+        ),
+    },
+    "cal.mt.staff_symbols.flags.bay_min_barrier_count": {
+        "owner": "measure.staff.flags",
+        "selection_method": "geometric_derivation_for_barrier_mean",
+        "derivation": (
+            "barrier thickness is the mean over contact points; at least 3 contact points "
+            "are required for a stable mean (old implementation)"
+        ),
+    },
+}
+
+
+def _seed_measure_derivation(rule: dict[str, Any]) -> None:
+    seed = MEASURE_DERIVED_SEEDS.get(str(rule.get("rule_id")))
+    if not seed:
+        return
+    if (rule.get("evidence") or {}).get("status") == "measured":
+        return
+    if not rule.get("derivation"):
+        rule["derivation"] = seed["derivation"]
+    if rule.get("owner") in (None, "", OWNER_UNASSIGNED):
+        rule["owner"] = seed["owner"]
+    if rule.get("selection_method") in (None, "", SELECTION_METHOD_UNRECORDED):
+        rule["selection_method"] = seed["selection_method"]
+
+
 def _value_fingerprint(value: Any) -> tuple[str, Any]:
     """default/unit 变更比较用的稳定指纹（数字容差、数组逐项、bool 区分）。"""
     if isinstance(value, bool):
@@ -1615,6 +1774,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         rule["repro"] = REPRO_CHECK
         rule["status"] = STATUS_BY_EVIDENCE[evidence["status"]]
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
+        _seed_measure_derivation(rule)
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
     for rule in threshold_rules + threshold_groups:
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
@@ -1684,7 +1844,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         "snapshot_date": SNAPSHOT_DATE,
         "description": (
             "C4 第一/二阶段阈值/constexpr/样本引用校准 registry（含 measure 系 "
-            "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 123 个"
+            "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 140 个"
             "可解析标量默认值）。数据/文档，不参与判定；阈值数值与算法未改动。"
             "机器校验：tools/check_calibration_registry.py。"
             "CAL-1 C4 证据准入（不依赖 C1）：--strict-evidence（health）按 "
@@ -1923,7 +2083,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("### 2.2 measure 阈值结构（C4 第二阶段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}` 的 4 个阈值型结构——`AuditOptions`（根级 1 标量，单键成组）、"
-        "`StaffSymbolOptions`（8 嵌套组 / 93 字段）、`RestThresholds`（global 1 组 / 9 字段）、"
+        "`StaffSymbolOptions`（8 嵌套组 / 110 字段）、`RestThresholds`（global 1 组 / 9 字段）、"
         "`MeasureThresholds`（4 组 / 20 字段）。解析规则：4 空格嵌套 `struct Group {` 内 8 空格 "
         "`type key{value};` 标量字段；根级 4 空格标量单键成组；只解析 `double/int/bool` 默认值"
         "（`{...}` 内字面量），不执行 C++ 表达式。")
@@ -1936,7 +2096,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "占比）。仍无依据的 `compact_templates`（bool 开关）与 `precision_min` 记 `unrecorded`。")
     add("")
     add("配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取"
-        "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 114 键为结构"
+        "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 131 键为结构"
         "默认值，当前不由 TOML 覆盖。`load_rest_options` 还支持 `[measure.rests.types.<kind>]`，"
         "但本阶段未登记 types 位置值（§5.5）。")
     add("")
@@ -1977,7 +2137,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"（+{ce['api_only']['occurrences']} constexpr、+{samples['api_only_lines']} 样本引用），"
         "故为 " + f"{ce['occurrences']}/{samples['lines']}；thresholds 沿用 "
         "`check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5"
-        "（4 结构 / 14 组 / 123 字段），不混入 114/8。")
+        "（4 结构 / 14 组 / 140 字段），不混入 114/8。")
     add("")
     add("## 3. 字段与状态")
     add("")
@@ -2032,7 +2192,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         lines.extend(_table(["rule_id", "key", "default", "unit", "config_key", "source", "说明"],
                             rows))
         add("")
-    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 123 字段）")
+    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 140 字段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 "
         "`[measure.rests]` 配置键；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5）。"

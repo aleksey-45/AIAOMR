@@ -401,6 +401,10 @@ struct StaffSymbolOptions {
         double attach_gap_deg{0.45};   // 带中心到符头椭圆顶点的最大 x 距离
         // 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。
         double gap_deg{0.15};
+        // 悬空单 stem 梁救援（synthesize_dangling_beam_stems）：候选符头顶点到梁端的 x 容差。
+        double rescue_x_tol_deg{1.0};
+        // 救援补干最小纵向长度（允许半遮挡短干）；默认 0.75×length_min_deg。
+        double rescue_min_len_deg{1.5};
         bool operator==(const Stems&) const = default;
     } stems;
 
@@ -419,9 +423,12 @@ struct StaffSymbolOptions {
         double thickness_min_ratio{1.5}; // 梁厚/符干宽下限；只卡“梁比符干还薄”
         double max_stack_gap_deg{0.6};   // 同一 stem 柱上相邻梁层之间允许的最大间隙
         int max_layers{3};               // 最多梁层数；pair 扫描与层计数/灰度补层共用
-        // 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, 0.25deg) 且跳过 y 门。
+        // 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, orphan_tol_deg) 且跳过 y 门。
         double attach_tol_deg{0.15};
         double attach_band_deg{0.50}; // 非源 stem 自由端到梁中心线的 y 容差
+        // 源 stem x 容差下限 + 无主 band 的源 stem 救援容差；0.25deg≈4.25px@deg17，
+        // 对应梁墨从符干右侧起画、x0 右移约 3–4px（pair.cpp assign_stems）。
+        double orphan_tol_deg{0.25};
         // 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。
         double max_pair_gap_deg{15.0};
         // 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。
@@ -442,12 +449,27 @@ struct StaffSymbolOptions {
     } beams;
 
     // 符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。
-    // 注意：下面两个只是 ROI 搜索边界，不是符尾尺寸/接受阈值；接受常量见 flag_internal.hpp、
-    // flag_scan.cpp（最小宽高/面积等）与 flag_bays.cpp（bay/barrier 厚度等）。
+    // max_len/max_width 是 ROI 搜索边界；其余是接受阈值（原 flag_internal/scan/bays 的
+    // constexpr/字面量迁入）。机械光栅 floor、根搜索 pad、bay margin、barrier 半径、细横线
+    // run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。
     // 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
     struct Flags {
         double max_len_deg{4.0};   // ROI：从 stem 自由端向符头方向的最大纵向长度
         double max_width_deg{1.5}; // ROI：从 stem 右侧向外的最大横向宽度
+        double min_root_area_deg2{0.015};        // 根部连通块面积下限（0.015×17²≈4.3px²）
+        double min_ink_area_deg2{0.042};         // 拆钩总墨量 / bay 计数入口面积下限
+        double min_group_area_deg2{0.028};       // 清理谱线后总墨量 / 拆钩后每组墨量下限
+        double min_box_deg{0.24};                // ROI/根块/bay 最小边长（0.24×17≈4.1px）
+        double min_glyph_width_deg{0.55};        // 符尾清理后 bbox 最小宽
+        double min_glyph_height_deg{0.90};       // 符尾清理后 bbox 最小高
+        double bay_thickness_min_deg{0.18};      // 钩间白区厚度下限
+        double bay_thickness_max_deg{0.60};      // 钩间白区厚度上限
+        double bay_mask_max_thickness_deg{0.18}; // bay 屏障中可穿越细横线厚度上限
+        double min_barrier_thickness_deg{0.06};  // bay 围栏厚度下限
+        double bay_min_area_deg2{0.04};          // bay 面积下限
+        double bay_max_area_fraction{0.55};      // bay 面积 / bbox 上限
+        double bay_min_contact_ratio{0.10};      // 接触像素 / 周长下限
+        int bay_min_barrier_count{3};            // 围栏厚度均值的接触点数量下限
         bool operator==(const Flags&) const = default;
     } flags;
 

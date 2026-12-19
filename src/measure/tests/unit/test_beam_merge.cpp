@@ -1,4 +1,5 @@
 // 梁厚回归：谱线采样污染下的厚梁厚度自适应、单样本厚梁不被 ratio 上限拒、灰度谷双梁分层。
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -159,8 +160,10 @@ TEST_CASE("beam: 灰度谷把粘连双梁读成 2 层", "[measure][staff][beam]"
     }
 }
 
-// Beams::max_layers 必须真正约束 pair 扫描：分离双梁（两条 5px 梁、8px 间隙）默认 options 得到
-// 每对 2 层；max_layers=1 时第二个 run 不再进入层列，只剩 1 层；max_layers=0 不产出候选。
+// Beams::max_layers 必须真正约束 pair 扫描：4 层分离梁（每层 5px、层间 5px 空白）在默认 options
+// 下只扫到默认 3 层（3 bands）；max_layers=4 时第 4 层也进入层列（4 bands）；max_layers=1 时
+// 只剩 1 层；max_layers=0 与负值（按 0 处理）不产出候选。
+// 层间距取 5px：4 层末行 y=74 仍在 deg17 的 scan_max=37px 扫描窗口内。
 // 走二值入口（ink_float 为空），gray_profile_layers 直接返回 0，不会用灰度补层掩盖上限。
 TEST_CASE("beam: Beams::max_layers 限制 pair 扫描层数", "[measure][staff][beam]") {
     ThickCanvas canvas;
@@ -168,9 +171,9 @@ TEST_CASE("beam: Beams::max_layers 限制 pair 扫描层数", "[measure][staff][
     constexpr int kStemRight = 240;
     constexpr int kTop = 40;
     constexpr int kBeamThickness = 5;
-    constexpr int kLayerGap = 8; // 两层梁之间的空白行数
+    constexpr int kLayerGap = 5; // 两层梁之间的空白行数
     constexpr double kDeg = 17.0;
-    for (int layer = 0; layer < 2; ++layer) {
+    for (int layer = 0; layer < 4; ++layer) {
         const int top = kTop + layer * (kBeamThickness + kLayerGap);
         for (int x = kStemLeft; x <= kStemRight; ++x) {
             for (int y = top; y < top + kBeamThickness; ++y) {
@@ -194,13 +197,28 @@ TEST_CASE("beam: Beams::max_layers 限制 pair 扫描层数", "[measure][staff][
         detail::detect_beams(binary, kDeg, std::vector<float>{}, stems, options, beams);
         return beams;
     };
+    auto layers_of = [](const std::vector<measure::BeamMark>& beams) {
+        std::vector<int> layers;
+        layers.reserve(beams.size());
+        for (const measure::BeamMark& beam : beams) {
+            layers.push_back(beam.layer);
+        }
+        std::sort(layers.begin(), layers.end());
+        return layers;
+    };
 
     const std::vector<measure::BeamMark> default_beams = run(measure::StaffSymbolOptions::Beams{});
-    REQUIRE(default_beams.size() == 2);
-    CHECK(default_beams[0].layer == 1);
-    CHECK(default_beams[1].layer == 2);
+    CHECK(layers_of(default_beams) == std::vector<int>{1, 2, 3});
     for (const measure::Stem& stem : stems) {
-        CHECK(stem.beam_layers == 2);
+        CHECK(stem.beam_layers == 3);
+    }
+
+    measure::StaffSymbolOptions::Beams four_layers;
+    four_layers.max_layers = 4;
+    const std::vector<measure::BeamMark> four_beams = run(four_layers);
+    CHECK(layers_of(four_beams) == std::vector<int>{1, 2, 3, 4});
+    for (const measure::Stem& stem : stems) {
+        CHECK(stem.beam_layers == 4);
     }
 
     measure::StaffSymbolOptions::Beams one_layer;
@@ -212,11 +230,13 @@ TEST_CASE("beam: Beams::max_layers 限制 pair 扫描层数", "[measure][staff][
         CHECK(stem.beam_layers == 1);
     }
 
-    measure::StaffSymbolOptions::Beams zero_layers;
-    zero_layers.max_layers = 0;
-    const std::vector<measure::BeamMark> zero_beams = run(zero_layers);
-    CHECK(zero_beams.empty());
-    for (const measure::Stem& stem : stems) {
-        CHECK(stem.beam_layers == 0);
+    for (const int max_layers : {0, -1}) {
+        measure::StaffSymbolOptions::Beams no_layers;
+        no_layers.max_layers = max_layers;
+        const std::vector<measure::BeamMark> no_beams = run(no_layers);
+        CHECK(no_beams.empty());
+        for (const measure::Stem& stem : stems) {
+            CHECK(stem.beam_layers == 0);
+        }
     }
 }

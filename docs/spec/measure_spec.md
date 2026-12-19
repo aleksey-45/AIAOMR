@@ -450,16 +450,17 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 `rest.override.tab_unavailable`→`rest.check.tab_unavailable`；trace `rescue_kind`→`check_kind`；
 schema_version 1→2；`ablation_disabled` reason 已随开关删除。
 
-### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C / Wave 3-C，2026-12-19）
+### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C / Wave 3-C / Wave 4-F，2026-12-19）
 
 逐项默认值/来源行号见 `docs/spec/measure_parameters.md` §4–§6；这里固定职责边界。Wave 1
-范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并，不改默认阈值；
-Wave 2 已完成 `Stems::aspect_min` 删除（W2-A）与 stem 宽统一夹取（W2-B；10 个 dev 单元
-A/B 输出一致）；Wave 3 已完成 `Beams::thickness_cv_max` 删除（10 个 dev 单元 A/B 与 Wave 2
-candidate 对比一致）。其余消融（coverage 门、`thickness_min_ratio`/adaptive 双源等）与
-符尾阈值参数化尚未做。
+范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并；Wave 2 完成
+`Stems::aspect_min` 删除（W2-A）与 stem 宽统一夹取（W2-B；10 个 dev 单元 A/B 输出一致）；
+Wave 3 完成 `Beams::thickness_cv_max` 删除（10 个 dev 单元 A/B 与 Wave 2 candidate 一致）。
+Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 接受阈值显式化
+（10 个 dev 单元 A/B 输出一致）；coverage 门、`thickness_min_ratio`/adaptive 双源等 A/B
+消融仍在进行，本段不预设结论。
 
-- **符干（`Stems`，9 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
+- **符干（`Stems`，11 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
   `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
   `width_max_deg`/`length_min_deg` 是带形尺寸门；`ink_coverage_min` 是沿途暗行覆盖率。
   `drift_max_deg` 是各列相对 core（最长）列的自由端 y 差（不是 x 漂移）；`attach_gap_deg` 是带中心到
@@ -470,13 +471,20 @@ candidate 对比一致）。其余消融（coverage 门、`thickness_min_ratio`/
   （`stems_marks.cpp` 调用处再转 `float`）。Wave 2-A 已删除 `aspect_min`：默认
   `length_min_deg`/`width_max_deg` 下该长宽比门在常规谱表尺度被长度/宽度门隐含（仅极小
   deg 的 1px 取整边缘可能独立生效），仓库内无调用方覆写；10 个 dev 单元 A/B 输出一致后删除。
-- **横梁（`Beams`，21 项）**：
+  `rescue_x_tol_deg`/`rescue_min_len_deg`（Wave 4，1.0/1.5deg）只用于
+  `synthesize_dangling_beam_stems`：候选符头顶点到梁端 x 容差与救援补干最小纵向长度
+  （默认 0.75×`length_min_deg`）；3px 机械框宽与 `confidence=0.5` 仍留内部、不参与判定，
+  合成 stem 的 `beam_layers=max(1, beam.layer)` 不变、因此不进入符尾扫描。
+- **横梁（`Beams`，22 项）**：
   - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
     首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
     `min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距上下限；后者在 ≥2 个间距样本时被 adaptive
     按 `max(option×deg, 1.5×中位 stem 间距)`（px）放大；`attach_tol_deg` 是非源 stem 的
-    x 认领容差，源 stem 用 `max(attach_tol_deg, 0.25deg)` 且跳过 y 门；`attach_band_deg`
-    只约束非源 stem 自由端到梁中心线的 y 差（无 stem 的孤立带另按源 stem 0.25deg 救援）。
+    x 认领容差；`attach_band_deg` 只约束非源 stem 自由端到梁中心线的 y 差。`orphan_tol_deg`
+    （Wave 4，0.25deg）是源 stem x 容差下限与孤儿带救援半径：源 stem 用
+    `max(attach_tol_deg, orphan_tol_deg)` 且跳过 y 门，无 stem 的孤立带按源 stem
+    `orphan_tol_deg` 救援；对应梁墨 x0 相对 stem 中心右移约 3–4px（deg17≈0.18–0.24deg，
+    0.25deg≈4.25px），默认与旧隐藏常量一致。
   - 尺寸/厚度：`min_width_deg` 只卡第一层（逐 stem 首层计数）宽度；`min_layer_width_deg` 同时是
     `build_band` 默认最小宽度、后续层（layer>0）宽度下限；≥2 个间距样本时 adaptive 可按
     0.5×中位 stem 间距缩小（至少 2px），并参与 `merge_bands` 重新成带；`max_column_gap_deg` 是 pair 分列与 merge 的
@@ -496,29 +504,46 @@ candidate 对比一致）。其余消融（coverage 门、`thickness_min_ratio`/
   - 覆盖率：`min_column_coverage` 判单列达标，`min_column_fraction` 判达标列占比（不足则
     整体 coverage=0），`min_ink_coverage` 是 `build_band` 的 polygon 整体覆盖率下限；三道门
     在 `polygon_ink_coverage`/`build_band` 串联，均保留。
-- **符尾（`Flags`，2 项）**：`max_len_deg`/`max_width_deg` 只是 ROI 搜索边界（从 stem 自由端
-  向符头方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px），不是符尾尺寸/接受
-  阈值，`Flags` 不新增字段。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：
-  `beam_layers > 0` 先清零 `flag_hooks` 并跳过，`< 0`（未知）置 `-1` 并跳过。接受常量按阶段
-  分布（长度/面积按 deg/deg² 归一，另有少量比例与 1–3px 光栅下限，不进 `StaffSymbolOptions`）：
-  - `flag_internal.hpp`（共享常量）：`kMinInkAreaDeg2=0.042deg²`（bay 计数/拆钩墨量下限）、
-    `kMinGroupAreaDeg2=0.028deg²`（清理谱线后墨量下限、拆钩后各钩最小墨量）、
-    `kMinBoxDeg=0.24deg`（ROI/连通块/bay 框最小边长）、`kBayMaxThicknessDeg=0.18deg`
-    （bay 屏障中可穿越的细横谱线厚度上限）、`kMinBarrierThicknessDeg=0.06deg`
-    （bay 围栏厚度下限）。
-  - `flag_scan.cpp`（根连通块提取/接受）：`kFlagMinAreaDeg2=0.015deg²`（根块面积下限）、
-    清理谱线后 bbox `宽 ≥ max(3px, 0.55deg)`、`高 ≥ max(3px, 0.90deg)`；根部搜索带
-    `0.8deg`（至少 3px）；`hook_count = clamp(1 + bays, 1, 3)`。
-  - `flag_bays.cpp`（bay 计数/厚度门）：白区厚度 `[0.18, 0.60]deg`、围栏厚
-    `≥ max(1px, 0.06deg)`、bay 面积 `[max(4px, 0.04deg²), 0.55×bbox]`、接触率
-    `contact/perimeter ≥ 0.10` 且 `barrier_count ≥ 3`（接触湾像素数）；仅封闭洞或右侧开口湾
-    算 bay，最多计 2 个 bay。
-  后续是否把稳定子集纳入 `Flags`，需先补正负样本分布/owner/selection（Wave 2 未做项）。
-- **内部救援常量（不在 options）**：`synthesize_dangling_beam_stems` 处理只挂 1 根 stem 的
-  梁端，若另一端 `x_tol=1.0deg` 内存在无符干符头的同向顶点且 `dy ≥ min_len=1.5deg`，补一根
-  3px 宽 stem（`confidence=0.5`、`beam_layers=max(1, beam.layer)`，因此不会进入符尾扫描）；
-  这些值保持内部救援路径，不塞进 `Stems`/`Flags`，是否参数化留待后续按 V 低对比样例的
-  measured 依据评估。
+- **符尾（`Flags`，16 项）**：2 项 ROI（`max_len_deg`/`max_width_deg`，从 stem 自由端向符头
+  方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px）+ 14 项接受阈值；`Flags`
+  不再只是 ROI。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：`beam_layers > 0`
+  先清零 `flag_hooks` 并跳过，`< 0`（未知）置 `-1` 并跳过。14 项为（Wave 4-C，原
+  `flag_internal.hpp`/`flag_scan.cpp`/`flag_bays.cpp` 的 8 个 constexpr 与字面量迁入，默认
+  逐项不变）：
+  - 墨量/尺寸：`min_root_area_deg2=0.015`（根连通块）、`min_ink_area_deg2=0.042`（拆钩总墨量 /
+    bay 入口）、`min_group_area_deg2=0.028`（清理后总墨量/每组）、`min_box_deg=0.24`
+    （ROI/根块/bay 最小边）、`min_glyph_width_deg=0.55`、`min_glyph_height_deg=0.90`
+    （清理后符尾 bbox 最小宽/高，替换旧 `0.55/0.90` 字面量，避免与 ROI `max_width_deg` 混淆）。
+  - bay 白区：`bay_thickness_min_deg=0.18`、`bay_thickness_max_deg=0.60`、
+    `min_barrier_thickness_deg=0.06`、`bay_min_area_deg2=0.04`、`bay_max_area_fraction=0.55`、
+    `bay_min_contact_ratio=0.10`、`bay_min_barrier_count=3`；
+    `bay_mask_max_thickness_deg=0.18` 决定白区连通性里可穿越的细横线（staff/ledger）厚度上限，
+    只影响 bay 屏障 mask、不删真实笔画。
+  - derivation（C4 derived；owner=`measure.staff.flags`；selection/derivation 逐项登记在
+    registry）：面积/边长四项是旧 deg=17 像素等效 4/12/8/4px 按 deg²/deg 归一
+    （`0.015×17²≈4.3`、`0.042×17²≈12.1`、`0.028×17²≈8.1`、`0.24×17≈4.1px`）；
+    `min_glyph_width/height_deg` 取 gallery deg17 真符尾 17–27×22–69px 的下方留边
+    （`0.55×17≈9.4`、`0.90×17≈15.3`），高于 stem AA 细条 5px 与 partial 梁 stub 高 12px；
+    `bay_thickness_min/max_deg` 由既有实测真白区 0.33–0.42deg 取 `0.18≈0.55×0.33`/
+    `0.60≈1.43×0.42`；`bay_min_area_deg2` 由最小白区厚度 0.18deg 的等圆面积
+    `π(0.09)²≈0.0254deg²` 取 `0.04≈1.57×`；`bay_mask_max_thickness_deg` 依据旧
+    `flag_bay_plan §3.2` 细横线 2–3px；`min_barrier_thickness_deg` 由 1px@deg17≈0.0588deg；
+    `bay_max_area_fraction`/`bay_min_contact_ratio`/`bay_min_barrier_count` 为旧
+    `flag_bay_plan §3.4/§3.4.1` 的面积/接触/均值可测性下限。均为几何/既有注释推导，未编造
+    measured 分布。selection_method 逐项为：前三项
+    `area_normalization_from_deg17_px_floor`、`min_box_deg` 为
+    `linear_normalization_from_deg17_px_floor`、glyph 宽/高为 `measured_gallery_range_margin`、
+    bay 厚 min/max 为 `measured_bay_thickness_range_margin`、`bay_mask_max_thickness_deg` 为
+    `geometric_derivation_from_thin_line_thickness`、`min_barrier_thickness_deg` 为
+    `raster_floor_normalized_to_deg`、`bay_min_area_deg2`/`bay_max_area_fraction`/
+    `bay_min_contact_ratio`/`bay_min_barrier_count` 为
+    `geometric_derivation_from_bay_diameter`/`..._from_bbox_fill`/`..._from_contact_perimeter`/
+    `geometric_derivation_for_barrier_mean`。
+  - 旧 8 个命名常量（`kMinInkAreaDeg2`/`kMinGroupAreaDeg2`/`kMinBoxDeg`/`kBayMaxThicknessDeg`/
+    `kMinBarrierThicknessDeg`/`kFlagMinAreaDeg2`/`kBayThicknessMinDeg`/`kBayThicknessMaxDeg`）
+    与旧字面量已删除。机械量仍留内部：root 搜索 pad 0.8deg（≥3px）、bay margin 0.15deg、
+    barrier radius 3px、细横线 run≥max(6, 2/3×bbox宽)、1–4px 光栅 floor（含 `min_glyph` 3px）、
+    `hook_count` clamp(1..3)、最多 2 个 bay。
 
 ## 5. 导出与审核
 
@@ -768,12 +793,12 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
-也不做“只接一半”的 half-config。C4 registry 已登记其中 123 个可解析字段（`RestThresholds::types`
+也不做“只接一半”的 half-config。C4 registry 已登记其中 140 个可解析字段（`RestThresholds::types`
 84 个位置为 `out_of_scope`）。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|
-| `StaffSymbolOptions` | 8 组 / 93 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 93 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
+| `StaffSymbolOptions` | 8 组 / 110 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 110 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
 | `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
 | `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
 | `RestThresholds::types` | 7 类 × 12 = 84 | 可选 `[measure.rests.types.<kind>]` 由 `load_rest_options` 读取；`configs/measure.toml` 不写默认键（缺省 = `RestTypeSpec` 默认值）；C4 registry 记为 `out_of_scope` |
