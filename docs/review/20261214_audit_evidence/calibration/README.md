@@ -7,13 +7,15 @@
 > 观测，不是准入门（`--strict` 不接入 health、不作前置）。C3 通过只作回归、不能冒充泛化；
 > C4 证据、OOD/LOO、删规则等各自补齐所需证据，工程可继续。
 
-> **C4 台账更新（2026-12-18，wave 3 后）**：constexpr 同语义共享去重 4 条、3 条机械/布局量
+> **C4 台账更新（2026-12-19，wave 4 后）**：constexpr 同语义共享去重 4 条、3 条机械/布局量
 > 移入豁免；46 条 `unrecorded` 全部定单位（新增 `luma8`/`chroma8`/`luma8^2`/`bool`）；`kMaxLineShiftPx`
 > 迁移为等价的 deg 表达，其余 px 中 15 条归 `pipeline_support`、1 条仍为 decision px。wave 1 删除
 > `kLineClusterGap`（改由观测线厚中位数），3 条线数/缺失带上限改格式派生，2 条换算/量化量转格式不变量，
 > 新增校准参数 0。wave 2 将 15 条 px 支持常量移入机械像素/运营豁免；wave 3 把最后 1 条 decision px 改为纯
-> 0.10×measured_width（px 规则 0、px 豁免 19、总 px 19；px 清单 74 条/legacy 59 仍保留）。当前 registry 414 条
-> （decision 352 / pipeline_support 62）、calibrated 2 / comment 21 / uncalibrated 391、412 缺 measured；
+> 0.10×measured_width（px 规则 0、px 豁免 19、总 px 19；px 清单 74 条/legacy 59 仍保留）；wave 4 删除
+> `kLinePixelFraction=0.35` 与 `kContentBlankRun=6`，线行门改为整帧观测峰值 × `kLineRowPeakFraction=0.5`
+> （derived 1 条），内容块顶改为至多一档观测线距前导空白 + 块内首空行（无新校准常量）。当前 registry 413 条
+> （decision 352 / pipeline_support 61）、calibrated 2 / comment 21 / uncalibrated 390、derived 1、411 缺 measured；
 > manifest 经 `--freeze` 下调。本目录 §CAL-1 的
 > 444/420/61 等数字为当时历史记录；当前口径见 `docs/spec/calibration_registry.md` 与
 > `docs/plan/20261217_remaining_items.md`。

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-18。
+给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-19。
 
 ## 0. 简介与必读
 
@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：最终 exe `6e0b32b5…` 下 109/109 → `exit≠0=0`、崩溃 0、gate 0；dev measure 80/80 F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门全修、0 回归；多尺度 core 66/66 通过、full 156 154/156（余 `dpi-150×0.70`、`dpi-200×0.70` 低 DPI 两格）。**C3/网格只作 dev/回归，不是泛化。**
-- C4：**414 条**（decision 352 / pipeline_support 62；calibrated 2/comment 21/uncalibrated 391；unrecorded unit 0；**px 规则 0 + px 豁免 19**）；px 清单 legacy 59 仍跟踪；health 用 `--strict-evidence`；15 条 px 支持常量已移入机械像素/运营豁免，最后的 1.3px 决策下限已改为 0.10×头宽。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS/C4 单位-px 清理）完成；C++ **594 cases/20,468 assertions**、pytest **483 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
+- C4：**413 条**（decision 352 / pipeline_support 61；calibrated 2/comment 21/uncalibrated 390；unrecorded unit 0；**px 规则 0 + px 豁免 19**）；px 清单 legacy 59 仍跟踪；health 用 `--strict-evidence`；15 条 px 支持常量已移入机械像素/运营豁免，最后的 1.3px 决策下限已改为 0.10×头宽。seam 行投影：`kLinePixelFraction=0.35` 删除，改为整帧观测行墨迹峰值 × `kLineRowPeakFraction=0.5`（derived 1 条）；`kContentBlankRun=6` 删除，改为跳过至多一档观测线距的前导空白、内容块内首个空行即停（无新增校准规则）。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS/C4 单位-px 清理）完成；C++ **596 cases/20,476 assertions**、pytest **483 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
 
 ### 1.3 文档与工具
 

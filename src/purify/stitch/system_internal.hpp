@@ -156,8 +156,8 @@ common::Image crop_band_image(const common::Image& image, const SystemBand& band
 // 按系统带裁出整页宽的掩码；尺寸不匹配时返回空白掩码。
 Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width);
 
-// [y0, y1) 行区间里的谱线中心：暗像素占宽 >= 35% 的行先按连续段成线，线内小断口容差
-// 由观测到的典型线行厚度导出。P2.5 跨帧合并用线网格对齐；不做灰度相关，只依赖行投影。
+// [y0, y1) 行区间里的谱线中心：行墨迹 >= 整帧观测峰值 × 0.5 的行先按连续段成线，线内小
+// 断口容差由观测到的典型线行厚度导出。P2.5 跨帧合并用线网格对齐；不做灰度相关，只依赖行投影。
 std::vector<int> line_centers(const GrayImage& gray, int y0, int y1);
 
 // [y0, y1) 行区间里的竖线（小节线）x：列内暗像素（<170）占该区间行数 >= 85% 的列按连续
@@ -165,11 +165,12 @@ std::vector<int> line_centers(const GrayImage& gray, int y0, int y1);
 // 完整度（小节线数/左右端覆盖）共用同一证据；y0/y1 由调用方按各自窗口显式给出。
 std::vector<int> barline_centers(const GrayImage& gray, int y0, int y1);
 
-// 从 [lo, hi) 行区间向上找内容块起点：hi 为内容块底部（不含），遇到连续 blank_run 行
-// 无墨迹即停。返回内容块首行；没有内容时返回 hi。
-int find_content_top(const GrayImage& gray, int lo, int hi);
+// 从 [lo, hi) 行区间向上找内容块起点：hi 为内容块底部（不含）。先跳过最多一档观测线距
+// staff_spacing（deg）的前导空白（号行与首线之间的行内留白）；进入内容块后遇到首个空行
+// 即停。返回内容块首行；没有内容时返回 hi。
+int find_content_top(const GrayImage& gray, int lo, int hi, double staff_spacing);
 
-// 行内“线行”计数（暗像素占宽比例 >= 0.35）；用于合并带上部缺失带的 staff 线数校验。
+// 行内“线行”计数（行墨迹 >= 整帧观测峰值 × 0.5）；用于合并带上部缺失带的 staff 线数校验。
 int count_line_rows(const GrayImage& gray, int y0, int y1);
 
 // 旧顺序拼接（P2.5 跨帧半系统合并、相邻带去重）主流程；row mode 检测不到完整行时回退到它。

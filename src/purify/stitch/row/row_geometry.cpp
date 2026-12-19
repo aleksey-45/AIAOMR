@@ -248,7 +248,8 @@ std::optional<RowCandidate> plan_partial_merge(const std::vector<FrameBands>& fr
     }
     // 上帧行顶：从 first_line 往上找号行内容块顶（不越过上一条系统带底）。
     const int previous_bound = upper_band > 0 ? frames[upper_frame].bands[upper_band - 1].y1 : 0;
-    const int upper_y0 = find_content_top(upper_gray, previous_bound, upper_band_data.first_line);
+    const int upper_y0 = find_content_top(upper_gray, previous_bound, upper_band_data.first_line,
+                                          prior.staff_spacing);
     if (upper_y0 < 0 || upper_y0 >= upper_band_data.first_line) {
         return std::nullopt;
     }
