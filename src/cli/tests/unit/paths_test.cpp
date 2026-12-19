@@ -239,7 +239,8 @@ TEST_CASE("P0-1: review 清理只删受控根下的单元，危险目标不删�
 
 // --------------------------- P0-12：provider / stub-path 参数校验 ---------------------------
 // 校验逻辑在 options.hpp 的 header-only helper 里，run_command 在 config 加载后、review 清理/
-// 读图前调用；这里验证 helper 语义（拒绝 → fail_bad_arguments → exit 3 已有 P0-11 测试覆盖）。
+// 读图前调用；这里验证 helper 语义（拒绝 → fail_bad_arguments）。坏参数 → exit 3 的真实
+// CLI 路径当前没有自动化测试，helper 语义是唯一覆盖。
 
 TEST_CASE("P0-12: provider/stub-path 校验（--class 不跳过；CLI 覆盖 config）") {
     std::string error;

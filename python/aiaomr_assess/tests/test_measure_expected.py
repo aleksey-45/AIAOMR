@@ -28,15 +28,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("unit, cls, cells", UNITS)
-def test_measure_expected_matches_truth(unit: str, cls: str, cells: int) -> None:
-    expected = measure_expected_loader.load_measure_expected(unit_path(unit, cls))
-    assert expected is not None
-    errors = measure_expected_loader.validate_measure_expected(expected, load_truth(unit, cls))
-    assert errors == []
-    assert len(measure_expected_loader.expected_cells(expected)) == cells
-
-
 def test_measure_expected_rejects_broken_beats() -> None:
     expected = measure_expected_loader.load_measure_expected(unit_path("kletka", "P"))
     assert expected is not None

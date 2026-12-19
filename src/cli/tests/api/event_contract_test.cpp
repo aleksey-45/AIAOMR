@@ -215,37 +215,3 @@ TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events
         CHECK(errors[1]["operation"] == "copy");
     }
 }
-
-TEST_CASE("A10: 退出码表 0/1/2/3 与错误码映射", "[cli][exit_code]") {
-    using common::ErrorCode;
-    using namespace aiaomr::cli;
-    CHECK(kExitCodeOk == 0);
-    CHECK(kExitCodeRuntime == 1);
-    CHECK(kExitCodeWriteOrTool == 2);
-    CHECK(kExitCodeBadArguments == 3);
-    // 运行期错误：写出/工具失败为 2，其余输入/处理/配置错误为 1。
-    const std::pair<ErrorCode, int> table[] = {
-        {ErrorCode::kInputError, kExitCodeRuntime},
-        {ErrorCode::kProcessingError, kExitCodeRuntime},
-        {ErrorCode::kImageInvalid, kExitCodeRuntime},
-        {ErrorCode::kVlmUnavailable, kExitCodeRuntime},
-        {ErrorCode::kVlmSchema, kExitCodeRuntime},
-        {ErrorCode::kLowConfidence, kExitCodeRuntime},
-        {ErrorCode::kPurifyFailed, kExitCodeRuntime},
-        {ErrorCode::kSkeletonFailed, kExitCodeRuntime},
-        {ErrorCode::kMeasureFailed, kExitCodeRuntime},
-        {ErrorCode::kConfigError, kExitCodeRuntime},
-        {ErrorCode::kToolError, kExitCodeWriteOrTool},
-        {ErrorCode::kWriteFailed, kExitCodeWriteOrTool},
-    };
-    for (const auto& [error_code, expected] : table) {
-        INFO(common::error_code_name(error_code));
-        CHECK(exit_code_for(common::make_error(error_code, "x")) == expected);
-    }
-    // CLI11 解析错误：help/version(0) 保持 0，其余（缺必填/未知选项/转换失败等）统一 3。
-    CHECK(exit_code_for_cli_parse(0) == kExitCodeOk);
-    for (const int cli11_code : {100, 105, 106, 107, 109, 113, 114}) {
-        INFO(cli11_code);
-        CHECK(exit_code_for_cli_parse(cli11_code) == kExitCodeBadArguments);
-    }
-}

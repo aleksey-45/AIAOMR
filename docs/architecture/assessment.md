@@ -152,7 +152,7 @@ assessment/thresholds.toml                # 指标默认门
   `run_cli_matrix.py`（仅 4 case、无入库 baseline；CLI 回归由 `aiaomr_cli_tests` 覆盖）、
   `gallery_time_sig_check.py`（一次性 gallery 拍号检查，已由 P0-3 金丝雀/测试覆盖）；
   历史 `docs/plan`、`docs/review` 中的相关记录保留为当时记录。
-- 已删除（2026-12-19，TEST-DELETE，三轮；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
+- 已删除（2026-12-19，TEST-DELETE，三轮大扫 + 小范围收尾；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
   - **第一轮**：C++ **594→566 cases / 20,468→20,102 assertions**；整文件删除 `purify_v_rotation_test.cpp`
     （依赖不入库 V 语料、干净 checkout 全 SKIP）、`system_merge_cut_plan_test.cpp`（含全仓不存在
     `cut_plan_mismatch` 的恒真断言/重复页序）、`src/measure/tests/diagnostics/tab_assessment_test.cpp`
@@ -194,9 +194,16 @@ assessment/thresholds.toml                # 指标默认门
     `tools/assessment/protocols/tests/**`（协议自测 29 例），以及 assessment 包内 13 个整测试文件
     （harness/stitch/audit truth、tie arcs、reach 数据自检、trace、thresholds、exe 选择、event helper、
     review inspect/index/report 文案等）和约 90 个低价值 CASE；第三轮再删 `test_expected.py` 整文件与
-    48 个 fixture 自检/参数化/重复/记录型 CASE（112→64，14 个文件）。最终保留：score/gate、CLI 安全与门控、
-    C6 报告主链、staff/rest/measure/skeleton 核心行为。
-  - 最终：C++ **223 cases / 14,215 assertions**、pytest **64 passed**、health **7/7** 全过；未改生产
+    48 个 fixture 自检/参数化/重复/记录型 CASE（112→64，14 个文件）；收尾再删 2 个高置信度 case
+    （`test_measure_expected_matches_truth`、`test_perfect_rest_metrics_gated`）并补 `test_thresholds.py`
+    2 例（缺失/坏 TOML、缺键/坏类型 fail-loud），最终 15 个文件 / 64 cases：score/gate、CLI 安全与门控、
+    C6 报告主链、staff/rest/measure/skeleton 核心行为、阈值加载。
+  - **小范围收尾（只删高置信度 + 补最小回归）**：C++ 删 5 个高置信度 case（`test_staff_fixture` 的
+    skeleton truth 元数据自检、`test_cells` 整文件旧键 dump 结构、`event_contract` 退出码常量表、
+    `serialize` 与 `dump` 重复字段、`prompt` sha 快照）；补回 writer 非法头部 `E_WRITE` 不落盘 1 例、
+    staff 音高调号/还原号/加线/未知谱号 1 例、`locate_fret` 最低把位 1 例。C++ 223→**221 cases**、
+    14,215→**13,948 assertions**；同步 `paths_test` 注释（exit 3 真实路径暂无自动化覆盖）。
+  - 最终：C++ **221 cases / 13,948 assertions**、pytest **64 passed**、health **7/7** 全过；未改生产
     C++ 判定/阈值/输出（`src` 非测试仅删诊断 CMake target + 注释）。历史 `docs/plan`/`docs/review` 中
     旧命令与旧计数保留为当时记录。
 
@@ -1358,7 +1365,7 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
   F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门（17 cells）全修、92 保持
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
-- **测试/门禁**：C++ 223 cases / 14,215 assertions 全过；pytest 64 passed/0 skipped；health 7/7
+- **测试/门禁**：C++ 221 cases / 13,948 assertions 全过；pytest 64 passed/0 skipped；health 7/7
   （2026-12-19 删除测试/Python 瘦身后；删除清单见 §2）。
   C4 registry wave 3 后 `--strict-evidence` 通过（414 条：decision 352 / pipeline_support 62；
   calibrated 2/comment 21/uncalibrated 391；unrecorded 0；px 规则 0 + 豁免 19；px legacy 59）；

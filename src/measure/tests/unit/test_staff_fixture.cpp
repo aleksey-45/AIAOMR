@@ -287,39 +287,6 @@ TEST_CASE("staff fixture: P+hanabi 真图骨架上的符头数和空心/实心",
     CHECK(total_long_expected == total_long_actual);
 }
 
-TEST_CASE("staff fixture: P+hanabi skeleton truth 的格数与多小节展开", "[measure][fixture]") {
-    const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
-    if (env == nullptr || *env == '\0') {
-        SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
-        return;
-    }
-    const fs::path root(env);
-    REQUIRE(fs::is_directory(root));
-    for (const auto& cls : fs::directory_iterator(root)) {
-        if (!cls.is_directory()) {
-            continue;
-        }
-        for (const auto& unit : fs::directory_iterator(cls.path())) {
-            if (!unit.is_directory()) {
-                continue;
-            }
-            const auto& expected = load_expected(unit.path());
-            const auto& crops = load_crops(unit.path());
-            std::map<int, const skeleton::MeasureInput*> by_index;
-            for (const auto& crop : crops) {
-                by_index[crop.index] = &crop;
-            }
-            for (const auto& [index, truth] : expected) {
-                const auto crop_it = by_index.find(index);
-                if (crop_it == by_index.end()) {
-                    continue;
-                }
-                CHECK(crop_it->second->multi_rest_count == truth.multi_rest_count);
-            }
-        }
-    }
-}
-
 namespace {
 
 std::string rest_kind_name(measure::RestKind kind) {

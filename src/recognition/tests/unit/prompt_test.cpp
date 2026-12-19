@@ -2,38 +2,11 @@
 
 #include <filesystem>
 #include <string>
-#include <string_view>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "../../classify/prompt/prompt.hpp"
 #include "../test_helpers.hpp"
-
-namespace {
-
-using aiaomr::recognition::internal::PromptAssets;
-
-// prompt_spec §3 的稳定前缀 sha256；修改 classify.md 必须同时 bump versions.toml。
-constexpr std::string_view kExpectedPrefixSha =
-    "6528a82a83ac4fada7a2e66cecf64a41a60fffb138c08e83c77145ba0508ba19";
-
-PromptAssets load_assets() {
-    auto assets = aiaomr::recognition::internal::load_prompt_assets(aiaomr::test::prompts_dir());
-    REQUIRE(assets.ok());
-    return assets.take();
-}
-
-}  // namespace
-
-TEST_CASE("prompt prefix sha is locked and matches versions.toml", "[recognition][prompt]") {
-    const PromptAssets assets = load_assets();
-    REQUIRE(assets.version == "recognition-classify-2");
-    REQUIRE(assets.schema_version == "2");
-    REQUIRE(assets.prompt_id == "recognition.classify");
-    REQUIRE(assets.prefix_sha256 == kExpectedPrefixSha);
-    REQUIRE(aiaomr::recognition::internal::sha256_hex_of_text(assets.prefix) ==
-            kExpectedPrefixSha);
-}
 
 TEST_CASE("prompt loader rejects modified prefix without version bump",
           "[recognition][prompt]") {

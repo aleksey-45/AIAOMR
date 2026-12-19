@@ -9,7 +9,6 @@ from aiaomr_assess.skeleton import skeleton as skeleton_mod
 from aiaomr_assess.staff import rests as rests_mod
 from conftest import (
     PNG_1X1,
-    annotations,
     rest,
     rest_cell,
     synthetic_expected,
@@ -115,35 +114,6 @@ def evaluate_synthetic(root: Path, *, actual: list[dict] | None = None,
 # ---------------------------------------------------------------------------
 # 指标
 # ---------------------------------------------------------------------------
-
-
-def test_perfect_rest_metrics_gated(tmp_path: Path) -> None:
-    result = evaluate_synthetic(tmp_path, annotations_payload=annotations([1, 2]))
-    metrics = result["metrics"]
-    expected_names = ("rest_glyph_f1", "rest_cell_exact", "rest_fabrication",
-                      "whole_half_confusion", "rest_tab_clear", "rest_coverage",
-                      "rest_abstain_rate")
-    for name in expected_names:
-        metric = metrics[name]
-        assert metric["status"] == "pass", name
-        assert metric["gate"] is True, name
-        assert metric["observed"] == "pass", name
-    assert metrics["rest_glyph_f1"]["value"] == 1.0
-    assert metrics["rest_glyph_f1"]["actual"] == 3
-    assert metrics["rest_glyph_f1"]["expected"] == 3
-    assert metrics["rest_cell_exact"]["value"] == 1.0
-    assert metrics["rest_cell_exact"]["actual"] == 2
-    assert metrics["rest_fabrication"]["actual"] == 0
-    assert metrics["whole_half_confusion"]["actual"] == 0
-    assert metrics["rest_tab_clear"]["actual"] == 0
-    assert metrics["rest_coverage"]["value"] == 1.0
-    assert metrics["rest_abstain_rate"]["value"] == 0.0
-    assert result["rest_ablation"] == "unavailable (template matcher is no-op)"
-    assert result["dump_present"] is True
-    assert result["variant"] == "structure_only"
-    assert result["cell_variants"] == {1: ["structure_only"], 2: ["structure_only"]}
-    assert result["tab_clear"]["columns_checked"] == 3
-    assert result["tab_clear"]["unverified_columns"] == 0
 
 
 def test_rest_fabrication_and_f1(tmp_path: Path) -> None:

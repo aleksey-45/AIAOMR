@@ -132,3 +132,17 @@ TEST_CASE("writers: source_index 顺序校验", "[writers][gp5][error]") {
     }
     CHECK_FALSE(fs::exists(path));
 }
+
+TEST_CASE("writers: 非法头部在编码前返回 E_WRITE 且不落盘", "[writers][gp5][error]") {
+    writers::ScoreDocument document = valid_document();
+    document.header.tempo = 0; // 合法范围 30..320
+    const fs::path path = output_path("writers_invalid_header.gp5");
+    std::error_code ignored;
+    fs::remove(path, ignored);
+
+    const auto result = writers::write_gp5(document, path);
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+    CHECK(result.error().message.find("tempo") != std::string::npos);
+    CHECK_FALSE(fs::exists(path));
+}
