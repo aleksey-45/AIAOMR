@@ -1731,7 +1731,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "render": "python tools/calibration_registry.py --render",
             "check": REPRO_CHECK,
             "evidence_baseline": "python tools/calibration_evidence.py",
-            "tests": ".venv\\Scripts\\python.exe -m pytest tools/tests -q",
+            "tests": ".venv\\Scripts\\python.exe -m pytest python/aiaomr_assess/tests -q",
             "spec_counts": "python tools/check_spec_counts.py",
         },
     }
@@ -2233,7 +2233,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("python tools/check_calibration_registry.py --verbose")
     add("python tools/check_calibration_registry.py --strict-evidence")
     add("python tools/calibration_evidence.py")
-    add(".venv\\Scripts\\python.exe -m pytest tools/tests -q")
+    add(".venv\\Scripts\\python.exe -m pytest python/aiaomr_assess/tests -q")
     add("python tools/check_spec_counts.py")
     add("```")
     add("")

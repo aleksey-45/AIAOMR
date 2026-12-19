@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 from aiaomr_assess.cli import cli
 from aiaomr_assess.report import report as report_mod
@@ -65,44 +64,6 @@ def test_record_metrics_status_and_failures_exclusion(tmp_path: Path) -> None:
     assert all("tab_column_order_ok" not in line for line in evaluation["failures"])
     assert all("tab_tie_notes" not in line for line in evaluation["failures"])
     assert evaluation["status"] == "pass"
-
-
-def test_write_measure_conflicts_md(tmp_path: Path) -> None:
-    evaluation = evaluate(tmp_path / "run", actual_measures(), _conflict_expected())
-    unit = SimpleNamespace(cls="V", unit_id="hanabi")
-    review_dir = tmp_path / "review"
-    review_dir.mkdir()
-    path = cli._write_measure_conflicts(review_dir, unit, evaluation)
-    assert path is not None and path.is_file()
-    text = path.read_text(encoding="utf-8")
-    assert "truth_conflicts" in text
-    assert "page_XXX.measure.review.png" in text
-    assert "excluded_from" in text
-    assert "| cell | printed |" in text
-
-
-def test_write_measure_conflicts_md_none_without_conflicts(tmp_path: Path) -> None:
-    evaluation = evaluate(tmp_path / "run", actual_measures())
-    review_dir = tmp_path / "review"
-    review_dir.mkdir()
-    unit = SimpleNamespace(cls="P", unit_id="kletka")
-    assert cli._write_measure_conflicts(review_dir, unit, evaluation) is None
-
-
-def test_review_measure_review_md_has_conflicts_section(tmp_path: Path) -> None:
-    evaluation = evaluate(tmp_path / "run", actual_measures(), _conflict_expected())
-    review_dir = tmp_path / "review"
-    review_dir.mkdir()
-    unit = SimpleNamespace(cls="V", unit_id="hanabi")
-    truth_info = {"gp5_measures": 2, "notes_total": 2, "tie_in_total": 0}
-    conflicts_md = cli._write_measure_conflicts(review_dir, unit, evaluation)
-    path = cli._write_measure_review(
-        review_dir, unit, _conflict_expected(), truth_info, evaluation, 0, conflicts_md)
-    text = path.read_text(encoding="utf-8")
-    assert "## truth_conflicts" in text
-    assert "total_notes" in text and "scored_new" in text and "excluded_conflict_notes" in text
-    assert "真实差异格（已排除 truth_conflicts" in text
-    assert "已被 truth_conflicts 排除的格已人工核对" in text
 
 
 def _fake_report(unit_entry: dict) -> dict:

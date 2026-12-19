@@ -236,25 +236,3 @@ TEST_CASE("connector: 低音长 slur 端点低于符头中心也能收", "[measu
     CHECK(connectors[0].kind == "slur");
     CHECK(connectors[0].points.back().y > 100.0f);
 }
-
-// stem/beam/flag 的框可能带负坐标或越过裁片边界：夹到画内后再抹墨，不抛越界异常、不影响弧。
-TEST_CASE("connector: 越界/负坐标的 stem、beam、flag 框夹到裁片内", "[measure][staff][connector]") {
-    Canvas canvas;
-    canvas.staff_lines();
-    canvas.arc(52, 128, 128, 128, 10.0);
-    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
-                                                  make_head(140.0f, 120.0f, 5, -1)};
-    std::vector<measure::Stem> stems(2);
-    stems[0].box = common::Rect{-5, -5, 10, 10}; // 负坐标：夹到 {0,0,6,6}
-    stems[1].box = common::Rect{200, 190, 0, 0}; // 空 rect 外扩成 {199,189,2,2}（历史语义）
-    std::vector<measure::BeamMark> beams(1);
-    beams[0].quad = {common::PointF{210.0f, 10.0f}, common::PointF{230.0f, 10.0f},
-                     common::PointF{230.0f, 15.0f}, common::PointF{210.0f, 15.0f}};
-    std::vector<measure::FlagMark> flags(1);
-    flags[0].box = common::Rect{-10, 150, 20, 10}; // 左越界：夹到 {0,149,11,12}
-    std::vector<measure::ConnectorMark> connectors;
-    detail::detect_connectors(canvas.ink, kWidth, kHeight, kDeg, kStaffLines, heads, stems, beams,
-                              flags, measure::StaffSymbolOptions::Connectors{}, connectors);
-    REQUIRE(connectors.size() == 1);
-    CHECK(connectors[0].kind == "tie");
-}

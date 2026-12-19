@@ -1,6 +1,5 @@
-// P2-8：measure_split 大函数拆为分阶段 helper 后的契约回归。
-// 小型合成页只用于锁定几何/阈值分支：staff 带竖线与 core 墨判据、多 staff 整组带、
-// TAB 带信任与选带顺序、右缘补线、尾格伪格证据及 find_measure_boxes 的 warning/兜底顺序。
+// find_measure_boxes 的合成页回归：基本分格、入口守卫/warning 兜底、尾格伪格证据、
+// 完整 TAB 带优先与不完整 TAB 带回退。
 #include "catch_amalgamated.hpp"
 
 #include <cstdint>
@@ -45,16 +44,6 @@ detail::SystemCore make_staff_only_system() {
     return system;
 }
 
-detail::SystemCore make_two_staff_system() {
-    detail::SystemCore system = make_staff_only_system();
-    skeleton::SystemRow second;
-    second.kind = skeleton::RowKind::kStaff;
-    second.lines = {120.0f, 130.0f, 140.0f, 150.0f, 160.0f};
-    system.rows.push_back(second);
-    system.staff_lines = second.lines;
-    return system;
-}
-
 bool is_rect(const common::Rect& rect, int x, int y, int width, int height) {
     return rect.x == x && rect.y == y && rect.width == width && rect.height == height;
 }
@@ -63,15 +52,6 @@ bool has_warning(const std::vector<skeleton::SkeletonWarning>& warnings, const s
                  const std::string& message) {
     for (const skeleton::SkeletonWarning& warning : warnings) {
         if (warning.code == code && warning.message == message) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool has_run(const std::vector<detail::Run>& runs, int first, int last) {
-    for (const detail::Run& run : runs) {
-        if (run.first == first && run.last == last) {
             return true;
         }
     }
@@ -220,133 +200,5 @@ TEST_CASE("skeleton 切分 helper: 完整 TAB 带优先，不完整 TAB 带回�
         REQUIRE(boxes.size() == 2);
         CHECK(is_rect(boxes[0], 21, 20, 90, 150));
         CHECK(is_rect(boxes[1], 111, 20, 170, 150));
-    }
-}
-
-TEST_CASE("skeleton 切分 helper: 右缘补线只取另一带贴右缘且净距足够的竖线", "[skeleton][split]") {
-    const skeleton::SkeletonThresholds thresholds;
-    const int x1 = 300;
-    const double deg = 10.0;
-
-    struct Case {
-        const char* name;
-        std::vector<detail::Run> runs;
-        std::vector<detail::Run> other;
-        std::vector<detail::Run> expected;
-        std::vector<detail::Run> absent;
-    };
-    const std::vector<Case> cases = {
-        {"补入唯一合格线并保持按 x 排序",
-         {{20, 22}, {100, 102}, {150, 152}},
-         {{40, 42}, {270, 272}, {280, 282}},
-         {{20, 22}, {100, 102}, {150, 152}, {270, 272}},
-         {{280, 282}}},
-        {"所选带已贴近右缘（未超过 edge_gap）不补",
-         {{20, 22}, {260, 262}},
-         {{280, 282}},
-         {{20, 22}, {260, 262}},
-         {{280, 282}}},
-        {"另一带竖线不贴右缘（x<=x1-edge_take）不补",
-         {{20, 22}, {100, 102}},
-         {{265, 267}},
-         {{20, 22}, {100, 102}},
-         {{265, 267}}},
-        {"与已选末线净距不足（x<=last+edge_clear）不补",
-         {{20, 22}, {246, 248}},
-         {{266, 268}},
-         {{20, 22}, {246, 248}},
-         {{266, 268}}},
-        {"少于两条竖线不补", {{100, 102}}, {{280, 282}}, {{100, 102}}, {{280, 282}}},
-    };
-    for (const Case& item : cases) {
-        SECTION(item.name) {
-            std::vector<detail::Run> runs = item.runs;
-            detail::split_extend_runs_to_right_edge(runs, item.other, x1, deg, thresholds);
-            REQUIRE(runs.size() == item.expected.size());
-            for (const detail::Run& run : item.expected) {
-                CHECK(has_run(runs, run.first, run.last));
-            }
-            for (const detail::Run& run : item.absent) {
-                CHECK_FALSE(has_run(runs, run.first, run.last));
-            }
-        }
-    }
-}
-
-TEST_CASE("skeleton 切分 helper: staff 带只认重墨竖线并滤细线，多 staff 用整组带",
-          "[skeleton][split]") {
-    const skeleton::SkeletonThresholds thresholds;
-
-    SECTION("单 staff：浅灰竖线不满足 core 比例被拒，细线在有宽线时被滤") {
-        detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
-        draw_bar(gray, 100, 3, 38, 83, 100); // 暗但非深墨：100 >= 128*0.55
-        draw_bar(gray, 160, 3, 38, 83, 0);   // 重墨宽 3px
-        draw_bar(gray, 240, 2, 38, 83, 0);   // 重墨但宽 2px < 3
-        const detail::SystemCore system = make_staff_only_system();
-        const auto runs = detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds);
-        REQUIRE(runs.size() == 1);
-        CHECK(runs[0].first == 160);
-        CHECK(runs[0].last == 162);
-    }
-    SECTION("多 staff：整组带贯通线保留，1px 细线被滤") {
-        detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
-        const detail::SystemCore system = make_two_staff_system();
-        // staff_top=38、staff_bottom=round(160)+3=163。
-        draw_bar(gray, 100, 2, 38, 163, 0);
-        draw_bar(gray, 200, 1, 38, 163, 0);
-        const auto runs = detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds);
-        REQUIRE(runs.size() == 1);
-        CHECK(runs[0].first == 100);
-        CHECK(runs[0].last == 101);
-    }
-    SECTION("多 staff：无内部贯通线时走逐行交集，整组边缘线保留") {
-        detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
-        const detail::SystemCore system = make_two_staff_system();
-        draw_bar(gray, 0, 2, 38, 163, 0); // 边缘线不参与 interior_count
-        const auto runs = detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds);
-        REQUIRE(runs.size() == 1);
-        CHECK(runs[0].first == 0);
-        CHECK(runs[0].last == 1);
-    }
-}
-
-TEST_CASE(
-    "skeleton 切分 helper: 选带分支顺序（可信 TAB > staff 内部线 > TAB 两条 > staff 两条 > 空）",
-    "[skeleton][split]") {
-    const skeleton::SkeletonThresholds thresholds;
-    const std::vector<detail::Run> interior{{100, 102}, {200, 202}};
-    const std::vector<detail::Run> boundary{{0, 2}, {296, 299}};
-    const std::vector<detail::Run> tab_one{{0, 2}};
-    const std::vector<detail::Run> none;
-    struct Case {
-        const char* name;
-        const std::vector<detail::Run>* staff;
-        const std::vector<detail::Run>* tab;
-        bool trusted;
-        bool expect_tab;
-        int expect_count;
-        int expect_first; // <0 表示不查具体竖线
-    };
-    const Case cases[] = {
-        {"可信 TAB 且内部有小节线：选 TAB", &interior, &interior, true, true, 2, 100},
-        {"TAB 带不可信：即使 TAB 有内部线也先选 staff 内部线", &interior, &interior, false, false,
-         2, -1},
-        {"可信 TAB 但无内部线：回退 staff 内部线", &interior, &boundary, true, false, 2, 100},
-        {"两带都只有边缘线：TAB 两条优先（沿用原分支顺序）", &boundary, &boundary, false, true, 2,
-         -1},
-        {"TAB 只有一条边缘线、staff 两条：选 staff", &boundary, &tab_one, false, false, 2, -1},
-        {"两带都空：返回空且 using_tab=false", &none, &none, false, false, 0, -1},
-    };
-    for (const Case& item : cases) {
-        SECTION(item.name) {
-            bool using_tab = false;
-            const auto runs = detail::split_select_bar_runs(*item.staff, *item.tab, item.trusted, 0,
-                                                            kPageW, 10.0, thresholds, using_tab);
-            CHECK(using_tab == item.expect_tab);
-            CHECK(static_cast<int>(runs.size()) == item.expect_count);
-            if (item.expect_first >= 0) {
-                CHECK(has_run(runs, item.expect_first, item.expect_first + 2));
-            }
-        }
     }
 }

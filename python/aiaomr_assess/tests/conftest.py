@@ -250,37 +250,6 @@ def annotations(measures: list[int], variant: str = "structure_only") -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# audit dump / truth builders
-# ---------------------------------------------------------------------------
-
-
-def _write_audit(dump_dir: Path, uncovered_ratio: float = 0.10,
-                 warnings: int = 0) -> None:
-    path = dump_dir / "measure"
-    path.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "schema_version": 1, "layer": "measure",
-        "cells": [{"index": 42, "uncovered_ink_ratio": uncovered_ratio,
-                   "warnings": [{"code": "uncovered_ink", "message": "x",
-                                 "where": None}] * warnings}],
-        "summary": {"cells": 1, "warning_total": warnings,
-                    "detected_symbols_total": 200,
-                    "unexplained_ink_rate": 0.05,
-                    "explained_coverage": 0.95},
-    }
-    (path / "audit.json").write_text(json.dumps(payload), encoding="utf-8")
-
-
-def _audit_truth(annotations: list[dict], missed: int = 0) -> dict:
-    return {
-        "schema_version": 1, "layer": "measure_audit", "unit": "unit_a",
-        "class": "V", "domain": "V_row", "sampled_cells": [42],
-        "annotations": annotations,
-        "audit_missed": [{"cell": 42, "kind": "arc", "evidence": "x"}] * missed,
-        "notes": "synthetic",
-    }
-
 def expected_slide_cells() -> dict:
     """一格两条 slide（对应 old_man m32）：string2 fret12 intoFromBelow、string2 fret8 outDownwards。"""
     expected = expected_two_cells()

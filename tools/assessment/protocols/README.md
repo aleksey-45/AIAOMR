@@ -118,11 +118,8 @@
 脚本退出码：0 = 数据收集/分析完成（单元级 CLI 退出码记录在结果 JSON 的 `run.exit_code`，
 非 0 会进入 `summary.crashes`；不会因模型/算法失败而让脚本伪装成“通过”）；异常/缺输入非 0。
 
-自测（合成小 fixture，不读/改 assessment 语料）：
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tools/assessment/protocols/tests -q
-```
+原协议自测（纯合成小 fixture，不读/改 assessment 语料）已随 2026-12-19 测试清理删除；
+本目录不再保留 pytest 自测，原 `tests/` 子目录（含 `test_protocols.py` 29 个自测）不再存在。
 
 ## 文件
 
@@ -136,9 +133,9 @@
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
 | `ablation.py` | 探测 dump 中 trace/rule_id/扩展判定标记；解析 B6 `head/rest_decision_trace.json`（schema 2，cells[].decision_trace[] + 顶层 rule_budgets，page 回填）与通用/规则表/显式 `--trace`；按 rule_id/单元/页聚合 attempts/hits/passed/accepted/score/阈值/原因/预算；rule kind 按 `.check.`/`.placement.`/`.template.` 前缀（check/placement/template）；无 truth 标签时禁用具名检查后的 accept→reject TP/FP/FN 明确 not_computed；有 rule_budgets → budget_status=declared（observed_max，enforced=false），无声明标 not_declared；旧 dump → unavailable |
 | `report.py` | 纯函数渲染 `pilot_summary.md`；有 `perturbation_full.json` 时追加 §7（覆盖/F1 均值最差/旋转核对/staff/holdout/失败清单） |
-| `tests/test_protocols.py` | 29 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、B6-2 rule_budgets 声明口径、空 staff/holdout 参数、强制 stub 回放命令、变换确定性/方向/原图不变、报告骨架/B6/§7 全量渲染 |
 
-> 2026-12-19：`pilot.py`（一次性 pilot 编排）与 `holdout_audit.py`（C1 遗留 split 覆盖观察）已删除；
+> 2026-12-19：原 `tests/test_protocols.py`（29 个自测）已随测试清理删除，本目录不再保留自测；
+> `pilot.py`（一次性 pilot 编排）与 `holdout_audit.py`（C1 遗留 split 覆盖观察）已删除；
 > 历史 `manifest.json`、`pilot_summary.md` 与证据 JSON 保留为当时记录。
 
 ## 固定条件（`transform.py::CONDITIONS`）
@@ -247,9 +244,9 @@ GP5 truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
     --summary-json docs/review/20261214_audit_evidence/calibration/multiscale_grid.json
 ```
 
-自测：`pytest tools/assessment/protocols/tests -q`（新增 multiscale 5 项：固定 plan 计数/轴、
-identity/geometry 标记、生成确定性/原图不改、摘要聚合、`--plan-only`）。C3 的
-`CONDITIONS`/`perturbation_full.json` 口径不变（仍 20 条件）。
+原 multiscale 自测（固定 plan 计数/轴、identity/geometry 标记、生成确定性/原图不改、
+摘要聚合、`--plan-only` 5 项）已随协议自测一并删除；本目录不再保留 pytest 测试，仅保留
+上面的脚本入口。C3 的 `CONDITIONS`/`perturbation_full.json` 口径不变（仍 20 条件）。
 
 旧 `holdout_audit.py` 只读盘点 C1 测试集覆盖/缺口（遗留 `HOLDOUT_UNITS` split 命名），当时记录
 P=0/2 V=0/1 S=0/1（5 个真 GP5 truth 单元全在 dev：P4/V1；S 暂缺）、`satisfied=False`；该工具

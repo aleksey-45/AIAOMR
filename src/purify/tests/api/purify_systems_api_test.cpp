@@ -31,7 +31,6 @@ namespace recognition = aiaomr::recognition;
 using aiaomr::purify::test_support::repo_root;
 using aiaomr::test_support::fill_rect;
 using aiaomr::test_support::make_image;
-using aiaomr::test_support::result_has_warning;
 using aiaomr::test_support::ScratchDir;
 
 // 合成页几何：200×120，staff 5 线（线距 8）+ TAB 4 线（弦距 12 = 1.5×8），
@@ -215,17 +214,6 @@ TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[pur
     CHECK(system.rows[1].lines.size() == static_cast<std::size_t>(kTabLines));
     CHECK(system.deg == Catch::Approx(static_cast<float>(kStaffSpacing)).margin(0.06));
     CHECK(has_warning(set, "system_band_clipped"));
-}
-
-TEST_CASE("purify API: P 类即使 keep_page_mask 也不产页面级 mask", "[purify][api][system]") {
-    purify::PurifyOptions options = base_options();
-    options.keep_page_mask = true;
-    const auto result =
-        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
-    REQUIRE(result.ok());
-    const purify::PurifiedPage& page = result.value().pages.front();
-    // P 不做 UI 检测，页面级 mask 恒全 0：没有信息可留，任何模式下都不分配。
-    CHECK(page.mask.empty());
 }
 
 TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][api][system]") {

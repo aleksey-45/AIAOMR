@@ -69,18 +69,6 @@ TEST_CASE("skeleton 行兜底: 杂线插进 staff 线组时仍能找回完整行
     CHECK(core->bottom >= 261);
 }
 
-TEST_CASE("skeleton 行兜底: 只有 staff 没有 TAB 时不猜行", "[skeleton][recover]") {
-    detail::Gray gray = blank_page(400, 320, kPaper);
-    for (const int y : {50, 70, 90, 110, 130}) {
-        plot_hline(gray, y, 2, kInk);
-    }
-    const std::vector<detail::LineRun> runs = detail::line_runs(gray, 128.0);
-    const skeleton::SkeletonThresholds thresholds;
-    CHECK_FALSE(detail::detect_spurious_tolerant_row(gray, runs, 0, 0, gray.height, 128.0,
-                                                     thresholds)
-                    .has_value());
-}
-
 TEST_CASE("skeleton key 过滤: 远超中位数的误读号被丢弃并 warning", "[skeleton][sort]") {
     std::vector<detail::SystemPlanKey> plans = make_plans({4, 10, 16, 420, 470});
     std::vector<detail::PlanKeyWarning> warnings;
@@ -111,18 +99,4 @@ TEST_CASE("skeleton key 过滤: 排序后相邻号跳变过大时记 warning 但
     detail::filter_system_plan_keys(plans, skeleton::SkeletonThresholds{}.printed, warnings);
     CHECK(plans[3].first_printed == 80);
     CHECK(has_warning_code(warnings, "printed_key_chain_jump"));
-}
-
-TEST_CASE("skeleton key 过滤: 正常号链/全缺号不产生 warning", "[skeleton][sort]") {
-    std::vector<detail::SystemPlanKey> normal = make_plans({4, 10, 16, 20, 0, 26});
-    std::vector<detail::PlanKeyWarning> normal_warnings;
-    detail::filter_system_plan_keys(normal, skeleton::SkeletonThresholds{}.printed,
-                                    normal_warnings);
-    CHECK(normal_warnings.empty());
-
-    std::vector<detail::SystemPlanKey> missing = make_plans({0, 0, 0});
-    std::vector<detail::PlanKeyWarning> missing_warnings;
-    detail::filter_system_plan_keys(missing, skeleton::SkeletonThresholds{}.printed,
-                                    missing_warnings);
-    CHECK(missing_warnings.empty());
 }

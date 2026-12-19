@@ -119,17 +119,6 @@ TEST_CASE("writers: strict 对有损文档返回 E_WRITE 且不落盘", "[writer
     CHECK_FALSE(fs::exists(path));
 }
 
-TEST_CASE("writers: measure.index 必须等于小节序号（顺序校验）", "[writers][gp5][error]") {
-    writers::ScoreDocument document = valid_document();
-    document.measures[1].index = 5;
-    const fs::path path = output_path("writers_index_bad.gp5");
-    const auto result = writers::write_gp5(document, path);
-    REQUIRE_FALSE(result.ok());
-    CHECK(result.error().code == common::ErrorCode::kWriteFailed);
-    CHECK(result.error().message.find("index") != std::string::npos);
-    CHECK_FALSE(fs::exists(path));
-}
-
 TEST_CASE("writers: source_index 顺序校验", "[writers][gp5][error]") {
     const fs::path path = output_path("writers_source_index.gp5");
     SECTION("单调不减（多小节展开重复值）通过") {

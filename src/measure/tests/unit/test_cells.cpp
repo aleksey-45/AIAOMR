@@ -52,21 +52,6 @@ measure::CoverageAudit make_audit(int index) {
 
 } // namespace
 
-TEST_CASE("measure cells: index() 取任一非空子结果，全空为 0", "[measure][cells]") {
-    const measure::MeasureCell empty;
-    CHECK(empty.index() == 0);
-    measure::MeasureCell rest_only;
-    rest_only.rests = make_rests(4, 1);
-    CHECK(rest_only.index() == 4);
-    measure::MeasureCell audit_only;
-    audit_only.audit = make_audit(9);
-    CHECK(audit_only.index() == 9);
-    // A2：整格失败仍保留显示格 index（失败占位不让 index() 退化为 0）。
-    measure::MeasureCell failed_only;
-    failed_only.failures.push_back({12, "measure", "E_MEASURE_FAILED", "boom"});
-    CHECK(failed_only.index() == 12);
-}
-
 TEST_CASE("measure cells: 三份 dump 按旧键重组并按各自 index 稳定排序", "[measure][cells]") {
     // cells 故意乱序，且第 2 格（先入）有 rests/audit、第 1 格（后入）只有 TAB；
     // 序列化适配层必须按各自子结果重组，缺失的子结果不能凭空出现在旧键数组里。

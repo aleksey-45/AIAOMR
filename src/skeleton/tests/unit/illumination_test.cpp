@@ -1,7 +1,6 @@
-// 光照/渐变归一化回归：纸底均匀页必须逐字节不动；渐变页要把纸底拉平，让淡笔画落到阈值之下。
+// 光照归一化回归：纸底均匀页必须逐字节不动；暗纸底渐变归一化后不再被当成墨。
 #include "catch_amalgamated.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -29,18 +28,6 @@ detail::Gray gradient_page(int width, int height, int left_paper, int right_pape
     return gray;
 }
 
-// 某列区域内的纸底亮度（取 p90 近似：这里整列同值，直接取中位数行）。
-int paper_at(const detail::Gray& gray, int x) {
-    std::vector<uint8_t> column;
-    column.reserve(static_cast<std::size_t>(gray.height));
-    for (int y = 0; y < gray.height; ++y) {
-        column.push_back(gray.at(x, y));
-    }
-    std::vector<uint8_t> sorted = column;
-    std::sort(sorted.begin(), sorted.end());
-    return sorted[sorted.size() / 2];
-}
-
 } // namespace
 
 TEST_CASE("illumination: 纸底均匀的页不动一个像素", "[skeleton][illumination]") {
@@ -51,18 +38,6 @@ TEST_CASE("illumination: 纸底均匀的页不动一个像素", "[skeleton][illu
     const std::vector<uint8_t> before = gray.pixels;
     detail::flatten_illumination(gray);
     CHECK(gray.pixels == before);
-}
-
-TEST_CASE("illumination: 横向渐变页把纸底拉平", "[skeleton][illumination]") {
-    detail::Gray gray = gradient_page(400, 300, /*left_paper=*/210, /*right_paper=*/255);
-    CHECK(paper_at(gray, 5) <= 212);
-    CHECK(paper_at(gray, 394) >= 253);
-    detail::flatten_illumination(gray);
-    const int left = paper_at(gray, 60);
-    const int right = paper_at(gray, 340);
-    CHECK(left >= 240);
-    CHECK(right >= 240);
-    CHECK(std::abs(left - right) <= 12);
 }
 
 TEST_CASE("illumination: 暗纸底区域归一化后不再被当成墨", "[skeleton][illumination]") {

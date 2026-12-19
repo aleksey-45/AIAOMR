@@ -201,12 +201,3 @@ TEST_CASE("staff dump: 同输入连写两次逐字节一致") {
     CHECK(first == read_bytes(dir / "staff.json"));
     fs::remove_all(dir, ignored);
 }
-
-TEST_CASE("staff dump: json=false 时不写文件") {
-    const fs::path dir = writable_temp_dir("aiaomr_staff_dump_test3");
-    REQUIRE_FALSE(dir.empty());
-    std::error_code ignored;
-    measure::dump_staff({}, common::DumpOptions{dir, false, false});
-    CHECK_FALSE(fs::exists(dir / "staff.json"));
-    fs::remove_all(dir, ignored);
-}

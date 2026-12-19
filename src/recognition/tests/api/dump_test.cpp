@@ -68,28 +68,3 @@ TEST_CASE("dump is byte deterministic for the same input", "[recognition][dump]"
     REQUIRE(aiaomr::test::read_text_file(first_dir / "page_004.profile.json") ==
             aiaomr::test::read_text_file(second_dir / "page_004.profile.json"));
 }
-
-TEST_CASE("dump keeps Unknown and low confidence in profile", "[recognition][dump]") {
-    const auto unknown_dir = aiaomr::test::temp_dir("dump_unknown");
-    aiaomr::recognition::dump(make_profile(InputClass::kUnknown, 0.0), 0,
-                              DumpOptions{unknown_dir, true, true});
-    auto unknown = aiaomr::common::parse_json_file(unknown_dir / "page_001.profile.json");
-    REQUIRE(unknown.ok());
-    REQUIRE(unknown.value()["class"] == "Unknown");
-    REQUIRE(unknown.value()["confidence"] == Catch::Approx(0.0));
-
-    const auto low_dir = aiaomr::test::temp_dir("dump_low_confidence");
-    aiaomr::recognition::dump(make_profile(InputClass::kP, 0.2), 0,
-                              DumpOptions{low_dir, true, true});
-    auto low = aiaomr::common::parse_json_file(low_dir / "page_001.profile.json");
-    REQUIRE(low.ok());
-    REQUIRE(low.value()["confidence"] == Catch::Approx(0.2));
-}
-
-TEST_CASE("dump without json option writes nothing", "[recognition][dump]") {
-    const ImageProfile profile = make_profile();
-    aiaomr::recognition::dump(profile, 0, DumpOptions{});
-    const auto dir = aiaomr::test::temp_dir("dump_disabled");
-    aiaomr::recognition::dump(profile, 0, DumpOptions{dir, true, false});
-    REQUIRE(std::filesystem::is_empty(dir));
-}

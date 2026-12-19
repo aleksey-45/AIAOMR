@@ -84,17 +84,6 @@ TEST_CASE("A9: annotations=false 只写 PNG，不写 annotations.json", "[common
     CHECK_FALSE(fs::exists(dir / "annotations.json"));
 }
 
-TEST_CASE("A9: signature_* 与 time_signature 属于已知 kind", "[common][review][dispatch]") {
-    ScratchDir dir("aiaomr_common_review_write_tmp/signature");
-    for (const std::string& kind :
-         {"signature_clef", "signature_key", "signature_time", "time_signature"}) {
-        common::ReviewDoc doc = doc_with_item(kind, "page_001.measure.review.png");
-        const auto written = common::write_review(doc, dir / kind);
-        REQUIRE(written.ok());
-        CHECK(written.value().pages == 1);
-    }
-}
-
 TEST_CASE("A9: 未知 item.kind 明确报错且不落盘", "[common][review][error]") {
     // 注意：只清理父目录，目标目录必须保持不存在，才能验证失败不落盘。
     ScratchDir root("aiaomr_common_review_write_tmp/unknown_kind_root");

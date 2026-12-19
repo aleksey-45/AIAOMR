@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from aiaomr_assess.harness import harness_report
 from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6, report_io
 from conftest import report_envelope, write_json
@@ -61,27 +60,6 @@ def _night_dancer_unit(dropped: int = 6) -> dict[str, Any]:
     }
 
 
-def test_night_dancer_legacy_tie_retention_exposed_0_of_6(tmp_path: Path) -> None:
-    """旧 report 形状（无 C6 字段）：night_dancer 6 条 tie 全丢必须暴露 0/6。"""
-    report = report_envelope([_night_dancer_unit(6)])
-    contract = report_c6.derive_c6(report, root=tmp_path)
-    entry = contract["units"]["P/night_dancer"]
-    tie = entry["structure"]["tie"]
-    assert tie["expected"] == 6 and tie["retained"] == 0 and tie["dropped"] == 6
-    assert tie["retention"] == 0.0 and tie["status"] == "fail"
-    assert tie["verdict_gate"] is False
-    assert entry["lossy"]["value"] is True and entry["lossy"]["reason_counts"] == {
-        "tie_dropped": 6}
-    # strict 未启用：lossy=true → 反事实 strict 失败，标记 inferred
-    assert entry["strict"]["status"] == "fail" and entry["strict"]["inferred"] is True
-    assert contract["summary"]["tie"]["retained"] == 0
-    assert contract["summary"]["tie"]["expected"] == 6
-    text = report_mod.render_markdown(report)
-    row = next(line for line in text.splitlines() if line.startswith("| `P/night_dancer` |"))
-    assert "0/6 (0.0%)" in row
-    assert "| pass | — | yes | fail | 1.000 |" in row
-
-
 def test_night_dancer_tie_retention_regression_6_of_6(tmp_path: Path) -> None:
     report = report_envelope([_night_dancer_unit(0)])
     contract = report_c6.derive_c6(report, root=tmp_path)
@@ -95,38 +73,6 @@ def test_night_dancer_tie_retention_regression_6_of_6(tmp_path: Path) -> None:
     row = next(line for line in text.splitlines() if line.startswith("| `P/night_dancer` |"))
     assert "6/6 (100.0%)" in row
     assert contract["summary"]["tie"]["retention"] == 1.0
-
-
-def test_legacy_report_readable_and_migrated_to_schema_v2(tmp_path: Path) -> None:
-    report = report_envelope([_night_dancer_unit(6)])
-    # 渲染旧报告不修改输入、不要求新字段存在
-    text = report_mod.render_markdown(report)
-    assert "## C6 指标总览（gate / formal / lossy / strict 同框）" in text
-    assert "0/6 (0.0%)" in text
-    assert "metric_contract" not in report and report["schema_version"] == 1
-    # 旧报告没有 formal/gate_summary：gate 取 status 汇总
-    contract = report_c6.derive_c6(report, root=tmp_path)
-    assert contract["verdict"]["formal"] is False
-    assert contract["verdict"]["gate_summary"] == {"units": 1, "pass": 1, "fail": 0,
-                                                   "pending": 0, "error": 0}
-    assert "gate（降级前）pass=1" in text
-    path = tmp_path / "report.json"
-    report_io.write_report(report, path)
-    assert report["schema_version"] == 2
-    assert report["metric_contract"]["version"] == 1
-    saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["schema_version"] == 2
-    assert saved["metric_contract"]["units"]["P/night_dancer"]["structure"]["tie"]["retention"] == 0
-    # 旧字段保留（不丢原 report 数据）
-    assert saved["units"][0]["measure"]["expected_ties"] == 6
-    assert saved["units"][0]["write"]["lossy_reasons"][0]["code"] == "tie_dropped"
-    assert saved["summary"]["pass"] == 1 and saved["notes_detail"] == []
-    md_once = path.with_suffix(".md").read_text(encoding="utf-8")
-    # 重新写同一份（已迁移）report：md/JSON 稳定，不重复追加/降级 schema
-    report_io.write_report(saved, path)
-    assert saved["schema_version"] == 2
-    assert path.with_suffix(".md").read_text(encoding="utf-8") == md_once
-    assert json.loads(path.read_text(encoding="utf-8")) == saved
 
 
 def test_formal_gate_lossy_strict_same_frame(tmp_path: Path) -> None:
@@ -573,74 +519,6 @@ def test_missing_data_is_explicit_na_not_fake_zero(tmp_path: Path) -> None:
     text = report_mod.render_markdown(report)
     row = next(line for line in text.splitlines() if line.startswith("| `P/empty` |"))
     assert "N/A" in row.replace("`P/empty`", "")
-
-
-def test_harness_aggregate_source_and_unit_groups() -> None:
-    rows = [
-        {"kind": "audit", "unit": "kletka", "domain": "P_scan", "split": "dev",
-         "source": "scan", "skipped": True,
-         "normalized": {"unexplained_ink_rate": 0.1, "explained_coverage": 0.9}},
-        {"kind": "audit", "unit": "da_shi_sui_xiong_kou", "domain": "V_row",
-         "split": "holdout", "source": "video_screenshot", "skipped": True,
-         "normalized": {"unexplained_ink_rate": 0.2, "explained_coverage": 0.8}},
-        {"kind": "stitch", "unit": "da_shi_sui_xiong_kou", "domain": "V_row",
-         "split": "holdout", "source": "video_screenshot",
-         "row_tp": 3, "row_fp": 0, "row_fn": 0, "merge_precision": 1.0,
-         "unmerged_correct": True, "unique_rows_match": True},
-    ]
-    summary = harness_report.aggregate(rows)
-    assert summary["source:scan"]["audit"]["units"] == 1
-    assert summary["source:video_screenshot"]["audit"]["units"] == 1
-    assert summary["source:video_screenshot"]["stitch"]["precision"] == 1.0
-    assert summary["unit:kletka"]["audit"]["units"] == 1
-    assert summary["unit:da_shi_sui_xiong_kou"]["stitch"]["tp"] == 3
-    assert summary["unit:da_shi_sui_xiong_kou"]["audit"]["units"] == 1
-    # 旧行缺 source/unit 时不产生 None 桶（向后兼容）
-    legacy = harness_report.aggregate([
-        {"kind": "audit", "domain": "P_scan", "split": "dev", "skipped": True,
-         "normalized": {"unexplained_ink_rate": 0.1, "explained_coverage": 0.9}},
-    ])
-    assert set(legacy) == {"all", "domain:P_scan", "split:dev"}
-
-
-def test_harness_run_attaches_source_from_manifest(tmp_path: Path, monkeypatch) -> None:
-    manifest = {"schema_version": 1, "id": "demo", "class": "P",
-                "source": {"kind": "scan", "origin_name": "demo",
-                           "license": "internal-only"}}
-    write_json(tmp_path / "P" / "demo" / "manifest.json", manifest)
-    monkeypatch.setattr(harness_report, "ASSESSMENT", tmp_path)
-    report = harness_report.run_harness(tmp_path / "dump", ["demo"], "dev")
-    assert len(report["units"]) == 1
-    row = report["units"][0]
-    assert row["kind"] == "none" and row["source"] == "scan"
-    assert row["domain"] == "P_scan" and row["split"] == "dev"
-    text = harness_report.render_markdown(report)
-    assert "本 harness 只覆盖 audit/stitch 子指标" in text
-    assert "domain/split/source/unit" in text
-
-
-def test_harness_markdown_has_source_columns() -> None:
-    report = {
-        "dump_root": "x", "split_filter": "all", "dev_units": [], "holdout_units": [],
-        "selected_units": ["u", "v"],
-        "units": [
-            {"kind": "audit", "unit": "u", "domain": "P_scan", "split": "dev",
-             "source": "scan", "skipped": True, "reason": "audit_candidates_removed",
-             "audit_present": True, "truth_annotations_skipped": 0,
-             "normalized": {"unexplained_ink_rate": 0.05, "explained_coverage": 0.95}},
-            {"kind": "stitch", "unit": "v", "domain": "V_row", "split": "holdout",
-             "source": "video_screenshot", "row_tp": 1, "row_fp": 0, "row_fn": 0,
-             "row_precision": 1.0, "row_recall": 1.0, "row_f1": 1.0,
-             "merge_precision": 1.0, "unmerged_correct": True,
-             "unique_rows_actual": 1, "unique_rows_expected": 1,
-             "duplicate_leakage": {"leakage": 0}},
-        ],
-        "aggregate": {},
-    }
-    text = harness_report.render_markdown(report)
-    assert "| truth ann skipped | unexplained_ink | explained_cov | source |" in text
-    assert "| dup leakage | source |" in text
-    assert "| scan |" in text and "| video_screenshot |" in text
 
 
 def test_report_io_write_report_adds_contract_without_changing_verdict(tmp_path: Path) -> None:

@@ -2,9 +2,6 @@
 // MeasureInput/MeasureNeighbor；measure 生产代码零 MeasureCrop（仅 api/cells.cpp 调投影 helper）。
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -13,10 +10,8 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "../test_helpers.hpp"
 
 namespace common = aiaomr::common;
-namespace fs = std::filesystem;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 
@@ -128,14 +123,6 @@ template <typename T> void check_same_json(const T& a, const T& b) {
     CHECK(json_of(a) == json_of(b));
 }
 
-fs::path source_root() {
-    fs::path path(__FILE__); // <root>/src/measure/tests/seam/measure_input_seam_test.cpp
-    for (int i = 0; i < 5; ++i) {
-        path = path.parent_path();
-    }
-    return fs::is_directory(path / "src" / "measure") ? path : aiaomr::measure::test::repo_root();
-}
-
 } // namespace
 
 TEST_CASE("A12-2 seam: 四个 reader 只消费 MeasureInput，view-only 字段变化无影响",
@@ -223,47 +210,4 @@ TEST_CASE("A12-2 seam: read_staff_cells/read_measure_cells 层内投影后与直
                                            tab_context, measure::ReadOptions{});
     REQUIRE(tab.ok());
     check_same_json(*tab_cell.measure, tab.value());
-}
-
-TEST_CASE("A12-2 seam: measure 生产代码零 MeasureCrop，投影入口仅 api/cells.cpp",
-          "[measure][seam][contract]") {
-    const fs::path root = source_root();
-    int files = 0;
-    bool cells_projection = false;
-    std::vector<std::string> offenders;
-    for (const fs::directory_entry& entry :
-         fs::recursive_directory_iterator(root / "src" / "measure")) {
-        const fs::path path = entry.path();
-        const std::string ext = path.extension().string();
-        if (!entry.is_regular_file() || (ext != ".cpp" && ext != ".hpp")) {
-            continue;
-        }
-        const std::string rel = path.lexically_relative(root).generic_string();
-        if (rel.rfind("src/measure/tests/", 0) == 0) {
-            continue;
-        }
-        ++files;
-        std::ifstream stream(path);
-        const std::string body((std::istreambuf_iterator<char>(stream)),
-                               std::istreambuf_iterator<char>());
-        if (body.find("MeasureCrop") != std::string::npos) {
-            offenders.push_back(rel);
-        }
-        if (body.find("measure_crop_input") != std::string::npos ||
-            body.find("measure_neighbor") != std::string::npos) {
-            if (rel == "src/measure/api/cells.cpp") {
-                cells_projection = true;
-            } else {
-                offenders.push_back(rel + " (projection helper outside api/cells.cpp)");
-            }
-        }
-    }
-    CHECK(files > 30);
-    CHECK(cells_projection);
-    std::string joined;
-    for (const std::string& item : offenders) {
-        joined += item + " ";
-    }
-    INFO("offenders: " << joined);
-    CHECK(offenders.empty());
 }

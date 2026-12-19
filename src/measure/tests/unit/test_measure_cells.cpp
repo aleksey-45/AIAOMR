@@ -204,37 +204,6 @@ TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非
     CHECK(audited_cell.failures.empty());
 }
 
-TEST_CASE("A2 read_measure_cells: audit 仅 run_audit=true 执行（产品路径不跑）",
-          "[measure][cells][audit]") {
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {make_crop(1)});
-    const std::vector<measure::MeasureCellInput> inputs = {input_of(skeleton.measures.front())};
-
-    measure::MeasureCellsOptions quiet;
-    const auto plain = measure::read_measure_cells(skeleton, inputs, quiet);
-    REQUIRE(plain.ok());
-    const measure::MeasureCell& quietly_read = plain.value().cells.front();
-    CHECK(quietly_read.measure.has_value());
-    CHECK_FALSE(quietly_read.audit.has_value());
-    CHECK(quietly_read.audit_state == measure::CellAuditState::kNotRequested);
-    CHECK(quietly_read.audit_ms == 0.0);
-    CHECK(quietly_read.failures.empty());
-    CHECK_FALSE(measure::to_json(plain.value()).contains("cell_failures"));
-
-    measure::MeasureCellsOptions with_audit;
-    with_audit.run_audit = true;
-    const auto audited = measure::read_measure_cells(skeleton, inputs, with_audit);
-    REQUIRE(audited.ok());
-    const measure::MeasureCell& audited_cell = audited.value().cells.front();
-    REQUIRE(audited_cell.audit.has_value());
-    CHECK(audited_cell.audit_state == measure::CellAuditState::kExecuted);
-    CHECK(audited_cell.failures.empty());
-    CHECK(measure::summarize(audited.value()).audit_warnings ==
-          static_cast<int>(audited_cell.audit->warnings.size()));
-    // audit 不进 measure.json：跑不跑审计都不改变 measure.json 字节。
-    CHECK(common::write_json_string(measure::to_json(plain.value())) ==
-          common::write_json_string(measure::to_json(audited.value())));
-}
-
 TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/dump/汇总",
           "[measure][cells][failure]") {
     skeleton::MeasureCrop broken = make_crop(2);
@@ -294,22 +263,6 @@ TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/du
     // rests/audit 的旧 dump 只收各自子结果：失败格不混入。
     CHECK(measure::to_json_rests(result).at("summary").at("cells").get<int>() == 1);
     CHECK(measure::to_json_audits(result).at("summary").at("cells").get<int>() == 1);
-}
-
-TEST_CASE("A2 read_measure_cells: 输入投影长度不匹配返回 Error；空投影=默认单小节",
-          "[measure][cells][input]") {
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {make_crop(1)});
-    const std::vector<measure::MeasureCellInput> wrong(2);
-    const auto bad = measure::read_measure_cells(skeleton, wrong, {});
-    REQUIRE_FALSE(bad.ok());
-    CHECK(bad.error().code == common::ErrorCode::kMeasureFailed);
-    CHECK(bad.error().message.find("inputs size") != std::string::npos);
-
-    const auto defaults = measure::read_measure_cells(skeleton, {}, {});
-    REQUIRE(defaults.ok());
-    REQUIRE(defaults.value().cells.size() == 1);
-    REQUIRE(defaults.value().cells.front().measure.has_value());
-    CHECK(defaults.value().cells.front().measure->time_beats == 0);
 }
 
 TEST_CASE("A2 read_measure_cells: rests 子步骤失败进 failures/warning，不阻断其它子结果",

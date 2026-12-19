@@ -46,8 +46,6 @@ struct ImageCanvas {
     }
 };
 
-constexpr double kSpacing = 29.0;
-
 std::vector<float> tab_lines() {
     return {20.0f, 49.0f, 78.0f, 107.0f};
 }
@@ -66,17 +64,6 @@ void paint_tab_lines(ImageCanvas* canvas, int gap_x0, int gap_x1) {
 }
 
 } // namespace
-
-TEST_CASE("tab paren: 窄高品数字 1 不是括号（竖笔 vs 弧线）", "[measure][tab][digits][paren]") {
-    const measure::MeasureThresholds thresholds;
-    // da_shi 视频字体的 "1"：w=10px(0.345 spacing)、h=25px(0.86 spacing)、单列墨迹≈全高。
-    CHECK_FALSE(detail::is_paren_shaped(10, 25, 25, kSpacing, thresholds));
-    // 真实括号弧：w=7、h=35、单列墨迹只有 2–3px（弧线没有贯穿全高的竖笔）。
-    CHECK(detail::is_paren_shaped(7, 35, 3, kSpacing, thresholds));
-    // 尺寸包络之外的竖笔/窄块仍不是括号。
-    CHECK_FALSE(detail::is_paren_shaped(12, 14, 14, kSpacing, thresholds)); // 太矮
-    CHECK_FALSE(detail::is_paren_shaped(20, 30, 3, kSpacing, thresholds));  // 太宽
-}
 
 TEST_CASE("tab digits: 合成 TAB 带里的窄高 \"1\" 能读成品数 1", "[measure][tab][digits][paren]") {
     ImageCanvas canvas(200, 150);

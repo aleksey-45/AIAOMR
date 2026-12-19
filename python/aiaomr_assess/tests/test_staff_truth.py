@@ -59,17 +59,6 @@ def test_derive_whole_note_has_no_stem_and_counts_hollow() -> None:
     assert counts["stems"] == 0
 
 
-def test_expected_signs_counts_natural_and_sharp() -> None:
-    bar = _bar(1, [
-        {"durationName": "quarter", "ticks": 960, "rest": False,
-         "notes": [{"writtenPitch": 54, "hollow": False}]},   # F♯
-        {"durationName": "quarter", "ticks": 960, "rest": False,
-         "notes": [{"writtenPitch": 53, "hollow": False}]},   # F♮
-        _beat("half", 1920),
-    ])
-    assert staff.expected_signs(bar) == {"sharp": 1, "natural": 1}
-
-
 def _dump_fixture() -> tuple[dict, dict, dict]:
     truth = {"bars": [_bar(1, [_beat("quarter", 960), _beat("quarter", 960),
                                _beat("quarter", 960), _beat("quarter", 960)])]}
@@ -100,25 +89,6 @@ def test_evaluate_passes_when_heads_and_counts_match() -> None:
     assert result["status"] == "pass", result["failures"]
     coverage = result["metrics"]["crop_head_coverage"]
     assert coverage["actual"] == coverage["expected"] == 4
-
-
-def test_crop_head_coverage_records_clipped_high_note() -> None:
-    """谱线外高音超出 crop/row 时只记录，不把 notehead 检测判失败。"""
-    bar = _bar(1, [{"durationName": "quarter", "ticks": 960, "rest": False,
-                    "notes": [{"writtenPitch": 108, "hollow": False}]}])
-    truth = {"bars": [bar]}
-    _, skeleton, staff_dump = _dump_fixture()
-    result = staff.evaluate(truth, staff_dump, skeleton)
-    metric = result["metrics"]["crop_head_coverage"]
-    assert metric["expected"] == 1
-    assert metric["actual"] == 0
-    assert metric["status"] == "record"
-    assert metric["missing"][0]["bar"] == 1
-
-    skeleton["measures"][0]["box"] = [0, -400, 400, 700]
-    expanded = staff.evaluate(truth, staff_dump, skeleton)["metrics"]["crop_head_coverage"]
-    assert expanded["actual"] == expanded["expected"] == 1
-    assert expanded["status"] == "pass"
 
 
 def test_multi_staff_truth_uses_per_row_clef_and_crop() -> None:

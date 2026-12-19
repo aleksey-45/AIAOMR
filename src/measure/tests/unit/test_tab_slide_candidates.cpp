@@ -62,39 +62,7 @@ void paint_tab_lines(ImageCanvas* canvas, int gap_x0, int gap_x1) {
     }
 }
 
-detail::Candidate candidate(int x, int width, int height, int line = 1) {
-    detail::Candidate value;
-    value.x = x;
-    value.y = 37;
-    value.width = width;
-    value.height = height;
-    value.line = line;
-    return value;
-}
-
 } // namespace
-
-TEST_CASE("tab slide candidates: 全高斜线按宽高比剔除，品数字形与闷音 X 保留",
-          "[measure][tab][digits][slides]") {
-    // 同弦候选：两个品数字形 16x25、全高斜线 24x25（宽高比 0.96）、闷音 X 20x24（0.83）、
-    // 矮斜线 18x19。旧判据只剔除“比中位高明显矮”的矮斜线，全高斜线会漏网。
-    std::vector<detail::Candidate> candidates;
-    candidates.push_back(candidate(0, 16, 25));
-    candidates.push_back(candidate(20, 16, 25));
-    candidates.push_back(candidate(40, 24, 25));
-    candidates.push_back(candidate(70, 20, 24));
-    candidates.push_back(candidate(100, 18, 19));
-
-    const measure::MeasureThresholds thresholds;
-    detail::filter_slide_candidates(candidates, tab_lines(), thresholds.tab_digits);
-
-    REQUIRE(candidates.size() == 3);
-    std::vector<int> kept_x;
-    for (const detail::Candidate& kept : candidates) {
-        kept_x.push_back(kept.x);
-    }
-    CHECK(kept_x == std::vector<int>{0, 20, 70});
-}
 
 TEST_CASE("tab slide candidates: 与品数字等高的斜线不入块、不并块，滑音仍绑定到数字",
           "[measure][tab][digits][slides]") {

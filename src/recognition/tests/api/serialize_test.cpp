@@ -49,12 +49,3 @@ TEST_CASE("profile schema version is current by default and stale versions are r
     REQUIRE(stale.error().code == aiaomr::common::ErrorCode::kVlmSchema);
     REQUIRE(stale.error().message.find("schema_version") != std::string::npos);
 }
-
-TEST_CASE("to_json maps unknown enum values", "[recognition][serialize]") {
-    ImageProfile profile;
-    const aiaomr::common::Json json = aiaomr::recognition::to_json(profile);
-    REQUIRE(json["class"] == "Unknown");
-    REQUIRE(json["instrument"] == "unknown");
-    REQUIRE(json["rows"].empty());
-    REQUIRE(json["string_count"] == 0);
-}

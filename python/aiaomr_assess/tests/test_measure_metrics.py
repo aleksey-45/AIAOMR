@@ -1,10 +1,9 @@
-"""measure 指标/门（M3-TAB）测试：合成 TAB-only dump + 真实 expected/truth 派生。"""
+"""measure 指标/门（M3-TAB）测试：合成 TAB-only dump。"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-import pytest
 from aiaomr_assess.measure import measure as measure_mod
 from conftest import (
     actual_measures,
@@ -15,26 +14,6 @@ from conftest import (
     write_skeleton_dump,
     write_tab_dump,
 )
-
-
-def expected_tie_cells() -> dict:
-    """一格：tick0 新弹响 string1 fret3，tick480 同弦 tie 延续（tie_in=true）。"""
-    expected = expected_two_cells()
-    expected["cells"] = [{
-        "index": 1, "printed": 1, "multi_rest_count": 1, "source_measures": [1, 1],
-        "bar_ticks": 1920,
-        "beats": [
-            {"tick": 0, "duration_ticks": 480, "rest": False,
-             "notes": [{"string": 1, "fret": 3, "tie_in": False, "tie_out": True}]},
-            {"tick": 480, "duration_ticks": 480, "rest": False,
-             "notes": [{"string": 1, "fret": 3, "tie_in": True, "tie_out": False}]},
-            {"tick": 960, "duration_ticks": 960, "rest": True, "notes": []},
-        ]}]
-    expected["truth"]["notes_total"] = 1
-    expected["truth"]["tie_in_total"] = 1
-    expected["truth_scope"] = {"kind": "full", "printed_from": 1, "printed_to": 1,
-                               "display_cells": 1, "sum_multi_rest": 1, "note_count": 2}
-    return expected
 
 
 def test_tab_all_pass(tmp_path: Path) -> None:
@@ -69,50 +48,6 @@ def test_tab_fabrication_fails(tmp_path: Path) -> None:
     assert evaluation["metrics"]["fabrication"]["actual"] == 1
     assert any("fabrication" in line for line in evaluation["failures"])
     assert evaluation["metrics"]["tab_note_f1"]["value"] < 1.0
-
-
-def test_tab_tie_notes_recorded(tmp_path: Path) -> None:
-    measures = [{"index": 1, "abstain": None, "evidence": [], "warnings": [],
-                 "columns": [column(0.2, [note(1, 3)]),
-                             column(0.5, [note(1, 3, tied=True)])]}]
-    evaluation = evaluate(tmp_path, measures, expected_tie_cells())
-    assert evaluation["status"] == "pass", evaluation["failures"]
-    assert evaluation["metrics"]["tab_note_f1"]["value"] == 1.0
-    tie = evaluation["metrics"]["tab_tie_notes"]
-    assert tie["gate"] is False
-    assert tie["actual"] == 1 and tie["expected"] == 1
-
-
-def test_tab_column_order_mismatch_is_record_only(tmp_path: Path) -> None:
-    measures = actual_measures()
-    measures[0]["columns"] = [column(0.2, [note(2, 5)]), column(0.5, [note(1, 3)])]
-    evaluation = evaluate(tmp_path, measures)
-    order = evaluation["metrics"]["tab_column_order_ok"]
-    assert order["status"] == "record" and order["observed"] == "fail"
-    assert order["gate"] is False
-    assert evaluation["status"] == "pass", evaluation["failures"]
-
-
-def test_legacy_beats_schema_pending(tmp_path: Path) -> None:
-    evaluation = evaluate(tmp_path, actual_measures(), legacy=True)
-    assert evaluation["schema"] == measure_mod.SCHEMA_LEGACY
-    assert evaluation["status"] == "pending", evaluation["failures"]
-    metrics = evaluation["metrics"]
-    assert metrics["tab_note_f1"]["status"] == "pending"
-    assert metrics["tab_slide_notes"]["status"] == "pending"
-    assert metrics["fabrication"]["status"] == "pending"
-    assert metrics["measure_coverage"]["status"] == "pending"
-    assert metrics["crop_ok"]["status"] == "pass"
-    assert metrics["deterministic"]["status"] == "pass"
-
-
-def test_missing_fields_pending(tmp_path: Path) -> None:
-    measures = [{"index": 1}, {"index": 2}]
-    evaluation = evaluate(tmp_path, measures)
-    assert evaluation["schema"] == "unknown"
-    assert evaluation["status"] == "pending"
-    assert evaluation["metrics"]["tab_note_f1"]["status"] == "pending"
-    assert evaluation["metrics"]["tab_slide_notes"]["status"] == "pending"
 
 
 def test_all_abstain_fails_coverage_and_notes(tmp_path: Path) -> None:
@@ -190,36 +125,3 @@ def test_deterministic_includes_rests_when_both_runs_have_it(tmp_path: Path) -> 
     assert metric["status"] == "pass"
     assert metric["value"]["rests_compared"] is False
     assert "rests.json 未双跑可比" in metric["detail"]
-
-
-def test_smoke_measure_dump_tab_schema(tmp_path: Path) -> None:
-    dump_dir = write_tab_dump(tmp_path, actual_measures())
-    smoke = measure_mod.smoke_measure_dump(dump_dir)
-    assert smoke["ok"] is True, smoke["problems"]
-    assert smoke["schema"] == measure_mod.SCHEMA_TAB
-    assert smoke["cells"] == 2 and smoke["columns"] == 2 and smoke["notes"] == 2
-
-
-def test_smoke_measure_dump_legacy_fails(tmp_path: Path) -> None:
-    dump_dir = write_tab_dump(tmp_path, actual_measures(), legacy=True)
-    smoke = measure_mod.smoke_measure_dump(dump_dir)
-    assert smoke["ok"] is False
-    assert smoke["schema"] == measure_mod.SCHEMA_LEGACY
-
-
-def test_smoke_measure_dump_missing(tmp_path: Path) -> None:
-    smoke = measure_mod.smoke_measure_dump(tmp_path / "nope")
-    assert smoke["ok"] is False
-    assert smoke["schema"] == "missing"
-
-
-def test_load_measure_dump_missing_returns_none(tmp_path: Path) -> None:
-    assert measure_mod.load_measure_dump(tmp_path / "nope") is None
-
-
-def test_load_measure_dump_bad_json_raises(tmp_path: Path) -> None:
-    dump = tmp_path / "dump" / "measure"
-    dump.mkdir(parents=True)
-    (dump / "measure.json").write_text("{bad json", encoding="utf-8")
-    with pytest.raises(measure_mod.MeasureDumpError):
-        measure_mod.load_measure_dump(dump)

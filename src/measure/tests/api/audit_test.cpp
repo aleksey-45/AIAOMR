@@ -138,56 +138,6 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低", "[measure][audit][fi
     CHECK(rate_sum / static_cast<double>(checked) < 0.25);
 }
 
-TEST_CASE("audit: audit.json 只输出覆盖率/警告，不含已删除的 site 指标",
-          "[measure][audit][fixture]") {
-    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
-        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
-        return;
-    }
-    FixtureCells fixture;
-    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
-    const measure::CoverageAudit value = audit_cell(fixture.crops.front());
-    const common::Json cell = measure::to_json(value);
-
-    for (const char* key : {"index", "uncovered_ink_ratio", "warnings"}) {
-        CHECK(cell.contains(key));
-    }
-    CHECK_FALSE(cell.contains("candidates"));
-    const common::Json& metrics = cell.at("metrics");
-    for (const char* key : {"unexplained_ink_rate", "explained_coverage", "mask_coverage",
-                            "residual_ink_pixels", "symbol_ink_pixels", "residual_components",
-                            "detected_symbol_count", "mask_undercover_rate"}) {
-        CHECK(metrics.contains(key));
-    }
-    for (const char* key : {"site_count", "site_rate_per_100_symbols", "site_area_deg2_median",
-                            "site_area_deg2_p90", "attachment_components", "attachment_ratio",
-                            "clipped_rate", "by_label", "suppressed_by", "candidates_removed"}) {
-        CHECK_FALSE(metrics.contains(key));
-    }
-
-    // 聚合序列化从单一 cells 容器取 audit 子结果，这里只放一格验证旧键结构。
-    measure::MeasureResult audit_result;
-    measure::MeasureCell audit_cell;
-    audit_cell.audit = value;
-    audit_result.cells.push_back(audit_cell);
-    const common::Json aggregate = measure::to_json_audits(audit_result);
-    CHECK(aggregate.at("schema_version").get<int>() == 1);
-    REQUIRE(aggregate.contains("summary"));
-    const common::Json& summary = aggregate.at("summary");
-    for (const char* key :
-         {"candidates_removed", "candidate_total", "cells_with_candidates", "sites_total",
-          "site_rate_per_100_symbols", "attachment_components_total", "attachment_ratio",
-          "clipped_rate", "by_label", "suppressed_by"}) {
-        CHECK_FALSE(summary.contains(key));
-    }
-    for (const char* key :
-         {"warning_total", "unexplained_ink_rate", "explained_coverage", "detected_symbols_total",
-          "residual_components_total", "mask_coverage_mean"}) {
-        CHECK(summary.contains(key));
-    }
-    CHECK(summary.at("warning_total").get<int>() == static_cast<int>(value.warnings.size()));
-}
-
 TEST_CASE("audit: 空图除零安全、归一化指标闭合与序列化稳定", "[measure][audit][fixture]") {
     // 空图：所有指标为 0 且不崩溃（除零安全），warning 不静默。
     skeleton::MeasureInput empty_crop;

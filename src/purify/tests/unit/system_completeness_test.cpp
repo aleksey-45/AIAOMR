@@ -45,27 +45,6 @@ Image clipped_but_inkier_second_frame() {
 
 } // namespace
 
-TEST_CASE("two-frame stitch: 内容同分时不因白边墨更多替换本帧", "[purify][system][completeness]") {
-    const Image upper = one_system_page();
-    Image lower = one_system_page();
-    paint_dark(lower, 0, kTop - 25, 30, 8);
-    paint_dark(lower, 0, kTop + 160, 30, 8);
-    const StitchOutput out = run_stitch({upper, lower});
-
-    int duplicates = 0;
-    bool kept_upper = false;
-    for (const PurifyWarning& warning : out.warnings) {
-        if (warning.code != "system_duplicate_dropped") {
-            continue;
-        }
-        ++duplicates;
-        INFO(warning.message);
-        kept_upper = warning.message.find("kept frame 0") != std::string::npos;
-    }
-    REQUIRE(duplicates == 1);
-    CHECK(kept_upper);
-}
-
 TEST_CASE("two-frame stitch: 选小节更完整的一帧，不选白边墨更多的一帧",
           "[purify][system][completeness]") {
     const Image upper = one_system_page();

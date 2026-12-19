@@ -80,22 +80,6 @@ std::vector<detail::TabSlide> detect(const InkCanvas& canvas, double spacing = 2
 
 }  // namespace
 
-TEST_CASE("tab slide: SlideKind 名字映射稳定", "[measure][tab][slides]") {
-    CHECK(measure::slide_kind_name(measure::SlideKind::kIntoFromAbove) == "intoFromAbove");
-    CHECK(measure::slide_kind_name(measure::SlideKind::kIntoFromBelow) == "intoFromBelow");
-    CHECK(measure::slide_kind_name(measure::SlideKind::kOutUpwards) == "outUpwards");
-    CHECK(measure::slide_kind_name(measure::SlideKind::kOutDownwards) == "outDownwards");
-    CHECK(measure::slide_kind_name(measure::SlideKind::kShiftSlideTo) == "shiftSlideTo");
-    CHECK(measure::slide_kind_name(measure::SlideKind::kLegatoSlideTo) == "legatoSlideTo");
-}
-
-TEST_CASE("tab slide: 左右侧 + 上下方向映射到滑音类型", "[measure][tab][slides]") {
-    CHECK(detail::slide_kind_for(true, true) == measure::SlideKind::kIntoFromBelow);
-    CHECK(detail::slide_kind_for(true, false) == measure::SlideKind::kIntoFromAbove);
-    CHECK(detail::slide_kind_for(false, true) == measure::SlideKind::kOutUpwards);
-    CHECK(detail::slide_kind_for(false, false) == measure::SlideKind::kOutDownwards);
-}
-
 TEST_CASE("tab slide: 数字左侧上升斜线 = intoFromBelow", "[measure][tab][slides]") {
     InkCanvas canvas;
     canvas.draw(30, 56, 44, 43);  // 块左缘 x=50；斜线右端 44，间隙 6 <= 1.2*20
@@ -250,18 +234,6 @@ TEST_CASE("measure dump: schema_version=2 与 slide 字段/证据点序列化", 
         measure::to_json(plain_data).at("columns").at(0).at("notes").at(0);
     CHECK_FALSE(plain_note.contains("slide_in"));
     CHECK_FALSE(plain_note.contains("slide_out"));
-}
-
-TEST_CASE("tab slide: 连续性校验：逐列有墨的连续真滑音通过", "[measure][tab][slides]") {
-    InkCanvas canvas;
-    canvas.draw(30, 56, 44, 43);
-    const std::vector<detail::TabSlide> slides = detect(canvas);
-    REQUIRE(slides.size() == 1);
-    CHECK(slides[0].block_index == 0);
-    CHECK(slides[0].side_left);
-    CHECK(slides[0].up);
-    // 沿 Hough 段 x 每列在既有跟踪带内都有墨：证据折线列数 = 段覆盖列数（dx+1）。
-    CHECK(slides[0].ink.size() == static_cast<std::size_t>(slides[0].box.width + 1));
 }
 
 TEST_CASE("tab slide: 连续性校验：有孔/不连续的桥接伪斜线被拒", "[measure][tab][slides]") {

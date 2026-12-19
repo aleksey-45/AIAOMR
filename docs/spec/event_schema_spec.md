@@ -320,9 +320,8 @@ fixture 时忽略未知或缺失字段，不因旧事件流崩溃）。不存在
 - C++ 契约测试：`src/cli/tests/api/event_contract_test.cpp`（`aiaomr_cli_tests`）守护信封三键与
   `schema_version`、`run.failed`、`write_result_json` 字段集合/可选规则、`write` 子命令事件序列、
   `finish_event` 公共字段与 review 同源、退出码表。
-- Python 读取方测试：`python/aiaomr_assess/tests/test_event_contract.py` 保留 3 个 Python 消费测试
-  （`parse_events`、`events_review_errors` 对新/旧信封兼容、`_attach_final_gp5` 读 `write.done`）；
-  原 spec↔源码镜像/退出码表 6 个重复测试已随 2026-12-19 清理删除（C++ 契约测试仍守护事件/退出码）。
+- Python 读取方测试：`python/aiaomr_assess/tests/test_event_contract.py` 已随 2026-12-19 清理整体删除；
+  读取方仍由评估主链使用，事件/退出码契约由 C++ 契约测试守护。
 
 ## 8. 变更记录
 

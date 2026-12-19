@@ -179,29 +179,6 @@ TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[write
     CHECK(measure.beats[0].dotted);
 }
 
-TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移影响", "[writers][rhythm]") {
-    skeleton::MeasureCrop crop = make_crop(1);
-    crop.box = common::Rect{100, 0, 400, 200};
-    crop.staff_local_box = common::Rect{30, 0, 370, 200};
-    crop.staff_image.width = 370;
-    crop.staff_image.height = 200;
-    crop.staff_image.channels = 1;
-    crop.staff_image.pixels.assign(370 * 200, 255);
-    const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
-    measure::RestData rests = make_rests(measure::RestKind::kQuarter, false);
-    rests.rests[0].box = common::Rect{50, 90, 10, 10};
-    rests.rests[0].x_ratio = 55.0f / 400.0f;
-    int unknown = 0;
-    int doubles = 0;
-    detail::PitchContext pitch_context;
-
-    const std::vector<detail::RhythmEvent> events = detail::collect_events(
-        crop, symbols.front(), &rests, pitch_context, 3840, &unknown, &doubles);
-    REQUIRE(events.size() == 1);
-    // 正确值 = crop.box.x + rest.box.x + rest.box.width/2 = 100 + 50 + 5。
-    CHECK(events[0].x == Catch::Approx(155.0));
-}
-
 TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几何重算", "[writers][rhythm]") {
     skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
@@ -319,22 +296,6 @@ TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整
     CHECK(defaulted_columns == 1);
     CHECK(matched_columns == 1);
     CHECK(layout.value().alignment.front().columns_dropped == 0);
-}
-
-TEST_CASE("writers rhythm: 只有 TAB 没有 staff 符号时仍写出音符", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    const measure::MeasureResult measures = make_measures(1, {0.10f, 0.35f});
-
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(),
-                                                 std::vector<measure::StaffSymbols>{});
-    REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 2);
-    for (const writers::Beat& beat : measure.beats) {
-        CHECK(beat.kind == writers::BeatKind::kNormal);
-        CHECK(beat.duration == writers::DurationValue::kQuarter);
-        CHECK(beat.notes.size() == 1);
-    }
 }
 
 TEST_CASE("writers rhythm: 只有 staff 时用谱面音高换算弦品", "[writers][rhythm]") {

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <span>
-#include <string_view>
 #include <vector>
 
 #include "assertions.hpp"
@@ -220,20 +219,6 @@ TEST_CASE("system layout: 纯空白页为空并报 systems_not_found", "[purify]
     CHECK(aiaomr::test_support::has_warning_code(warnings, "systems_not_found"));
 }
 
-TEST_CASE("system layout: 只有 TAB 行时 deg 按弦距换算", "[purify][system][layout]") {
-    const GrayImage gray = tab_only_page();
-    std::vector<PurifyWarning> warnings;
-    const auto systems = layout(gray, {RowKind::kTab}, warnings);
-    REQUIRE(systems.size() == 1);
-    const ScoreSystem& system = systems[0];
-    REQUIRE(system.rows.size() == 1);
-    CHECK(system.rows[0].kind == RowKind::kTab);
-    REQUIRE(system.rows[0].lines.size() == 4);
-    CHECK(system.deg_estimated);
-    // 弦距 25 / 1.5 = 16.666…，四舍五入到 0.1 → 16.7。
-    CHECK(system.deg == Catch::Approx(16.7f));
-}
-
 TEST_CASE("system layout: 缺行保留 band 并报 declared_row_mismatch", "[purify][system][layout]") {
     const GrayImage gray = tab_only_page();
     std::vector<PurifyWarning> warnings;
@@ -375,4 +360,3 @@ TEST_CASE("system layout: TAB-only 页推断为 tab 行", "[purify][system][layo
     // 弦距 25 / 1.5 = 16.666…，四舍五入到 0.1 → 16.7。
     CHECK(system.deg == Catch::Approx(16.7f));
 }
-

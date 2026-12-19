@@ -1,7 +1,6 @@
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
-#include <vector>
 
 #include "../../internal/image_ops.hpp"
 #include "../../stitch/system_internal.hpp"
@@ -119,16 +118,4 @@ TEST_CASE("system detect: 半页宽的末行系统仍成带", "[purify][system]"
     CHECK(bands[1].staff_lines == 5);
     CHECK(bands[1].tab_lines == 4);
     CHECK(bands[1].y0 > 500);
-}
-
-TEST_CASE("median_spacing: 线距中位数覆盖不足两根与奇偶 gap", "[purify][system]") {
-    using aiaomr::purify::detail::median_spacing;
-    const std::vector<int> empty;
-    const std::vector<int> one{60};
-    CHECK(median_spacing(empty) == 0.0);
-    CHECK(median_spacing(one) == 0.0);
-    CHECK(median_spacing(std::vector<int>{60, 80}) == 20.0);
-    CHECK(median_spacing(std::vector<int>{60, 80, 100}) == 20.0);
-    // 偶数个 gap 取中间两数均值：gaps {10,20,30,40} → 25。
-    CHECK(median_spacing(std::vector<int>{100, 110, 130, 160, 200}) == 25.0);
 }

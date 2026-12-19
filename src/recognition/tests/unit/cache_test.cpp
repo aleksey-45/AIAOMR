@@ -8,7 +8,6 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "../../classify/cache.hpp"
-#include "../../classify/prompt/prompt.hpp"
 #include "../test_helpers.hpp"
 
 namespace {
@@ -17,14 +16,8 @@ using aiaomr::common::ErrorCode;
 using aiaomr::recognition::ImageProfile;
 using aiaomr::recognition::InputClass;
 using aiaomr::recognition::Instrument;
-using aiaomr::recognition::kProfileSchemaVersion;
-using aiaomr::recognition::RecognizeOptions;
 using aiaomr::recognition::RowKind;
-using aiaomr::recognition::internal::compute_cache_key;
 using aiaomr::recognition::internal::load_cached_profile;
-using aiaomr::recognition::internal::profile_from_json;
-using aiaomr::recognition::internal::profile_to_json;
-using aiaomr::recognition::internal::PromptAssets;
 using aiaomr::recognition::internal::store_cached_profile;
 
 ImageProfile current_profile() {
@@ -47,40 +40,7 @@ std::string stale_cache_text() {
            R"("prompt_version":"recognition-classify-1"})";
 }
 
-// 1x1 缓冲只用于 sha256 指纹/缓存键，不参与任何读谱/图像语义。
-aiaomr::common::Image tiny_image() {
-    aiaomr::common::Image image;
-    image.width = 1;
-    image.height = 1;
-    image.channels = 3;
-    image.pixels.assign(3, 0);
-    return image;
-}
-
-PromptAssets current_assets() {
-    PromptAssets assets;
-    assets.version = "recognition-classify-2";
-    assets.schema_version = "2";
-    assets.suffix_template = "Image: {{width}}x{{height}} px.\n";
-    return assets;
-}
-
 } // namespace
-
-TEST_CASE("profile cache round-trips the current schema version", "[recognition][cache]") {
-    const auto dir = aiaomr::test::temp_dir("cache_roundtrip");
-    const ImageProfile profile = current_profile();
-    REQUIRE(profile.schema_version == std::string(kProfileSchemaVersion));
-
-    REQUIRE(store_cached_profile(dir, "current", profile).ok());
-    REQUIRE(std::filesystem::is_regular_file(dir / "current.json"));
-
-    auto loaded = load_cached_profile(dir, "current");
-    REQUIRE(loaded.ok());
-    REQUIRE(loaded.value().has_value());
-    REQUIRE(loaded.value()->schema_version == "2");
-    REQUIRE(loaded.value()->rows.size() == 2);
-}
 
 TEST_CASE("cached profile with stale schema is a miss and is never upgraded",
           "[recognition][cache]") {
@@ -95,14 +55,6 @@ TEST_CASE("cached profile with stale schema is a miss and is never upgraded",
     REQUIRE(aiaomr::test::read_text_file(dir / "stale.json") == text);
 }
 
-TEST_CASE("profile_from_json rejects stale schema", "[recognition][cache]") {
-    auto parsed = aiaomr::common::Json::parse(stale_cache_text());
-    auto profile = profile_from_json(parsed);
-    REQUIRE_FALSE(profile.ok());
-    REQUIRE(profile.error().code == ErrorCode::kVlmSchema);
-    REQUIRE(profile.error().message.find("schema_version") != std::string::npos);
-}
-
 TEST_CASE("profile cache refuses to store a stale schema profile", "[recognition][cache]") {
     const auto dir = aiaomr::test::temp_dir("cache_store_stale");
     ImageProfile stale = current_profile();
@@ -112,74 +64,6 @@ TEST_CASE("profile cache refuses to store a stale schema profile", "[recognition
     REQUIRE_FALSE(stored.ok());
     REQUIRE(stored.error().code == ErrorCode::kVlmSchema);
     REQUIRE_FALSE(std::filesystem::exists(dir / "stale.json"));
-}
-
-TEST_CASE("cache key includes schema_version so old entries naturally miss",
-          "[recognition][cache]") {
-    // 1x1 缓冲只用于 sha256 指纹，不参与任何读谱/图像语义；此测试只验证缓存键组成。
-    aiaomr::common::Image image;
-    image.width = 1;
-    image.height = 1;
-    image.channels = 3;
-    image.pixels.assign(3, 0);
-
-    PromptAssets assets;
-    assets.version = "recognition-classify-2";
-    const RecognizeOptions options;
-
-    assets.schema_version = "1";
-    const std::string stale_key = compute_cache_key(image, assets, options, "model-x");
-    assets.schema_version = "2";
-    const std::string current_key = compute_cache_key(image, assets, options, "model-x");
-
-    REQUIRE(stale_key != current_key);
-    REQUIRE(current_key == compute_cache_key(image, assets, options, "model-x"));
-}
-
-TEST_CASE("profile_to_json keeps the current schema version", "[recognition][cache]") {
-    const aiaomr::common::Json json = profile_to_json(current_profile());
-    REQUIRE(json["schema_version"] == "2");
-}
-
-// ------------------------------ P0-12：缓存键/Unknown/原子写 ------------------------------
-
-TEST_CASE("cache key includes suffix.md content hash (P0-12)", "[recognition][cache]") {
-    const aiaomr::common::Image image = tiny_image();
-    const RecognizeOptions options;
-    PromptAssets assets = current_assets();
-    const std::string base_key = compute_cache_key(image, assets, options, "model-x");
-
-    // 只改 suffix 模板内容（version/schema 不变）也必须换键。
-    assets.suffix_template = "Image: {{width}}x{{height}} px.\nExtra hint.\n";
-    const std::string changed_key = compute_cache_key(image, assets, options, "model-x");
-    REQUIRE(changed_key != base_key);
-
-    // 同内容重复计算结果稳定。
-    assets.suffix_template = "Image: {{width}}x{{height}} px.\n";
-    CHECK(compute_cache_key(image, assets, options, "model-x") == base_key);
-}
-
-TEST_CASE("changing suffix.md content misses the previously stored entry (P0-12)",
-          "[recognition][cache]") {
-    const auto dir = aiaomr::test::temp_dir("cache_suffix_hash");
-    const aiaomr::common::Image image = tiny_image();
-    const RecognizeOptions options;
-    PromptAssets assets = current_assets();
-    const std::string old_key = compute_cache_key(image, assets, options, "model-x");
-    REQUIRE(store_cached_profile(dir, old_key, current_profile()).ok());
-
-    assets.suffix_template = "Image: {{width}}x{{height}} px.\nChanged suffix.\n";
-    const std::string new_key = compute_cache_key(image, assets, options, "model-x");
-    REQUIRE(new_key != old_key);
-
-    auto miss = load_cached_profile(dir, new_key);
-    REQUIRE(miss.ok());
-    REQUIRE_FALSE(miss.value().has_value());
-    // 旧键仍能命中：确认 miss 来自键变化而不是写盘失败。
-    auto hit = load_cached_profile(dir, old_key);
-    REQUIRE(hit.ok());
-    REQUIRE(hit.value().has_value());
-    CHECK(hit.value()->cls == InputClass::kP);
 }
 
 TEST_CASE("cache store replaces existing entry and leaves no .tmp files (P0-12)",

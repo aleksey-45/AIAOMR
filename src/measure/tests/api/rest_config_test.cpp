@@ -3,19 +3,11 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 
-// [measure.rests] 参数映射：缺键回退默认、每类 types.<kind> 可覆盖；未知键/坏类型/未知
-// 休止类型返回 E_CONFIG_ERROR（不静默回退）。
+// [measure.rests] 参数映射：9 个全局键与每类 types.<kind> 的 12 个字段逐键覆盖；
+// 未知键/坏类型/未知休止类型返回 E_CONFIG_ERROR（不静默回退）。
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
-
-TEST_CASE("measure.rests: 缺段返回默认值", "[measure][rests][config]") {
-    const common::Json config = common::Json::object();
-    const auto options = measure::load_rest_options(config);
-    REQUIRE(options.ok());
-    CHECK(options.value().thresholds.global.band_pad_deg == 0.5);
-    CHECK(options.value().thresholds.types[0].area_max_deg2 == 0.95);
-}
 
 TEST_CASE("measure.rests: 9 个全局键逐键覆盖到对应字段", "[measure][rests][config]") {
     // spec 默认值表逐键三方校验只证明“键被读取/默认一致”；这里锁每个键覆盖的是目标字段。

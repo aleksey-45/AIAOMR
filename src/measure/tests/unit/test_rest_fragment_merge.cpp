@@ -4,7 +4,6 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
-#include "../../internal/rest_kind.hpp"
 #include "../../staff/rest_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -157,38 +156,4 @@ TEST_CASE("rest components: deg=19.5 时 1px 谱线残条不并入整休止字�
     CHECK(body->box.height == 10);
     CHECK(body->box.width == 23);
     CHECK(thin_bars == 1);
-}
-
-TEST_CASE("rest components: deg=19.5 时 1px 残条仍并入高块（> deg），高块链不变",
-          "[measure][staff][rest][merge]") {
-    // 高块 27 行（>deg=19.5）会被线行擦断成 62–78 / 82–88 两段；两段互并成高块后，下方 1px
-    // 残条（y=92）仍按既有 gap 规则并入高块（残条门只保护高度 ≤deg 的扁平字形）。
-    common::Image image = white_image(160, 200);
-    paint_rect(image, 50, 62, 72, 88); // 高块 23x27（跨 y=79.5 线行，被擦成两段）
-    paint_rect(image, 55, 92, 67, 92); // 1px 残条（y=92）
-    const std::vector<float> lines = {60.0f, 79.5f, 99.0f, 118.5f, 138.0f};
-    const std::vector<rest::Component> components =
-        rest::find_components(image, lines, 19.5, aiaomr::measure::RestThresholds{});
-
-    const rest::Component* merged = nullptr;
-    for (const rest::Component& component : components) {
-        if (component.box.x == 50) {
-            merged = &component;
-        }
-    }
-    REQUIRE(merged != nullptr);
-    CHECK(merged->box.y == 62);
-    CHECK(merged->box.height == 31);
-}
-
-TEST_CASE("rest kind_name: 导出名与 RestKind 一一对应", "[measure][staff][rest][kind]") {
-    using aiaomr::measure::RestKind;
-    CHECK(rest::kind_name(RestKind::kWhole) == "whole");
-    CHECK(rest::kind_name(RestKind::kHalf) == "half");
-    CHECK(rest::kind_name(RestKind::kQuarter) == "quarter");
-    CHECK(rest::kind_name(RestKind::kEighth) == "8th");
-    CHECK(rest::kind_name(RestKind::kSixteenth) == "16th");
-    CHECK(rest::kind_name(RestKind::kThirtySecond) == "32nd");
-    CHECK(rest::kind_name(RestKind::kSixtyFourth) == "64th");
-    CHECK(rest::kind_name(RestKind::kUnknown) == "unknown");
 }

@@ -1,7 +1,7 @@
 // B1：head 符头 OCVDE 决策表单测（不改判定/阈值/JSON 字节）：
 // - 具名检查行全部求值（不短路），Decision 产出 accept/extension/reject + rule_id/reason；
 // - raw 通过候选不在检查行之外另走分支；
-// - 保留规则 id 与 B6 预算声明同源；placement 查表；
+// - placement 查表；
 // - Decision 的 accepted/rejected 与 evidence accepted/rejected 语义一致（含 dedup 清孤儿证据）。
 #include "catch_amalgamated.hpp"
 
@@ -14,7 +14,6 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../evidence/trace_json.hpp"
 #include "../../internal/evidence_semantics.hpp"
 #include "../../staff/head/internal.hpp"
 #include "../../staff/symbols/internal.hpp"
@@ -98,14 +97,6 @@ headscan::HeadObservation hollow(Group group, double raw_ncc) {
     o.ring_white_ratio = 0.90;
     o.ring_side_min = 0.90;
     return o;
-}
-
-void collect_ids(Ids& emitted, const headscan::HeadDecision& decision) {
-    for (const std::string& id : trace_ids(decision)) {
-        if (std::find(emitted.begin(), emitted.end(), id) == emitted.end()) {
-            emitted.push_back(id);
-        }
-    }
 }
 
 } // namespace
@@ -310,33 +301,6 @@ TEST_CASE("B1 head decision table: placement 容差与 off-staff placement 查�
     d = headscan::evaluate_head_placement(0.60, 12, 2.0, 0.90, kOptions);
     CHECK(d.placement_passed);
     CHECK_FALSE(d.accepted);
-}
-
-TEST_CASE("B1 head decision table: 保留规则 id 与 B6 预算声明同源",
-          "[measure][staff][decision][trace]") {
-    // 覆盖全部保留规则的触发路径，收集实际写 trace 的 rule_id。
-    Ids emitted;
-    collect_ids(emitted, decide(solid(0.60, 0.90)));
-    collect_ids(emitted, decide(hollow(Group::kHollowLarge, 0.45)));
-    collect_ids(emitted, decide(hollow(Group::kHollowSmall, 0.60)));
-    headscan::HeadObservation narrow = hollow(Group::kHollowSmall, 0.60);
-    narrow.coverage = 0.79;
-    collect_ids(emitted, decide(narrow));
-    const headscan::PlacementDecision placement =
-        headscan::evaluate_head_placement(0.35, 12, 2.0, 0.90, kOptions);
-    REQUIRE(placement.placement_passed);
-    emitted.push_back(placement.placement_check.rule_id);
-
-    Ids budgeted;
-    for (const detail::RuleBudgetDeclaration& budget : detail::kRuleBudgetDeclarations) {
-        if (std::string(budget.scope) == "head" && budget.rule_id != nullptr) {
-            budgeted.push_back(budget.rule_id);
-        }
-    }
-    std::sort(emitted.begin(), emitted.end());
-    std::sort(budgeted.begin(), budgeted.end());
-    CHECK(emitted == budgeted);
-    CHECK(budgeted.size() == 4);
 }
 
 TEST_CASE("B1 head decision table: Decision accepted/rejected 与 evidence 语义一致",

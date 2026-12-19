@@ -1,6 +1,6 @@
 // A1 切默认：detect_systems 默认开启的 CLI 端到端证据（合成页，非真实语料）。
 // 不传 --detect-systems 也产出 systems.json/systems；显式 --detect-systems 兼容且输出一致；
-// --restack 正常重排并落原页；RunOptions 默认值与 --help 说明同步。
+// --restack 正常重排并落原页。
 #include "catch_amalgamated.hpp"
 
 #include <cstdint>
@@ -69,13 +69,6 @@ int run_purify(const fs::path& input_png, const fs::path& out, const std::string
 
 } // namespace
 
-TEST_CASE("A1 CLI: RunOptions.detect_systems 默认开启且 restack 默认关闭",
-          "[cli][purify][system]") {
-    const aiaomr::cli::RunOptions defaults;
-    CHECK(defaults.detect_systems);
-    CHECK_FALSE(defaults.restack);
-}
-
 TEST_CASE("A1 CLI: 默认/兼容 flag/restack 三种调用都产出 purify systems", "[cli][purify][system]") {
     ScratchDir dir("cli_detect_systems_tmp");
     const fs::path input_png = dir / "page.png";
@@ -138,23 +131,4 @@ TEST_CASE("A1 CLI: 默认/兼容 flag/restack 三种调用都产出 purify syste
     CHECK(fs::is_regular_file(restack_out / "dump" / "purify" / "page_001.original.png"));
     CHECK(fs::is_regular_file(restack_out / "dump" / "purify" / "page_001.purified.png"));
 
-}
-
-TEST_CASE("A1 CLI: --detect-systems help 注明默认开启/兼容", "[cli][purify][system]") {
-    std::vector<std::string> args{"aiaomr", "run", "--help"};
-    std::vector<char*> argv;
-    for (std::string& arg : args) {
-        argv.push_back(arg.data());
-    }
-    std::string output;
-    int code = 0;
-    {
-        StreamCapture capture;
-        code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
-        output = capture.out.str() + capture.err.str();
-    }
-    CHECK(code == 0);
-    CHECK(output.find("--detect-systems") != std::string::npos);
-    CHECK(output.find("compat") != std::string::npos);
-    CHECK(output.find("default") != std::string::npos);
 }

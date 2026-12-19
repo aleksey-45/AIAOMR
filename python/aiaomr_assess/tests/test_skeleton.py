@@ -1,10 +1,8 @@
 """skeleton dump 解析 / plan §6.3 指标测试。"""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-import pytest
 from aiaomr_assess.core import expected as expected_loader
 from aiaomr_assess.skeleton import skeleton as skeleton_mod
 from aiaomr_assess.truth import truth as truth_loader
@@ -24,46 +22,6 @@ def expected_for(unit: str) -> dict:
 
 def truth_for(unit: str) -> truth_loader.TruthSource:
     return truth_loader.load_gp5(unit_path(unit) / "truth" / f"{unit}.gp5")
-
-
-def test_load_dump_tolerates_missing_meta(tmp_path: Path) -> None:
-    dump_dir = tmp_path / "skeleton"
-    dump_dir.mkdir()
-    (dump_dir / "skeleton.json").write_text(json.dumps({
-        "schema_version": 1, "layer": "skeleton",
-        "systems": [{"index": 1, "page": 0, "deg": 20.0}],
-        "measures": [{"index": 1, "system": 1, "page": 0, "printed": 0,
-                      "multi_rest_count": 1, "box": [0, 0, 10, 10],
-                      "header_clipped": False}],
-        "warnings": [],
-    }), encoding="utf-8")
-    dump = skeleton_mod.load_dump(dump_dir)
-    assert dump is not None
-    assert dump.wired["clef_key_time"] is False
-    assert dump.wired["marks"] is False
-    assert dump.wired["multirest"] is False
-    assert any("未接线" in item for item in dump.pending)
-
-
-def test_load_dump_missing_file_returns_none(tmp_path: Path) -> None:
-    assert skeleton_mod.load_dump(tmp_path / "nope") is None
-
-
-def test_load_dump_bad_json_raises(tmp_path: Path) -> None:
-    dump_dir = tmp_path / "skeleton"
-    dump_dir.mkdir()
-    (dump_dir / "skeleton.json").write_text("{not json", encoding="utf-8")
-    with pytest.raises(skeleton_mod.DumpError):
-        skeleton_mod.load_dump(dump_dir)
-
-
-def test_clef_key_time_metric_inactive_until_wired() -> None:
-    expected = expected_for("night_dancer")
-    dump = skeleton_mod.SkeletonDump(
-        dump_dir=Path("."), raw={}, systems=[], measures=[], meta={}, warnings=[],
-        wired={"clef_key_time": False}, pending=[])
-    metric = skeleton_mod._clef_key_time_ok(dump, expected)
-    assert metric["status"] == "pending"
 
 
 def test_clef_key_time_metric_passes_with_wired_meta() -> None:

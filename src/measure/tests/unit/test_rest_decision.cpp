@@ -1,7 +1,6 @@
 // B1：rest 决策表/证据统一入口单测（不改阈值/判定，不写大段快照）：
 // - 结构法具名 guard 的 rule/evidence/kind 映射与 content_box_missing 诊断；
 // - 模板合并 guard（替换/阻断/钩组压制）与整小节回退；
-// - 保留 trace 规则元数据与 B6 预算声明同源；
 // - 多小节条内容宽 e2e（原 test_multi_row_keep）。
 #include "catch_amalgamated.hpp"
 
@@ -13,14 +12,12 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../evidence/trace_json.hpp"
 #include "../../staff/rest/rest_decision.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace rest = aiaomr::measure::detail::rest;
-namespace detail = aiaomr::measure::detail;
 
 namespace {
 
@@ -227,72 +224,6 @@ TEST_CASE("B1 rest decision: 整小节休止居中/独一/回退", "[measure][st
     }
 }
 
-TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源",
-          "[measure][staff][rest][decision][trace]") {
-    std::vector<std::string> rule_ids;
-    for (const rest::RestRuleRow& row : rest::kRestRuleRows) {
-        rule_ids.emplace_back(row.rule_id);
-    }
-    std::sort(rule_ids.begin(), rule_ids.end());
-    std::vector<std::string> budgeted;
-    for (const detail::RuleBudgetDeclaration& budget : detail::kRuleBudgetDeclarations) {
-        if (std::string(budget.scope) == "rest") {
-            budgeted.emplace_back(budget.rule_id);
-        }
-    }
-    std::sort(budgeted.begin(), budgeted.end());
-    CHECK(rule_ids == budgeted);
-    REQUIRE(rule_ids.size() == 2);
-    CHECK(std::find(rule_ids.begin(), rule_ids.end(), "rest.check.tab_unavailable") !=
-          rule_ids.end());
-    CHECK(std::find(rule_ids.begin(), rule_ids.end(), "rest.template.extra_hook_gate") !=
-          rule_ids.end());
-
-    SECTION("extra_hook_gate trace 元数据/字段与旧 trace 一致") {
-        const common::Rect box{11, 22, 13, 14};
-        const measure::DecisionTrace t = rest::rest_trace(
-            rest::RestRule::kExtraHookGate, 0.8125, true, false, "extra_hook_gate_passed", 7, &box);
-        CHECK(t.rule_id == "rest.template.extra_hook_gate");
-        CHECK(t.scope == "rest");
-        CHECK(t.check_kind == "hook_gate");
-        CHECK(t.score == Catch::Approx(0.8125));
-        CHECK(t.threshold == Catch::Approx(0.80));
-        CHECK(t.passed);
-        CHECK_FALSE(t.accepted); // 由 merge 按最终保留回填
-        CHECK(t.reason == "extra_hook_gate_passed");
-        CHECK(t.cell == 7);
-        CHECK(t.page == -1);
-        REQUIRE(t.box.has_value());
-        CHECK(t.box->x == 11);
-        CHECK(t.box->y == 22);
-        CHECK(t.box->width == 13);
-        CHECK(t.box->height == 14);
-    }
-    SECTION("TAB 不可用检查仅 tab_available=false 时产出，accepted 按是否有休止") {
-        CHECK_FALSE(rest::evaluate_tab_unavailable(true, 0, 3).has_value());
-        const auto with_rest = rest::evaluate_tab_unavailable(false, 2, 3);
-        REQUIRE(with_rest.has_value());
-        CHECK(with_rest->rule_id == "rest.check.tab_unavailable");
-        CHECK(with_rest->scope == "rest");
-        CHECK(with_rest->target == "rest.glyph");
-        CHECK(with_rest->evidence == "tab_abstain");
-        CHECK(with_rest->check_kind == "tab_abstain");
-        CHECK(with_rest->score == Catch::Approx(0.0));
-        CHECK(with_rest->threshold == Catch::Approx(0.0));
-        CHECK(with_rest->passed);
-        CHECK(with_rest->accepted);
-        CHECK(with_rest->reason == "tab_abstain_drop_tab_clear");
-        CHECK(with_rest->cell == 3);
-        CHECK(with_rest->page == -1);
-        CHECK_FALSE(with_rest->box.has_value());
-
-        const auto no_rest = rest::evaluate_tab_unavailable(false, 0, 5);
-        REQUIRE(no_rest.has_value());
-        CHECK_FALSE(no_rest->accepted);
-        CHECK(no_rest->reason == "tab_abstain_no_rest_output");
-    }
-}
-
 namespace {
 
 // 小型合成掩膜只验证多小节条几何门（不是页面样本）：600x200 灰底 + 5 条谱线 + 一条
@@ -415,22 +346,5 @@ TEST_CASE("B1 rest decision: 模板候选按 confidence 降序合并（高分 qu
         CHECK(rests[0].kind == measure::RestKind::kQuarter);
         CHECK(rests[1].kind == measure::RestKind::kEighth);
         CHECK(rests[1].box.x == 125);
-    }
-    SECTION("trace 回填只作用于最终保留候选（原装配行为不变）") {
-        std::vector<rest::TemplatedRest> hits(2);
-        hits[0].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
-        hits[0].rest.confidence = 0.88;
-        hits[0].trace_indexes = {0};
-        hits[1].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
-        hits[1].rest.confidence = 0.97;
-        hits[1].trace_indexes = {1};
-        rest::order_template_candidates(hits);
-        std::vector<measure::DecisionTrace> trace(2);
-        std::vector<measure::StaffRest> rests;
-        rest::merge_template_candidates(rests, hits, &trace);
-        REQUIRE(rests.size() == 1);
-        CHECK(rests[0].kind == measure::RestKind::kEighth);
-        CHECK_FALSE(trace[0].accepted);
-        CHECK(trace[1].accepted);
     }
 }

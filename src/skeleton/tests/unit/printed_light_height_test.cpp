@@ -1,6 +1,5 @@
-// 印刷号浅灰兜底的字高上限：V 号在 deg=17 时为 20–21px（约 1.18–1.24deg），旧 1.20 上限会把
-// 21px 字形整 token 拒收；上限放宽到计数大字最小字高 1.40deg 后应恢复，同时 43–44px 的
-// 计数大字（约 2.5deg）与 ≥1.40deg 的字形不得被浅灰兜底当作印刷号。
+// 印刷号浅灰兜底字高上限：V 号在 deg=17 时为 21px（约 1.24deg），旧 1.20 上限会整 token
+// 拒收；上限放宽到计数大字最小字高 1.40deg 后应恢复，同时达到计数带的大字不得被兜底接收。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -117,23 +116,6 @@ TEST_CASE("printed number: deg=17 下 21px 浅灰号仍可读出（V 浅灰兜�
         REQUIRE(chain.boxes.size() == 2);
         CHECK(chain.boxes[0].printed == 72);
         CHECK(chain.boxes[1].printed == 84);
-    }
-}
-
-TEST_CASE("printed number: 计数大字（43–44px）不被浅灰兜底当作印刷号", "[skeleton][printed]") {
-    const double deg = 17.0;
-    for (const int height : {43, 44}) {
-        detail::Gray gray = blank_page(kPageWidth, kPageHeight, kPaper);
-        draw_staff(gray, deg);
-        // 两位计数大字落在首格弱锚定区且底边在号带内；只靠字高上限把它挡在印刷号之外。
-        draw_number(gray, "12", 150, height, kLightInk, deg);
-        const detail::SystemCore system = make_system(deg);
-        const std::vector<common::Rect> boxes = make_boxes();
-
-        const detail::PrintedChain chain = read(gray, system, boxes);
-        REQUIRE(chain.boxes.size() == 2);
-        CHECK(chain.boxes[0].printed == 0);
-        CHECK(chain.boxes[1].printed == 0);
     }
 }
 

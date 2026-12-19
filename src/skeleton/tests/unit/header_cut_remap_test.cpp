@@ -1,17 +1,14 @@
 // P0-16：窄首格被 clip_header 丢掉后，按旧 box 索引算出的 marks/printed/拍号事件要同步到
-// 新索引；非窄首格（不丢格）时保持原样。纯 boxes/struct 测试，不生成合成页。
+// 新索引。纯 boxes/struct 测试，不生成合成页。
 #include "catch_amalgamated.hpp"
 
 #include <cstddef>
-#include <string>
-#include <utility>
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../../internal/printed.hpp"
 #include "../../internal/structure_marks.hpp"
-#include "../../internal/system_detect.hpp"
 
 namespace common = aiaomr::common;
 namespace skeleton = aiaomr::skeleton;
@@ -41,23 +38,6 @@ skeleton::TimeSigEvent time_event(int measure, skeleton::TimeSigSource source) {
 }
 
 } // namespace
-
-TEST_CASE("skeleton header cut: 窄首格被丢弃并把后续格前移", "[skeleton][header-cut]") {
-    std::vector<common::Rect> boxes = {common::Rect{100, 0, 300, 100},
-                                       common::Rect{300, 0, 900, 100}};
-    REQUIRE(detail::clip_header(boxes, 250));
-    REQUIRE(boxes.size() == 1);
-    CHECK(boxes.front().x == 300);
-    CHECK(boxes.front().width == 900);
-
-    // 不满足窄首格时只收窄首格，不丢格（索引不变）。
-    std::vector<common::Rect> wide = {common::Rect{100, 0, 300, 100},
-                                      common::Rect{420, 0, 480, 100}};
-    REQUIRE(detail::clip_header(wide, 120));
-    REQUIRE(wide.size() == 2);
-    CHECK(wide.front().x == 120);
-    CHECK(wide.front().x1() == 400);
-}
 
 TEST_CASE("skeleton header cut: 丢格后 marks/printed/拍号事件按新索引落表",
           "[skeleton][header-cut]") {
@@ -141,38 +121,6 @@ TEST_CASE("skeleton header cut: 丢格后 marks/printed/拍号事件按新索引
     CHECK(result.meta.endings[0].pass == 1);
     REQUIRE(result.meta.navigations.size() == 1);
     CHECK(result.meta.navigations[0].measure == 26);
-}
-
-TEST_CASE("skeleton header cut: 未丢格（非窄首格）时结果原样不动", "[skeleton][header-cut]") {
-    detail::StructureMarks marks;
-    marks.barlines = {{0, skeleton::BarlineKind::kSingle, false},
-                      {1, skeleton::BarlineKind::kFinal, false}};
-    marks.repeats = {{1, 2}};
-    marks.endings = {{0, 1, 1}};
-    detail::PrintedChain printed;
-    printed.boxes = {printed_box(24), printed_box(25)};
-    std::vector<skeleton::TimeSigEvent> events = {
-        time_event(24, skeleton::TimeSigSource::kChange),
-        time_event(26, skeleton::TimeSigSource::kCourtesy),
-    };
-    const std::vector<common::Rect> boxes = {common::Rect{100, 0, 500, 100},
-                                             common::Rect{500, 0, 900, 100}};
-    CHECK_FALSE(detail::align_results_after_first_box_drop(/*boxes_before_cut=*/2, boxes, marks,
-                                                           printed, events, /*first_measure=*/24));
-    REQUIRE(marks.barlines.size() == 2);
-    CHECK(marks.barlines[0].box == 0);
-    CHECK(marks.barlines[1].box == 1);
-    REQUIRE(marks.repeats.size() == 1);
-    CHECK(marks.repeats[0].box == 1);
-    REQUIRE(marks.endings.size() == 1);
-    CHECK(marks.endings[0].from_box == 0);
-    CHECK(marks.endings[0].to_box == 1);
-    REQUIRE(printed.boxes.size() == 2);
-    CHECK(printed.boxes[0].printed == 24);
-    CHECK(printed.boxes[1].printed == 25);
-    REQUIRE(events.size() == 2);
-    CHECK(events[0].measure == 24);
-    CHECK(events[1].measure == 26);
 }
 
 TEST_CASE("skeleton header cut: 首格弱锚定把首小节号读进旧 box0 时带回新首格",

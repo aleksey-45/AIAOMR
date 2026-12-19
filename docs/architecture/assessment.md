@@ -152,33 +152,42 @@ assessment/thresholds.toml                # 指标默认门
   `run_cli_matrix.py`（仅 4 case、无入库 baseline；CLI 回归由 `aiaomr_cli_tests` 覆盖）、
   `gallery_time_sig_check.py`（一次性 gallery 拍号检查，已由 P0-3 金丝雀/测试覆盖）；
   历史 `docs/plan`、`docs/review` 中的相关记录保留为当时记录。
-- 已删除（2026-12-19，TEST-DELETE；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
-  - **C++ 测试：594→566 cases、20,468→20,102 assertions**（−28 cases）。删除整文件
-    `purify_v_rotation_test.cpp`（4 例，依赖不入库 `assessment/V/hanabi`，干净 checkout 全部 SKIP）、
-    `system_merge_cut_plan_test.cpp`（3 例；含全仓不存在的 `cut_plan_mismatch` 恒真断言与重复页序覆盖）、
-    `src/measure/tests/diagnostics/tab_assessment_test.cpp` 与 CMake 的 `aiaomr_measure_diagnostics`
-    诊断 target（env 未设即 SUCCEED、无有效断言）；删除重复/死路径 CASE：`printed_number_test` 2、
-    `system_detect_test` 5（含死函数 `detect_system_bands` 路径）、`cache_test` 1、`config_test`(purify) 1、
-    `page_mask_test` 1、`system_merge_preserve_test` 1、`cut_plan_test` 1、`review_publish_test` 1、
-    `write_stage_test` 4、`assemble_test` 1、`gp5_fidelity_test` 1、`test_staff_gallery_hollow` 1、
-    `rest_config_test` 1。保留真实 fixture/env-gated 真断言、决策边界与故障回归。
-  - **Python 工具/代码**：删除 `tools/assessment/reanchor_audit_truth.py`（一次性 truth 迁移）、
+- 已删除（2026-12-19，TEST-DELETE，两轮；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
+  - **第一轮**：C++ **594→566 cases / 20,468→20,102 assertions**；整文件删除 `purify_v_rotation_test.cpp`
+    （依赖不入库 V 语料、干净 checkout 全 SKIP）、`system_merge_cut_plan_test.cpp`（含全仓不存在
+    `cut_plan_mismatch` 的恒真断言/重复页序）、`src/measure/tests/diagnostics/tab_assessment_test.cpp`
+    与 CMake `aiaomr_measure_diagnostics` target（env 未设即 SUCCEED、无有效断言）；并删 21 个重复/
+    死路径/过时 CASE（`system_detect_test` 5、`printed_number_test` 2、`write_stage_test` 4 等）。
+  - **第二轮（继续删“愚蠢测试”）**：C++ **566→354 cases / 20,102→15,328 assertions**（再 −212 cases）。
+    common 20→5、recognition 49→24、purify 117→69、skeleton 91→38；measure 140→100、writers 82→72、
+    cli 68→46。删除 **34 个整测试文件**（含全部 `rect/result/sha256/json_io/image_gray` 平凡工具测试，
+    `recognition/rows`、`recognition/config`，purify `config`/`class_profile`/`side_split`/`barline_centers`/
+    `cut_plan`/`deskew_in_place`/`page_finalize_stages`/`page_mask`，skeleton `config`/`dump_schema`/
+    `time_signature_propagation`/`detect_band_header`/`measure_frame`/`meta_key_major`/`system_sort`/
+    `tab_clef_crop`，measure `config`/`marks_geometry`/`staff_timing`/`symbols_merge`/`staff_line_thickness`/
+    `audit_mask_stats`/`rest_response`/`wzncc`，writers `ticks`，cli `timing`/`config_defaults`），并删除
+    **约 97 个**文件内 CASE：常量表/名称映射、help 文案、默认值表、纯内部 helper 中间步骤、旧兼容/
+    重复场景、trace 规则集合/预算表、源码扫描断言等（如 `system_spacing_robust` 7 个 helper 步骤、
+    `barline_evidence` 4 个内部聚簇 helper、`gp5_encode_test` 9-section 非法文档表、`test_wzncc`/`ticks`/
+    `timing`）。保留真实 bug 回归、真实 fixture、head/rest 决策边界、GP5 字节/校验、CLI 安全与 A5/A10/
+    A12 契约、`test_staff_fixture` 等。
+  - **Python 生产/工具**：删除 `tools/assessment/reanchor_audit_truth.py`（一次性 truth 迁移）、
     `gen_rest_templates.py`/`gen_accidental_templates.py`（模板已冻结入库的生成器）、
     `tools/perf/{run_perf,mem_timeline}.py`（被 `benchmark.py` 取代/一次内存诊断）、
     `protocols/{pilot,holdout_audit}.py`（一次性 pilot 编排/C1 遗留覆盖观察）；删除
     `python/aiaomr_assess/staff/{beam_truth,flag_truth}.py`（无生产入口）及
     `assessment/P/night_dancer/expected/{beams,flags}.json`、`docs/spec/beam_truth_spec.md`；
     删除 audit-truth 旧评分校验（保留 harness 需要的最小加载）、7 个未用 measure_expected 辅助、
-    `_system_page`/`sanitize_run_name`/旧 staff 几何辅助/无消费者常量与 `.to_json`/`.by_index`
-    等死代码；`python/aiaomr_assess/tests/test_eval_anchor.py` 随迁移脚本删除。
-  - **Python 测试**：pytest **483 passed/5 skipped → 391 passed/0 skipped**（−92 passed、−5 skipped）。
-    删除整文件 `tools/tests/{test_calibration_registry,test_check_config_defaults,test_check_format}.py`
-    （生成器/检查器自测，门禁本身仍运行）、`test_beam_truth.py`/`test_flag_truth.py`/`test_eval_anchor.py`；
-    删除 `test_skeleton.py` 的 5 个 always-skip 旧 dump 用例、`test_event_contract.py` 6 个 spec↔源码镜像
-    测试（保留 3 个 Python 消费测试）、`test_protocols.py` 的 `holdout_audit` 单测与 4 个重复/过时
-    review/trust 用例。保留 `test_check_layers.py`、`test_check_px_thresholds.py` 与当前评估/协议测试。
-  - 删除后 C++ 全量 566 cases/20,102 assertions、pytest 391 passed、health 7/7 全过；未改生产
-    C++/阈值/输出（`src` 非测试净 0）。历史 `docs/plan`/`docs/review` 中旧命令与旧计数保留为当时记录。
+    `_system_page`/`sanitize_run_name`/旧 staff 几何辅助/无消费者常量与 `.to_json`/`.by_index` 等死代码。
+  - **Python 测试**：pytest **483 passed/5 skipped → 391→112 passed/0 skipped**。删除全部
+    `tools/tests/**`（`test_check_layers.py`/`test_check_px_thresholds.py` 等）与
+    `tools/assessment/protocols/tests/**`（协议自测 29 例），以及 assessment 包内 13 个整测试文件
+    （harness/stitch/audit truth、tie arcs、reach 数据自检、trace、thresholds、exe 选择、event helper、
+    review inspect/index/report 文案等）和约 90 个低价值 CASE；保留 15 个文件 / **112 cases**：
+    score/gate 行为、CLI 安全与门控、C6 报告主链、truth/expected 对账。
+  - 最终：C++ **354 cases / 15,328 assertions**、pytest **112 passed**、health **7/7** 全过；未改生产
+    C++ 判定/阈值/输出（`src` 非测试仅删诊断 CMake target + 注释）。历史 `docs/plan`/`docs/review` 中
+    旧命令与旧计数保留为当时记录。
 
 ## 3. 评分流程
 
@@ -429,9 +438,9 @@ C6 指标契约与报告模板（schema v2）：
 - harness（§6.3）：每行附 `source`，aggregate 增 `source:*`/`unit:*` 分组（保留
   domain/split/all）；markdown 末尾注明 harness 仅覆盖 audit/stitch 子指标，不代表
   gate/lossy/strict 全过。
-- 测试：`python/aiaomr_assess/tests/test_report_c6.py` 覆盖旧 v1 可读/迁移、night_dancer
-  0/6→6/6、formal/gate/lossy/strict 同框、来源/域/split/单元分组、checks/warnings/校准、
-  结构 artifact 与 N/A、harness source/unit 聚合。
+- 测试：当前 `python/aiaomr_assess/tests/test_report_c6.py` 保留 11 例，覆盖 formal/gate/lossy/strict
+  同框、来源/域/split/单元分组、checks/warnings/校准、结构 artifact 与缺失数据 N/A；旧 v1 迁移、
+  night_dancer legacy tie 与 harness 聚合渲染用例已随 2026-12-19 清理删除。
 
 ### 3.5 重新冻结 expected
 
@@ -971,7 +980,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 复现：`python tools/check_calibration_registry.py --verbose`（当前 exit 0）；
   `python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json`（只读口径）；
   `python tools/calibration_registry.py --build`（源码/measure api/measure.toml 变动后重建）；
-  `.venv\Scripts\python.exe -m pytest tools/tests -q`；`python tools/check_spec_counts.py`。
+  `.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests -q`；`python tools/check_spec_counts.py`。
 - 风险：registry 是 2026-12-16 快照（并行 B6/P2-8 若改 api/源码，checker 会报 drift，合并后
   重跑 `--build`）；自动分类按名字 + 显式豁免表，不判断规则语义；measure 单位靠后缀/字段名/
   注释推断，`unrecorded` 不编造；`comment_only` 不等于已标定。
@@ -1338,7 +1347,7 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
   F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门（17 cells）全修、92 保持
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
-- **测试/门禁**：C++ 566 cases / 20,102 assertions 全过；pytest 391 passed/0 skipped；health 7/7
+- **测试/门禁**：C++ 354 cases / 15,328 assertions 全过；pytest 112 passed/0 skipped；health 7/7
   （2026-12-19 删除测试/Python 瘦身后；删除清单见 §2）。
   C4 registry wave 3 后 `--strict-evidence` 通过（414 条：decision 352 / pipeline_support 62；
   calibrated 2/comment 21/uncalibrated 391；unrecorded 0；px 规则 0 + 豁免 19；px legacy 59）；

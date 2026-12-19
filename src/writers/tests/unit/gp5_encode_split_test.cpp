@@ -10,10 +10,8 @@
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "io.hpp"
-#include "writers.hpp"
 
 #include "../../gp5/encode.hpp"
-#include "../../gp5/encode_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace writers = aiaomr::writers;
@@ -128,116 +126,6 @@ writers::ScoreDocument split_probe_document() {
 }
 
 } // namespace
-
-TEST_CASE("writers: GP5 时值/音符/滑音/弦号 helper 编码契约", "[writers][gp5][split]") {
-    CHECK(detail::duration_code(writers::DurationValue::kWhole) == -2);
-    CHECK(detail::duration_code(writers::DurationValue::kHalf) == -1);
-    CHECK(detail::duration_code(writers::DurationValue::kQuarter) == 0);
-    CHECK(detail::duration_code(writers::DurationValue::kEighth) == 1);
-    CHECK(detail::duration_code(writers::DurationValue::kSixteenth) == 2);
-    CHECK(detail::duration_code(writers::DurationValue::kThirtySecond) == 3);
-    CHECK(detail::duration_code(writers::DurationValue::kSixtyFourth) == 4);
-
-    CHECK(detail::note_type_code(writers::NoteKind::kNormal) == 1);
-    CHECK(detail::note_type_code(writers::NoteKind::kTie) == 2);
-    CHECK(detail::note_type_code(writers::NoteKind::kDead) == 3);
-
-    CHECK(detail::gp_string(1, 4) == 4);
-    CHECK(detail::gp_string(4, 4) == 1);
-    CHECK(detail::gp_string(1, 5) == 5);
-    CHECK(detail::gp_string(5, 5) == 1);
-
-    CHECK(detail::slide_mask({}) == 0);
-    CHECK(detail::slide_mask(
-              {writers::SlideKind::kOutUpwards, writers::SlideKind::kIntoFromBelow}) == 0x18);
-    CHECK(detail::slide_mask({writers::SlideKind::kShiftSlideTo, writers::SlideKind::kLegatoSlideTo,
-                              writers::SlideKind::kOutDownwards, writers::SlideKind::kOutUpwards,
-                              writers::SlideKind::kIntoFromBelow,
-                              writers::SlideKind::kIntoFromAbove}) == 0x3F);
-
-    CHECK(detail::from_channel_short(104) == 13);
-    CHECK(detail::from_channel_short(64) == 8);
-    CHECK(detail::from_channel_short(0) == 0);
-}
-
-TEST_CASE("writers: 小节头 flags 只在该小节变化时置位", "[writers][gp5][split]") {
-    writers::Measure first;
-    // 首小节恒写拍号分子/分母与调号；默认 4/4、C 大调、单小节线。
-    CHECK(detail::measure_header_flags(first, nullptr) == 0x43);
-
-    writers::Measure same = first;
-    CHECK(detail::measure_header_flags(same, &first) == 0);
-
-    writers::Measure changed = first;
-    changed.time_beats = 3;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x01);
-    changed = first;
-    changed.time_beat_type = 8;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x02);
-    changed = first;
-    changed.key_fifths = -2;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x40);
-    changed = first;
-    changed.key_major = false;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x40);
-    changed = first;
-    changed.repeat_open = true;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x04);
-    changed = first;
-    changed.repeat_close = 2;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x08);
-    changed = first;
-    changed.repeat_alternative = 1;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x10);
-    changed = first;
-    changed.barline = writers::BarlineStyle::kDouble;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x80);
-    changed.barline = writers::BarlineStyle::kFinal;
-    CHECK(detail::measure_header_flags(changed, &first) == 0x80);
-
-    writers::Measure all = first;
-    all.time_beats = 6;
-    all.time_beat_type = 8;
-    all.key_fifths = 2;
-    all.key_major = false;
-    all.repeat_open = true;
-    all.repeat_close = 3;
-    all.repeat_alternative = 2;
-    all.barline = writers::BarlineStyle::kFinal;
-    CHECK(detail::measure_header_flags(all, &first) == 0xDF);
-
-    writers::Measure head = first;
-    head.repeat_open = true;
-    head.repeat_close = 2;
-    head.repeat_alternative = 1;
-    head.barline = writers::BarlineStyle::kDouble;
-    CHECK(detail::measure_header_flags(head, nullptr) == 0xDF);
-}
-
-TEST_CASE("writers: 拍 flags 覆盖附点/文本/非 normal", "[writers][gp5][split]") {
-    writers::Beat plain;
-    plain.notes.push_back(writers::Note{1, 0, writers::NoteKind::kNormal, false, {}});
-    CHECK(detail::beat_flags(plain) == 0);
-
-    plain.dotted = true;
-    CHECK(detail::beat_flags(plain) == 0x01);
-
-    writers::Beat text_beat;
-    text_beat.text = "T";
-    CHECK(detail::beat_flags(text_beat) == 0x04);
-
-    writers::Beat rest;
-    rest.kind = writers::BeatKind::kRest;
-    CHECK(detail::beat_flags(rest) == 0x40);
-    rest.kind = writers::BeatKind::kEmpty;
-    CHECK(detail::beat_flags(rest) == 0x40);
-
-    writers::Beat all;
-    all.dotted = true;
-    all.text = "T";
-    all.kind = writers::BeatKind::kRest;
-    CHECK(detail::beat_flags(all) == 0x45);
-}
 
 TEST_CASE("writers: 小节线/结尾/换拍换调组合写出字节与拆分前一致", "[writers][gp5][split]") {
     const writers::ScoreDocument document = split_probe_document();

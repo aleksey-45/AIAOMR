@@ -85,43 +85,6 @@ RunResult run_purify(const fs::path& input_png, const fs::path& out,
 
 } // namespace
 
-TEST_CASE("A3 CLI: P/V/S 类画像默认值（表驱动）", "[cli][purify][class-profile]") {
-    auto merged = cli::load_merged_config_from(repo_configs(), {});
-    REQUIRE(merged.ok());
-    const common::Json no_overrides = common::Json::object();
-    const cli::RunOptions defaults;
-
-    struct Row {
-        InputClass cls;
-        const char* name;
-        bool enable_denoise;
-        double min_deskew_deg;
-        int side;
-        bool video_stitch;
-    };
-    const Row rows[] = {
-        {InputClass::kP, "P", false, 2.0, 8192, false},
-        {InputClass::kV, "V", true, 0.5, 5120, true},
-        {InputClass::kS, "S", true, 0.5, 5120, false},
-    };
-    for (const Row& row : rows) {
-        INFO(row.name);
-        const auto options = prepare(defaults, merged.value(), no_overrides, row.cls);
-        REQUIRE(options.ok());
-        CHECK(options.value().enable_denoise == row.enable_denoise);
-        CHECK(options.value().min_deskew_deg == Catch::Approx(row.min_deskew_deg));
-        CHECK(options.value().input_max_side_px == row.side);
-        CHECK(options.value().page_max_side_px == row.side);
-        CHECK(options.value().stitch_gaps == row.video_stitch);
-        CHECK(options.value().clean_video_ui == row.video_stitch);
-        CHECK(options.value().system_stitch == row.video_stitch);
-        CHECK(options.value().stitch_domain == purify::StitchDomain::kOrderedSequence);
-        CHECK(options.value().detect_systems);
-        CHECK_FALSE(options.value().restack);
-        CHECK_FALSE(options.value().keep_page_mask);
-    }
-}
-
 TEST_CASE("A3 CLI: --config 显式键优先于类画像", "[cli][purify][class-profile]") {
     ScratchDir temp = class_profile_dir();
     const fs::path cfg_a = write_config(

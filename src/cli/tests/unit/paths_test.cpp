@@ -1,24 +1,17 @@
 // --input 的顺序契约：多文件按给定顺序（V 的帧序），目录按文件名自然序。
-#include <cctype>
 #include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
 
-#include "cli.hpp"
 #include "io.hpp"
-#include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/paths.hpp"
 
 namespace fs = std::filesystem;
 
-using aiaomr::test_support::StreamCapture;
 using aiaomr::test_support::write_text;
 
 namespace {
@@ -120,12 +113,6 @@ TEST_CASE("natural_less: 超长数字串按数值排序且不抛异常") {
                                     "page_123456789012345678902.png"));
     CHECK_FALSE(aiaomr::cli::natural_less("page_123456789012345678902.png",
                                           "page_000123456789012345678901.png"));
-}
-
-TEST_CASE("collect_images: 不存在的输入返回空") {
-    CHECK(aiaomr::cli::collect_images({(fs::temp_directory_path() / "no_such_dir_x").string()})
-              .empty());
-    CHECK(aiaomr::cli::collect_images({}).empty());
 }
 
 // --------------------------- P0-1：review 清理安全边界 ---------------------------
@@ -262,21 +249,6 @@ TEST_CASE("P0-1: review 清理只删受控根下的单元，危险目标不删�
 // 校验逻辑在 options.hpp 的 header-only helper 里，run_command 在 config 加载后、review 清理/
 // 读图前调用；这里验证 helper 语义（拒绝 → fail_bad_arguments → exit 3 已有 P0-11 测试覆盖）。
 
-TEST_CASE("P0-12: CLI 默认 provider 是 deepseek") {
-    const aiaomr::cli::RunOptions defaults;
-    CHECK(defaults.provider == "deepseek");
-    CHECK(defaults.stub_path.empty());
-}
-
-TEST_CASE("P0-12: provider 白名单只接受 deepseek|stub") {
-    CHECK(aiaomr::cli::is_valid_provider("deepseek"));
-    CHECK(aiaomr::cli::is_valid_provider("stub"));
-    for (const char* invalid : {"", "DeepSeek", "STUB", "bogus", "class-hint", "stub "}) {
-        INFO(invalid);
-        CHECK_FALSE(aiaomr::cli::is_valid_provider(invalid));
-    }
-}
-
 TEST_CASE("P0-12: provider/stub-path 校验（--class 不跳过；CLI 覆盖 config）") {
     std::string error;
     const fs::path base = make_temp_root("aiaomr_cli_provider", &error);
@@ -357,28 +329,6 @@ TEST_CASE("P0-12: provider/stub-path 校验（--class 不跳过；CLI 覆盖 con
         CHECK(resolved.ok);
         CHECK(resolved.stub_path.empty());
     }
-
-    std::error_code ignored;
-    fs::remove_all(base, ignored);
-}
-
-TEST_CASE("P0-12: 校验失败经 fail_bad_arguments 返回 exit 3 并带 E_BAD_ARGUMENTS") {
-    std::string error;
-    const fs::path base = make_temp_root("aiaomr_cli_provider_exit", &error);
-    INFO(error);
-    REQUIRE_FALSE(base.empty());
-    aiaomr::cli::RunOptions run;
-    run.provider = "stub";
-    run.class_arg = "P"; // 带 --class 也必须被拒
-    const auto resolved = aiaomr::cli::resolve_provider_options(run, {}, base);
-    REQUIRE_FALSE(resolved.ok);
-
-    StreamCapture capture;
-    const int code = aiaomr::cli::fail_bad_arguments(resolved.error, true);
-    CHECK(code == aiaomr::cli::kExitCodeBadArguments);
-    CHECK(capture.out.str().find("run.failed") != std::string::npos);
-    CHECK(capture.out.str().find("E_BAD_ARGUMENTS") != std::string::npos);
-    CHECK(capture.err.str().find("E_BAD_ARGUMENTS") != std::string::npos);
 
     std::error_code ignored;
     fs::remove_all(base, ignored);

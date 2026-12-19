@@ -12,7 +12,6 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../internal/evidence_semantics.hpp"
 #include "../../audit/internal.hpp"
 #include "../../internal/row_frame.hpp"
 
@@ -279,64 +278,4 @@ TEST_CASE("audit frame: 多行合并 symbols/rests 已在 crop.image 帧，不�
     // hard mask 覆盖第二行 staff 线（若只收首行会漏掉 y=80）。
     CHECK(mask_at(masks.hard_structure, 80, 22));
     CHECK(mask_at(masks.hard_structure, 80, 80));
-}
-
-TEST_CASE("audit evidence: kind 分类表显式区分 accepted/rejected/diagnostic",
-          "[measure][audit][evidence]") {
-    using detail::EvidenceDisposition;
-    CHECK(detail::evidence_disposition("notehead_score") == EvidenceDisposition::kAccepted);
-    CHECK(detail::evidence_disposition("tab_digit") == EvidenceDisposition::kAccepted);
-    CHECK(detail::evidence_disposition("tab_tie") == EvidenceDisposition::kAccepted);
-    CHECK(detail::evidence_disposition("tab_mute") == EvidenceDisposition::kAccepted);
-    CHECK(detail::evidence_disposition("tab_slide") == EvidenceDisposition::kAccepted);
-    CHECK(detail::evidence_disposition("notehead_top_edge_fragment") ==
-          EvidenceDisposition::kRejected);
-    CHECK(detail::evidence_disposition("notehead_off_staff") == EvidenceDisposition::kRejected);
-    CHECK(detail::evidence_disposition("notehead_flat_shape") == EvidenceDisposition::kRejected);
-    for (const char* kind : {"rest_near_note", "rest_timesig_glyph", "multi_rest_bar",
-                             "rest_shape_unknown", "rest_tab_overlap"}) {
-        CHECK(detail::evidence_disposition(kind) == EvidenceDisposition::kRejected);
-        CHECK_FALSE(detail::evidence_explains_ink(kind));
-    }
-    CHECK(detail::evidence_disposition("full_bar_fallback_crop_center") ==
-          EvidenceDisposition::kDiagnostic);
-    CHECK_FALSE(detail::evidence_explains_ink("full_bar_fallback_crop_center"));
-    CHECK(detail::evidence_disposition("unknown_future_kind") == EvidenceDisposition::kRejected);
-    CHECK_FALSE(detail::evidence_explains_ink("unknown_future_kind"));
-}
-
-TEST_CASE("row frame: shift_symbols_to_crop 只平移 rests 模板/重叠用到的符号几何",
-          "[measure][audit][frame]") {
-    measure::StaffSymbols symbols;
-    measure::NoteHead head;
-    head.box = common::Rect{1, 2, 3, 4};
-    head.cx = 2.5f;
-    head.cy = 4.0f;
-    symbols.noteheads.push_back(head);
-    measure::Stem stem;
-    stem.box = common::Rect{5, 6, 7, 8};
-    stem.x = 8.0f;
-    stem.y_top = 6.0f;
-    stem.y_bottom = 14.0f;
-    symbols.stems.push_back(stem);
-    measure::BeamMark beam;
-    beam.quad = {common::PointF{10.0f, 11.0f}, common::PointF{12.0f, 11.0f},
-                 common::PointF{12.0f, 13.0f}, common::PointF{10.0f, 13.0f}};
-    symbols.beams.push_back(beam);
-
-    detail::shift_symbols_to_crop(symbols, 7, 9);
-
-    CHECK(symbols.noteheads[0].box.x == 8);
-    CHECK(symbols.noteheads[0].box.y == 11);
-    CHECK(symbols.noteheads[0].cx == Catch::Approx(9.5f));
-    CHECK(symbols.noteheads[0].cy == Catch::Approx(13.0f));
-    CHECK(symbols.stems[0].box.x == 12);
-    CHECK(symbols.stems[0].box.y == 15);
-    CHECK(symbols.stems[0].x == Catch::Approx(15.0f));
-    CHECK(symbols.stems[0].y_top == Catch::Approx(15.0f));
-    CHECK(symbols.stems[0].y_bottom == Catch::Approx(23.0f));
-    CHECK(symbols.beams[0].quad[0].x == Catch::Approx(17.0f));
-    CHECK(symbols.beams[0].quad[0].y == Catch::Approx(20.0f));
-    CHECK(symbols.beams[0].quad[2].x == Catch::Approx(19.0f));
-    CHECK(symbols.beams[0].quad[2].y == Catch::Approx(22.0f));
 }

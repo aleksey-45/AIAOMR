@@ -15,26 +15,6 @@ using aiaomr::recognition::internal::parse_response;
 
 }  // namespace
 
-TEST_CASE("parse_response accepts a full valid response", "[recognition][parse]") {
-    auto parsed = parse_response(
-        "{\"class\":\"P\",\"instrument\":\"bass\",\"rows\":[\"staff\",\"tab\"]}");
-    REQUIRE(parsed.ok());
-    REQUIRE(parsed.value().cls == InputClass::kP);
-    REQUIRE(parsed.value().instrument == Instrument::kBass);
-    REQUIRE(parsed.value().rows.size() == 2);
-    REQUIRE(parsed.value().rows[0] == RowKind::kStaff);
-    REQUIRE(parsed.value().rows[1] == RowKind::kTab);
-    REQUIRE(parsed.value().warnings.empty());
-}
-
-TEST_CASE("parse_response defaults missing instrument/rows", "[recognition][parse]") {
-    auto parsed = parse_response("{\"class\":\"V\"}");
-    REQUIRE(parsed.ok());
-    REQUIRE(parsed.value().cls == InputClass::kV);
-    REQUIRE(parsed.value().instrument == Instrument::kUnknown);
-    REQUIRE(parsed.value().rows.empty());
-}
-
 TEST_CASE("parse_response accepts Unknown and empty rows", "[recognition][parse]") {
     auto unknown = parse_response("{\"class\":\"Unknown\",\"rows\":[]}");
     REQUIRE(unknown.ok());

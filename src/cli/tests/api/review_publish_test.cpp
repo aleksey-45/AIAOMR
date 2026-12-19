@@ -11,7 +11,6 @@
 #include "image.hpp"
 #include "io.hpp"
 #include "core/options.hpp"
-#include "pipeline/pipeline_stages.hpp"
 #include "review/review_index.hpp"
 #include "review/review_page.hpp"
 
@@ -138,25 +137,6 @@ TEST_CASE("A9: --dump-level json 语义下 purify dump 不渲染、不写 PNG，
     REQUIRE(full.ok());
     CHECK(fs::is_regular_file(root / "full" / "page_001.purified.png"));
     CHECK(fs::is_regular_file(root / "full" / "annotations.json"));
-}
-
-TEST_CASE("A9: dump 分级只影响整页图写出（json 两级都不写大图）", "[cli][review][dump]") {
-    using aiaomr::cli::DumpLevel;
-    using aiaomr::cli::RunOptions;
-    RunOptions run;
-    run.dump = true;
-    run.dump_level = DumpLevel::kJson;
-    CHECK_FALSE(aiaomr::cli::dump_page_images(run));
-    CHECK_FALSE(aiaomr::cli::dump_crop_images(run));
-    run.dump_level = DumpLevel::kCrops;
-    CHECK_FALSE(aiaomr::cli::dump_page_images(run));
-    CHECK(aiaomr::cli::dump_crop_images(run));
-    run.dump_level = DumpLevel::kFull;
-    CHECK(aiaomr::cli::dump_page_images(run));
-    CHECK(aiaomr::cli::dump_crop_images(run));
-    run.dump = false;
-    run.dump_level = DumpLevel::kFull;
-    CHECK_FALSE(aiaomr::cli::dump_page_images(run));
 }
 
 TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[cli][review][index]") {

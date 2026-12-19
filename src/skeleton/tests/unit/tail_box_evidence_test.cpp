@@ -26,26 +26,13 @@ namespace recognition = aiaomr::recognition;
 namespace skeleton = aiaomr::skeleton;
 namespace test_support = aiaomr::skeleton::test_support;
 
-// P0-3 纯判定入口定义在 measure_split.cpp；内部头未暴露该入口，测试按签名前向声明。
+// P0-3 入口定义在 measure_split.cpp；内部头未暴露该入口，测试按签名前向声明。
 namespace aiaomr::skeleton::detail {
-bool page_border_tail_is_pseudocell(bool tail_has_content_ink, bool right_boundary_spans_page);
 bool tail_box_has_content_ink(const Gray& gray, const common::Rect& box,
                               const std::vector<float>& line_ys, double cut, int edge_px);
 bool column_run_spans_content(const Gray& gray, int x_begin, int x_end, const common::Rect& content,
                               double cut, int edge_px);
 } // namespace aiaomr::skeleton::detail
-
-TEST_CASE("skeleton 切分: 尾格只丢空白整页边框伪格，真窄小节保留", "[skeleton][split]") {
-    // 真窄小节：格内有内容墨迹，右边界只是谱带内小节线（bar 26 形态）。
-    CHECK_FALSE(detail::page_border_tail_is_pseudocell(/*tail_has_content_ink=*/true,
-                                                       /*right_boundary_spans_page=*/false));
-    // 有内容墨迹时即使右边界像整页边框也保留（宁可不丢真小节）。
-    CHECK_FALSE(detail::page_border_tail_is_pseudocell(true, true));
-    // 空白但右边界是普通小节线的真尾格（整小节空白）也保留。
-    CHECK_FALSE(detail::page_border_tail_is_pseudocell(false, false));
-    // 空白尾格 + 贯穿整页的边框线：页面边框伪格，丢弃。
-    CHECK(detail::page_border_tail_is_pseudocell(false, true));
-}
 
 TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 换拍）",
           "[skeleton][split][fixture]") {

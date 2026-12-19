@@ -1,5 +1,5 @@
 // B6/DE-RESCUE 后 decision trace 契约：独立 trace 文件 schema v2、旧 staff/rests JSON 兼容、
-// accepted/负样例映射、placement 仅独立证据、rest TAB 不可用、预算声明与确定性。
+// rest TAB 不可用 trace、预算声明与确定性。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -10,25 +10,17 @@
 #include <utility>
 #include <vector>
 
-#include <opencv2/core.hpp>
-
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../../evidence/trace_json.hpp"
-#include "../../internal/evidence_semantics.hpp"
-#include "../../staff/head/head_scan.hpp"
-#include "../../staff/head/internal.hpp"
-#include "../../staff/symbols/internal.hpp"
 #include "../test_helpers.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace headscan = aiaomr::measure::detail::headscan;
-namespace staff = aiaomr::measure::detail::staff;
 namespace detail = aiaomr::measure::detail;
 
 namespace {
@@ -72,21 +64,6 @@ measure::DecisionTrace make_trace(const char* rule_id, bool passed, bool accepte
     trace.page = -1;
     trace.box = common::Rect{10, 20, 12, 10};
     return trace;
-}
-
-headscan::RawNoteHead raw_head(int x, int y, int w, int h, double weighted_ncc = 0.9) {
-    headscan::RawNoteHead raw;
-    raw.box = common::Rect{x, y, w, h};
-    raw.cx = static_cast<float>(x) + w / 2.0f;
-    raw.cy = static_cast<float>(y) + h / 2.0f;
-    raw.width_deg = w / kDeg;
-    raw.height_deg = h / kDeg;
-    raw.aspect = std::max(raw.width_deg, raw.height_deg) / std::min(raw.width_deg, raw.height_deg);
-    raw.circularity = 0.9;
-    raw.raw_ncc = 0.6;
-    raw.weighted_ncc = weighted_ncc;
-    raw.fill_kind = measure::NoteHeadFill::kFilled;
-    return raw;
 }
 
 std::string read_bytes(const fs::path& path) {
@@ -144,84 +121,6 @@ void check_budgets(const common::Json& file, const char* scope) {
 }
 
 } // namespace
-
-TEST_CASE("decision trace: refine 按候选存活回填 accepted 并保留负样例",
-          "[measure][staff][trace]") {
-    skeleton::MeasureInput crop = make_crop(280, 190, {60.0f, 80.0f, 100.0f, 120.0f, 140.0f});
-    const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-    const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-    // 谱内候选（cy=100 落中线）：不触发 off-staff placement，只验证 raw trace 的 accepted 回填。
-    headscan::RawNoteHead kept = raw_head(87, 89, 26, 22);
-    kept.traces.push_back(make_trace("head.check.solid_interior", true, false));
-    kept.traces.push_back(make_trace("head.check.whole_note_geometry", false, false));
-    headscan::RawNoteHead dropped = raw_head(40, 100, 10, 10);
-    dropped.traces.push_back(make_trace("head.check.solid_interior", true, false));
-
-    measure::StaffSymbols result;
-    const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
-        crop, kDeg, ink, {kept, dropped}, grid, measure::StaffSymbolOptions{}, result);
-    REQUIRE(heads.size() == 1);
-    REQUIRE(result.decision_trace.size() == 3);
-    int accepted_count = 0;
-    bool failed_but_survived = false;
-    bool negative_sample = false;
-    for (const measure::DecisionTrace& trace : result.decision_trace) {
-        CHECK_FALSE(trace.rule_id.empty());
-        CHECK_FALSE(trace.reason.empty());
-        CHECK(trace.cell == kCell);
-        CHECK(trace.page == -1);
-        if (trace.accepted) {
-            ++accepted_count;
-            failed_but_survived = failed_but_survived || !trace.passed;
-        } else {
-            negative_sample = true;
-            CHECK(trace.passed); // 规则通过但候选未存活：负样例仍保留 passed，便于命中回填
-            CHECK(trace.reason.find("candidate_not_retained") != std::string::npos);
-        }
-    }
-    CHECK(accepted_count == 2);
-    CHECK(failed_but_survived); // 存活候选的失败行 accepted=true，但 passed&&accepted 才算 hit
-    CHECK(negative_sample);
-}
-
-TEST_CASE("decision trace: off-staff placement 仅在有独立证据时记录",
-          "[measure][staff][trace][offstaff]") {
-    skeleton::MeasureInput crop = make_crop(280, 260, {140.0f, 160.0f, 180.0f, 200.0f, 220.0f});
-    const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-    const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-
-    headscan::RawNoteHead extended_head = raw_head(182, 67, 36, 36, 0.9);
-    measure::StaffSymbols result;
-    const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
-        crop, kDeg, ink, {extended_head}, grid, measure::StaffSymbolOptions{}, result);
-    REQUIRE(heads.size() == 1);
-    REQUIRE(result.decision_trace.size() == 1);
-    const measure::DecisionTrace& trace = result.decision_trace[0];
-    CHECK(trace.scope == "head");
-    CHECK_FALSE(trace.check_kind.empty());
-    CHECK(trace.passed);
-    CHECK(trace.accepted);
-    CHECK(trace.score == Catch::Approx(0.9));
-    CHECK(trace.threshold ==
-          Catch::Approx(measure::StaffSymbolOptions{}.noteheads.off_staff_min_evidence));
-    CHECK(trace.cell == kCell);
-    CHECK(trace.page == -1);
-    REQUIRE(trace.box.has_value());
-    CHECK(trace.box->x == 182);
-    CHECK(trace.box->y == 67);
-
-    // WZNCC 证据不足（<0.78）：不放宽容差，候选被拒；不产生 placement trace。
-    headscan::RawNoteHead weak = raw_head(182, 67, 36, 36, 0.5);
-    measure::StaffSymbols rejected;
-    const std::vector<measure::NoteHead> none = staff::refine_noteheads(
-        crop, kDeg, ink, {weak}, grid, measure::StaffSymbolOptions{}, rejected);
-    CHECK(none.empty());
-    CHECK(rejected.decision_trace.empty());
-    CHECK(std::any_of(rejected.evidence.begin(), rejected.evidence.end(),
-                      [](const measure::Evidence& evidence) {
-                          return evidence.kind == detail::kEvidenceNoteheadOffStaff;
-                      }));
-}
 
 TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace 另写独立文件",
           "[measure][staff][rest][trace][dump]") {

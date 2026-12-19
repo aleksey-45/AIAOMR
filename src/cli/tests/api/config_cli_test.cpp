@@ -1,17 +1,12 @@
-// A6 CLI 配置入口：--config 可重复、缺默认 configs 报 E_CONFIG_ERROR、help 与默认值同步。
+// A6 CLI 配置入口：--config 可重复、缺默认 configs 报 E_CONFIG_ERROR。
 #include "catch_amalgamated.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 #include <vector>
 
-#include "aiaomr/common/api.hpp"
 #include "cli.hpp"
 #include "io.hpp"
-#include "core/config.hpp"
 #include "core/options.hpp"
 
 namespace {
@@ -30,19 +25,6 @@ struct RunResult {
     int code{0};
     std::string output;
 };
-
-std::string run_help() {
-    std::vector<std::string> args{"aiaomr", "run", "--help"};
-    std::vector<char*> argv;
-    argv.reserve(args.size());
-    for (std::string& arg : args) {
-        argv.push_back(arg.data());
-    }
-    StreamCapture capture;
-    const int code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
-    CHECK(code == 0);
-    return capture.out.str();
-}
 
 RunResult run_json(const std::vector<std::string>& extra_args) {
     std::vector<std::string> args{"aiaomr", "run",     "--out",       "a6_out",      "--class",
@@ -63,18 +45,6 @@ RunResult run_json(const std::vector<std::string>& extra_args) {
 }
 
 } // namespace
-
-TEST_CASE("A6 CLI: --config 说明与 max-side 默认 help 同步") {
-    const std::string help = run_help();
-    CHECK(help.find("--config") != std::string::npos);
-    CHECK(help.find("repeatable") != std::string::npos);
-    CHECK(help.find("deep-merged") != std::string::npos);
-    CHECK(help.find("repository root") != std::string::npos);
-    CHECK(help.find("P 8192, V/S 5120") != std::string::npos);
-    CHECK(help.find("V/S 4096") == std::string::npos);
-    const aiaomr::cli::RunOptions defaults;
-    CHECK(defaults.configs.empty());
-}
 
 TEST_CASE("A6 CLI: 缺默认 configs 报 E_CONFIG_ERROR；--config 可重复") {
     const fs::path repo_root = repo_configs().parent_path();

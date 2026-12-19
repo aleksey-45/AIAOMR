@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 from pathlib import Path
 
 import pytest
@@ -42,45 +40,6 @@ def test_measure_expected_matches_truth(unit: str, cls: str, cells: int) -> None
     assert len(measure_expected_loader.expected_cells(expected)) == cells
 
 
-def test_hanabi_is_truth_gated_by_user_request() -> None:
-    expected = measure_expected_loader.load_measure_expected(unit_path("hanabi", "V"))
-    assert expected is not None
-    assert expected.get("gated") is True
-    assert measure_expected_loader.record_only(expected) is False
-    # 2026-11-20 换真实 GP 后，旧的 6 处 page/truth 冲突已消失；机制保留但当前为空。
-    assert not (expected.get("truth_conflicts") or {}).get("cells")
-    for unit, cls, *_ in UNITS[:3]:
-        p_expected = measure_expected_loader.load_measure_expected(unit_path(unit, cls))
-        assert p_expected is not None
-        assert measure_expected_loader.record_only(p_expected) is False
-
-
-def test_old_man_only_truth_scope_cells() -> None:
-    expected = measure_expected_loader.load_measure_expected(
-        unit_path("old_man_and_sea", "P"))
-    assert expected is not None
-    cells = measure_expected_loader.expected_cells(expected)
-    assert [cell["multi_rest_count"] for cell in cells[:4]] == [8, 8, 8, 1]
-    assert cells[0]["beats"] == []
-    assert cells[0]["source_measures"] == [1, 8]
-
-
-def test_old_man_expected_carries_slides() -> None:
-    expected = measure_expected_loader.load_measure_expected(
-        unit_path("old_man_and_sea", "P"))
-    assert expected is not None
-    assert expected["schema_version"] == 2
-    assert expected["truth"]["slide_notes_total"] == 2
-    assert expected["truth"]["hammer_notes_total"] == 0
-    cell = measure_expected_loader.expected_cells(expected)[10]
-    slided = [note for beat in cell["beats"] for note in beat["notes"]
-              if note.get("slides")]
-    assert [(note["string"], note["fret"], note["slides"]) for note in slided] == [
-        (2, 12, ["intoFromBelow"]),
-        (2, 8, ["outDownwards"]),
-    ]
-
-
 def test_measure_expected_rejects_slide_mismatch() -> None:
     expected = measure_expected_loader.load_measure_expected(
         unit_path("old_man_and_sea", "P"))
@@ -113,12 +72,3 @@ def test_measure_expected_rejects_multirest_with_beats() -> None:
     errors = measure_expected_loader.validate_measure_expected(
         broken, load_truth("night_dancer"))
     assert any("应 beats=[]" in error for error in errors)
-
-
-def test_measure_expected_manifest_sha_matches() -> None:
-    for unit, cls, *_ in UNITS:
-        expected_dir = unit_path(unit, cls) / "expected"
-        manifest = json.loads((expected_dir / "manifest.json").read_text(encoding="utf-8"))
-        for name in ("skeleton.json", "measure.json"):
-            digest = hashlib.sha256((expected_dir / name).read_bytes()).hexdigest()
-            assert manifest["files"][name] == digest

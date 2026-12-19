@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from aiaomr_assess.cli import cli, cli_notes
+from aiaomr_assess.cli import cli
 from aiaomr_assess.measure import measure as measure_mod
 
 
@@ -122,19 +122,6 @@ def test_formal_does_not_demote_without_final_gp5(tmp_path: Path,
     assert report["summary"]["fail"] == 1
     assert report["gate_summary"]["fail"] == 1
     assert report["degraded"] == []
-
-
-def test_write_notes_show_lossy_and_strict() -> None:
-    notes = cli_notes.build_write_notes([{
-        "class": "P", "id": "kletka",
-        "write": {"lossy": True, "strict": False,
-                  "lossy_reasons": [{"code": "repeat_count_defaulted", "message": "x"}]},
-    }])
-    assert len(notes) == 1
-    assert "lossy=True" in notes[0]
-    assert "strict=False" in notes[0]
-    assert "repeat_count_defaulted" in notes[0]
-    assert notes[0].startswith("write 口径 `P/kletka`")
 
 
 def test_runner_exception_produces_error_report_entry(tmp_path: Path,

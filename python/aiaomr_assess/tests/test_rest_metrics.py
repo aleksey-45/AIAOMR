@@ -1,14 +1,17 @@
 """休止符 assessment（R5）测试：合成 rests.json + expected/measure.json 派生。
 
-覆盖：tick->基类型映射、附点归基类型、整小节 whole、逐格多重集 F1/cell exact/
-fabrication/whole-half 混淆、rest_tab_clear（列/evidence/宽度缺失时 unverified）、
-abstain/coverage、annotations variant、rests.json 缺失 pending。
+覆盖：expected 整小节 whole/多小节、逐格多重集 F1/cell exact、fabrication、
+whole-half 混淆、rest_tab_clear（列/evidence/宽度缺失时 unverified）、
+abstain/coverage、unmapped actual、truth_conflicts。
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from aiaomr_assess.measure import measure as measure_mod
+from aiaomr_assess.skeleton import skeleton as skeleton_mod
+from aiaomr_assess.staff import rests as rests_mod
 from conftest import (
     PNG_1X1,
     annotations,
@@ -19,13 +22,6 @@ from conftest import (
     synthetic_expected,
     write_rests,
 )
-from aiaomr_assess.measure import measure as measure_mod
-from aiaomr_assess.measure import measure_expected as measure_expected_loader
-from aiaomr_assess.skeleton import skeleton as skeleton_mod
-from aiaomr_assess.staff import rests as rests_mod
-
-ROOT = Path(__file__).resolve().parents[3]
-
 
 # ---------------------------------------------------------------------------
 # fixture builders
@@ -123,29 +119,6 @@ def evaluate_synthetic(root: Path, *, actual: list[dict] | None = None,
 # ---------------------------------------------------------------------------
 
 
-def test_base_kind_from_ticks() -> None:
-    mapping = {120: "16th", 240: "8th", 480: "quarter", 720: "quarter",
-               960: "half", 1440: "half", 1920: "whole"}
-    for ticks, kind in mapping.items():
-        assert rests_mod.base_kind_from_ticks(ticks) == kind, ticks
-    # 附点/其它时值归到不超过它的最大基类型
-    assert rests_mod.base_kind_from_ticks(180) == "16th"
-    assert rests_mod.base_kind_from_ticks(360) == "8th"
-    assert rests_mod.base_kind_from_ticks(2880) == "whole"
-    assert rests_mod.base_kind_from_ticks(60) == "32nd"
-    assert rests_mod.base_kind_from_ticks(0) is None
-    assert rests_mod.base_kind_from_ticks(None) is None
-
-
-def test_normalize_actual_kind() -> None:
-    assert rests_mod.normalize_actual_kind("whole") == "whole"
-    assert rests_mod.normalize_actual_kind("8th") == "8th"
-    assert rests_mod.normalize_actual_kind("quarter_dotted") == "quarter"
-    assert rests_mod.normalize_actual_kind("rest_half") == "half"
-    assert rests_mod.normalize_actual_kind("unknown") is None
-    assert rests_mod.normalize_actual_kind(None) is None
-
-
 def test_expected_rest_whole_bar_and_multirest() -> None:
     expected = expected_cells([
         {"index": 1, "printed": 1, "multi_rest_count": 1, "source_measures": [1, 1],
@@ -160,24 +133,6 @@ def test_expected_rest_whole_bar_and_multirest() -> None:
                                   "tick": 0, "full_bar": True}]
     assert cells[2]["rests"] == [] and cells[2]["multi_rest"] is True
     assert cells[3]["rests"][0]["kind"] == "quarter"
-
-
-def test_expected_rest_stats_on_real_units() -> None:
-    expectations = {
-        ("P", "night_dancer"): (58, 114),
-        ("P", "kletka"): (4, 4),
-        ("P", "old_man_and_sea"): (0, 0),
-        ("V", "hanabi"): (10, 11),
-    }
-    for (cls, unit), (cells_expected, glyphs_expected) in expectations.items():
-        unit_path = ROOT / "assessment" / cls / unit
-        expected = measure_expected_loader.load_measure_expected(unit_path)
-        assert expected is not None
-        cells = rests_mod.expected_rest_cells(expected)
-        rest_cells = [cell for cell in cells.values() if cell["rests"]]
-        glyphs = sum(len(cell["rests"]) for cell in cells.values())
-        assert len(rest_cells) == cells_expected, (unit, len(rest_cells))
-        assert glyphs == glyphs_expected, (unit, glyphs)
 
 
 # ---------------------------------------------------------------------------
@@ -290,20 +245,6 @@ def test_abstain_coverage_and_rate(tmp_path: Path) -> None:
     assert result["metrics"]["rest_coverage"]["actual"] == 1  # cell2 仍覆盖
     assert result["metrics"]["rest_coverage"]["expected"] == 2
     assert result["metrics"]["rest_abstain_rate"]["value"] == round(1 / 3, 4)
-
-
-def test_missing_rest_dump_is_record_pending(tmp_path: Path) -> None:
-    result = rests_mod.evaluate_rests(synthetic_expected(), rest_dump=None,
-                                      measure_dump=None, skeleton_dump=None)
-    assert result["dump_present"] is False
-    for name in ("rest_glyph_f1", "rest_cell_exact", "rest_fabrication",
-                 "whole_half_confusion", "rest_tab_clear", "rest_coverage",
-                 "rest_abstain_rate"):
-        metric = result["metrics"][name]
-        assert metric["status"] == "record"
-        assert metric["gate"] is False
-        assert metric["observed"] == "pending"
-    assert result["rest_ablation"] == "unavailable (template matcher is no-op)"
 
 
 def test_unmapped_actual_kind(tmp_path: Path) -> None:

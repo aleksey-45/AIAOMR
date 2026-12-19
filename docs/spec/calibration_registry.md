@@ -1004,7 +1004,7 @@ python tools/calibration_registry.py --render
 python tools/check_calibration_registry.py --verbose
 python tools/check_calibration_registry.py --strict-evidence
 python tools/calibration_evidence.py
-.venv\Scripts\python.exe -m pytest tools/tests -q
+.venv\Scripts\python.exe -m pytest python/aiaomr_assess/tests -q
 python tools/check_spec_counts.py
 ```
 

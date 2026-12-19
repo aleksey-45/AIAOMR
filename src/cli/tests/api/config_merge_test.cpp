@@ -47,24 +47,6 @@ void copy_repo_defaults(const fs::path& dir) {
 
 } // namespace
 
-TEST_CASE("A6 config: 默认 4 份 TOML 合并结果不变") {
-    auto merged = cli::load_merged_config_from(repo_configs(), {});
-    REQUIRE(merged.ok());
-    for (const char* name : {"recognition.toml", "purify.toml", "skeleton.toml", "measure.toml"}) {
-        auto loaded = common::load_config(repo_configs() / name);
-        REQUIRE(loaded.ok());
-        const std::string section(name);
-        const std::string key = section.substr(0, section.size() - 5);
-        CHECK(merged.value()[key] == loaded.value()[key]);
-    }
-    CHECK(cli::validate_config(merged.value()).ok());
-    CHECK(merged.value()["recognition"]["max_side_px"].get<int>() == 1600);
-    CHECK(merged.value()["purify"]["clean"]["content_margin"].get<double>() == Catch::Approx(0.01));
-    CHECK(merged.value()["skeleton"]["lines"]["line_spacing_tol"].get<double>() ==
-          Catch::Approx(0.25));
-    CHECK(merged.value()["measure"]["rests"]["tab_pad_deg"].get<double>() == Catch::Approx(0.55));
-}
-
 TEST_CASE("A6 config: 多个 --config 递归深合并，后给的覆盖先给的") {
     ScratchDir temp = config_temp();
     const fs::path first = write_config(

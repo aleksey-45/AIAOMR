@@ -1,10 +1,10 @@
-"""休止符评估的 evaluate_measure 自动接线 + rests.json loader 测试。"""
+"""休止符评估的 evaluate_measure 自动接线测试。"""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-import pytest
+from aiaomr_assess.measure import measure as measure_mod
+from aiaomr_assess.skeleton import skeleton as skeleton_mod
 from conftest import (
     actual_measures,
     annotations,
@@ -12,12 +12,11 @@ from conftest import (
     rest,
     rest_cell,
     write_rests,
-    write_skeleton_dump as write_tab_skeleton,
     write_tab_dump,
 )
-from aiaomr_assess.measure import measure as measure_mod
-from aiaomr_assess.skeleton import skeleton as skeleton_mod
-from aiaomr_assess.staff import rests as rests_mod
+from conftest import (
+    write_skeleton_dump as write_tab_skeleton,
+)
 
 
 def _evaluate(tmp_path: Path, prepare_dump=None) -> dict:
@@ -73,27 +72,3 @@ def test_bad_rests_json_does_not_crash_evaluate_measure(tmp_path: Path) -> None:
     assert evaluation["status"] == "pass", evaluation["failures"]
     assert evaluation["rests"]["dump_present"] is False
     assert any("不可解析" in note for note in evaluation["rests"]["warnings"])
-
-
-def test_load_rest_dump_zero_based_indexes(tmp_path: Path) -> None:
-    dump_dir = tmp_path / "measure"
-    dump_dir.mkdir()
-    (dump_dir / "rests.json").write_text(json.dumps({
-        "schema_version": 1, "layer": "measure",
-        "rests": [rest_cell(0, [rest(1, "whole")]), rest_cell(1, [])],
-    }), encoding="utf-8")
-    dump = rests_mod.load_rest_dump(dump_dir)
-    assert dump is not None
-    assert [cell["index"] for cell in dump.cells] == [1, 2]
-
-
-def test_load_rest_dump_missing_returns_none(tmp_path: Path) -> None:
-    assert rests_mod.load_rest_dump(tmp_path / "nope") is None
-
-
-def test_load_rest_dump_bad_json_raises(tmp_path: Path) -> None:
-    dump_dir = tmp_path / "measure"
-    dump_dir.mkdir()
-    (dump_dir / "rests.json").write_text("{bad json", encoding="utf-8")
-    with pytest.raises(rests_mod.RestDumpError):
-        rests_mod.load_rest_dump(dump_dir)

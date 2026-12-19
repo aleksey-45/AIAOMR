@@ -60,50 +60,6 @@ void paint_short_lines(Image& image, int top, int spacing, int count, int width)
 
 } // namespace
 
-TEST_CASE("music ROI: staff/TAB line groups trim title and player bars", "[purify][video][roi]") {
-    Image image = white_page(800, 1000);
-    paint_band(image, 20, 50);      // 标题/页眉
-    paint_band(image, 930, 980);    // 底部播放器条
-    paint_lines(image, 180, 20, 5); // staff 5 线组
-    paint_lines(image, 330, 14, 4); // TAB 4 线组
-    int spacing = 0;
-    int outside_ink = 0;
-    const Rect roi = aiaomr::purify::detail::detect_music_roi(image, &spacing, &outside_ink);
-    REQUIRE_FALSE(roi.empty());
-    CHECK(spacing >= 10);
-    // ROI 覆盖两组线组，且裁掉标题（上方）与播放器条（下方）。
-    CHECK(roi.y > 50);
-    CHECK(roi.y1() < 930);
-    CHECK(roi.height >= 220);
-    CHECK(outside_ink > 0);
-}
-
-TEST_CASE("tint wipe: pale highlight and dark playhead are removed, ink kept",
-          "[purify][video][tint]") {
-    Image image = white_page(3, 1);
-    set_pixel(image, 0, 0, 255, 250, 240); // 半透明黄色小节高亮
-    set_pixel(image, 1, 0, 33, 100, 212);  // 不透明蓝色播放头
-    set_pixel(image, 2, 0, 30, 30, 30);    // 中性墨迹
-
-    const int wiped = aiaomr::purify::detail::wipe_tint_overlays(image);
-    CHECK(wiped == 2);
-    CHECK(pixel_is(image, 0, 0, 255, 255, 255));
-    CHECK(pixel_is(image, 1, 0, 255, 255, 255));
-    CHECK(pixel_is(image, 2, 0, 30, 30, 30));
-}
-
-TEST_CASE("tint wipe: highlight over a staff line is desaturated, not whitened",
-          "[purify][video][tint]") {
-    Image image = white_page(2, 1);
-    set_pixel(image, 0, 0, 150, 146, 138); // 黄色高亮下的灰谱线
-    set_pixel(image, 1, 0, 220, 216, 208); // 黄色高亮下的浅灰谱线
-
-    const int wiped = aiaomr::purify::detail::wipe_tint_overlays(image);
-    CHECK(wiped == 2);
-    CHECK(pixel_is(image, 0, 0, 150, 150, 150));
-    CHECK(pixel_is(image, 1, 0, 220, 220, 220));
-}
-
 TEST_CASE("tint wipe: 整页低幅通道噪声不当作彩色高亮，真高亮/播放头仍处理",
           "[purify][video][tint][noise]") {
     // 噪声页（p25 通道差=12）改用 5×5 均值色判色：噪声纸面（chroma 12）保留，32×32 真高亮

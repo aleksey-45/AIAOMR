@@ -9,4 +9,7 @@
 
 脚本复用 ``python/aiaomr_assess`` 的既有评分函数；不修改生产代码、阈值或判定，
 不跑真实网络；扰动输入只从 ``assessment/`` 原图派生到 ``build/tmp/c3``。
+
+本目录不再保留单元自测：原 ``tests/test_protocols.py`` 已随 2026-12-19 测试清理删除，
+仓库不提供该目录的 pytest 入口。
 """
