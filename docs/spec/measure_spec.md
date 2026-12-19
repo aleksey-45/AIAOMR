@@ -450,6 +450,70 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 `rest.override.tab_unavailable`→`rest.check.tab_unavailable`；trace `rescue_kind`→`check_kind`；
 schema_version 1→2；`ablation_disabled` reason 已随开关删除。
 
+### 4.3 符干/横梁/符尾参数职责（Wave 1-C，2026-12-19）
+
+逐项默认值/来源行号见 `docs/spec/measure_parameters.md` §4–§6；这里固定职责边界。Wave 1
+范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并，不改默认阈值；
+Wave 2 的 stem 宽统一、符尾阈值参数化尚未做。
+
+- **符干（`Stems`，10 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
+  `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
+  `width_max_deg`/`length_min_deg`/`aspect_min` 是带形尺寸门（默认 `length_min_deg`/
+  `width_max_deg` 下 `aspect_min` 基本隐含）；`ink_coverage_min` 是沿途暗行覆盖率。
+  `drift_max_deg` 是各列相对 core（最长）列的自由端 y 差（不是 x 漂移）；`attach_gap_deg` 是带中心到
+  符头椭圆顶点的最大 x 距离；`gap_deg` 是列追踪唯一断口门（连续空白超过
+  `max(1px, round(gap_deg×deg))` 即停止）。Wave 1-A 已删除 `ColumnStroke::max_gap` 及
+  `ColumnInfo.good` 中的恒真二次检查；`beam_stem_vertex` 与 `head_stem_vertex` 曾各自实现
+  同一旋转椭圆顶点公式，Wave 1-A 起共用 `stem_scan.hpp` 内部接口 `head_stem_vertex`
+  （`stems_marks.cpp` 调用处再转 `float`）。
+- **横梁（`Beams`，22 项）**：
+  - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
+    首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
+    `min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距上下限；后者在 ≥2 个间距样本时被 adaptive
+    按 `max(option×deg, 1.5×中位 stem 间距)`（px）放大；`attach_tol_deg` 是非源 stem 的
+    x 认领容差，源 stem 用 `max(attach_tol_deg, 0.25deg)` 且跳过 y 门；`attach_band_deg`
+    只约束非源 stem 自由端到梁中心线的 y 差（无 stem 的孤立带另按源 stem 0.25deg 救援）。
+  - 尺寸/厚度：`min_width_deg` 只卡第一层（逐 stem 首层计数）宽度；`min_layer_width_deg` 同时是
+    `build_band` 默认最小宽度、后续层（layer>0）宽度下限；≥2 个间距样本时 adaptive 可按
+    0.5×中位 stem 间距缩小（至少 2px），并参与 `merge_bands` 重新成带；`max_column_gap_deg` 是 pair 分列与 merge 的
+    最大列间隙。`thickness_min_deg`/`thickness_max_deg` 是初始厚度门：pair 预筛按
+    `0.5×/1.6×` 放宽，终审在 `build_band` 的 adaptive 厚度门（≥4 个梁厚样本时 min 取
+    `min(初始, 0.5×实测)`、max 取 `max(初始, 1.1×实测)`）；`thickness_min_ratio` 只卡
+    梁厚/符干宽的下限，上限交给厚度门；`thickness_cv_max` 卡过滤后列厚度离散度；
+    `slope_tol` 卡上下边斜率差，≥4 个梁厚样本时 adaptive 按实测梁厚放大。
+  - 层数与符干宽：`max_layers` 用于 pair 扫描建层、逐 stem 层计数与灰度补层（Wave 1 起
+    pair 也按 `options.max_layers` 动态建层，≤0 关闭 pair 建层（负值按 0）；默认 3 行为不变）；
+    `thickness_layer_tolerance` 决定已认领带是否计入该 stem 层数。
+    `stem_width_min_deg`/`stem_width_max_deg` 只在 pair 阶段夹取 stem 框宽/deg；
+    adaptive/merge 用实测宽（`max(1px, 中位 stem 框宽)/deg`），只受 `stem_width_max_deg`
+    上限约束，`stem_width_min_deg` 不约束它们（Wave 2 才评估统一）。
+  - 覆盖率：`min_column_coverage` 判单列达标，`min_column_fraction` 判达标列占比（不足则
+    整体 coverage=0），`min_ink_coverage` 是 `build_band` 的 polygon 整体覆盖率下限；三道门
+    在 `polygon_ink_coverage`/`build_band` 串联，均保留。
+- **符尾（`Flags`，2 项）**：`max_len_deg`/`max_width_deg` 只是 ROI 搜索边界（从 stem 自由端
+  向符头方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px），不是符尾尺寸/接受
+  阈值，`Flags` 不新增字段。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：
+  `beam_layers > 0` 先清零 `flag_hooks` 并跳过，`< 0`（未知）置 `-1` 并跳过。接受常量按阶段
+  分布（长度/面积按 deg/deg² 归一，另有少量比例与 1–3px 光栅下限，不进 `StaffSymbolOptions`）：
+  - `flag_internal.hpp`（共享常量）：`kMinInkAreaDeg2=0.042deg²`（bay 计数/拆钩墨量下限）、
+    `kMinGroupAreaDeg2=0.028deg²`（清理谱线后墨量下限、拆钩后各钩最小墨量）、
+    `kMinBoxDeg=0.24deg`（ROI/连通块/bay 框最小边长）、`kBayMaxThicknessDeg=0.18deg`
+    （bay 屏障中可穿越的细横谱线厚度上限）、`kMinBarrierThicknessDeg=0.06deg`
+    （bay 围栏厚度下限）。
+  - `flag_scan.cpp`（根连通块提取/接受）：`kFlagMinAreaDeg2=0.015deg²`（根块面积下限）、
+    清理谱线后 bbox `宽 ≥ max(3px, 0.55deg)`、`高 ≥ max(3px, 0.90deg)`；根部搜索带
+    `0.8deg`（至少 3px）；`hook_count = clamp(1 + bays, 1, 3)`。
+  - `flag_bays.cpp`（bay 计数/厚度门）：白区厚度 `[0.18, 0.60]deg`、围栏厚
+    `≥ max(1px, 0.06deg)`、bay 面积 `[max(4px, 0.04deg²), 0.55×bbox]`、接触率
+    `contact/perimeter ≥ 0.10` 且 `barrier_count ≥ 3`（接触湾像素数）；仅封闭洞或右侧开口湾
+    算 bay，最多计 2 个 bay。
+  后续是否把稳定子集纳入 `Flags`，需先补正负样本分布/owner/selection（Wave 2，不在本次）。
+- **内部救援常量（不在 options）**：`synthesize_dangling_beam_stems` 处理只挂 1 根 stem 的
+  梁端，若另一端 `x_tol=1.0deg` 内存在无符干符头的同向顶点且 `dy ≥ min_len=1.5deg`，补一根
+  3px 宽 stem（`confidence=0.5`、`beam_layers=max(1, beam.layer)`，因此不会进入符尾扫描）；
+  这些值保持内部救援路径，不塞进 `Stems`/`Flags`，是否参数化留待 Wave 2 按 V 低对比样例的
+  measured 依据评估。
+
 ## 5. 导出与审核
 
 - `measure.json`：`{schema_version:2, layer, summary{cells,columns,notes,abstained},
@@ -491,21 +555,22 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
   浮点固定 4 位小数，`cells` 按 `index` 升序，字段按 key 排序。
-- **梁/符干几何归一化（M2/M5，`staff/beam_scan.cpp` + `staff/stem_scan.cpp`）**：梁厚/符干宽比
-  不再用固定 px 基准。符干宽取两端 stem 框宽/deg 后夹在
-  `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`（1px 量化时仍有抗锯齿下限），
-  梁厚换算成 deg 后与 `stem_width_deg` 做 ratio 闸；成对符干最小间距改为
-  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。相邻 pair 梁带合并时同样用本格实测
-  符干宽 `BeamAdaptive.stem_width_deg`（不再用固定 2px 折算 deg：P 归一化到 deg30 后
-  2/30 会被夹到 0.08deg 下限，低于实测符干宽，ratio 闸会误拒同层带、梁数翻倍）。
+- **梁/符干几何归一化（M2/M5，`staff/beam/{scan,pair,adaptive,band}.cpp` +
+  `staff/symbols/stem_scan.cpp`）**：梁厚/符干宽比不再用固定 px 基准。`pair` 阶段把两端
+  stem 框宽/deg 夹在 `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`（1px 量化时
+  仍有抗锯齿下限），梁厚换算成 deg 后做 ratio 闸；`adaptive`/`merge` 改用本格实测符干宽
+  `BeamAdaptive.stem_width_deg`（`max(1px, 中位 stem 框宽)/deg`，仅受 `stem_width_max_deg`
+  上限；不再用固定 2px 折算 deg：P 归一化到 deg30 后 2/30 会被夹到 0.08deg 下限，低于实测
+  符干宽，ratio 闸会误拒同层带、梁数翻倍）。成对符干最小间距改为
+  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。参数职责详见 §4.3。
   厚梁字体（V 视频截图，实测梁厚 0.5–0.65deg）另需两条（2026-12）：
   ① `BeamAdaptive` 的梁厚样本按**上四分位**估计而不是中位数——同格非梁相邻 stem 对会在自由端
   高度采到 1–2px 谱线，样本数常多于真梁，中位数把厚梁估薄、ratio 上限随即误拒真实梁；
   ② ratio 闸**只卡下限**（梁比符干还薄=量到谱线/抗锯齿），上限交给按 deg 归一化且会随实测
   抬高的 `thickness_max_px`，避免符干 2px 量化误差把 0.6deg 的厚梁判成“过厚”。
-  stem 追踪的 drift/attach/width 均为
-  `*_deg × deg`（`drift_max_deg`/`attach_gap_deg`/`width_max_deg`）；M5 起断口容差
-  `gap_deg{0.15}`，内部 `max(1px, round(gap_deg×deg))`。
+  stem 追踪的 drift/attach/width 均为 `*_deg × deg`（`drift_max_deg` 是各列相对 core 列自由端 y 差，
+  `attach_gap_deg` 是贴头端 x 距离，`width_max_deg` 是带最大宽）；M5 起断口容差
+  `gap_deg{0.15}`，内部 `max(1px, round(gap_deg×deg))`，Wave 1-A 起是列追踪唯一断口门。
   剩余 px 仅保留为抗锯齿/扫描窗余量（±2px、`+2` band 分隔、`max(2,…)` 下限），不作语义阈值。
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。

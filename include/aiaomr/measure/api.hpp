@@ -391,56 +391,66 @@ struct StaffSymbolOptions {
     } noteheads;
 
     struct Stems {
-        double group_x_tol_deg{0.25};
-        double length_min_deg{2.0};
-        double x_right_min_ratio{0.20};
-        double x_right_max_deg{0.90};
-        double width_max_deg{0.45};
+        double group_x_tol_deg{0.25};   // 和弦按符头 cx 分组容差；同组共享一根符干
+        double length_min_deg{2.0};     // 符干最小长度；core 过滤和最终 band 各检查一次
+        double x_right_min_ratio{0.20}; // 搜索窗内缘 = 组左 + ratio×组宽（向上/向下共用）
+        double x_right_max_deg{0.90};   // 搜索窗向左右两侧外扩上限（历史名，左右都用）
+        double width_max_deg{0.45};     // 符干带最大宽度；超过视为横梁/宽块
         double ink_coverage_min{0.90}; // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
-        double drift_max_deg{0.20};
-        double attach_gap_deg{0.45};
-        // 符干断口容差（deg，相对 staff spacing）。
+        double drift_max_deg{0.20};    // 各列相对 core（最长）列自由端 y 差；不是 x 漂移
+        double attach_gap_deg{0.45};   // 带中心到符头椭圆顶点的最大 x 距离
+        // 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。
         double gap_deg{0.15};
+        // 长宽比下限；默认 length_min/width_max 下已隐含，仅极端 deg/改选项时独立生效。
         double aspect_min{4.0};
         bool operator==(const Stems&) const = default;
     } stems;
 
     // 横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
     struct Beams {
-        double scan_max_deg{2.2};
-        double lead_in_deg{0.2};
-        double min_width_deg{0.8};
-        double slope_tol{0.25};
+        double scan_max_deg{2.2};  // 从 stem 自由端向符头方向的最大扫描距离
+        double lead_in_deg{0.2};   // 预测 y 到首个暗 run 的允许偏移
+        double min_width_deg{0.8}; // 第一层梁最小宽度（逐 stem 首层计数）；非 build_band 宽度门
+        double slope_tol{0.25};    // 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按梁厚放大
+        // thickness_min/max_deg 是初始厚度门；≥4 个梁厚样本时 adaptive 会覆盖：
+        // min 可降到 0.5×量得厚度，max 可升到 1.1×量得厚度。
         double thickness_min_deg{0.25};
         // 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg），
         // 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。
         double thickness_max_deg{0.80};
-        double thickness_min_ratio{1.5};
-        double thickness_cv_max{0.50};
-        double max_stack_gap_deg{0.6};
-        int max_layers{3};
+        double thickness_min_ratio{1.5}; // 梁厚/符干宽下限；只卡“梁比符干还薄”
+        double thickness_cv_max{0.50};   // 过滤后列厚度变异系数上限
+        double max_stack_gap_deg{0.6};   // 同一 stem 柱上相邻梁层之间允许的最大间隙
+        int max_layers{3};               // 最多梁层数；pair 扫描与层计数/灰度补层共用
+        // 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, 0.25deg) 且跳过 y 门。
         double attach_tol_deg{0.15};
-        double attach_band_deg{0.50};
+        double attach_band_deg{0.50}; // 非源 stem 自由端到梁中心线的 y 容差
+        // 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。
         double max_pair_gap_deg{15.0};
         // 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。
         double min_pair_gap_deg{0.06};
-        // 梁厚/符干宽比用的符干宽档（deg）：从检测到的 stem 框宽 /deg 估计并夹在该区间，
-        // 1px 量化时仍保留抗锯齿下限；不再用固定 2px 基准。
+        // pair 阶段把 stem 框宽/deg 夹在该区间；adaptive/merge 用框宽量值（1/deg AA 下限），
+        // 仅受 stem_width_max_deg 上限；stem_width_min_deg 不约束 adaptive/merge。
         double stem_width_min_deg{0.08};
         double stem_width_max_deg{0.15};
-        double max_column_gap_deg{0.25};
+        double max_column_gap_deg{0.25}; // pair 分列与 merge 的最大列间隙
+        // build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到
+        // 0.5×中位间距（至少 2px）。
         double min_layer_width_deg{0.15};
-        double thickness_layer_tolerance{0.20};
-        double min_ink_coverage{0.80};
-        double min_column_coverage{0.70};
-        double min_column_fraction{0.70};
+        double thickness_layer_tolerance{0.20}; // 层归属：偏离该 stem 中位厚度的比例上限
+        double min_ink_coverage{0.80};          // polygon 整体覆盖率下限
+        double min_column_coverage{0.70};       // 单列覆盖率下限
+        double min_column_fraction{0.70};       // 达标列占比下限；不足则整体 coverage=0
         bool operator==(const Beams&) const = default;
     } beams;
 
     // 符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。
+    // 注意：下面两个只是 ROI 搜索边界，不是符尾尺寸/接受阈值；接受常量见 flag_internal.hpp、
+    // flag_scan.cpp（最小宽高/面积等）与 flag_bays.cpp（bay/barrier 厚度等）。
+    // 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
     struct Flags {
-        double max_len_deg{4.0};
-        double max_width_deg{1.5};
+        double max_len_deg{4.0};   // ROI：从 stem 自由端向符头方向的最大纵向长度
+        double max_width_deg{1.5}; // ROI：从 stem 右侧向外的最大横向宽度
         bool operator==(const Flags&) const = default;
     } flags;
 

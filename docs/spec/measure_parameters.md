@@ -23,196 +23,202 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `min_uncovered_ratio` | double | 0.06 | ratio | — | include/aiaomr/measure/api.hpp:364 | uncovered_ink warning 阈值 |
+| `min_uncovered_ratio` | double | 0.06 | ratio | — | include/aiaomr/measure/api.hpp:362 | uncovered_ink warning 阈值 |
 
 ## 3. 符头
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `line_tol_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:378 | 符头：谱线容差（deg） |
-| `space_tol_deg` | double | 0.22 | deg | — | include/aiaomr/measure/api.hpp:379 | 符头：间位容差（deg） |
-| `off_staff_tol_deg` | double | 0.55 | deg | — | include/aiaomr/measure/api.hpp:383 | 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差； 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。 |
-| `off_staff_min_evidence` | double | 0.78 | ratio | — | include/aiaomr/measure/api.hpp:384 | 符头：谱线外谱表最小证据 |
-| `off_staff_max_gap_deg` | double | 4.0 | deg | — | include/aiaomr/measure/api.hpp:385 | 符头：谱线外谱表最大间隙（deg） |
-| `compact_templates` | bool | false | bool | — | include/aiaomr/measure/api.hpp:388 | M4：模板族聚类开关（8 模板）。 |
-| `outer_ring_scale` | double | 1.3 | ratio | — | include/aiaomr/measure/api.hpp:389 | 外圈白环检查：椭圆放大倍数 |
-| `outer_ring_white_min` | double | 0.55 | ratio | — | include/aiaomr/measure/api.hpp:390 | 外圈（排除谱线行）白像素比例下限 |
-| `dedup_dist_ratio` | double | 0.6 | ratio | — | include/aiaomr/measure/api.hpp:391 | 符头：dedupdist比例 |
+| `line_tol_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:376 | 符头：谱线容差（deg） |
+| `space_tol_deg` | double | 0.22 | deg | — | include/aiaomr/measure/api.hpp:377 | 符头：间位容差（deg） |
+| `off_staff_tol_deg` | double | 0.55 | deg | — | include/aiaomr/measure/api.hpp:381 | 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差； 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。 |
+| `off_staff_min_evidence` | double | 0.78 | ratio | — | include/aiaomr/measure/api.hpp:382 | 符头：谱线外谱表最小证据 |
+| `off_staff_max_gap_deg` | double | 4.0 | deg | — | include/aiaomr/measure/api.hpp:383 | 符头：谱线外谱表最大间隙（deg） |
+| `compact_templates` | bool | false | bool | — | include/aiaomr/measure/api.hpp:386 | M4：模板族聚类开关（8 模板）。 |
+| `outer_ring_scale` | double | 1.3 | ratio | — | include/aiaomr/measure/api.hpp:387 | 外圈白环检查：椭圆放大倍数 |
+| `outer_ring_white_min` | double | 0.55 | ratio | — | include/aiaomr/measure/api.hpp:388 | 外圈（排除谱线行）白像素比例下限 |
+| `dedup_dist_ratio` | double | 0.6 | ratio | — | include/aiaomr/measure/api.hpp:389 | 符头：dedupdist比例 |
 
 ## 4. 符干
 
+> Wave 1-A 起 `gap_deg` 是列追踪唯一断口门（`ColumnStroke::max_gap` 与 `ColumnInfo.good` 中的恒真二次检查已删除）；`beam_stem_vertex` 与 `head_stem_vertex` 的重复顶点公式已合并为共用 `head_stem_vertex`（`stem_scan.hpp` 内部接口）。
+
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `group_x_tol_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:396 | 符干：同组横向容差（deg） |
-| `length_min_deg` | double | 2.0 | deg | — | include/aiaomr/measure/api.hpp:397 | 符干：长度最小（deg） |
-| `x_right_min_ratio` | double | 0.2 | ratio | — | include/aiaomr/measure/api.hpp:398 | 符干：横向右侧最小比例 |
-| `x_right_max_deg` | double | 0.9 | deg | — | include/aiaomr/measure/api.hpp:399 | 符干：横向右侧最大（deg） |
-| `width_max_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:400 | 符干：宽度最大（deg） |
-| `ink_coverage_min` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:401 | 符干沿途暗行覆盖率下限：几乎全墨、不能留空白 |
-| `drift_max_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:402 | 符干：偏移最大（deg） |
-| `attach_gap_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:403 | 符干：吸附间隙（deg） |
-| `gap_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:405 | 符干断口容差（deg，相对 staff spacing）。 |
-| `aspect_min` | double | 4.0 | ratio | — | include/aiaomr/measure/api.hpp:406 | 符干：长宽比最小 |
+| `group_x_tol_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:394 | 和弦按符头 cx 分组容差；同组共享一根符干 |
+| `length_min_deg` | double | 2.0 | deg | — | include/aiaomr/measure/api.hpp:395 | 符干最小长度；core 过滤与最终 band 各检查一次 |
+| `x_right_min_ratio` | double | 0.2 | ratio | — | include/aiaomr/measure/api.hpp:396 | 搜索窗内缘 = 组左 + ratio×组宽；向上/向下符干共用 |
+| `x_right_max_deg` | double | 0.9 | deg | — | include/aiaomr/measure/api.hpp:397 | 搜索窗向左右两侧外扩上限（历史名，左右都用） |
+| `width_max_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:398 | 符干带最大宽度；超过视为横梁/宽块 |
+| `ink_coverage_min` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:399 | 符干沿途暗行覆盖率下限：几乎全墨、不能留空白 |
+| `drift_max_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:400 | 各列相对 core（最长）列自由端 y 差；不是 x 漂移 |
+| `attach_gap_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:401 | 带中心到符头椭圆顶点的最大 x 距离 |
+| `gap_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:403 | 列追踪唯一断口门：连续空白超过 `max(1px, round(gap_deg×deg))` 即停止 |
+| `aspect_min` | double | 4.0 | ratio | — | include/aiaomr/measure/api.hpp:405 | 长/宽下限（`length ≥ aspect_min × width`）；默认 `length_min_deg`/`width_max_deg` 下基本已隐含，仅极端 deg/改选项时独立生效 |
 
 ## 5. 横梁
 
+> `pair` 的 `0.5×/1.6×` 厚度是预筛，终审在 `build_band` 的 adaptive 厚度门；`attach_tol_deg` 的源 stem 特例与 `0.25deg` orphan 是既有救援策略，不改默认行为。
+
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `scan_max_deg` | double | 2.2 | deg | — | include/aiaomr/measure/api.hpp:412 | 横梁：扫描最大（deg） |
-| `lead_in_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:413 | 横梁：前导in（deg） |
-| `min_width_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:414 | 横梁：最小宽度（deg） |
-| `slope_tol` | double | 0.25 | ratio | — | include/aiaomr/measure/api.hpp:415 | 横梁：斜率容差 |
-| `thickness_min_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:416 | 横梁：厚度最小（deg） |
-| `thickness_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:419 | 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
-| `thickness_min_ratio` | double | 1.5 | ratio | — | include/aiaomr/measure/api.hpp:420 | 横梁：厚度最小比例 |
-| `thickness_cv_max` | double | 0.5 | ratio | — | include/aiaomr/measure/api.hpp:421 | 横梁：厚度变异系数最大 |
-| `max_stack_gap_deg` | double | 0.6 | deg | — | include/aiaomr/measure/api.hpp:422 | 横梁：最大堆叠间隙（deg） |
-| `max_layers` | int | 3 | count | — | include/aiaomr/measure/api.hpp:423 | 横梁：最大layers |
-| `attach_tol_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:424 | 横梁：吸附容差（deg） |
-| `attach_band_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:425 | 横梁：吸附带（deg） |
-| `max_pair_gap_deg` | double | 15.0 | deg | — | include/aiaomr/measure/api.hpp:426 | 横梁：最大成对间隙（deg） |
-| `min_pair_gap_deg` | double | 0.06 | deg | — | include/aiaomr/measure/api.hpp:428 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
-| `stem_width_min_deg` | double | 0.08 | deg | — | include/aiaomr/measure/api.hpp:431 | 梁厚/符干宽比用的符干宽档（deg）：从检测到的 stem 框宽 /deg 估计并夹在该区间， 1px 量化时仍保留抗锯齿下限；不再用固定 2px 基准。 |
-| `stem_width_max_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:432 | 横梁：符干宽度最大（deg） |
-| `max_column_gap_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:433 | 横梁：最大列间隙（deg） |
-| `min_layer_width_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:434 | 横梁：最小层宽度（deg） |
-| `thickness_layer_tolerance` | double | 0.2 | ratio | — | include/aiaomr/measure/api.hpp:435 | 横梁：厚度层tolerance |
-| `min_ink_coverage` | double | 0.8 | ratio | — | include/aiaomr/measure/api.hpp:436 | 横梁：最小墨迹覆盖率 |
-| `min_column_coverage` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:437 | 横梁：最小列覆盖率 |
-| `min_column_fraction` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:438 | 横梁：最小列比例 |
+| `scan_max_deg` | double | 2.2 | deg | — | include/aiaomr/measure/api.hpp:411 | 从 stem 自由端向符头方向的最大扫描距离（逐列沿 y 的扫描窗） |
+| `lead_in_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:412 | 预测 y 到首个暗 run 的允许偏移（另加 2px 扫描余量） |
+| `min_width_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:413 | 第一层梁最小宽度（层计数 layer=0 终审）；不是 `build_band` 的宽度门 |
+| `slope_tol` | double | 0.25 | ratio | — | include/aiaomr/measure/api.hpp:414 | 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按实测梁厚放大（只放大不缩小） |
+| `thickness_min_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:417 | 梁厚下限初始值：pair 预筛按 `0.5×` 放宽，`build_band` 终审用 adaptive 值（≥4 个梁厚样本时可降到 `0.5×` 实测厚） |
+| `thickness_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:420 | 梁厚上限初始值：pair 预筛按 `1.6×` 放宽，`build_band` 终审用 adaptive 值（≥4 个梁厚样本时可升到 `1.1×` 实测厚）；视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
+| `thickness_min_ratio` | double | 1.5 | ratio | — | include/aiaomr/measure/api.hpp:421 | 梁厚/符干宽比下限；只卡“梁比符干还薄”，上限由厚度门负责 |
+| `thickness_cv_max` | double | 0.5 | ratio | — | include/aiaomr/measure/api.hpp:422 | 过滤后列厚度变异系数上限（先剔 0.6–1.6×中位厚的列） |
+| `max_stack_gap_deg` | double | 0.6 | deg | — | include/aiaomr/measure/api.hpp:423 | 同一 stem 柱上相邻梁层之间允许的最大间隙（pair 逐列取多层时的层间门） |
+| `max_layers` | int | 3 | count | — | include/aiaomr/measure/api.hpp:424 | 最多梁层数：pair 扫描建层、层计数与灰度补层共用（Wave 1 起 pair 也按本项动态建层，≤0 关闭 pair 建层；默认 3 行为不变） |
+| `attach_tol_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:426 | 非源 stem 的 x 认领容差；源 stem 用 `max(attach_tol_deg, 0.25deg)` 且跳过 y 门；无 stem 的孤立带按源 stem 0.25deg 救援 |
+| `attach_band_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:427 | 非源 stem 自由端到梁中心线的 y 容差（源 stem 跳过） |
+| `max_pair_gap_deg` | double | 15.0 | deg | — | include/aiaomr/measure/api.hpp:429 | 初始最大成对间距；≥2 个间距样本时 adaptive 按 `max(本项×deg, 1.5×中位 stem 间距)`（px）放大 |
+| `min_pair_gap_deg` | double | 0.06 | deg | — | include/aiaomr/measure/api.hpp:431 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
+| `stem_width_min_deg` | double | 0.08 | deg | — | include/aiaomr/measure/api.hpp:434 | 符干宽档下限：只在 pair 阶段夹取 stem 框宽/deg；adaptive/merge 用实测宽（1/deg AA 下限），不受本项约束 |
+| `stem_width_max_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:435 | 符干宽档上限：pair 夹取上限；adaptive/merge 的实测宽只受本项上限约束 |
+| `max_column_gap_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:436 | pair 分列与 merge 的最大列间隙（超过即切新带/不合并） |
+| `min_layer_width_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:439 | `build_band` 默认最小宽度、后续层（layer>0）宽度下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位 stem 间距（至少 2px） |
+| `thickness_layer_tolerance` | double | 0.2 | ratio | — | include/aiaomr/measure/api.hpp:440 | 层归属：梁带厚度偏离该 stem 已认领带中位厚的比例上限；超过不计入层数 |
+| `min_ink_coverage` | double | 0.8 | ratio | — | include/aiaomr/measure/api.hpp:441 | 三道 coverage 门之整体门：polygon 墨迹覆盖率下限 |
+| `min_column_coverage` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:442 | 三道 coverage 门之单列门：单列墨迹覆盖率 ≥ 本项才计入达标列 |
+| `min_column_fraction` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:443 | 三道 coverage 门之列占比门：达标列/总列 ≥ 本项；不足则整体 coverage=0 |
 
 ## 6. 符尾
 
+> 两项只是 ROI 搜索边界，不是符尾接受阈值；接受常量见 `flag_internal.hpp`/`flag_scan.cpp`/`flag_bays.cpp`（§20）与 `docs/spec/measure_spec.md` §4.3。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行（`>0` 清零，`<0` 未知跳过）。
+
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `max_len_deg` | double | 4.0 | deg | — | include/aiaomr/measure/api.hpp:444 | 符尾：最大len（deg） |
-| `max_width_deg` | double | 1.5 | deg | — | include/aiaomr/measure/api.hpp:445 | 符尾：最大宽度（deg） |
+| `max_len_deg` | double | 4.0 | deg | — | include/aiaomr/measure/api.hpp:452 | 仅 ROI 边界：从 stem 自由端向符头方向的最大纵向扫描长度（至少 4px）；不是符尾接受阈值 |
+| `max_width_deg` | double | 1.5 | deg | — | include/aiaomr/measure/api.hpp:453 | 仅 ROI 边界：从 stem 右侧向外的最大横向扫描宽度（至少 4px）；不是符尾接受阈值 |
 
 ## 7. 滑音
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `min_angle_deg` | double | 20.0 | deg | — | include/aiaomr/measure/api.hpp:452 | 斜线与水平线的夹角下限 |
-| `max_angle_deg` | double | 75.0 | deg | — | include/aiaomr/measure/api.hpp:453 | 夹角上限（更陡的是符干/小节线） |
-| `min_length_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:454 | 斜线最小跨度 |
-| `min_fill` | double | 0.04 | ratio | — | include/aiaomr/measure/api.hpp:455 | 外接框填充率下限（排除点状噪声） |
-| `max_fill` | double | 0.38 | ratio | — | include/aiaomr/measure/api.hpp:456 | 填充率上限（实心字形/圆点） |
-| `max_thickness_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:457 | 面积/跨度得到的平均厚度上限 |
-| `max_residual_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:458 | 连通域到拟合直线的最大垂距（排除弯弧） |
-| `merge_gap_deg` | double | 0.7 | deg | — | include/aiaomr/measure/api.hpp:459 | 被谱线切断的同一直线段合并间隙 |
-| `merge_angle_tol_deg` | double | 8.0 | deg | — | include/aiaomr/measure/api.hpp:460 | 合并时的方向一致性容差 |
-| `head_gap_x_deg` | double | 3.0 | deg | — | include/aiaomr/measure/api.hpp:461 | 端点 x 距符头框的水平上限 |
-| `head_gap_y_deg` | double | 2.0 | deg | — | include/aiaomr/measure/api.hpp:462 | 端点 y 距符头框的垂直上限 |
-| `head_overlap_max` | double | 0.35 | ratio | — | include/aiaomr/measure/api.hpp:463 | 斜线框与符头框重叠上限（超过=符头笔画） |
+| `min_angle_deg` | double | 20.0 | deg | — | include/aiaomr/measure/api.hpp:460 | 斜线与水平线的夹角下限 |
+| `max_angle_deg` | double | 75.0 | deg | — | include/aiaomr/measure/api.hpp:461 | 夹角上限（更陡的是符干/小节线） |
+| `min_length_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:462 | 斜线最小跨度 |
+| `min_fill` | double | 0.04 | ratio | — | include/aiaomr/measure/api.hpp:463 | 外接框填充率下限（排除点状噪声） |
+| `max_fill` | double | 0.38 | ratio | — | include/aiaomr/measure/api.hpp:464 | 填充率上限（实心字形/圆点） |
+| `max_thickness_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:465 | 面积/跨度得到的平均厚度上限 |
+| `max_residual_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:466 | 连通域到拟合直线的最大垂距（排除弯弧） |
+| `merge_gap_deg` | double | 0.7 | deg | — | include/aiaomr/measure/api.hpp:467 | 被谱线切断的同一直线段合并间隙 |
+| `merge_angle_tol_deg` | double | 8.0 | deg | — | include/aiaomr/measure/api.hpp:468 | 合并时的方向一致性容差 |
+| `head_gap_x_deg` | double | 3.0 | deg | — | include/aiaomr/measure/api.hpp:469 | 端点 x 距符头框的水平上限 |
+| `head_gap_y_deg` | double | 2.0 | deg | — | include/aiaomr/measure/api.hpp:470 | 端点 y 距符头框的垂直上限 |
+| `head_overlap_max` | double | 0.35 | ratio | — | include/aiaomr/measure/api.hpp:471 | 斜线框与符头框重叠上限（超过=符头笔画） |
 
 ## 8. 连音弧
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `head_x_tol_deg` | double | 0.9 | deg | — | include/aiaomr/measure/api.hpp:471 | 端点 x 距符头中心的上限 |
-| `head_y_tol_deg` | double | 3.0 | deg | — | include/aiaomr/measure/api.hpp:472 | 端点 y 距符头中心的上限 |
-| `min_span_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:473 | 两符头/弧的最小水平跨度 |
-| `max_span_deg` | double | 8.0 | deg | — | include/aiaomr/measure/api.hpp:474 | 最大水平跨度（V 视频帧音符间距更大；P 扫描少见 >6deg） |
-| `max_height_deg` | double | 2.2 | deg | — | include/aiaomr/measure/api.hpp:475 | 弧外接框高上限 |
-| `min_thickness_deg` | double | 0.08 | deg | — | include/aiaomr/measure/api.hpp:476 | 弧厚度下限（逐列墨迹数的中位） |
-| `max_thickness_deg` | double | 0.3 | deg | — | include/aiaomr/measure/api.hpp:477 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
-| `fill_max` | double | 0.45 | ratio | — | include/aiaomr/measure/api.hpp:478 | 外接框填充率上限（细弧 vs 实心字形） |
-| `edge_tol_deg` | double | 1.0 | deg | — | include/aiaomr/measure/api.hpp:479 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
-| `min_bow_deg` | double | 0.06 | deg | — | include/aiaomr/measure/api.hpp:480 | 弧顶偏离两端连线的下限（排除直线/谱线） |
-| `max_point_step_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:484 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。 |
+| `head_x_tol_deg` | double | 0.9 | deg | — | include/aiaomr/measure/api.hpp:479 | 端点 x 距符头中心的上限 |
+| `head_y_tol_deg` | double | 3.0 | deg | — | include/aiaomr/measure/api.hpp:480 | 端点 y 距符头中心的上限 |
+| `min_span_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:481 | 两符头/弧的最小水平跨度 |
+| `max_span_deg` | double | 8.0 | deg | — | include/aiaomr/measure/api.hpp:482 | 最大水平跨度（V 视频帧音符间距更大；P 扫描少见 >6deg） |
+| `max_height_deg` | double | 2.2 | deg | — | include/aiaomr/measure/api.hpp:483 | 弧外接框高上限 |
+| `min_thickness_deg` | double | 0.08 | deg | — | include/aiaomr/measure/api.hpp:484 | 弧厚度下限（逐列墨迹数的中位） |
+| `max_thickness_deg` | double | 0.3 | deg | — | include/aiaomr/measure/api.hpp:485 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
+| `fill_max` | double | 0.45 | ratio | — | include/aiaomr/measure/api.hpp:486 | 外接框填充率上限（细弧 vs 实心字形） |
+| `edge_tol_deg` | double | 1.0 | deg | — | include/aiaomr/measure/api.hpp:487 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
+| `min_bow_deg` | double | 0.06 | deg | — | include/aiaomr/measure/api.hpp:488 | 弧顶偏离两端连线的下限（排除直线/谱线） |
+| `max_point_step_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:492 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。 |
 
 ## 9. 临时记号
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `width_min_deg` | double | 0.3 | deg | — | include/aiaomr/measure/api.hpp:490 | 临时记号：宽度最小（deg） |
-| `width_max_deg` | double | 1.6 | deg | — | include/aiaomr/measure/api.hpp:491 | 临时记号：宽度最大（deg） |
-| `height_min_deg` | double | 1.45 | deg | — | include/aiaomr/measure/api.hpp:492 | 临时记号：高度最小（deg） |
-| `height_max_deg` | double | 3.2 | deg | — | include/aiaomr/measure/api.hpp:493 | 临时记号：高度最大（deg） |
-| `area_min_deg2` | double | 0.03 | deg² | — | include/aiaomr/measure/api.hpp:494 | 临时记号：面积最小（deg²） |
-| `aspect_min` | double | 0.15 | ratio | — | include/aiaomr/measure/api.hpp:495 | 临时记号：长宽比最小 |
-| `aspect_max` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:496 | 临时记号：长宽比最大 |
-| `coverage_min` | double | 0.82 | ratio | — | include/aiaomr/measure/api.hpp:497 | 临时记号：覆盖率最小 |
-| `precision_min` | double | 0.78 | score | — | include/aiaomr/measure/api.hpp:498 | 临时记号：精度最小 |
-| `score_min` | double | 0.86 | score | — | include/aiaomr/measure/api.hpp:499 | 临时记号：分数最小 |
-| `margin_min` | double | 0.02 | score | — | include/aiaomr/measure/api.hpp:500 | 第一名与第二名模板分之差下限 |
-| `notehead_dy_max_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:501 | 临时记号：符头纵向偏移最大（deg） |
-| `flat_dy_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:502 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
-| `notehead_dx_max_deg` | double | 2.5 | deg | — | include/aiaomr/measure/api.hpp:503 | 临时记号右缘到符头中心的最大距离 |
-| `notehead_overlap_max` | double | 0.4 | ratio | — | include/aiaomr/measure/api.hpp:504 | 与符头框重叠比例超过则不候选 |
-| `flat_bottom_offset_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:505 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
+| `width_min_deg` | double | 0.3 | deg | — | include/aiaomr/measure/api.hpp:498 | 临时记号：宽度最小（deg） |
+| `width_max_deg` | double | 1.6 | deg | — | include/aiaomr/measure/api.hpp:499 | 临时记号：宽度最大（deg） |
+| `height_min_deg` | double | 1.45 | deg | — | include/aiaomr/measure/api.hpp:500 | 临时记号：高度最小（deg） |
+| `height_max_deg` | double | 3.2 | deg | — | include/aiaomr/measure/api.hpp:501 | 临时记号：高度最大（deg） |
+| `area_min_deg2` | double | 0.03 | deg² | — | include/aiaomr/measure/api.hpp:502 | 临时记号：面积最小（deg²） |
+| `aspect_min` | double | 0.15 | ratio | — | include/aiaomr/measure/api.hpp:503 | 临时记号：长宽比最小 |
+| `aspect_max` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:504 | 临时记号：长宽比最大 |
+| `coverage_min` | double | 0.82 | ratio | — | include/aiaomr/measure/api.hpp:505 | 临时记号：覆盖率最小 |
+| `precision_min` | double | 0.78 | score | — | include/aiaomr/measure/api.hpp:506 | 临时记号：精度最小 |
+| `score_min` | double | 0.86 | score | — | include/aiaomr/measure/api.hpp:507 | 临时记号：分数最小 |
+| `margin_min` | double | 0.02 | score | — | include/aiaomr/measure/api.hpp:508 | 第一名与第二名模板分之差下限 |
+| `notehead_dy_max_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:509 | 临时记号：符头纵向偏移最大（deg） |
+| `flat_dy_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:510 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
+| `notehead_dx_max_deg` | double | 2.5 | deg | — | include/aiaomr/measure/api.hpp:511 | 临时记号右缘到符头中心的最大距离 |
+| `notehead_overlap_max` | double | 0.4 | ratio | — | include/aiaomr/measure/api.hpp:512 | 与符头框重叠比例超过则不候选 |
+| `flat_bottom_offset_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:513 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
 
 ## 10. 附点
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `width_min_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:511 | 附点：宽度最小（deg） |
-| `width_max_deg` | double | 0.62 | deg | — | include/aiaomr/measure/api.hpp:512 | 附点：宽度最大（deg） |
-| `height_min_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:513 | 附点：高度最小（deg） |
-| `height_max_deg` | double | 0.62 | deg | — | include/aiaomr/measure/api.hpp:514 | 附点：高度最大（deg） |
-| `area_min_deg2` | double | 0.01 | deg² | — | include/aiaomr/measure/api.hpp:515 | 附点：面积最小（deg²） |
-| `area_max_deg2` | double | 0.3 | deg² | — | include/aiaomr/measure/api.hpp:516 | 附点：面积最大（deg²） |
-| `aspect_min` | double | 0.55 | ratio | — | include/aiaomr/measure/api.hpp:517 | 附点：长宽比最小 |
-| `aspect_max` | double | 1.8 | ratio | — | include/aiaomr/measure/api.hpp:518 | 附点：长宽比最大 |
-| `notehead_dx_min_deg` | double | 0.75 | deg | — | include/aiaomr/measure/api.hpp:519 | 附点中心相对符头中心的最小水平距离 |
-| `notehead_dx_max_deg` | double | 2.5 | deg | — | include/aiaomr/measure/api.hpp:520 | 临时记号右缘到符头中心的最大距离 |
-| `notehead_dy_max_deg` | double | 0.4 | deg | — | include/aiaomr/measure/api.hpp:521 | 附点：符头纵向偏移最大（deg） |
-| `line_dot_offset_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:522 | 线上音符：附点在线上方的空间中心 |
-| `max_dots_per_note` | int | 2 | count | — | include/aiaomr/measure/api.hpp:523 | 附点：最大附点数每音符 |
+| `width_min_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:519 | 附点：宽度最小（deg） |
+| `width_max_deg` | double | 0.62 | deg | — | include/aiaomr/measure/api.hpp:520 | 附点：宽度最大（deg） |
+| `height_min_deg` | double | 0.12 | deg | — | include/aiaomr/measure/api.hpp:521 | 附点：高度最小（deg） |
+| `height_max_deg` | double | 0.62 | deg | — | include/aiaomr/measure/api.hpp:522 | 附点：高度最大（deg） |
+| `area_min_deg2` | double | 0.01 | deg² | — | include/aiaomr/measure/api.hpp:523 | 附点：面积最小（deg²） |
+| `area_max_deg2` | double | 0.3 | deg² | — | include/aiaomr/measure/api.hpp:524 | 附点：面积最大（deg²） |
+| `aspect_min` | double | 0.55 | ratio | — | include/aiaomr/measure/api.hpp:525 | 附点：长宽比最小 |
+| `aspect_max` | double | 1.8 | ratio | — | include/aiaomr/measure/api.hpp:526 | 附点：长宽比最大 |
+| `notehead_dx_min_deg` | double | 0.75 | deg | — | include/aiaomr/measure/api.hpp:527 | 附点中心相对符头中心的最小水平距离 |
+| `notehead_dx_max_deg` | double | 2.5 | deg | — | include/aiaomr/measure/api.hpp:528 | 临时记号右缘到符头中心的最大距离 |
+| `notehead_dy_max_deg` | double | 0.4 | deg | — | include/aiaomr/measure/api.hpp:529 | 附点：符头纵向偏移最大（deg） |
+| `line_dot_offset_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:530 | 线上音符：附点在线上方的空间中心 |
+| `max_dots_per_note` | int | 2 | count | — | include/aiaomr/measure/api.hpp:531 | 附点：最大附点数每音符 |
 
 ## 11. 休止全局
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `band_pad_deg` | double | 0.5 | deg | measure.rests.band_pad_deg | include/aiaomr/measure/api.hpp:561 | 谱表带上下余量 |
-| `merge_overlap` | double | 0.35 | ratio | measure.rests.merge_overlap | include/aiaomr/measure/api.hpp:562 | 碎片合并：x 重叠比例下限 |
-| `merge_gap_deg` | double | 0.6 | deg | measure.rests.merge_gap_deg | include/aiaomr/measure/api.hpp:563 | 碎片合并：纵向间隙上限 |
-| `min_area_deg2` | double | 0.02 | deg² | measure.rests.min_area_deg2 | include/aiaomr/measure/api.hpp:564 | 全局噪声底；每类 area 见 types |
-| `min_width_deg` | double | 0.35 | deg | measure.rests.min_width_deg | include/aiaomr/measure/api.hpp:565 | 休止全局：最小宽度（deg） |
-| `max_width_deg` | double | 1.7 | deg | measure.rests.max_width_deg | include/aiaomr/measure/api.hpp:566 | 休止全局：最大宽度（deg） |
-| `min_height_deg` | double | 0.18 | deg | measure.rests.min_height_deg | include/aiaomr/measure/api.hpp:567 | 休止全局：最小高度（deg） |
-| `max_height_deg` | double | 3.6 | deg | measure.rests.max_height_deg | include/aiaomr/measure/api.hpp:568 | 休止全局：最大高度（deg） |
-| `tab_pad_deg` | double | 0.55 | deg | measure.rests.tab_pad_deg | include/aiaomr/measure/api.hpp:569 | 下方 TAB 数字窗口外扩 |
+| `band_pad_deg` | double | 0.5 | deg | measure.rests.band_pad_deg | include/aiaomr/measure/api.hpp:569 | 谱表带上下余量 |
+| `merge_overlap` | double | 0.35 | ratio | measure.rests.merge_overlap | include/aiaomr/measure/api.hpp:570 | 碎片合并：x 重叠比例下限 |
+| `merge_gap_deg` | double | 0.6 | deg | measure.rests.merge_gap_deg | include/aiaomr/measure/api.hpp:571 | 碎片合并：纵向间隙上限 |
+| `min_area_deg2` | double | 0.02 | deg² | measure.rests.min_area_deg2 | include/aiaomr/measure/api.hpp:572 | 全局噪声底；每类 area 见 types |
+| `min_width_deg` | double | 0.35 | deg | measure.rests.min_width_deg | include/aiaomr/measure/api.hpp:573 | 休止全局：最小宽度（deg） |
+| `max_width_deg` | double | 1.7 | deg | measure.rests.max_width_deg | include/aiaomr/measure/api.hpp:574 | 休止全局：最大宽度（deg） |
+| `min_height_deg` | double | 0.18 | deg | measure.rests.min_height_deg | include/aiaomr/measure/api.hpp:575 | 休止全局：最小高度（deg） |
+| `max_height_deg` | double | 3.6 | deg | measure.rests.max_height_deg | include/aiaomr/measure/api.hpp:576 | 休止全局：最大高度（deg） |
+| `tab_pad_deg` | double | 0.55 | deg | measure.rests.tab_pad_deg | include/aiaomr/measure/api.hpp:577 | 下方 TAB 数字窗口外扩 |
 
 ## 12. TAB 数字
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `band_pad_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:601 | tab_lines 带上下各放宽（弦距） |
-| `block_width_min_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:603 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 |
-| `block_width_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:604 | 数字块宽带上限（弦距） |
-| `block_height_min_deg` | double | 0.68 | deg | — | include/aiaomr/measure/api.hpp:605 | 数字块高带下限（弦距） |
-| `block_height_max_deg` | double | 1.0 | deg | — | include/aiaomr/measure/api.hpp:606 | 数字块高带上限（弦距） |
-| `block_min_area_deg2` | double | 0.03 | deg² | — | include/aiaomr/measure/api.hpp:607 | 数字块面积下限（弦距^2） |
-| `glyph_gap_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:608 | 同块多字形合并的最大间隙（弦距） |
-| `string_center_max_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:609 | 块中心离最近弦线超过该值不判弦号（弦距） |
-| `slide_height_ratio` | double | 0.82 | ratio | — | include/aiaomr/measure/api.hpp:610 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
-| `slide_width_ratio` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:611 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
+| `band_pad_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:609 | tab_lines 带上下各放宽（弦距） |
+| `block_width_min_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:611 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 |
+| `block_width_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:612 | 数字块宽带上限（弦距） |
+| `block_height_min_deg` | double | 0.68 | deg | — | include/aiaomr/measure/api.hpp:613 | 数字块高带下限（弦距） |
+| `block_height_max_deg` | double | 1.0 | deg | — | include/aiaomr/measure/api.hpp:614 | 数字块高带上限（弦距） |
+| `block_min_area_deg2` | double | 0.03 | deg² | — | include/aiaomr/measure/api.hpp:615 | 数字块面积下限（弦距^2） |
+| `glyph_gap_deg` | double | 0.35 | deg | — | include/aiaomr/measure/api.hpp:616 | 同块多字形合并的最大间隙（弦距） |
+| `string_center_max_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:617 | 块中心离最近弦线超过该值不判弦号（弦距） |
+| `slide_height_ratio` | double | 0.82 | ratio | — | include/aiaomr/measure/api.hpp:618 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
+| `slide_width_ratio` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:619 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
 
 ## 13. TAB 滑音
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `min_angle_deg` | double | 20.0 | deg | — | include/aiaomr/measure/api.hpp:617 | 斜线角度下限（更小是弦线） |
-| `max_angle_deg` | double | 75.0 | deg | — | include/aiaomr/measure/api.hpp:618 | 斜线角度上限（更大是小节线/符干） |
-| `min_length_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:619 | 最短斜线长度；Hough 也用它做 minLineLength |
-| `max_link_gap_deg` | double | 1.2 | deg | — | include/aiaomr/measure/api.hpp:620 | 斜线到数字块的最大水平间隙 |
-| `max_center_dy_deg` | double | 1.5 | deg | — | include/aiaomr/measure/api.hpp:621 | 斜线中心与数字块中心的最大纵向偏差 |
-| `self_overlap` | double | 0.5 | ratio | — | include/aiaomr/measure/api.hpp:622 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
-| `hough_gap_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:623 | Hough 断线间隙（也是 Hough 投票阈值系数） |
+| `min_angle_deg` | double | 20.0 | deg | — | include/aiaomr/measure/api.hpp:625 | 斜线角度下限（更小是弦线） |
+| `max_angle_deg` | double | 75.0 | deg | — | include/aiaomr/measure/api.hpp:626 | 斜线角度上限（更大是小节线/符干） |
+| `min_length_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:627 | 最短斜线长度；Hough 也用它做 minLineLength |
+| `max_link_gap_deg` | double | 1.2 | deg | — | include/aiaomr/measure/api.hpp:628 | 斜线到数字块的最大水平间隙 |
+| `max_center_dy_deg` | double | 1.5 | deg | — | include/aiaomr/measure/api.hpp:629 | 斜线中心与数字块中心的最大纵向偏差 |
+| `self_overlap` | double | 0.5 | ratio | — | include/aiaomr/measure/api.hpp:630 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
+| `hough_gap_deg` | double | 0.2 | deg | — | include/aiaomr/measure/api.hpp:631 | Hough 断线间隙（也是 Hough 投票阈值系数） |
 
 ## 14. 字形分类
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `accept_min` | double | 0.75 | score | — | include/aiaomr/measure/api.hpp:629 | 模板分下限（0..1） |
-| `margin_min` | double | 0.02 | score | — | include/aiaomr/measure/api.hpp:630 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
+| `accept_min` | double | 0.75 | score | — | include/aiaomr/measure/api.hpp:637 | 模板分下限（0..1） |
+| `margin_min` | double | 0.02 | score | — | include/aiaomr/measure/api.hpp:638 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
 
 ## 15. 列装配
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `chord_gap_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:636 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
+| `chord_gap_deg` | double | 0.5 | deg | — | include/aiaomr/measure/api.hpp:644 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
 
 ## 16. 符头（constexpr）
 
@@ -343,7 +349,7 @@
 
 ## 24. 休止类型表（RestThresholds::types）
 
-`include/aiaomr/measure/api.hpp:573`，7 行 `RestTypeSpec`，字段顺序如下（单位：deg / deg² / 比例 / count）：
+`include/aiaomr/measure/api.hpp:581`，7 行 `RestTypeSpec`，字段顺序如下（单位：deg / deg² / 比例 / count）：
 
 | 休止类型 | width_min_deg | width_max_deg | height_min_deg | height_max_deg | fill_min | fill_max | aspect_min | aspect_max | area_min_deg2 | area_max_deg2 | hooks_min | hooks_max |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|

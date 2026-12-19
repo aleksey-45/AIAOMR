@@ -1,0 +1,124 @@
+# 符干/横梁/符尾参数职责整理计划（2026-12-19）
+
+## 背景与结论
+
+2026-12-19 审计发现：符干、横梁、符尾的主干判定各有真实失败模式，不是“参数多就可删”；
+问题集中在 **参数职责与实现不一致、少量恒真门、重复几何实现、符尾接受阈值未进入参数契约**。
+本计划不追求减少参数数量，也不在没有 A/B 证据时调阈值或删除承重守卫。
+
+## 目标
+
+1. 消除参数与实现不一致：`Beams::max_layers` 在 pair 扫描阶段生效。
+2. 删除已证明没有独立作用的重复检查与重复几何实现，默认行为不变。
+3. 把参数职责写清楚：`min_width_deg` vs `min_layer_width_deg`、初始厚度 vs 自适应厚度、
+   `attach_tol_deg` 的源 stem 特例、`Flags` 只是 ROI 等。
+4. 明确哪些是内部/救援常量、哪些暂不参数化，以及后续需要什么证据。
+
+## 非目标（本计划明确不做）
+
+- 不改默认阈值数值，不伪造 measured 分布；不删 coverage / 厚度 / 斜率 / ratio 等承重门。
+- 不把符尾 20+ 个内部常量一次性加进公开 `StaffSymbolOptions::Flags`：新增阈值会触发
+  C4 `--strict-evidence`（新规则无 measured 证据不能过），需先补分布/owner/selection。
+- 不把 `synthesize_dangling_beam_stems` 的救援常量塞进 `Stems`；先保持内部救援路径并记录，
+  避免把未经标定的常量伪装成可调参数。
+- 不改 `archive/`、`assessment/V/`、truth/原图；生成物只写 `build/tmp/` 或 `assessment/review/`。
+- 不为“代码更短”删测试；只在行为变化处补最小行为回归。
+
+## Wave 1（本次执行）
+
+### A. 符干：删除恒真门 + 合并顶点公式
+
+写作用域：`src/measure/staff/symbols/stem_scan.hpp`、`stem_scan.cpp`、`stems_marks.cpp`。
+
+- `column_stroke()` 已在 `gap > gap_px` 时停止；`ColumnInfo.good` 再要求
+  `stroke.max_gap <= max(1, gap_px)` 恒真。删除 `ColumnStroke::max_gap` 字段与该检查，
+  保留 `gap_deg` 在追踪停止条件中的唯一职责。
+- `beam_stem_vertex`（`stems_marks.cpp`）与 `head_stem_vertex`（`stem_scan.cpp`）是同一套
+  旋转椭圆顶点公式。抽出 `head_stem_vertex` 到 `stem_scan.hpp` 内部接口，两处共用。
+- 默认行为逐位不变；不新增参数，不动 `gap_deg` 数值。
+
+### B. 横梁：`max_layers` 生效 + 职责注释
+
+写作用域：`src/measure/staff/beam/pair.cpp`、`beam/internal.hpp`、`src/measure/tests/unit/test_beam_merge.cpp`。
+
+- `scan_pair()` 当前用 `std::array<..., 3>` 并硬编码 `layer >= 3`，不读 `options.max_layers`。
+  改为按 `max(0, options.max_layers)` 动态建层列；`dark_runs_y` 的 run 上限至少 6、随
+  `max_layers` 增大，保证选项真正生效；默认 `max_layers=3` 时行为不变。
+- 补一个最小行为回归：同一合成双梁在默认 options 下为 2 层，`max_layers=1` 时只有 1 层。
+- 注释写清 pair 的厚度 `0.5×/1.6×` 是预筛，终审在 `build_band` 的 adaptive 门；
+  `attach_tol_deg` 的源 stem 特例与 `orphan_tol=0.25deg` 是已有救援策略，不改变行为。
+- 不统一 `stem_width_min_deg` 的 pair/adaptive 语义；该项需要 P/V A/B，留到 Wave 2。
+
+### C. 符尾与参数契约：文档先行，不改阈值
+
+写作用域：`docs/spec/measure_parameters.md`、`docs/spec/measure_spec.md`、`include/aiaomr/measure/api.hpp` 注释。
+
+- 说明 `Flags::max_len_deg/max_width_deg` 是 ROI 边界，不是符尾接受阈值；列出
+  `flag_internal.hpp` / `flag_scan.cpp` / `flag_bays.cpp` 的主要接受常量及它们所在阶段。
+- 说明符尾只处理 `beam_layers == 0` 的 stem；`beam_layers > 0` 清零，`< 0` 未知跳过。
+- 在参数表补清：`min_width_deg` 只卡第一层宽度；`min_layer_width_deg` 同时是 `build_band`
+  默认最小宽度和后续层宽度；`thickness_*` 是初始值，会被 adaptive 覆盖；`aspect_min` 在默认
+  deg/options 下基本被 length/width 隐含；`gap_deg` 的唯一作用；`x_right_*` 左右都用。
+- 不改 `Flags` 字段数，不改任何 flag 常量值。
+
+### D. 集成与门禁
+
+负责人：lead。
+
+- 串行构建/测试（禁止并发构建）：C++ 7 个测试 exe、pytest 64、health 7/7、
+  `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、
+  `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`git diff --check`。
+- 改动 `api.hpp` 行号/注释后：`tools/calibration_registry.py --build` → `--render` →
+  `--strict-evidence`；C4 规则数应保持 414（无增删规则）。
+- 结果：C++ **222 cases / 13,960 assertions**（新增 1 个 `max_layers` 回归、12 assertions）；
+  pytest 64；health 7/7；C4 414 条；px 0/0、legacy 59/59 不变。
+- 生产净行数：`src+include` 非测试 **+16**（`api.hpp` 注释 +10，`src` +6；`stem_scan.cpp`/
+  `stems_marks.cpp` 净减，`pair.cpp` 动态层与注释净增）；测试 +62；docs/registry 另计。
+- 汇报：真实命令/结果、未验证项、生产净行数、C4/px 状态。
+
+## 团队分工
+
+| 角色 | 任务 | 写作用域 |
+|---|---|---|
+| lead | plan、API 注释、docs 集成、构建/门禁、提交 | plan/docs、`api.hpp`、集成 |
+| stems-owner | Wave 1-A 符干清理与顶点去重 | `src/measure/staff/symbols/stem_scan.*`、`stems_marks.cpp` |
+| beams-owner | Wave 1-B `max_layers` + 回归用例 | `src/measure/staff/beam/pair.cpp`、`internal.hpp`、`test_beam_merge.cpp` |
+| flags-owner | Wave 1-C 符尾职责/隐藏常量清单与 docs 初稿 | `docs/spec/measure_parameters.md`、`measure_spec.md`（与 lead 协调） |
+| reviewer | 基线确认、独立 diff 审查、门禁复核 | 只读（不写生产代码） |
+
+并行纪律：各 owner 只改自己的写作用域；**构建/测试由 lead 串行执行**，owner 不并发运行构建；
+完成后在共享 task 汇报改动/风险/未验证项。
+
+## Wave 2（后续，不在本次提交）
+
+1. `stem_width_min_deg`：统一 pair / adaptive / merge 的符干宽定义，跑 P/V/staff fixture A/B 后决定。
+2. `attach_tol_deg` 源 stem 特例与 `orphan_tol=0.25deg`：是否显式参数化；需样本验证。
+3. `aspect_min`、三重 coverage 门、`thickness_min_ratio`/adaptive 双源：用现有 fixture/grid 做
+   消融 A/B，只删被证明无贡献的门。
+4. 符尾接受阈值：先补正负样本分布与 owner/selection，再考虑把稳定子集纳入 `Flags`；
+   在此之前只做职责文档，不新建未标定参数。
+5. `synthesize_dangling_beam_stems`：评估是否将救援常量显式化；需 V 低对比样例的 measured 依据。
+
+## 执行结果（2026-12-19）
+
+- Wave 1-A/B/C 全部落地：恒真 `max_gap` 门删除、`head_stem_vertex` 合并、`max_layers` 在
+  pair 生效并新增双梁回归、参数职责与 `Flags` 契约文档写入 spec。
+- reviewer 独立复核提出 2 处文档措辞（`drift_max_deg` 相对 core 列；adaptive 间距自适应需
+  ≥2 个间距样本）及 `slope_tol` 的 ≥4 样本条件，已在最终树修正；无阻断项。
+- 最终验证：C++ 7 exe 全过（222 cases / 13,960 assertions）；pytest 64 passed；health 7/7；
+  `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、
+  `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、
+  `git diff --check` 全过。
+- 文档同步：`measure_parameters.md` 的 125 个 api.hpp 字段行号已全部按最终源码核对；
+  C4 registry 已重建（414 条；calibrated 2 / comment_only 21 / uncalibrated 391）。
+- 未验证：无 `max_layers>3` 或负值的合成运行用例（动态层列/run 上限经静态复核，默认 3 行为
+  由现有测试与 fixture 覆盖）；Wave 2 的阈值统一/消融未做。
+
+## Wave 1 验收清单
+
+- [x] 默认 options 下符干/横梁/符尾行为不变（现有 C++ 测试 + staff fixture 通过）。
+- [x] `max_layers=1` 的合成双梁回归通过，默认仍为 2 层。
+- [x] `ColumnInfo.good` 不再包含恒真 `max_gap` 检查；顶点公式只剩一份实现。
+- [x] `Flags` 是 ROI 的契约、接受常量和 `beam_layers` 关系写进 docs。
+- [x] 上述门禁全绿；C4 414 条；px 暴露不增。
+- [x] 提交需 Conventional Commit（建议 `refactor(measure): ...`），推送 origin/master。
