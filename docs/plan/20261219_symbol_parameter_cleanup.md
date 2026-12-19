@@ -47,7 +47,7 @@
 - 补一个最小行为回归：同一合成双梁在默认 options 下为 2 层，`max_layers=1` 时只有 1 层。
 - 注释写清 pair 的厚度 `0.5×/1.6×` 是预筛，终审在 `build_band` 的 adaptive 门；
   `attach_tol_deg` 的源 stem 特例与 `orphan_tol=0.25deg` 是已有救援策略，不改变行为。
-- 不统一 `stem_width_min_deg` 的 pair/adaptive 语义；该项需要 P/V A/B，留到 Wave 2。
+- 不统一 `stem_width_min_deg` 的 pair/adaptive 语义；该项需要 P/V A/B，留到 Wave 2（已完成）。
 
 ### C. 符尾与参数契约：文档先行，不改阈值
 
@@ -58,7 +58,8 @@
 - 说明符尾只处理 `beam_layers == 0` 的 stem；`beam_layers > 0` 清零，`< 0` 未知跳过。
 - 在参数表补清：`min_width_deg` 只卡第一层宽度；`min_layer_width_deg` 同时是 `build_band`
   默认最小宽度和后续层宽度；`thickness_*` 是初始值，会被 adaptive 覆盖；`aspect_min` 在默认
-  deg/options 下基本被 length/width 隐含；`gap_deg` 的唯一作用；`x_right_*` 左右都用。
+  deg/options 下基本被 length/width 隐含（Wave 2-A 已删除该字段）；`gap_deg` 的唯一作用；
+  `x_right_*` 左右都用。
 - 不改 `Flags` 字段数，不改任何 flag 常量值。
 
 ### D. 集成与门禁
@@ -89,30 +90,58 @@
 并行纪律：各 owner 只改自己的写作用域；**构建/测试由 lead 串行执行**，owner 不并发运行构建；
 完成后在共享 task 汇报改动/风险/未验证项。
 
-## Wave 2（后续，不在本次提交）
+## Wave 2 候选清单（2026-12-19 评估；#1 与 #3 的 aspect_min 已在续作完成）
 
 1. `stem_width_min_deg`：统一 pair / adaptive / merge 的符干宽定义，跑 P/V/staff fixture A/B 后决定。
 2. `attach_tol_deg` 源 stem 特例与 `orphan_tol=0.25deg`：是否显式参数化；需样本验证。
-3. `aspect_min`、三重 coverage 门、`thickness_min_ratio`/adaptive 双源：用现有 fixture/grid 做
-   消融 A/B，只删被证明无贡献的门。
+3. 三重 coverage 门、`thickness_min_ratio`/adaptive 双源：用现有 fixture/grid 做消融 A/B，
+   只删被证明无贡献的门。
 4. 符尾接受阈值：先补正负样本分布与 owner/selection，再考虑把稳定子集纳入 `Flags`；
    在此之前只做职责文档，不新建未标定参数。
 5. `synthesize_dangling_beam_stems`：评估是否将救援常量显式化；需 V 低对比样例的 measured 依据。
+
+## Wave 2（2026-12-19 续，本次执行）
+
+基线：Wave 1 的 `aiaomr.exe` 在 10 个 dev 单元（P 5 + V 5）上跑 `--until measure --dump
+--no-review` 的 `staff.json`/`measure.json` 等产物已存 `build/tmp/wave2/baseline/`。
+
+- **W2-A `Stems::aspect_min`**：默认 `length_min_deg=2.0`、`width_max_deg=0.45` 下，按
+  `width_max_px=max(1,lround(0.45×deg))` 与整数 length/width 复核：`deg>=10` 时
+  `length>=2deg >= 4×width` 恒成立；计入长度整数性后真实触发仅在 `(0,1.5]∪[3.334,3.5]`
+  （length 为整数，最大宽 2）。正常 purify 目标为 V/S 20px 起、P 归一 20–30deg（V/S 仅
+  estimated<16 才上拉到 20 且 upscale≤2×；P 可被 `page_max_side` 压缩，降级页可能更低），
+  常规尺度下该门被长度/宽度门隐含；仓库内没有调用方覆写该字段。A/B 10 单元默认输出
+  逐字节一致后删除字段与门，同步 API/参数表/计数/C4（规则数 414→413）。
+- **W2-B `stem_width_min_deg`**：候选 A（adaptive/merge 也按 `[min,max]` clamp，兑现原参数
+  说明）已采用：10/10 dev 单元 `staff.json`/`measure.json`/`rests.json`/`audit.json`/
+  `annotations.rests.json` 逐字节一致（`build/tmp/wave2/AB_REPORT.md`）；未改字段数。
+  候选 B（删字段）不再需要。
+- **W2-C 注释/文档/计数**：修正 `scan.cpp` 仍写“adaptive 夹 min”的过期注释；按字段删除结果
+  同步 `StaffSymbolOptions` 95→94 字段计数、Stems 10→9、exemptions 与 C4 registry。
+- **验证**：全量 C++/pytest/health/门禁；10 单元 A/B 对比报告写入 `build/tmp/wave2/`；reviewer
+  独立复核。未验证的 Wave 2 项继续留在本清单上方。
 
 ## 执行结果（2026-12-19）
 
 - Wave 1-A/B/C 全部落地：恒真 `max_gap` 门删除、`head_stem_vertex` 合并、`max_layers` 在
   pair 生效并新增双梁回归、参数职责与 `Flags` 契约文档写入 spec。
+- Wave 2（同日续）落地：`Stems::aspect_min` 删除（Stems 10→9，StaffSymbolOptions 95→94）；
+  adaptive/merge 与 pair 统一按 `[stem_width_min_deg, stem_width_max_deg]` clamp；10 个 dev
+  单元 A/B 的 5 个 staff/measure JSON 共 50/50 逐字节一致；递归哈希 2868 个产物文件 2858 个
+  相同，余 10 个均为 `dump/purify/report.json` 且仅 `duration_ms` 不同；C4 413 条
+  （uncalibrated 390、comment_only 21、px 0/0）。
 - reviewer 独立复核提出 2 处文档措辞（`drift_max_deg` 相对 core 列；adaptive 间距自适应需
   ≥2 个间距样本）及 `slope_tol` 的 ≥4 样本条件，已在最终树修正；无阻断项。
 - 最终验证：C++ 7 exe 全过（222 cases / 13,960 assertions）；pytest 64 passed；health 7/7；
   `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、
   `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、
   `git diff --check` 全过。
-- 文档同步：`measure_parameters.md` 的 125 个 api.hpp 字段行号已全部按最终源码核对；
-  C4 registry 已重建（414 条；calibrated 2 / comment_only 21 / uncalibrated 391）。
+- 文档同步：`measure_parameters.md` 的 124 个 api.hpp 字段行号已按最终源码核对；
+  C4 registry：Wave 1 时 414 条，Wave 2 删除 aspect_min 后为 413 条（calibrated 2 /
+  comment_only 21 / uncalibrated 390）；`calibration_evidence_manifest` 已 freeze 到
+  rules_total 413 / uncalibrated 390 / owner_unassigned 410。
 - 未验证：无 `max_layers>3` 或负值的合成运行用例（动态层列/run 上限经静态复核，默认 3 行为
-  由现有测试与 fixture 覆盖）；Wave 2 的阈值统一/消融未做。
+  由现有测试与 fixture 覆盖）；Wave 2 其余项（符尾阈值参数化、coverage/ratio 消融等）未做。
 
 ## Wave 1 验收清单
 
@@ -122,3 +151,17 @@
 - [x] `Flags` 是 ROI 的契约、接受常量和 `beam_layers` 关系写进 docs。
 - [x] 上述门禁全绿；C4 414 条；px 暴露不增。
 - [x] 提交需 Conventional Commit（建议 `refactor(measure): ...`），推送 origin/master。
+
+## Wave 2 验收清单
+
+- [x] 10 个 dev 单元 A/B：5 个 staff/measure JSON 共 50/50 逐字节一致；除 10 个
+  `purify/report.json` 的 `duration_ms` 外全部产物一致。
+- [x] `Stems::aspect_min` 字段与门删除；常规谱表尺度下门被 length/width 隐含；Stems 10→9、
+  `StaffSymbolOptions` 95→94、C4 414→413；无调用方覆写。
+- [x] `stem_width_min_deg`/`stem_width_max_deg` 在 pair/adaptive/merge 统一 clamp；过期注释
+  修正；10 单元 A/B 表明默认输出不变。
+- [x] 文档/计数/生成器同步：measure_parameters 124 行号、exemptions 291、generator 124、
+  registry/manifest freeze（413/390/410）、AGENTS 与 live plan 计数。
+- [x] C++ 7 exe 全过（222 cases / 13,960 assertions）、pytest 64、health 7/7、全部门禁通过；
+  reviewer 独立复核无阻断，文档/计数残留已按复核修正。
+- [x] 提交并推送 origin/master。

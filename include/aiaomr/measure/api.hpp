@@ -401,8 +401,6 @@ struct StaffSymbolOptions {
         double attach_gap_deg{0.45};   // 带中心到符头椭圆顶点的最大 x 距离
         // 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。
         double gap_deg{0.15};
-        // 长宽比下限；默认 length_min/width_max 下已隐含，仅极端 deg/改选项时独立生效。
-        double aspect_min{4.0};
         bool operator==(const Stems&) const = default;
     } stems;
 
@@ -429,8 +427,8 @@ struct StaffSymbolOptions {
         double max_pair_gap_deg{15.0};
         // 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。
         double min_pair_gap_deg{0.06};
-        // pair 阶段把 stem 框宽/deg 夹在该区间；adaptive/merge 用框宽量值（1/deg AA 下限），
-        // 仅受 stem_width_max_deg 上限；stem_width_min_deg 不约束 adaptive/merge。
+        // stem 框宽/deg 统一夹在该区间：pair 用两端框宽，adaptive/merge 用全格框宽中位；
+        // stem_px>=1 自带 1px AA 下限，默认 [0.08,0.15]。
         double stem_width_min_deg{0.08};
         double stem_width_max_deg{0.15};
         double max_column_gap_deg{0.25}; // pair 分列与 merge 的最大列间隙

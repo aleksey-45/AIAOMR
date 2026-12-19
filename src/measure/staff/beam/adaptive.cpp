@@ -42,7 +42,7 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     if (deg <= 0.0 || stems.empty() || binary.empty()) {
         return adaptive;
     }
-    // stem 宽中位（px）：只用实际框宽，不再 clamp 下限；1px AA 由后续 /deg 后的 floor 提供。
+    // stem 宽中位（px）：只用实际框宽（下端保留 max(1, ...) 的 1px AA 保护），不再 clamp 到 2px。
     std::vector<double> stem_widths;
     std::vector<double> spacings;
     std::vector<double> beam_thickness;
@@ -108,9 +108,11 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         }
     }
     const double stem_px = stem_widths.empty() ? 1.0 : median(std::vector<double>(stem_widths));
-    // 只去掉下限 clamp（保留 1px AA floor）；上限仍用 stem_width_max_deg，避免清晰谱
+    // 与 pair 同语义：框宽中位 / deg 夹到 [stem_width_min_deg, stem_width_max_deg]（deg>0 已由
+    // 上方早退保证）。1px AA 下限自带：stem_px>=1px，旧式 min(max, max(1/deg, stem_px/deg)) 里
+    // 的 1/deg 下限已被 stem_px/deg 包含，新式只在其上补下限 clamp。
     adaptive.stem_width_deg =
-        std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
+        std::clamp(stem_px / deg, options.stem_width_min_deg, options.stem_width_max_deg);
     if (spacings.size() >= 2) {
         const double median_spacing = median(std::vector<double>(spacings));
         adaptive.min_width_px = std::max(

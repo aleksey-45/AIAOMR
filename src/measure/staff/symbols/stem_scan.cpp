@@ -134,10 +134,6 @@ BandCandidate find_band(const std::vector<ColumnInfo>& columns, const HeadVertex
         if (length < options.length_min_deg * deg) {
             continue;
         }
-        // 极细矩形：长度 / 宽度比不足说明是横梁/宽块，不是符干。
-        if (width > 0 && length < options.aspect_min * static_cast<double>(width)) {
-            continue;
-        }
         band.length = length;
         band.center = center;
         band.left = columns[left].x;

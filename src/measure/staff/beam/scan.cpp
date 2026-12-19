@@ -153,10 +153,10 @@ void detect_beams(const cv::Mat& binary, const cv::Mat& ink_float, double deg,
     if (bands.empty()) {
         return;
     }
-    // 合并相邻梁带时没有单独符干样本：用全格实测符干宽（deg，M-79 已按 stem 框宽/deg 估计
-    // 并夹到 [stem_width_min_deg, stem_width_max_deg]）。不要再用固定 2px 折算 deg：
-    // 那是 deg17 标定下的抗锯齿下限，P 归一化到 deg30 后 2/30 会低于实测符干宽，
-    // 梁厚/符干宽比闸被误判，同层相邻 pair 梁带无法合并、梁数翻倍。
+    // 合并相邻梁带时没有单独符干样本：复用 adaptive 的全格实测符干宽（全格 stem 框宽中位 /
+    // deg，与 pair 一样 clamp 到 [stem_width_min_deg, stem_width_max_deg]）。不要再用固定 2px
+    // 折算 deg：2px 只是 deg17 标定下的抗锯齿量级，P 归一化到 deg30 后 2/30 会低于实测符干宽，
+    // 梁厚/符干宽比闸的基准会失真。
     const double merge_stem_width_deg = adaptive.stem_width_deg;
     beam::merge_bands(bands, binary, deg, options, adaptive, merge_stem_width_deg);
     beam::assign_stems(bands, stems, options, adaptive, deg);

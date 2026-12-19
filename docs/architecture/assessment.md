@@ -139,6 +139,9 @@ assessment/thresholds.toml                # 指标默认门
 
 说明：
 
+- 计数注（2026-12-19 Wave 1 后）：§2 的 TEST-DELETE 历史段保留当时 **221 cases / 13,948
+  assertions** 的快照；Wave 1 增 `max_layers` 1 例后当前为 **222 cases / 13,960 assertions**
+  （见 AGENTS.md）。C4 当前计数另见下方“阈值校准 registry”计数注。
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
@@ -952,6 +955,10 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   数值不变。教训：多小节休止/印刷号乱码的语料不能靠“读号+补号”建立 truth 映射。
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
+
+> 计数注（2026-12-19 Wave 2 后）：当前 registry **413** 条、`StaffSymbolOptions` **94** 字段（`Stems` 9）、
+> uncalibrated 390、owner/selection 410、px 规则 0 + 豁免 19、px legacy 59；下文 414/125/95/391/411/292
+> 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，保留作当时记录。
 
 - 目的与边界：按 `docs/plan/20261214_architecture_algorithm_plan.md` C4 先冻结统计口径并登记
   阈值/样本引用的 provenance；**不改阈值/算法/判定**，registry 是离线数据/文档，不参与运行。
