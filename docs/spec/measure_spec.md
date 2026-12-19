@@ -189,24 +189,22 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 - **括号带**：统一包络，高 `0.80–1.60 × spacing`、宽 ≤`0.35 × spacing`，并要求无贯穿全高的
   竖笔（见 §3.1.1；常量在 `tab_shapes.cpp`）。P/V 不按 class 分叉。
 
-### 3.2.1 模板存储与匹配内核（当前不统一）
+### 3.2.1 16×24 字形模板格式（统一记录/解码，分域匹配）
 
-- **TAB 数字/闷音**：冻结软模板，16×24、6bit hex（768 字符/张），0–9 每类 3 个 +
-  X 3 个，共 33 张；`tab_glyphs.cpp` 的 `GlyphClassifier` 做归一化 + L2 + cosine。
-  数据在 [tab_glyph_templates.cpp](../../src/measure/tab/tab_glyph_templates.cpp)。
-- **staff 符头**：不存位图；`head_templates.cpp::templates_for_deg` 按 deg 从
-  `(a, e, angle, ring_ratio)` 现场生成椭圆/椭圆环图与权重图（16 模板，compact 8），
-  用加权 ZNCC 匹配；见 [head_templates.hpp](../../src/measure/staff/head/head_templates.hpp)。
-- **rest**：冻结 ASCII 二值行（`#`/`.`），只有 quarter 18×51、eighth 17×28 两张基础模板，
-  按 `deg / 17` 重采样；十六/三十二分由八分模板的额外钩扫描派生，不单独存模板。
-- **accidental**：冻结 ASCII 二值行（sharp/flat/natural 三张），按候选框重采样。
-- rest 与 accidental 共用 `template_match` 的 1px 容差
-  coverage/precision/score（F1）内核；文件为
-  [rest_template_data.inc](../../src/measure/staff/rest/rest_template_data.inc)、
-  [accidental_template_data.inc](../../src/measure/staff/marks/accidental_template_data.inc)。
-
-三者只在“模板都编译进源码、没有外部模板文件”这一点一致；存储格式和匹配算法各自独立，
-新增模板必须沿用对应子域格式，不能混用。
+- 16×24 归一化字形模板统一为 `common::GlyphTemplate{width,height,label,encoding,hex}` +
+  `common::decode_glyph_template`（`include/aiaomr/common/glyph_template.hpp` /
+  `src/common/glyph_template.cpp`）。编码只描述存储：`kBinaryPacked`（skeleton 印刷数字、拍号主/补充）、
+  `kSoftNibble`（skeleton 计数粗衬线软模板）、`kSoft6Bit`（TAB 数字/闷音软模板）。
+- 各域仍保留自己的归一化/匹配/阈值：TAB 用 `GlyphClassifier` 的 letterbox + blur5 + L2 + cosine
+  + margin + 5/6、6/8 签名；skeleton 用 `normalize_mask`/`canvas_cosine` 与主/文字/备选模板取最高分。
+  不强行合并签名与阈值。
+- TAB 去重后 31 张：0–9 每类 1 中心 + 2 特殊（D4/D9 各 1 张逐字节重复已删）+ 闷音 X 3 张；
+  skeleton：印刷数字 10、拍号主 2、拍号补充 7、计数软 7。
+- 不属于该格式：staff 符头不存位图，`head_templates.cpp::templates_for_deg` 按 deg 从
+  `(a, e, angle, ring_ratio)` 现场生成椭圆/环图 + 权重图（16 模板 / compact 8），用加权 ZNCC；
+  rest（ASCII 二值，quarter 18×51、eighth 17×28，按 `deg/17` 重采样，16/32 由额外钩派生）与
+  accidental（ASCII 二值 sharp/flat/natural，按候选框重采样）共用 `template_match` 的 1px 容差
+  coverage/precision/score（F1）。这些是变尺寸形状/参数化几何匹配，强行套 16×24 记录会改行为。
 
 ### 3.3 列归一
 

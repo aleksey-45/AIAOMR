@@ -60,9 +60,10 @@ aiaomr/
 └─ CMakeLists.txt
 ```
 
-`common/` 提供跨层共享的纯工具：`common::gray_pixels`（全链路唯一灰度口径：RGB 亮度 Y；净化后各层共用）与
-JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skeleton/system/printed/glyph_templates.hpp`），
-不进公共头。各层不得再保存自己的灰度循环或模板副本。
+`common/` 提供跨层共享的纯工具：`common::gray_pixels`（全链路唯一灰度口径：RGB 亮度 Y；净化后各层共用）、
+JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`）；印刷数字 0-9 **模板数据**仍属
+skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进公共头。各层不得再保存自己的
+灰度循环或模板副本。
 
 ### 1.2 图像识别层（recognition）
 

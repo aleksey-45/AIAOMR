@@ -9,6 +9,8 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "aiaomr/common/glyph_template.hpp"
+
 // 计数大字字库：实测粗衬线软模板 + 旧模板孔洞先验 + 单字读数。
 
 namespace aiaomr::skeleton::detail::printed {
@@ -25,8 +27,7 @@ constexpr std::array<float, 10> kTemplateHoleCentroid = {0.4792f, -1.0f,   -1.0f
 // 样本：2=night p3 sys27 m81，3=night p2 sys23 m68，4=old_man p0 sys6 m18，
 // 5=night p0 sys1 m1，6=old_man p0 sys18 m58，8=night p0 sys4 m10，9=old_man p0 sys13 m41。
 struct CountSoftHex {
-    int digit{0};
-    std::string_view hex;
+    common::GlyphTemplate glyph;
     int holes{0};
     float hole_centroid{-1.0f};
 };
@@ -42,13 +43,27 @@ struct CountSoftTemplate {
 // 字库是逐位 hex 数据表，换行会改变可读性；跳过 clang-format 的行宽/字符串拆分。
 // clang-format off
 constexpr std::array<CountSoftHex, 7> kCountSoftHex = {{
-    {2, "0000000000000000000000000000000000038bcddc951000019f83226effe7001cfb000004ffff908fffa20000dffff6dffffd1000bffffcffffff4000cffffedfffff4001effffe6ffffe1005fffffb07efe5001dfffff400131000afffff6000000008fffd9200000001afe830000000004de7100000000008fe643000003b00affffffea510ba07ffffffffffedf72efffffffffffff28ffdacffffffffa0dfa1006efffffc109b1000016aba610000000000000000000000000000000000", 0, -1.0f},
-    {3, "000000000000000000016acdc9510000006efa8aeffe810009ff70002cfffc106fffd81003ffff90bfffff7000ffffe0afffff9001fffff14fffff5003ffffd005dfe8000bffff6000011002afffe700000069cffff6100000019bcffffc8200000000029ffffe500024100009ffffe319ffe60001fffff98fffff3000dffffdefffff5000effffdffffff3001fffffadffffb0006fffff46ffff7002effff7007effeaaefffd5000027bdefec94000000000000000000000000000000000000", 0, -1.0f},
-    {4, "0000000000000000000000000000000000000addcdd7000000000efffff3000000001fffff80000000004ffffc02200000008fffe21d90000000dfff60bf90000004fffa09ff9000000bffd16fff9000004ffe32ffff900000cff506ffff900006ff7006ffff90002ef80006ffff9000afe9999bffffd997accccccdffffecc900000006ffff900000000006ffff900000000007ffffa0000000038efffff930000009ffffffff70000000000000000000000000000000000000000000000000", 0, -1.0f},
-    {5, "000000000000000007dca987789abc200bffffffffffff300cfffffffffffd000dfffffffffff4000efefffffffa30000ec00234420000000fb00000000000001fa00367885100002fb8effffffe80002ffb3017effffb103f9000003effffa00400000008fffff40169710002fffffa1dfffe3000effffe8fffffc000dfffffcffffff000effffedfffffe001fffffccfffff8005fffff78ffffa000cffffd11effe102affffe3002cfffefffffb20000048acccb8300000000000000000000", 0, -1.0f},
-    {6, "00000000000000000000000000000000000004adeeeb50000003cff711dffb10003eff9005ffff8001dfff300effffb009fffe001effff901efffb000afffe206ffffa00017a7200affff90001000000effff817ceeb5000fffffddfeffffb10ffffffd20affffc1efffff6001effff7bfffff1000affffc8ffffd00007ffffe3ffffd00007ffffd0bfffe00008ffffa02efff2000bffff4005fff8003ffff800004eff75dffe700000017bcdca7200000000000000000000000000000000000", 1, 0.664f},
-    {8, "000000000000000000027bdeed951000018ffb6336bfd5000aff70000005ef506ffe000000008fd0bffe100000004ff2cfffa00000005ff1bffffd510000bfc08ffffffe9419ff502effffffffeff60004effffffffff810003cffffffffffb1006efefffffffff70afe504afffffffd7fe300002affffffdf800000007fffffff400000000cfffdef6000000009fff8afc00000000bffe22efb2000006fff5003cfea767bffd40000048bdedc95000000000000000000000000000000000000", 2, 0.689f},
-    {9, "0000000000000000000000000000000000027acddb710000007effd47ffe400007ffff3009ffe4002ffffc0003fffe208ffff80000efff90cffff70000dffff2dffff80000effff6bffffa0002fffffa5ffffe1006fffffc0bffffa02efffffd01affffefcdffffd0005beec719ffffc00000010009ffff90017a71000affff402dfffa000cfffd108ffffe101efff700affffd004fffd1006ffff500affe20000affd117ffb20000005aeeed940000000000000000000000000000000000000", 1, 0.294f},
+    {{16, 24, 2, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000038bcddc951000019f83226effe7001cfb000004ffff908fffa20000dffff6dffffd1000bffffcffffff4000cffffedfffff4001effffe6ffffe1005fffffb07efe5001dfffff400131000afffff6000000008fffd9200000001afe830000000004de7100000000008fe643000003b00affffffea510ba07ffffffffffedf72efffffffffffff28ffdacffffffffa0dfa1006efffffc109b1000016aba610000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 3, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000000016acdc9510000006efa8aeffe810009ff70002cfffc106fffd81003ffff90bfffff7000ffffe0afffff9001fffff14fffff5003ffffd005dfe8000bffff6000011002afffe700000069cffff6100000019bcffffc8200000000029ffffe500024100009ffffe319ffe60001fffff98fffff3000dffffdefffff5000effffdffffff3001fffffadffffb0006fffff46ffff7002effff7007effeaaefffd5000027bdefec94000000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 4, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000000addcdd7000000000efffff3000000001fffff80000000004ffffc02200000008fffe21d90000000dfff60bf90000004fffa09ff9000000bffd16fff9000004ffe32ffff900000cff506ffff900006ff7006ffff90002ef80006ffff9000afe9999bffffd997accccccdffffecc900000006ffff900000000006ffff900000000007ffffa0000000038efffff930000009ffffffff70000000000000000000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 5, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000007dca987789abc200bffffffffffff300cfffffffffffd000dfffffffffff4000efefffffffa30000ec00234420000000fb00000000000001fa00367885100002fb8effffffe80002ffb3017effffb103f9000003effffa00400000008fffff40169710002fffffa1dfffe3000effffe8fffffc000dfffffcffffff000effffedfffffe001fffffccfffff8005fffff78ffffa000cffffd11effe102affffe3002cfffefffffb20000048acccb8300000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 6, common::GlyphTemplateEncoding::kSoftNibble,
+      "00000000000000000000000000000000000004adeeeb50000003cff711dffb10003eff9005ffff8001dfff300effffb009fffe001effff901efffb000afffe206ffffa00017a7200affff90001000000effff817ceeb5000fffffddfeffffb10ffffffd20affffc1efffff6001effff7bfffff1000affffc8ffffd00007ffffe3ffffd00007ffffd0bfffe00008ffffa02efff2000bffff4005fff8003ffff800004eff75dffe700000017bcdca7200000000000000000000000000000000000"},
+     1, 0.664f},
+    {{16, 24, 8, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000000027bdeed951000018ffb6336bfd5000aff70000005ef506ffe000000008fd0bffe100000004ff2cfffa00000005ff1bffffd510000bfc08ffffffe9419ff502effffffffeff60004effffffffff810003cffffffffffb1006efefffffffff70afe504afffffffd7fe300002affffffdf800000007fffffff400000000cfffdef6000000009fff8afc00000000bffe22efb2000006fff5003cfea767bffd40000048bdedc95000000000000000000000000000000000000"},
+     2, 0.689f},
+    {{16, 24, 9, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000027acddb710000007effd47ffe400007ffff3009ffe4002ffffc0003fffe208ffff80000efff90cffff70000dffff2dffff80000effff6bffffa0002fffffa5ffffe1006fffffc0bffffa02efffffd01affffefcdffffd0005beec719ffffc00000010009ffff90017a71000affff402dfffa000cfffd108ffffe101efff700affffd004fffd1006ffff500affe20000affd117ffb20000005aeeed940000000000000000000000000000000000000"},
+     1, 0.294f},
 }};
 
 // clang-format on
@@ -59,8 +74,12 @@ const std::vector<CountSoftTemplate>& p_count_soft_templates() {
         out.reserve(kCountSoftHex.size());
         for (const CountSoftHex& item : kCountSoftHex) {
             CountSoftTemplate tmpl;
-            tmpl.digit = item.digit;
-            tmpl.soft = decode_hex_soft(item.hex);
+            tmpl.digit = item.glyph.label;
+            const std::vector<float> decoded = common::decode_glyph_template(item.glyph);
+            for (std::size_t index = 0; index < tmpl.soft.size() && index < decoded.size();
+                 ++index) {
+                tmpl.soft[index] = decoded[index];
+            }
             tmpl.norm = l2_norm(tmpl.soft);
             tmpl.holes = item.holes;
             tmpl.hole_centroid = item.hole_centroid;

@@ -32,37 +32,9 @@ namespace {
 
 constexpr int kCanonicalWidth = 16;
 constexpr int kCanonicalHeight = 24;
-constexpr std::size_t kCanvasPixels =
-    static_cast<std::size_t>(kCanonicalWidth) * static_cast<std::size_t>(kCanonicalHeight);
 // 软模板量化位宽（每像素 2 个 hex 字符，0x00–0x3f）。
 constexpr double kSoftLevels = 63.0;
-
-int hex_nibble(char value) {
-    if (value >= '0' && value <= '9') {
-        return value - '0';
-    }
-    if (value >= 'a' && value <= 'f') {
-        return value - 'a' + 10;
-    }
-    if (value >= 'A' && value <= 'F') {
-        return value - 'A' + 10;
-    }
-    return 0;
-}
-
-// 软模板：每像素 2 个 hex 字符（6bit），行优先 16x24。
-std::vector<float> decode_soft_canvas(std::string_view hex) {
-    std::vector<float> canvas(kCanvasPixels, 0.0f);
-    for (std::size_t index = 0; index < canvas.size(); ++index) {
-        const std::size_t offset = index * 2;
-        if (offset + 1 >= hex.size()) {
-            break;
-        }
-        const int value = (hex_nibble(hex[offset]) << 4) | hex_nibble(hex[offset + 1]);
-        canvas[index] = static_cast<float>(static_cast<double>(value) / kSoftLevels);
-    }
-    return canvas;
-}
+static_assert(kSoftLevels == 63.0);
 
 // 面积加权重采样（letterbox 目标尺寸接近原尺寸，逐目标像素计算，代价很小）。
 std::vector<float> resize_canvas(const std::vector<float>& src, int src_width, int src_height,
@@ -162,9 +134,9 @@ double cosine(const std::vector<float>& left, double left_norm, const std::vecto
 GlyphClassifier::GlyphClassifier()
     : canvas_width_(kGlyphCanvasWidth), canvas_height_(kGlyphCanvasHeight) {
     // 0-9 每类 3 个（1 中心 + 2 特殊），另加闷音 X。
-    const auto append_soft = [this](const std::vector<SoftTemplateHex>& source) {
-        for (const SoftTemplateHex& item : source) {
-            std::vector<float> canvas = decode_soft_canvas(item.hex);
+    const auto append_soft = [this](const std::vector<common::GlyphTemplate>& source) {
+        for (const common::GlyphTemplate& item : source) {
+            std::vector<float> canvas = common::decode_glyph_template(item);
             if (canvas_width_ != kCanonicalWidth || canvas_height_ != kCanonicalHeight) {
                 canvas = resize_canvas(canvas, kCanonicalWidth, kCanonicalHeight, canvas_width_,
                                        canvas_height_);
@@ -172,8 +144,8 @@ GlyphClassifier::GlyphClassifier()
             Template tmpl;
             tmpl.norm = l2_norm(canvas);
             tmpl.canvas = std::move(canvas);
-            digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, kGlyphClassCount - 1))].push_back(
-                std::move(tmpl));
+            digits_[static_cast<std::size_t>(std::clamp(item.label, 0, kGlyphClassCount - 1))]
+                .push_back(std::move(tmpl));
         }
     };
     append_soft(soft_digit_hex());

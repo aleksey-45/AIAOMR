@@ -106,7 +106,6 @@ NumberScale number_scale(const SkeletonThresholds& thresholds);
 float l2_norm(const Canvas& values);
 const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit);
 const DigitSet& digit_templates();
-Canvas decode_hex_soft(std::string_view hex);
 Canvas normalize_glyph(const cv::Mat& mask);
 Canvas normalize_soft(const cv::Mat& gray_patch);
 float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm);

@@ -24,52 +24,42 @@ constexpr int kGlyphCanvasWidth = GlyphCanvas::kWidth;
 constexpr int kGlyphCanvasHeight = GlyphCanvas::kHeight;
 // 旧 v0 tab/glyphs.py：归一化画布 16x24、高斯 sigma 0.8、bit 阈值 0.30。
 constexpr double kTemplateBlurSigma = 0.8;
-constexpr double kTemplateBitThreshold = 0.30;
 
 // 印刷数字/拍号数字模板数据来自 printed/glyph_templates.hpp（16x24 二值掩码按行打包成 hex）。
-constexpr std::array<std::string_view, 2> kBeatTypeDigitHex = {
-    "00000000000038fcf87ffc7ffc3ffe3ffe7ffc7f7c7f00fe01f007c00f803fc37ffffffffffffffee3fc000000000000",
-    "00000000000007e007e00fe00ff80ff81ff81ff81ff83cf879f8f9fcffffffffffff01f801f803fc07fe000000000000",
-};
+// clang-format off
+constexpr std::array<common::GlyphTemplate, 2> kBeatTypeDigits = {{
+    {16, 24, 2, common::GlyphTemplateEncoding::kBinaryPacked,
+     "00000000000038fcf87ffc7ffc3ffe3ffe7ffc7f7c7f00fe01f007c00f803fc37ffffffffffffffee3fc000000000000"},
+    {16, 24, 4, common::GlyphTemplateEncoding::kBinaryPacked,
+     "00000000000007e007e00fe00ff80ff81ff81ff81ff83cf879f8f9fcffffffffffff01f801f803fc07fe000000000000"},
+}};
 // 备选字体（MuseScore/GP8）拍号数字：从 archive gallery 真实导出页实测提取并平均归一化；
 // 只收录有样本的位数（1/2/3/4/5/6/8），其余为空串，匹配时由主模板/文字数字兜底。
-constexpr std::array<std::string_view, 10> kBeatTypeAltDigitHex = {
-    "",
-    "0ffe0ffe0ffe1ffe1ffe3ffe3ffe3ffe7ffe73fc000000000000000003fc03fe03fe03fe03fe03fe03fe03fe07fe07fe",
-    "000000000000707ef83ffc3ffe3ffe3ffe7ffc7f00000000000007000f803fe33fff7ffffffffffe0000000000000000",
-    "0000000078fcfc7efc7ffe7ffe7ffe7f7c7e00fc00000000003c387ffc7ffc7ffe7ffe7ffe7ffcfffc7e000000000000",
-    "000000000000000007e00fe00ff80ff81ff81ff80e7800000000f1f8fffffffffffe01f801f801fc0000000000000000",
-    "00000000fffcfffcfff8fff0e000e180fff0fff8000000000000fc3ffe3ffe3ffe3ffe7ffe7ffcfff8fc000000000000",
-    "0000000000001e7e3e7f7c7ffc7efc38fc00fce0000000000000fc3ffc3ffc3ffc3f7e3f3e7f1e7c0000000000000000",
-    "",
-    "000000000000780ef80ff80ffc0fff0ffffefffc000000000000f1fff0ffe03fe01fe01ff01ff03e0000000000000000",
-    "",
-};
+constexpr std::array<common::GlyphTemplate, 10> kBeatTypeAltDigits = {{
+    {16, 24, 0, common::GlyphTemplateEncoding::kBinaryPacked,
+     ""},
+    {16, 24, 1, common::GlyphTemplateEncoding::kBinaryPacked,
+     "0ffe0ffe0ffe1ffe1ffe3ffe3ffe3ffe7ffe73fc000000000000000003fc03fe03fe03fe03fe03fe03fe03fe07fe07fe"},
+    {16, 24, 2, common::GlyphTemplateEncoding::kBinaryPacked,
+     "000000000000707ef83ffc3ffe3ffe3ffe7ffc7f00000000000007000f803fe33fff7ffffffffffe0000000000000000"},
+    {16, 24, 3, common::GlyphTemplateEncoding::kBinaryPacked,
+     "0000000078fcfc7efc7ffe7ffe7ffe7f7c7e00fc00000000003c387ffc7ffc7ffe7ffe7ffe7ffcfffc7e000000000000"},
+    {16, 24, 4, common::GlyphTemplateEncoding::kBinaryPacked,
+     "000000000000000007e00fe00ff80ff81ff81ff80e7800000000f1f8fffffffffffe01f801f801fc0000000000000000"},
+    {16, 24, 5, common::GlyphTemplateEncoding::kBinaryPacked,
+     "00000000fffcfffcfff8fff0e000e180fff0fff8000000000000fc3ffe3ffe3ffe3ffe7ffe7ffcfff8fc000000000000"},
+    {16, 24, 6, common::GlyphTemplateEncoding::kBinaryPacked,
+     "0000000000001e7e3e7f7c7ffc7efc38fc00fce0000000000000fc3ffc3ffc3ffc3f7e3f3e7f1e7c0000000000000000"},
+    {16, 24, 7, common::GlyphTemplateEncoding::kBinaryPacked,
+     ""},
+    {16, 24, 8, common::GlyphTemplateEncoding::kBinaryPacked,
+     "000000000000780ef80ff80ffc0fff0ffffefffc000000000000f1fff0ffe03fe01fe01ff01ff03e0000000000000000"},
+    {16, 24, 9, common::GlyphTemplateEncoding::kBinaryPacked,
+     ""},
+}};
+// clang-format on
 // 旧 v0 skeleton_const.py 的 TEXT_DIGIT_ACCEPT / TIMESIG_DIGIT_ACCEPT 改为
 // thresholds.marks.text_digit_accept / beat_type_digit_accept（默认同旧值 0.75）。
-
-uint8_t hex_value(char character) {
-    if (character >= '0' && character <= '9') {
-        return static_cast<uint8_t>(character - '0');
-    }
-    if (character >= 'a' && character <= 'f') {
-        return static_cast<uint8_t>(character - 'a' + 10);
-    }
-    if (character >= 'A' && character <= 'F') {
-        return static_cast<uint8_t>(character - 'A' + 10);
-    }
-    return 0;
-}
-
-std::vector<uint8_t> decode_hex_bytes(std::string_view hex) {
-    std::vector<uint8_t> bytes;
-    bytes.reserve(hex.size() / 2);
-    for (std::size_t index = 0; index + 1 < hex.size(); index += 2) {
-        bytes.push_back(static_cast<uint8_t>((hex_value(hex[index]) << 4) |
-                                             hex_value(hex[index + 1])));
-    }
-    return bytes;
-}
 
 std::vector<uint8_t> component_bits(const InkBand& band, int x, int y, int width, int height) {
     std::vector<uint8_t> bits;
@@ -98,18 +88,11 @@ GlyphCanvas canvas_from_mat(const cv::Mat& mat) {
 
 }  // namespace
 
-GlyphCanvas decode_canvas(std::string_view hex) {
+GlyphCanvas decode_canvas(const common::GlyphTemplate& glyph) {
     GlyphCanvas canvas;
-    const std::vector<uint8_t> bytes = decode_hex_bytes(hex);
-    const std::size_t total = static_cast<std::size_t>(canvas.kWidth) * canvas.kHeight;
-    for (std::size_t index = 0; index < total; ++index) {
-        const std::size_t byte_index = index / 8;
-        if (byte_index >= bytes.size()) {
-            break;
-        }
-        const int bit = (bytes[byte_index] >> (7 - static_cast<int>(index % 8))) & 1;
-        canvas.values[index] =
-            static_cast<float>(bit) > kTemplateBitThreshold ? 1.0f : 0.0f;
+    const std::vector<float> decoded = common::decode_glyph_template(glyph);
+    for (std::size_t index = 0; index < canvas.values.size() && index < decoded.size(); ++index) {
+        canvas.values[index] = decoded[index];
     }
     return canvas;
 }
@@ -167,14 +150,14 @@ const DigitTemplates& digit_templates() {
     static const DigitTemplates templates = [] {
         DigitTemplates built;
         for (std::size_t index = 0; index < built.text.size(); ++index) {
-            built.text[index] = decode_canvas(kTextDigitsHex[index]);
+            built.text[index] = decode_canvas(kTextDigits[index]);
         }
         for (std::size_t index = 0; index < built.beat_type.size(); ++index) {
-            built.beat_type[index] = decode_canvas(kBeatTypeDigitHex[index]);
+            built.beat_type[index] = decode_canvas(kBeatTypeDigits[index]);
         }
         for (std::size_t index = 0; index < built.beat_type_alt.size(); ++index) {
-            if (!kBeatTypeAltDigitHex[index].empty()) {
-                built.beat_type_alt[index] = decode_canvas(kBeatTypeAltDigitHex[index]);
+            if (!kBeatTypeAltDigits[index].hex.empty()) {
+                built.beat_type_alt[index] = decode_canvas(kBeatTypeAltDigits[index]);
                 built.beat_type_alt_valid[index] = 1;
             }
         }

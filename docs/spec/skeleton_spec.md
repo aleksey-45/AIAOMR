@@ -129,7 +129,8 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
 - 系统末 `[末格右缘 − 4deg, 末格右缘]` 的 courtesy 拍号记 `source=courtesy`，只作提示、不改本系统。
 - 多位数字（12/8）支持：先按列间隙拆 1–2 位；笔画相连时取中部墨量最少列切分；几何放宽到宽 ≤3.5deg、高 ≤5.5deg。
 - 拍号数字匹配三套模板取最高分：主 beat_type（2/4）、text（0–9）、**备选字体**（MuseScore/GP8 实测提取，
-  1/2/3/4/5/6/8）。备选模板只影响拍号数字，不用于印刷号。
+  1/2/3/4/5/6/8）。备选模板只影响拍号数字，不用于印刷号。上述模板与计数软模板统一为
+  `common::GlyphTemplate`（16×24；raw/dilate1/2 在匹配侧派生），解码走 `common::decode_glyph_template`。
 - 输出：`meta.time_sig_events[] = {measure, page, system, row_index, box, beats, beat_type, source, confidence}`；
   跨行按 (measure, 值, x±0.4deg) 去重，同格不同值记 `time_signature_row_conflict`。
 - 合理性闸：分母只接受 2/4/8/16/32、分子 1–32，其余视为噪声字形误配。

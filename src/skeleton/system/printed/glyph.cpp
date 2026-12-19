@@ -55,32 +55,11 @@ Canvas dilate_once(const Canvas& values) {
     return out;
 }
 
-int hex_nibble(char value) {
-    if (value >= '0' && value <= '9') {
-        return value - '0';
-    }
-    if (value >= 'a' && value <= 'f') {
-        return value - 'a' + 10;
-    }
-    if (value >= 'A' && value <= 'F') {
-        return value - 'A' + 10;
-    }
-    return 0;
-}
-
-std::array<uint8_t, kCanvasPixels> decode_hex_bitmap(std::string_view hex) {
+std::array<uint8_t, kCanvasPixels> decode_bits(const common::GlyphTemplate& glyph) {
     std::array<uint8_t, kCanvasPixels> bits{};
-    const std::size_t byte_count = hex.size() / 2;
+    const std::vector<float> canvas = common::decode_glyph_template(glyph);
     for (std::size_t index = 0; index < bits.size(); ++index) {
-        const std::size_t byte_index = index / 8;
-        if (byte_index >= byte_count) {
-            break;
-        }
-        const int high = hex_nibble(hex[byte_index * 2]);
-        const int low = hex_nibble(hex[byte_index * 2 + 1]);
-        const int byte = (high << 4) | low;
-        // np.unpackbits：每个字节高位在前。
-        bits[index] = static_cast<uint8_t>((byte >> (7 - static_cast<int>(index % 8))) & 1);
+        bits[index] = canvas[index] > 0.5f ? 1 : 0;
     }
     return bits;
 }
@@ -91,7 +70,7 @@ const DigitSet& digit_templates() {
     static const DigitSet set = [] {
         DigitSet built;
         for (std::size_t digit = 0; digit < built.digits.size(); ++digit) {
-            const auto bits = decode_hex_bitmap(kTextDigitsHex[digit]);
+            const auto bits = decode_bits(kTextDigits[digit]);
             DigitTemplate& tmpl = built.digits[digit];
             for (std::size_t index = 0; index < bits.size(); ++index) {
                 tmpl.raw[index] = static_cast<float>(bits[index]);
@@ -111,19 +90,11 @@ const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit) {
     static const std::array<std::array<uint8_t, kCanvasPixels>, 10> bitmaps = [] {
         std::array<std::array<uint8_t, kCanvasPixels>, 10> built{};
         for (std::size_t index = 0; index < built.size(); ++index) {
-            built[index] = decode_hex_bitmap(kTextDigitsHex[index]);
+            built[index] = decode_bits(kTextDigits[index]);
         }
         return built;
     }();
     return bitmaps[static_cast<std::size_t>(std::clamp(digit, 0, 9))];
-}
-
-Canvas decode_hex_soft(std::string_view hex) {
-    Canvas soft{};
-    for (std::size_t index = 0; index < soft.size() && index < hex.size(); ++index) {
-        soft[index] = static_cast<float>(hex_nibble(hex[index])) / 15.0f;
-    }
-    return soft;
 }
 
 // 等比 letterbox 到 16x24 + 高斯模糊（旧 tab/glyphs.py::normalize），输入 0/255 二值掩码。

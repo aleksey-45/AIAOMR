@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/common/glyph_template.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../internal/image.hpp"
@@ -75,7 +76,7 @@ struct GlyphCanvas {
     std::array<float, static_cast<std::size_t>(kWidth) * kHeight> values{};
 };
 
-GlyphCanvas decode_canvas(std::string_view hex);
+GlyphCanvas decode_canvas(const common::GlyphTemplate& glyph);
 GlyphCanvas normalize_mask(const std::vector<uint8_t>& bits, int width, int height);
 GlyphCanvas normalize_component(const InkBand& band, const GlyphComponent& component);
 double canvas_cosine(const GlyphCanvas& a, const GlyphCanvas& b);
