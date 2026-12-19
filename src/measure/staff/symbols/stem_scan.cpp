@@ -19,28 +19,13 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// 符干起点 = 旋转椭圆沿长轴的顶点：向上干在“右上”顶点，向下干在“左下”顶点。
-struct HeadVertex {
-    double x{0};
-    double y{0};
-};
-
-HeadVertex head_stem_vertex(const NoteHead& head, double deg, bool upward) {
-    const double a = 0.5 * static_cast<double>(head.width_deg) * deg;   // 半长轴（px）
-    const double theta = static_cast<double>(head.angle_deg) * kPi / 180.0;
-    const double sign = upward ? 1.0 : -1.0;
-    return HeadVertex{static_cast<double>(head.cx) + sign * a * std::cos(theta),
-                      static_cast<double>(head.cy) + sign * a * std::sin(theta)};
-}
-
 // 逐行追踪符干：允许左右漂移 ≤ drift_max_deg（deg，相对 staff spacing）和极短断口（gap_deg），
 // 同时统计“实际暗行 / 覆盖行数”，用于“几乎全墨、不能有空白”的覆盖闸。
-// 单列竖笔信息：从贴头端 start_y 沿 step 方向连续走，记录结束行/墨量/内部空白。
+// 单列竖笔信息：从贴头端 start_y 沿 step 方向连续走，记录结束行/墨量。
 struct ColumnStroke {
     int end_y{0};
     int dark{0};
     int total{0};
-    int max_gap{0};
 };
 
 ColumnStroke column_stroke(const cv::Mat& binary, int x, int start_y, int step, int gap_px) {
@@ -53,9 +38,6 @@ ColumnStroke column_stroke(const cv::Mat& binary, int x, int start_y, int step, 
     int gap = 0;
     while (y >= 0 && y < binary.rows) {
         if (is_dark(binary, x, y)) {
-            if (gap > 0) {
-                stroke.max_gap = std::max(stroke.max_gap, gap);
-            }
             gap = 0;
             stroke.end_y = y;
             ++stroke.dark;
@@ -224,8 +206,7 @@ StemCandidate best_side_candidate(const cv::Mat& binary, const std::vector<NoteH
         info.length = static_cast<double>(std::abs(stroke.end_y - local_start));
         info.good = stroke.total > 0 && stroke.dark > 0 &&
                     static_cast<double>(stroke.dark) / static_cast<double>(stroke.total) >=
-                        options.ink_coverage_min &&
-                    stroke.max_gap <= std::max(1, gap_px);
+                        options.ink_coverage_min;
         columns.push_back(info);
     }
     const BandCandidate band = find_band(columns, vertex, upward, deg, options);
@@ -239,6 +220,14 @@ StemCandidate best_side_candidate(const cv::Mat& binary, const std::vector<NoteH
 }
 
 }  // namespace
+
+HeadVertex head_stem_vertex(const NoteHead& head, double deg, bool upward) {
+    const double a = 0.5 * static_cast<double>(head.width_deg) * deg; // 半长轴（px）
+    const double theta = static_cast<double>(head.angle_deg) * kPi / 180.0;
+    const double sign = upward ? 1.0 : -1.0;
+    return HeadVertex{static_cast<double>(head.cx) + sign * a * std::cos(theta),
+                      static_cast<double>(head.cy) + sign * a * std::sin(theta)};
+}
 
 StemCandidate find_stem_for_group(const cv::Mat& binary, const std::vector<NoteHead>& heads,
                                   const std::vector<int>& members, double deg,

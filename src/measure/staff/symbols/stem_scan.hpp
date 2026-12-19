@@ -11,6 +11,15 @@
 
 namespace aiaomr::measure::detail::staff {
 
+// 符干起点 = 旋转椭圆沿长轴的顶点：向上干在“右上”顶点，向下干在“左下”顶点。
+struct HeadVertex {
+    double x{0};
+    double y{0};
+};
+
+// 返回 double 与 stem_scan 原实现一致；stems_marks 在调用处转 float，保持原舍入位置。
+HeadVertex head_stem_vertex(const NoteHead& head, double deg, bool upward);
+
 // 符干候选：长度/中心 x/上下端/方向/宽度（裁片像素）。
 struct StemCandidate {
     double length{0};

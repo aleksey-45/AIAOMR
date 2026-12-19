@@ -23,16 +23,6 @@
 namespace aiaomr::measure::detail::staff {
 namespace {
 
-// 符干顶点：与 stem_scan 的 head_vertex 同口径（a=半宽，θ=符头角）。
-common::PointF beam_stem_vertex(const NoteHead& head, bool up, double deg) {
-    const double a = 0.5 * static_cast<double>(head.width_deg) * deg;
-    const double theta = static_cast<double>(head.angle_deg) * 3.14159265358979323846 / 180.0;
-    const double sign = up ? 1.0 : -1.0;
-    return common::PointF{
-        static_cast<float>(static_cast<double>(head.cx) + sign * a * std::cos(theta)),
-        static_cast<float>(static_cast<double>(head.cy) + sign * a * std::sin(theta))};
-}
-
 // 梁的一端悬空（只挂到 1 根 stem）而另一端正对某个无符干符头的顶点时，补一根符干：
 // 有梁必有干；V 视频帧低对比度会把灰符干二值化漏掉，这里用梁端几何补回，不补音符。
 void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& heads,
@@ -71,7 +61,9 @@ void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& hea
                 continue;
             }
             const NoteHead& head = heads[index];
-            const common::PointF vertex = beam_stem_vertex(head, up, deg);
+            const HeadVertex head_vertex = head_stem_vertex(head, deg, up);
+            const common::PointF vertex{static_cast<float>(head_vertex.x),
+                                        static_cast<float>(head_vertex.y)};
             const double dx = std::abs(static_cast<double>(vertex.x) - target_x);
             if (dx > x_tol) {
                 continue;
@@ -90,7 +82,9 @@ void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& hea
             continue;
         }
         const NoteHead& head = heads[static_cast<std::size_t>(best)];
-        const common::PointF vertex = beam_stem_vertex(head, up, deg);
+        const HeadVertex head_vertex = head_stem_vertex(head, deg, up);
+        const common::PointF vertex{static_cast<float>(head_vertex.x),
+                                    static_cast<float>(head_vertex.y)};
         Stem stem;
         const int x = static_cast<int>(std::lround(vertex.x));
         const int y_a = static_cast<int>(std::lround(target_y));
