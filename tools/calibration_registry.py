@@ -1904,7 +1904,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
         "budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/"
         "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；"
-        "`holdout_audit.py` 仅作遗留 split 覆盖/缺口观测，不是准入门/前置，不阻塞任何事项；旧 holdout "
+        "遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout "
         "计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。")
     add("")
     add("## 2. 冻结口径")

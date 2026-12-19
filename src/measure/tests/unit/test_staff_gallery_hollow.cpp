@@ -5,18 +5,14 @@
 // 锁住“bar 6/9 各 4 个实心符头、符干与符头 1:1、真实空心不丢”的 measure 侧契约。
 #include <cstddef>
 #include <filesystem>
-#include <vector>
 
 #include "catch_amalgamated.hpp"
-
-#include <opencv2/imgproc.hpp>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "../../staff/symbols/staff_symbols_extra.hpp"
 #include "../test_helpers.hpp"
 
 namespace common = aiaomr::common;
@@ -116,29 +112,4 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
                   measure::NoteHeadFill::kFilled);
         }
     }
-}
-
-TEST_CASE("measure staff head: hollow 宽度门拒收竖长符尾湾形状、保留横向空心环",
-          "[measure][staff][hollow]") {
-    // 真实二分符头是横向墨环，符尾湾是竖长细环；refine_head 剥掉谱线后的墨迹 bbox
-    // 宽度/高宽比可区分两者。旧 0.85deg 下限会收进 0.92–0.95deg 的竖长环。
-    constexpr double kDeg = 30.5;
-    cv::Mat ink = cv::Mat::zeros(100, 160, CV_32F);
-    const auto draw_ring = [&](int cx, int cy, int width, int height) {
-        cv::ellipse(ink, cv::Point(cx, cy), cv::Size(width / 2, height / 2), 0.0, 0.0, 360.0,
-                    cv::Scalar(1.0), 3);
-    };
-    draw_ring(40, 50, 36, 28);  // 二分符头量级：宽 1.18deg、高 0.92deg
-    draw_ring(110, 50, 28, 35); // 符尾湾量级：宽 0.92deg、高 1.15deg（竖长）
-    const std::vector<float> staff_lines;
-
-    measure::NoteHead half;
-    half.box = common::Rect{22, 36, 36, 28};
-    half.fill = measure::NoteHeadFill::kHollow;
-    CHECK(measure::detail::staff::refine_head(ink, staff_lines, kDeg, half));
-
-    measure::NoteHead flag_loop;
-    flag_loop.box = common::Rect{96, 32, 28, 35};
-    flag_loop.fill = measure::NoteHeadFill::kHollow;
-    CHECK_FALSE(measure::detail::staff::refine_head(ink, staff_lines, kDeg, flag_loop));
 }

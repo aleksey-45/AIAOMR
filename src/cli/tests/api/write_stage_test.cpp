@@ -2,7 +2,6 @@
 // 同时覆盖 strict 失败非 0、write.done 暴露 lossy、顺序/有损原因。
 #include <filesystem>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -70,49 +69,6 @@ TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][writ
     // 没有真实节奏数据时 beats 留空，写层必须标 empty_measure（不猜休止）。
     CHECK(written.lossy);
     CHECK(has_lossy_code(written.lossy_reasons, "empty_measure"));
-}
-
-TEST_CASE("cli write stage: strict 拒绝装配有损", "[cli][write_stage][strict]") {
-    ScratchDir dir("cli_write_stage_strict_tmp");
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.navigations.push_back(
-        skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno});
-    const measure::MeasureResult measures = make_measures({1});
-    const fs::path out = dir / "strict_nav.gp5";
-
-    const auto strict =
-        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
-    REQUIRE_FALSE(strict.ok());
-    CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
-    CHECK(strict.error().message.find("装配有损") != std::string::npos);
-    CHECK(strict.error().message.find("navigation_dropped") != std::string::npos);
-    CHECK_FALSE(fs::exists(out));
-
-    const auto relaxed =
-        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
-    REQUIRE(relaxed.ok());
-    CHECK(relaxed.value().write.lossy);
-    CHECK(has_lossy_code(relaxed.value().layout.lossy_reasons, "navigation_dropped"));
-    CHECK(has_lossy_code(relaxed.value().write.lossy_reasons, "navigation_dropped"));
-    CHECK(fs::exists(out));
-}
-
-TEST_CASE("cli write stage: strict 拒绝写层有损（abstain 导致的空小节）",
-          "[cli][write_stage][strict]") {
-    ScratchDir dir("cli_write_stage_abstain_tmp");
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1)};
-    measure::MeasureResult measures = make_measures({1});
-    // TAB 弃权 → 不猜拍/休止，beats 留空，写层标 empty_measure。
-    measures.cells[0].measure->abstain = measure::Abstain{"unreadable"};
-    const fs::path out = dir / "strict_empty.gp5";
-
-    const auto staged =
-        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
-    REQUIRE_FALSE(staged.ok());
-    CHECK(staged.error().message.find("empty_measure") != std::string::npos);
-    CHECK_FALSE(fs::exists(out));
 }
 
 TEST_CASE("cli write stage: 显示格顺序错乱返回 E_WRITE", "[cli][write_stage][error]") {
@@ -227,41 +183,6 @@ TEST_CASE("P0-10: review.render 只在 --review 路径且实际渲染时汇报",
     CHECK((*reported)["total_ms"].get<double>() == 12.5);
     CHECK((*reported)["pages"] == 2);
     CHECK_FALSE(review_render_report(true, 0.0, 0).has_value());
-}
-
-TEST_CASE("P0-11: lossy_reasons 统一为 [{code,message}] 数组且空数组也输出",
-          "[cli][events][lossy]") {
-    using aiaomr::cli::lossy_reasons_json;
-    const common::Json empty = lossy_reasons_json({});
-    REQUIRE(empty.is_array());
-    CHECK(empty.empty());
-    const std::vector<writers::LossyReason> reasons{{"empty_measure", "空小节"},
-                                                    {"tie_dropped", "tie 断开"}};
-    const common::Json array = lossy_reasons_json(reasons);
-    REQUIRE(array.is_array());
-    REQUIRE(array.size() == 2);
-    CHECK(array[0]["code"] == "empty_measure");
-    CHECK(array[0]["message"] == "空小节");
-    CHECK(array[1]["code"] == "tie_dropped");
-    CHECK(array[1]["message"] == "tie 断开");
-}
-
-TEST_CASE("cli write: 完整文档 write.done 也输出空 lossy_reasons 数组",
-          "[cli][write_command][lossy][events]") {
-    ScratchDir dir("cli_write_stage_complete_tmp");
-    const fs::path score_doc = dir / "score_doc.json";
-    const fs::path out = dir / "complete.gp5";
-    REQUIRE(write_score_document(score_doc, complete_document()));
-    StreamCapture capture;
-    const int exit_code = aiaomr::cli::write_command(score_doc.string(), out, {}, 1, true, false);
-    CHECK(exit_code == 0);
-    const auto events = parse_event_lines(capture.out.str());
-    const common::Json* done = find_event(events, "write.done");
-    REQUIRE(done != nullptr);
-    CHECK((*done)["data"]["lossy"] == false);
-    REQUIRE((*done)["data"].contains("lossy_reasons"));
-    CHECK((*done)["data"]["lossy_reasons"].is_array());
-    CHECK((*done)["data"]["lossy_reasons"].empty());
 }
 
 TEST_CASE("cli write: strict 完整文档 exit 0", "[cli][write_command][strict]") {

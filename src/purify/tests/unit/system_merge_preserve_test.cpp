@@ -1,6 +1,5 @@
 #include "catch_amalgamated.hpp"
 
-#include <cmath>
 #include <vector>
 
 #include "aiaomr/purify/api.hpp"
@@ -9,7 +8,7 @@
 
 using namespace aiaomr::purify::test::system_merge;
 
-// ordered_sequence preserve_input_pages：页边界/页序/页宽与 band 留白语义。
+// ordered_sequence preserve_input_pages：页边界/页序/页宽。
 TEST_CASE("ordered_sequence preserve_input_pages: 每页来源 frame 唯一、页序=输入序、尺寸≤max_side",
           "[purify][system][page-boundary]") {
     const Image canvas = make_page_canvas();
@@ -80,17 +79,4 @@ TEST_CASE("ordered_sequence preserve: 不同宽输入页使用各自宽度且不
         CHECK(page.image.width <= effective_page_max_side(PurifyOptions{}));
         CHECK(page.image.height <= effective_page_max_side(PurifyOptions{}));
     }
-}
-
-TEST_CASE("band 留白语义：按源页高比例（记录 task-67 归一前的行为）",
-          "[purify][system][page-boundary]") {
-    // 页高比例 6%/5%，最小值 24/18；preserve_input_pages 下一页高≈输入图高，留白随输入页变化。
-    CHECK(aiaomr::purify::detail::band_extra_top(1440) ==
-          static_cast<int>(std::lround(1440 * 0.06)));
-    CHECK(aiaomr::purify::detail::band_extra_bottom(1440) ==
-          static_cast<int>(std::lround(1440 * 0.05)));
-    CHECK(aiaomr::purify::detail::band_extra_top(200) == 24);
-    CHECK(aiaomr::purify::detail::band_extra_bottom(200) == 18);
-    CHECK(aiaomr::purify::detail::band_extra_top(1440) >
-          aiaomr::purify::detail::band_extra_top(700));
 }

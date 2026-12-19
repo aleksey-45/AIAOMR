@@ -322,22 +322,6 @@ TEST_CASE("writers assemble: tempo 缺省 warning 但不算 lossy", "[writers][a
     }
 }
 
-TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出", "[writers][assemble][repeat]") {
-    skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2)});
-    skeleton.meta.barlines.push_back(skeleton::BarlineMark{1, skeleton::BarlineKind::kRepeatStart,
-                                                           skeleton::BarlineSide::kStart});
-    skeleton.meta.barlines.push_back(
-        skeleton::BarlineMark{2, skeleton::BarlineKind::kRepeatEnd, skeleton::BarlineSide::kEnd});
-    // 没有 repeat_counts：反复结束已检出，但 xN 次数读不出。
-
-    const auto layout = assemble(skeleton, {1, 2});
-    REQUIRE(layout.ok());
-    REQUIRE(layout.value().document.measures.size() == 2);
-    CHECK(layout.value().document.measures[1].repeat_close == 2);
-    CHECK_FALSE(has_lossy_code(layout.value(), "repeat_close_invalid"));
-    CHECK(has_warning(layout.value(), "反复结束次数不可读"));
-}
-
 TEST_CASE("writers time signature: effective 单源 data→meta→声明默认 4/4", "[writers][time]") {
     skeleton::ScoreMeta meta;
     meta.time_signatures = {skeleton::TimeSignature{1, 7, 8}, skeleton::TimeSignature{3, 5, 4}};

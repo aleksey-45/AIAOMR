@@ -88,9 +88,6 @@ class RestDump:
     schema_version: Any = None
     pending: list[str] = field(default_factory=list)
 
-    def by_index(self) -> dict[int, dict[str, Any]]:
-        return {int(cell["index"]): cell for cell in self.cells}
-
 
 def base_kind_from_ticks(duration_ticks: Any) -> str | None:
     """休止时值 tick -> 基类型；附点/其它时值取不超过它的最大基类型。"""

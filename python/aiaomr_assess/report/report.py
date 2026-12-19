@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from .report_cells import (
-    STATUS_ORDER,
     _audit_cell,
     _cells_metric,
     _fmt,
@@ -19,16 +18,14 @@ from .report_cells import (
     _rest_metric_value,
     _smoke_audit_cell,
     _systems_metric,
-    _truth_line,
 )
 from .report_io import write_report
 from .report_markdown import render_markdown
 
 __all__ = [
-    "STATUS_ORDER", "_audit_cell", "_cells_metric", "_fmt", "_full_metric",
+    "_audit_cell", "_cells_metric", "_fmt", "_full_metric",
     "_measure_cells_cell", "_measure_conflicts_cell", "_measure_kind", "_measure_metric", "_measure_notes_cell", "_measure_sum_metric",
     "_metric_cell", "_page_gate_cell", "_page_sources_text", "_rest_metric_value", "_smoke_audit_cell", "_systems_metric",
-    "_truth_line", "render_markdown", "write_report",
+    "render_markdown", "write_report",
 ]
-
 

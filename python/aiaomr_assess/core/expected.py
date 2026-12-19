@@ -69,10 +69,6 @@ def _system_cell_counts(expected: dict[str, Any]) -> list[int]:
     return [int(system["display_cells"]) for system in expected.get("systems", [])]
 
 
-def _system_page(expected: dict[str, Any]) -> list[int]:
-    return [int(system["page"]) for system in expected.get("systems", [])]
-
-
 def derive_scope_cells(expected: dict[str, Any],
                        truth_source: truth_loader.TruthSource) -> list[dict[str, Any]]:
     """按 display_model 从 truth 重建显示格，并按 truth_scope 取出硬门范围。"""

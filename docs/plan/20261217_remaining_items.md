@@ -19,6 +19,7 @@
 - C4 聚类/结构派生 wave 1（已经完成）：删除 `kLineClusterGap=3px`，改为**线行断口容差 = 观测线行厚度中位数**（新增校准参数 **0**）；`kMinStaffLines`/`kMinTabLines`/`kStripMaxLines` 改为格式派生（staff 5−2、TAB 4−1、5−3）；`kTabLineGapToDeg`/`kDegRoundScale` 转为格式不变量/豁免（代码值不变，不再计阈值）。新增格式常量（全部豁免、不进规则）：`kStaffLineCount=5`、`kCompleteTabStrings=4`、`kMinStaffLines=3`、`kMinTabLines=3`、`kMaxMissingStaffLines=2`。registry 436→**430**（decision 353 / pipeline_support 77；uncalibrated 412→406；缺 measured 428；owner/selection 426）；新增可调/校准阈值 **0**。验证：C++ purify 133 cases/1724 assertions；三首 V dev-only 的 dump/GP5 与 `f906a51` 逐字节一致。**未入库试验**：seam 投影 Otsu luma 自适应（删 3 条加 `kMinOtsuSeparability`）导致 stay unexplained 0.0583→0.0609、yuai 0.0718→0.0705、若干 band 几何变动，质量混合，已回退；不宣称更优。
 - C4 px 台账迁移 wave 2（已经完成）：15 条已归 `pipeline_support` 的机械/运营 px（`kPBudgetPx`/`kVSBudgetPx`、`kMinStaffSpacingPx`×2、`kMinLineThicknessPx`、`kMinMeasurableStaffSpacingPx`、`kSoftLineBandPx`、`kEdgeIgnorePx`、`kStaffLineEdgeTolPx`、`kAdjacencyTolPx`、`kExpandPx`、`kEdgeBandPx`、`kEdgeTouchPx`、`kRowDupClippedPhasePx`、`kRowNoiseSmoothHalfSpanPx`）从 C4 规则移入 `constexpr_exemptions`（机械像素 8 条 + 运营 7 条，逐条 reason）；`px_threshold_manifest` 的 74 条/legacy 59 仍保留追踪、仅更新 `c4_rule_id` 到 `cal.ex.*`。新增校准参数 **0**。registry 430→**415**（decision 353 / pipeline_support 62；calibrated 2 / comment 21 / uncalibrated 392；缺 measured 413；owner/selection 412）；**px 规则 16→1（仅剩 decision `kHollowLargeCheckCentroidOffsetMax`），px 豁免 4→19，总 px 暴露 20 不变**；`--freeze` 新增“px_rules 只减且 px_rules+px_exemptions 总暴露不增”的转移校验。行为不变（纯台账/工具/文档改动，C++ 未改）。
 - C4 wave 3（已经完成）：删除最后一条 decision px `kHollowLargeCheckCentroidOffsetMax=1.3px`，`whole_note_geometry` 的洞心偏移门改为**纯 `0.10 × measured_width`**（无 px 垫底）；窄符头（width=10 → 阈值 1.0）新增单测 0.9 过 / 1.1 拒。registry 415→**414**（decision 352 / pipeline_support 62；calibrated 2 / comment 21 / uncalibrated 391；缺 measured 412；owner/selection 411）；**px 规则 1→0，px 豁免 19，总 px 19；px 清单 legacy 59 仍保留**。新增校准参数 **0**；三首 V dev-only dumps/GP5 逐字节不变；C++ measure 15566/142、purify 1724/133。**未采纳**：`kSpacingGapToleranceRatio` 的邻居差自适应（测试可通过）因它是现有 2 条 calibrated 之一，删除会使 calibrated 2→1、`--freeze` 拒绝；已回退，保留原 measured 规则，后续要替换须先重新 measured。
+- TEST-DELETE 测试/Python 瘦身（2026-12-19 已完成；按用户“删除而不是压缩测试”）：C++ 测试 **594→566 cases、20,468→20,102 assertions（−28 cases）**；删除整文件 `purify_v_rotation_test.cpp`（4 例，依赖不入库 V 语料、clean checkout 全部 SKIP）、`system_merge_cut_plan_test.cpp`（3 例；含全仓不存在的 `cut_plan_mismatch` 恒真断言/重复页序）、`src/measure/tests/diagnostics/tab_assessment_test.cpp` + `aiaomr_measure_diagnostics` CMake 诊断 target（env 未设即 SUCCEED、无有效断言，不计入 594 的独立诊断 target），以及 21 个重复/死路径/过时 CASE（`system_detect_test` 5、`printed_number_test` 2、`write_stage_test` 4，另有 10 个文件各 1）；保留关键决策边界/真实 fixture/env-gated 真断言。Python：删除 10 个失去入口的工具脚本/生成器/一次性迁移（`reanchor_audit_truth.py`、`pilot.py`、`holdout_audit.py`、`run_perf.py`、`mem_timeline.py`、`gen_*_templates.py` 等）与 `beam_truth.py`/`flag_truth.py` 等死模块/死函数（含 audit truth 旧评分校验、7 个未用 measure_expected 辅助、无消费者常量/方法）；删除 `tools/tests/{test_calibration_registry,test_check_config_defaults,test_check_format}.py` 等 3 个自测文件、`test_beam_truth.py`/`test_flag_truth.py`/`test_eval_anchor.py`，以及 5 个 always-skip 旧 dump 用例、6 个 spec↔源码镜像测试、1 个 holdout 单测和 4 个重复 review/trust 用例。pytest **483 passed/5 skipped → 391 passed/0 skipped**；`beams/flags` 孤儿 expected 数据与 `beam_truth_spec.md` 一并删除。C++ 全量 566/20,102、pytest 391、health 7/7 通过；生产 `src+include` 非测试净 0。删除清单与保留理由见 `docs/architecture/assessment.md` §2。
 
 > **C1 口径（2026-12-17 用户确认）**：C1 就是**扩充测试集**（增加真实单元/GP5 truth/测试覆盖），不再要求“未参与调参的 holdout”，也**不作为任何事项的前置或准入门**；C3/C4/P0 等都不等待 C1。是否具备泛化证据只按实际测试覆盖表述。
 >
@@ -46,7 +47,7 @@
 - 口径：C1 是增加真实测试单元与 GP5 truth/覆盖，不是 holdout 准入门；不阻塞其它任何事项（包括 C3、C4、规则删除、P0-8/P0-16）。
 - 现状：5 个有 GP5 truth 的单元（P4 + V1）已在测试集内；`HOLDOUT_UNITS`（da_shi/stay_with_me/yuai）只有 audit/stitch 观测，无完整 GP5/staff/expected truth；S 仍暂缺（无评估单元）；V 语料/truth 只在本地、不入库。
 - 未完成：补充新的真实 P/V/S 单元与完整 truth（优先补 S 与未见来源）；truth 来自权威 GP5/谱面或人工核对，不由流水线输出反推；来源/许可/核对记录如实登记。原 P≥2、V≥1、S≥1 只作覆盖率目标参考，不是门禁。
-- 覆盖观测：`tools/assessment/protocols/holdout_audit.py` 的 P=0/2、V=0/1、S=0/1 只作现有 split 的缺口记录；`--strict` 不接入 health，不作为任何事项的前置。
+- 覆盖观测：旧 `holdout_audit.py` 的 P=0/2、V=0/1、S=0/1 只作现有 split 的缺口记录（脚本已随 2026-12-19 清理删除）；`--strict` 从未接入 health，不作为任何事项的前置。
 
 ### C3 — LOO/扰动/OOD/消融/敏感性（部分完成）
 - 已完成：扰动协议、旧树 109 条件全量、rescue/check 消融、多尺度 core 66 与 full 156（最终 exe：core 66/66、full 154/156 通过）、最终 exe C3 109 全量（109/109、0 崩溃/0 门失败，17 个旧失败全修复、0 回归）。
@@ -78,7 +79,7 @@
 
 ### P2-8 — 死代码/大函数/TU 拆分（基本完成，残余）
 - 主要拆分已完成（page_finalize、gp5 encode、assemble/rhythm、header、validate 等），dead code sweep 两轮已做。
-- 残余：大文件/长函数/测试体量仍可逐项审计；测试树仍约 3.5 万行（两轮压缩后；本轮新增回归测试约 +400 行）。
+- 残余：大文件/长函数仍可逐项审计；2026-12-19 TEST-DELETE 后 C++ 测试约 1.6 万行、Python 测试约 6.6k 行（`tools/tests` 仅余 checker 自测 `test_check_layers.py`/`test_check_px_thresholds.py`）。
 
 ## P0 残余
 
@@ -103,5 +104,5 @@
 - **dev 拟合/校准风险（不能写成已校准/泛化）**：本轮全部改动来自 dev/C3/full 失败观察；以下 4 处应优先复核：① skeleton 细右端线候选 `run.width() >= 2`（新形态下限，无 C4 measured/derived；仅失败格+对照+合成测试）；② purify 内部离群 staff 修剪（沿用既有 1.6× 中位 gap，但用于内部 gap 是新用法；C4 无 derived 记录，真非均匀 6/7 线块有误裁风险）；③ rest `max(1 行, 0.05·deg)` 的 1.0 仅光栅量化底（deg<20 新行为；`kLineResidueMaxHeightDeg` 仍 comment_evidence/uncalibrated）；④ measure 6/8 分支复用 5/6 的覆盖率阈值数值且未改 `accept_min`/`margin_min`，但为新增数字对分支，P/未见来源无独立验证。相对更稳：rest 按 score 排序、skeleton 右缘用系统自身 run、purify 线距并组、slide 沿线墨迹连续性（无新数值阈值）。C4 仍只有 2 条 calibrated。
 - **`stay_with_me`**：旧 exe 报 `E_WRITE: measure 93 beat 5: 同拍同弦重复`（exit 2）；新 exe 未复核（V 无完整 truth），数据约定还是产品问题待定位。
 - **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff **已经完成**；内联几何谓词无 AST 硬门。
-- **测试**：两轮压缩后仍有 `test_staff_fixture` 497、`test_protocols.py` 910、`test_report_c6` 661、`test_check_layers` 543、`test_cli` 423 等未压；再压需牺牲唯一覆盖。
+- **测试**：2026-12-19 已按“删除而非压缩”完成一轮（C++ −28 cases、pytest −92 passed/−5 skipped；清单见 `assessment.md` §2）；剩余大文件如 `test_staff_fixture`、`test_protocols.py`、`test_report_c6`、`test_check_layers`、`test_cli` 仍保留，其中多数是当前评估/检查器的唯一回归。
 - **组级删除/参数迁移**：尚未执行（参数事实见 `docs/spec/{purify,skeleton,measure}_parameters.md`；原清理分组计划已撤回）。

@@ -314,14 +314,15 @@ fixture 时忽略未知或缺失字段，不因旧事件流崩溃）。不存在
   `cli_run.py::events_review_errors` 读 `run.finished.data.review_errors`（空/缺失返回 `[]`）；
   `cli_run.py::_attach_final_gp5` 读 `write.done`（`bytes/measures/incomplete_beats/lossy/lossy_reasons`）
   与 `write.started.strict`。这些读取方忽略新信封的 `schema_version`，对旧事件流保持兼容。
-- 工具：`tools/perf/run_perf.py` 读 `run.finished.data.timings_ms`；`tools/assessment/benchmark.py` 同；
+- 工具：`tools/assessment/benchmark.py` 读 `run.finished.data.timings_ms`；
   `tools/webui` 读 `write.done`/`write.started` 的 `data`。均只按 `event`/`data` 取字段。
+  （旧 `tools/perf/run_perf.py` 已随 2026-12-19 Python 清理删除。）
 - C++ 契约测试：`src/cli/tests/api/event_contract_test.cpp`（`aiaomr_cli_tests`）守护信封三键与
   `schema_version`、`run.failed`、`write_result_json` 字段集合/可选规则、`write` 子命令事件序列、
   `finish_event` 公共字段与 review 同源、退出码表。
-- Python 契约测试：`python/aiaomr_assess/tests/test_event_contract.py` 守护：spec 事件名集合 ↔
-  源码 `emit_event` 事件名集合、spec 字段表必填字段、`kEventSchemaVersion` ↔ spec、Python 读取方
-  对新/旧信封兼容、退出码表与 README/outline/manual_review_spec 一致。
+- Python 读取方测试：`python/aiaomr_assess/tests/test_event_contract.py` 保留 3 个 Python 消费测试
+  （`parse_events`、`events_review_errors` 对新/旧信封兼容、`_attach_final_gp5` 读 `write.done`）；
+  原 spec↔源码镜像/退出码表 6 个重复测试已随 2026-12-19 清理删除（C++ 契约测试仍守护事件/退出码）。
 
 ## 8. 变更记录
 

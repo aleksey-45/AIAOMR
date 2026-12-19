@@ -51,22 +51,6 @@ class MeasureTruth:
                 total += len(beat.get("notes") or [])
         return total
 
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "path": self.path,
-            "ticks_per_beat": self.ticks_per_beat,
-            "string_count": self.string_count,
-            "notes_total": self.notes_total,
-            "rest_beats": self.rest_beats,
-            "tie_in_total": self.tie_in_total,
-            "slide_notes_total": self.slide_notes_total,
-            "hammer_notes_total": self.hammer_notes_total,
-            "duration_histogram": dict(sorted(self.duration_histogram.items())),
-            "multi_voice_measures": list(self.multi_voice_measures),
-            "bar_mismatches": [dict(item) for item in self.bar_mismatches],
-            "warnings": list(self.warnings),
-        }
-
 
 _CACHE: dict[tuple[str, int, int], MeasureTruth] = {}
 

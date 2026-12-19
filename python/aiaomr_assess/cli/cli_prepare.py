@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,17 +32,6 @@ class ArgumentParser(argparse.ArgumentParser):
         raise SystemExit(EXIT_BAD_ARGS)
 
 
-_UNSAFE_RUN_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-
-
-def sanitize_run_name(name: str) -> str:
-    """把自定义名称收成一个安全的目录名片段。"""
-    cleaned = _UNSAFE_RUN_CHARS.sub("_", name.strip())
-    cleaned = re.sub(r"\s+", "_", cleaned)
-    cleaned = re.sub(r"_+", "_", cleaned).strip("._")
-    return cleaned or "run"
-
-
 def default_run_name(case: str | None, set_dir: str | None) -> str:
     """未给 --run-name 时用 case 名、set 目录名或 all 作为自定义名称。"""
     if case:
@@ -51,9 +39,6 @@ def default_run_name(case: str | None, set_dir: str | None) -> str:
     if set_dir:
         return Path(set_dir).name
     return "all"
-
-
-
 
 
 def build_parser() -> ArgumentParser:

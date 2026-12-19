@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-STATUS_ORDER = ("pass", "pending", "fail", "error")
-
 
 def _fmt(value: Any) -> str:
     if value is None:
@@ -60,13 +58,6 @@ def _full_metric(unit: dict[str, Any], name: str) -> str:
     if actual is None and expected is None:
         return "—"
     return f"{_fmt(actual)}/{_fmt(expected)}"
-
-
-def _truth_line(unit: dict[str, Any]) -> str:
-    info = unit.get("truth") or {}
-    return (f"gp5={info.get('gp5_measures')} empty_runs={len(info.get('empty_runs') or [])} "
-            f"truth_scope_cells={info.get('scope_display_cells')} "
-            f"truth_scope_sum={info.get('scope_measure_sum')}")
 
 
 def _measure_metric(unit: dict[str, Any], name: str) -> str:

@@ -195,14 +195,3 @@ def test_render_markdown_record_and_conflicts() -> None:
     # 表头含 conflicts 列且显示冲突格数
     assert "conflicts" in text
     assert "2格" in text
-
-
-def test_update_review_index_summary_preserves_units_and_stages(tmp_path: Path) -> None:
-    review_root = tmp_path / "review" / "ts"
-    review_root.mkdir(parents=True)
-    report = _fake_report(_fake_unit())
-    path = cli._update_review_index_summary(review_root, report)
-    index = json.loads(path.read_text(encoding="utf-8"))
-    assert len(index["units"]) == 1
-    assert index["units"][0]["stages"] == [
-        "recognition", "purify", "skeleton", "measure"]

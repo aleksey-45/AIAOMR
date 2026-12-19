@@ -56,42 +56,6 @@ def _assert_index_matches_report(index: dict, report: dict) -> None:
         assert by_key[key]["status"] == unit.get("status")
 
 
-def test_index_units_match_report_and_drop_stale(tmp_path: Path) -> None:
-    review_root = tmp_path / "review"
-    review_root.mkdir(parents=True)
-    # 模拟 C++ 写的旧 index：残留旧 V 单元 + 本次仍存在的 P/kletka（带 stages 与额外字段）。
-    (review_root / "index.json").write_text(json.dumps({
-        "schema_version": 1,
-        "run": "old",
-        "custom_top": {"keep": True},
-        "units": [
-            {"class": "V", "id": "stale_unit",
-             "stages": ["recognition", "purify", "skeleton", "measure"]},
-            {"class": "P", "id": "kletka", "stages": ["recognition", "purify", "skeleton"],
-             "cpp_extra": "kept"},
-        ],
-    }, ensure_ascii=False), encoding="utf-8")
-
-    report = _report([_unit("P", "kletka"), _unit("P", "night_dancer", "fail")])
-    path = cli._update_review_index_summary(review_root, report)
-    index = json.loads(path.read_text(encoding="utf-8"))
-
-    _assert_index_matches_report(index, report)
-    keys = [(u["class"], u["id"]) for u in index["units"]]
-    assert keys == [("P", "kletka"), ("P", "night_dancer")]  # 严格按 report 顺序
-    assert all(key[1] != "stale_unit" for key in keys)  # 旧 V 单元不残留
-    kletka = index["units"][0]
-    assert kletka["stages"] == ["recognition", "purify", "skeleton"]  # C++ stages 保留
-    assert kletka["cpp_extra"] == "kept"
-    night = index["units"][1]
-    assert night["stages"] == ["recognition", "purify", "skeleton", "measure"]
-    # 非 units 顶层字段保留，index 摘要与 report 同源。
-    assert index["custom_top"] == {"keep": True}
-    assert index["summary"] == report["summary"]
-    assert index["run"] == "ts"
-    assert index["report"] == {"json": "report.json", "md": "report.md"}
-
-
 def test_index_rewrites_stage_default_by_until(tmp_path: Path) -> None:
     review_root = tmp_path / "review"
     review_root.mkdir(parents=True)

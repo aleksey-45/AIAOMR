@@ -47,11 +47,8 @@ from .measure_audit import (
 )
 from .measure_common import (
     DEFAULT_THRESHOLDS,
-    GATE_METRICS,
-    RECORD_METRICS,
     SCHEMA_LEGACY,
     SCHEMA_TAB,
-    STATUS_ERROR,
     STATUS_FAIL,
     STATUS_PASS,
     STATUS_PENDING,
@@ -89,8 +86,8 @@ from .measure_metrics import (
 )
 
 __all__ = [
-    "DEFAULT_THRESHOLDS", "GATE_METRICS", "RECORD_METRICS",
-    "SCHEMA_LEGACY", "SCHEMA_TAB", "STATUS_ERROR", "STATUS_FAIL", "STATUS_PASS", "STATUS_PENDING",
+    "DEFAULT_THRESHOLDS",
+    "SCHEMA_LEGACY", "SCHEMA_TAB", "STATUS_FAIL", "STATUS_PASS", "STATUS_PENDING",
     "STATUS_RECORD", "AuditDump", "AuditDumpError", "MeasureDump", "MeasureDumpError", "ThresholdError", "_as_dict",
     "_as_list", "_audit_metrics", "_check_crops", "_deterministic", "_fatal_free", "_metric",
     "_normalize_abstain", "_normalize_columns", "_normalize_measure", "_normalize_slide", "_normalize_tab_note",

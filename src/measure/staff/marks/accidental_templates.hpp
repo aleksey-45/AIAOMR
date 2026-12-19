@@ -1,7 +1,7 @@
 #pragma once
 
 // 小节内临时记号（♯/♭/♮）模板：真实排版字形，纯谱线像素已擦、跨线厚笔保留。
-// 模板数据由 tools/gen_accidental_templates.py 生成；只允许 src/measure/staff/ 内 include。
+// 模板数据为冻结的历史字形（生成器已删除）；只允许 src/measure/staff/ 内 include。
 
 namespace aiaomr::measure::detail::staff {
 

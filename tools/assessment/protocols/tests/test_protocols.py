@@ -18,15 +18,15 @@ PROTO_DIR = Path(__file__).resolve().parents[1]
 if str(PROTO_DIR) not in sys.path:
     sys.path.insert(0, str(PROTO_DIR))
 
-import ablation  # noqa: E402
-import baseline  # noqa: E402
-import holdout_audit  # noqa: E402
-import loo  # noqa: E402
-import multiscale_grid  # noqa: E402
-import report  # noqa: E402
-import sensitivity  # noqa: E402
-import transform  # noqa: E402
-from common import SEED, gate_passes  # noqa: E402
+import ablation
+import baseline
+import loo
+import multiscale_grid
+import report
+import sensitivity
+import transform
+
+from common import SEED, gate_passes
 
 
 def _thresholds() -> dict:
@@ -665,86 +665,6 @@ def test_multiscale_grid_plan_only_cli(capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["runs"] == 66
     assert payload["kind"] == "cal1_multiscale_grid_plan"
-
-
-# ------------------------------ C1 holdout 就绪度审计 ------------------------------
-
-
-def _write_manifest(unit: Path, *, unit_id: str, cls: str, truth: dict | None,
-                    staff: bool = False, expected: bool = False) -> None:
-    unit.mkdir(parents=True, exist_ok=True)
-    (unit / "images").mkdir(exist_ok=True)
-    manifest = {
-        "schema_version": 1, "id": unit_id, "display_name": unit_id, "class": cls,
-        "instrument": "bass", "source": {"kind": "scan", "origin_name": unit_id,
-                                         "license": "internal-only"},
-        "images": ["images/page_001.png"], "truth": truth,
-    }
-    if staff:
-        manifest["staff_truth"] = {"truth": "truth/staff_symbols_truth.json"}
-        (unit / "truth").mkdir(exist_ok=True)
-        (unit / "truth" / "staff_symbols_truth.json").write_text("{}", encoding="utf-8")
-    if expected:
-        (unit / "expected").mkdir(exist_ok=True)
-        (unit / "expected" / "measure.json").write_text("{}", encoding="utf-8")
-    (unit / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-
-def _gp5(unit: Path, name: str) -> None:
-    (unit / "truth").mkdir(exist_ok=True)
-    (unit / "truth" / name).write_bytes(b"\x18FICHIER GUITAR PRO v5.10\x00\x00")
-
-
-def test_holdout_audit_counts_only_true_gp5_holdout(tmp_path):
-    root = tmp_path / "repo"
-    assessment = root / "assessment"
-    p1 = assessment / "P" / "p1"
-    _write_manifest(p1, unit_id="p1", cls="P", truth={"type": "gp5", "path": "truth/p1.gp5"})
-    _gp5(p1, "p1.gp5")
-    p2 = assessment / "P" / "p2"
-    _write_manifest(p2, unit_id="p2", cls="P", truth={"type": "gp5", "path": "truth/p2.gp5"})
-    _gp5(p2, "p2.gp5")
-    v1 = assessment / "V" / "v1"
-    _write_manifest(v1, unit_id="v1", cls="V", truth=None)
-    (v1 / "truth").mkdir(exist_ok=True)
-    (v1 / "truth" / "audit_truth.json").write_text("{}", encoding="utf-8")
-    bad = assessment / "S" / "s_bad"
-    _write_manifest(bad, unit_id="s_bad", cls="S", truth={"type": "gp5", "path": "truth/s.gp5"})
-    (bad / "truth").mkdir(exist_ok=True)
-    (bad / "truth" / "s.gp5").write_bytes(b"not a gp5")
-
-    result = holdout_audit.scan_holdout(
-        root, holdout_units=("p1", "p2", "v1", "s_bad"), dev_units=())
-    assert result["counts"] == {"P": 2, "V": 0, "S": 0}
-    assert result["deficit"] == {"P": 0, "V": 1, "S": 1}
-    assert result["satisfied"] is False
-    v1_row = next(item for item in result["holdout_units"] if item["unit"] == "v1")
-    assert v1_row["has_gp5_truth"] is False
-    assert v1_row["audit_truth"] is True and v1_row["stitch_truth"] is False
-    bad_row = next(item for item in result["units"] if item["unit"] == "s_bad")
-    assert bad_row["has_gp5_truth"] is False
-    text = holdout_audit.render_text(result)
-    assert "P=2/2 V=0/1 S=0/1 satisfied=False" in text
-
-    # 补齐 V≥1、S≥1（真 GP5 + staff/expected）→ satisfied；dev GP5 单元不计入 holdout
-    v2 = assessment / "V" / "v2"
-    _write_manifest(
-        v2, unit_id="v2", cls="V",
-        truth={"type": "gp5", "path": "truth/v2.gp5"}, staff=True, expected=True)
-    _gp5(v2, "v2.gp5")
-    s1 = assessment / "S" / "s1"
-    _write_manifest(s1, unit_id="s1", cls="S", truth={"type": "gp5", "path": "truth/s1.gp5"})
-    _gp5(s1, "s1.gp5")
-    dev = assessment / "P" / "dev1"
-    _write_manifest(dev, unit_id="dev1", cls="P", truth={"type": "gp5", "path": "truth/d.gp5"},
-                    staff=True, expected=True)
-    _gp5(dev, "d.gp5")
-    result = holdout_audit.scan_holdout(
-        root, holdout_units=("p1", "p2", "v1", "s_bad", "v2", "s1"), dev_units=("dev1",))
-    assert result["counts"] == {"P": 2, "V": 1, "S": 1}
-    assert result["satisfied"] is True
-    assert result["dev_gp5_units"] == ["dev1"]
-    assert "satisfied=True" in holdout_audit.render_text(result)
 
 
 # ------------------------------ report ------------------------------

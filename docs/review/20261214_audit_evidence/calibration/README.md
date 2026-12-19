@@ -17,6 +17,11 @@
 > manifest 经 `--freeze` 下调。本目录 §CAL-1 的
 > 444/420/61 等数字为当时历史记录；当前口径见 `docs/spec/calibration_registry.md` 与
 > `docs/plan/20261217_remaining_items.md`。
+>
+> **2026-12-19 删除**：`tools/assessment/protocols/pilot.py`、`holdout_audit.py`、`reanchor_audit_truth.py`、
+> `tools/perf/{run_perf,mem_timeline}.py` 等已删除；本文件与协议 README 里的 `pilot.py` 命令只作历史
+> 记录，当前复跑请用 `baseline.py` / `perturb.py` / `sensitivity.py` / `loo.py` / `ablation.py` / `report.py`
+> 分步命令（见 `tools/assessment/protocols/README.md`）。
 
 本目录是计划 C3 的**实测证据**（pilot + B6 / 全量扰动续跑；不是验收门）：脚本在
 [`tools/assessment/protocols/`](../../../../tools/assessment/protocols/README.md)，

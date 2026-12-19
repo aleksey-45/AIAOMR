@@ -18,23 +18,6 @@ STATUS_FAIL = "fail"
 STATUS_PENDING = "pending"
 
 
-STATUS_ERROR = "error"
-
-
-GATE_METRICS = (
-    "measure_count",
-    "structure_f1",
-    "clef_key_time_ok",
-    "multirest_exact",
-    "crop_ok",
-    "deterministic",
-    "fatal_free",
-)
-
-
-RECORD_METRICS = ("system_count", "system_cells", "printed_coverage", "fatal_free_notes")
-
-
 FALSE_CELL_DEG_RATIO = 3.0
 
 

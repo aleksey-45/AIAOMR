@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from aiaomr_assess.cli import cli, cli_notes, cli_run
+from aiaomr_assess.cli import cli, cli_notes
 from aiaomr_assess.measure import measure as measure_mod
 
 
@@ -135,16 +135,6 @@ def test_write_notes_show_lossy_and_strict() -> None:
     assert "strict=False" in notes[0]
     assert "repeat_count_defaulted" in notes[0]
     assert notes[0].startswith("write 口径 `P/kletka`")
-
-
-def test_events_review_errors_extracted_for_report() -> None:
-    errors = [{"stage": "measure", "operation": "copy", "message": "denied"}]
-    events = [
-        {"event": "run.finished", "data": {"review_errors": []}},
-        {"event": "run.finished", "data": {"review_errors": errors}},
-    ]
-    assert cli_run.events_review_errors(events) == errors
-    assert cli_run.events_review_errors([{"event": "run.finished", "data": {}}]) == []
 
 
 def test_runner_exception_produces_error_report_entry(tmp_path: Path,

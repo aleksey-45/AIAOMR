@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-18。
+给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-19。
 
 ## 0. 简介与必读
 
@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：最终 exe `6e0b32b5…` 下 109/109 → `exit≠0=0`、崩溃 0、gate 0；dev measure 80/80 F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门全修、0 回归；多尺度 core 66/66 通过、full 156 154/156（余 `dpi-150×0.70`、`dpi-200×0.70` 低 DPI 两格）。**C3/网格只作 dev/回归，不是泛化。**
-- C4：**414 条**（decision 352 / pipeline_support 62；calibrated 2/comment 21/uncalibrated 391；unrecorded unit 0；**px 规则 0 + px 豁免 19**）；px 清单 legacy 59 仍跟踪；health 用 `--strict-evidence`；15 条 px 支持常量已移入机械像素/运营豁免，最后的 1.3px 决策下限已改为 0.10×头宽。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS/C4 单位-px 清理）完成；C++ **594 cases/20,468 assertions**、pytest **483 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
+- C4：**414 条**（decision 352 / pipeline_support 62；calibrated 2/comment 21/uncalibrated 391；unrecorded unit 0；**px 规则 0 + px 豁免 19**）；px 清单 legacy 59 仍跟踪；health 用 `--strict-evidence`；15 条 px 支持常量已移入机械像素/运营豁免，最后的 1.3px 决策下限已改为 0.10×头宽。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS/C4 单位-px 清理）完成；2026-12-19 删除测试/Python 瘦身后 C++ **566 cases/20,102 assertions**、pytest **391 passed/0 skipped**、health 7/7（删除清单见 `docs/architecture/assessment.md` §2 说明与 `docs/plan/20261217_remaining_items.md`）。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
 
 ### 1.3 文档与工具
 
@@ -125,4 +125,4 @@ Python 3.10+，仅用于 `python/aiaomr_assess/`、assessment/测试工具；ruf
 
 - **构建/测试**：`cmake --preset dev-ninja`；新测试/CMake 改动后 reconfigure（GLOB）；本机 VerifyGlobs 卡住时用 `build/tmp/audit/scripts/{gen_noglob.py,build_p1_parallel.py}`（本地脚本，不入库）；**不要并发构建**。C++ 测试 `build/ninja/src/{common,cli,measure,skeleton,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、`PATH` 含 `build/ninja/src/cli`；细节见 `docs/build.md`。
 - **门禁**：`ctest --test-dir build/ninja -L health --output-on-failure`（layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds 7 项；calibration 已带 `--strict-evidence`，违规必败）；`check_layers [--strict-submodules]`、`check_format`、`check_config_defaults`、`check_spec_counts`、`calibration_registry --build`→`check_calibration_registry.py --strict-evidence`、`check_px_thresholds.py --strict`、`git diff --check`。pytest：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests tools\tests tools\assessment\protocols\tests -q`。
-- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；2026-12-17 最终 exe 下 core 0 gate、full 154/156，余 2 个低 DPI 格；摘要见 `calibration/multiscale_grid.{json,md}`）。C1/测试集：`holdout_audit.py` 只作现有 split 覆盖缺口观测（当前 P0/V0/S0，S 暂缺）；C1＝扩充测试集，不阻塞其它事项。
+- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；2026-12-17 最终 exe 下 core 0 gate、full 154/156，余 2 个低 DPI 格；摘要见 `calibration/multiscale_grid.{json,md}`）。C1/测试集：旧 `holdout_audit.py` 已随 2026-12-19 清理删除，覆盖现状 P0/V0/S0（S 暂缺）仅作历史记录；C1＝扩充测试集，不阻塞其它事项。

@@ -9,9 +9,6 @@ from __future__ import annotations
 from ..core import expected as expected_loader
 from .skeleton_dump import (
     FALSE_CELL_DEG_RATIO,
-    GATE_METRICS,
-    RECORD_METRICS,
-    STATUS_ERROR,
     STATUS_FAIL,
     STATUS_PASS,
     STATUS_PENDING,
@@ -43,13 +40,12 @@ from .skeleton_metrics import (
 )
 
 __all__ = [
-    "FALSE_CELL_DEG_RATIO", "GATE_METRICS", "RECORD_METRICS", "STATUS_ERROR", "STATUS_FAIL", "STATUS_PASS",
+    "FALSE_CELL_DEG_RATIO", "STATUS_FAIL", "STATUS_PASS",
     "STATUS_PENDING", "DumpError", "SkeletonDump", "_as_dict", "_as_list", "_check_crops",
     "_clef_key_time_ok", "_deterministic", "_fatal_free", "_measures_by_system", "_metric", "_multirest_counts",
     "_multirest_metric", "_png_size", "_printed_metric", "_read_json", "_scope_measures", "_structure_f1",
     "_system_deg", "_width", "canonical_digest", "evaluate_skeleton", "expected_loader", "load_dump",
     "system_cell_table",
 ]
-
 
 

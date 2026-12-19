@@ -28,7 +28,6 @@ def test_expected_tab_cells_from_real_truth(unit: str, cls: str) -> None:
     assert new_notes + tie_notes == measure_truth.note_count_in_scope(
         measure_expected_loader.expected_cells(expected))
     assert tie_notes == measure_truth.tie_in_total
-    assert len(cells) == measure_expected_loader.scope_display_cells(expected)
 
 
 def test_old_man_truth_scope_tab_cells() -> None:

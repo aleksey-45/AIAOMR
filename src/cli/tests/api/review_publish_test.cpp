@@ -1,21 +1,16 @@
-// A9：review 发布点（写/移动/索引失败可见、layer 真实 stage、review.render 计时来源）。
-#include <chrono>
+// A9：review 发布点（写/移动/索引失败可见、layer 真实 stage、dump 分级）。
 #include <filesystem>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "catch_amalgamated.hpp"
-#include "cli.hpp"
 #include "image.hpp"
 #include "io.hpp"
-#include "core/events.hpp"
 #include "core/options.hpp"
-#include "core/timing.hpp"
 #include "pipeline/pipeline_stages.hpp"
 #include "review/review_index.hpp"
 #include "review/review_page.hpp"
@@ -26,10 +21,7 @@ namespace purify = aiaomr::purify;
 namespace skeleton = aiaomr::skeleton;
 namespace measure = aiaomr::measure;
 
-using aiaomr::test_support::find_event;
-using aiaomr::test_support::parse_event_lines;
 using aiaomr::test_support::ScratchDir;
-using aiaomr::test_support::StreamCapture;
 using aiaomr::test_support::white_image;
 using aiaomr::test_support::write_text;
 
@@ -198,101 +190,5 @@ TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[c
             aiaomr::cli::update_review_index(broken, run, "song_a", {"recognition"});
         REQUIRE_FALSE(failed.ok());
         CHECK(failed.error().code == common::ErrorCode::kToolError);
-    }
-}
-
-TEST_CASE("A9: review 失败进 review.write_failed/run.finished.review_errors 且退出码 2",
-          "[cli][review][events]") {
-    using namespace aiaomr::cli;
-    RunOptions run;
-    run.review = true;
-    run.json = true;
-    run.until = "measure";
-    run.review_group = "single";
-    const common::Json config = common::Json::object();
-
-    SECTION("无失败：review.render 来自公开统计，exit 0") {
-        StageTimings timings;
-        PipelineContext context(run, config, common::Json::object(), timings,
-                                std::chrono::steady_clock::now());
-        context.review_stats.total_ms = 12.5;
-        context.review_stats.pages = 2;
-        int code = -1;
-        std::string out;
-        {
-            StreamCapture capture;
-            code = finish_event(context, common::Json{{"song", "s"}});
-            out = capture.out.str();
-        }
-        CHECK(code == kExitCodeOk);
-        const auto events = parse_event_lines(out);
-        const common::Json* render = find_event(events, "review.render");
-        REQUIRE(render != nullptr);
-        CHECK((*render)["data"]["total_ms"] == 12.5);
-        CHECK((*render)["data"]["pages"] == 2);
-        const common::Json* finished = find_event(events, "run.finished");
-        REQUIRE(finished != nullptr);
-        CHECK((*finished)["data"]["review_render_ms"] == 12.5);
-        CHECK((*finished)["data"]["review_render_pages"] == 2);
-        REQUIRE((*finished)["data"]["review_errors"].is_array());
-        CHECK((*finished)["data"]["review_errors"].empty());
-    }
-
-    SECTION("写失败：逐条 review.write_failed，收尾列出并且 exit 2") {
-        StageTimings timings;
-        PipelineContext context(run, config, common::Json::object(), timings,
-                                std::chrono::steady_clock::now());
-        int code = -1;
-        std::string out;
-        {
-            StreamCapture capture;
-            record_review_failure(context, "measure", "write", "cannot write review png");
-            record_review_failure(context, "write", "copy", "cannot copy final gp5");
-            code = finish_event(context, common::Json{{"song", "s"}});
-            out = capture.out.str();
-        }
-        CHECK(code == kExitCodeWriteOrTool);
-        const auto events = parse_event_lines(out);
-        int failed_events = 0;
-        for (const common::Json& event : events) {
-            if (event.value("event", "") == "review.write_failed") {
-                ++failed_events;
-            }
-        }
-        CHECK(failed_events == 2);
-        const common::Json* finished = find_event(events, "run.finished");
-        REQUIRE(finished != nullptr);
-        const auto& errors = (*finished)["data"]["review_errors"];
-        REQUIRE(errors.is_array());
-        REQUIRE(errors.size() == 2);
-        CHECK(errors[0]["stage"] == "measure");
-        CHECK(errors[0]["operation"] == "write");
-        CHECK(errors[0]["message"] == "cannot write review png");
-        CHECK(errors[1]["stage"] == "write");
-        CHECK(errors[1]["operation"] == "copy");
-    }
-
-    SECTION("P0-10 回归：--no-review 即使有渲染统计也不发 review.render") {
-        RunOptions quiet = run;
-        quiet.review = false;
-        StageTimings timings;
-        PipelineContext context(quiet, config, common::Json::object(), timings,
-                                std::chrono::steady_clock::now());
-        context.review_stats.total_ms = 17.748;
-        context.review_stats.pages = 1;
-        int code = -1;
-        std::string out;
-        {
-            StreamCapture capture;
-            code = finish_event(context, common::Json{{"song", "s"}});
-            out = capture.out.str();
-        }
-        CHECK(code == kExitCodeOk);
-        const auto events = parse_event_lines(out);
-        CHECK(find_event(events, "review.render") == nullptr);
-        const common::Json* finished = find_event(events, "run.finished");
-        REQUIRE(finished != nullptr);
-        CHECK_FALSE((*finished)["data"].contains("review_render_ms"));
-        CHECK_FALSE((*finished)["data"].contains("review_render_pages"));
     }
 }

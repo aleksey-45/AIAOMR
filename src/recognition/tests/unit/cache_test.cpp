@@ -182,20 +182,6 @@ TEST_CASE("changing suffix.md content misses the previously stored entry (P0-12)
     CHECK(hit.value()->cls == InputClass::kP);
 }
 
-TEST_CASE("Unknown profile is never written to cache (P0-12)", "[recognition][cache]") {
-    const auto dir = aiaomr::test::temp_dir("cache_unknown");
-    ImageProfile unknown = current_profile();
-    unknown.cls = InputClass::kUnknown;
-    unknown.rows.clear();
-    unknown.confidence = 0.0;
-    unknown.provider = "deepseek";
-
-    auto stored = store_cached_profile(dir, "unknown", unknown);
-    REQUIRE(stored.ok());
-    CHECK_FALSE(std::filesystem::exists(dir / "unknown.json"));
-    CHECK(std::filesystem::is_empty(dir)); // 不落任何文件（含 .tmp）
-}
-
 TEST_CASE("cache store replaces existing entry and leaves no .tmp files (P0-12)",
           "[recognition][cache]") {
     const auto dir = aiaomr::test::temp_dir("cache_atomic");

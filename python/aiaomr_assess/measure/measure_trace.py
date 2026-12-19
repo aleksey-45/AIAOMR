@@ -24,7 +24,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-TRACE_SCHEMA_VERSION = 1
 HEAD_TRACE_NAME = "head_decision_trace.json"
 REST_TRACE_NAME = "rest_decision_trace.json"
 

@@ -1,5 +1,5 @@
-// 印刷小节号：V 浅灰号（页级 cut 掉字）与两位数字粘连（宽连通域被长宽比门槛拒收）
-// 的失败模式回归；同时守住“只放宽灰度/拆粘连，不放宽几何与模板门槛”的防误读。
+// 印刷小节号：局部阈值抬高的浅灰假号（非数字纹理）仍被数字模板门槛拒绝，
+// 守住“只放宽灰度，不放宽几何与模板门槛”的防误读。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -91,42 +91,6 @@ detail::PrintedChain read(const detail::Gray& gray, const detail::SystemCore& sy
 }
 
 }  // namespace
-
-TEST_CASE("printed number: 浅灰号靠局部阈值读出，深灰邻近号不受影响",
-          "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260, kPaper);
-    draw_staff(gray);
-    draw_number(gray, "9", 400, kLightInk);
-    draw_number(gray, "10", 528, kDarkInk);
-    const detail::SystemCore system = make_system();
-    const std::vector<common::Rect> boxes = make_boxes();
-
-    // 浅灰 9 不在页级 cut 的 mask 里，读 0；深灰 10 正常。
-    const detail::PrintedChain baseline = read(gray, system, boxes, skeleton::SkeletonThresholds{});
-    REQUIRE(baseline.boxes.size() == 2);
-    CHECK(baseline.boxes[0].printed == 0);
-    CHECK(baseline.boxes[1].printed == 10);
-
-
-}
-
-TEST_CASE("printed number: 粘连的浅灰两位数字按列墨谷拆开后读出",
-          "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260, kPaper);
-    draw_staff(gray);
-    draw_number(gray, "44", 400, kLightInk, /*gap=*/0);
-    draw_number(gray, "45", 528, kDarkInk);
-    const detail::SystemCore system = make_system();
-    const std::vector<common::Rect> boxes = make_boxes();
-
-    // 两个浅灰 4 在横杠处连成一个宽连通域，长宽比超限被整块拒收。
-    const detail::PrintedChain baseline = read(gray, system, boxes, skeleton::SkeletonThresholds{});
-    REQUIRE(baseline.boxes.size() == 2);
-    CHECK(baseline.boxes[0].printed == 0);
-    CHECK(baseline.boxes[1].printed == 45);
-
-
-}
 
 TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍被模板门槛拒绝",
           "[skeleton][printed]") {

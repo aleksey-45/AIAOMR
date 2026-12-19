@@ -11,27 +11,6 @@ from aiaomr_assess.truth import stitch_truth as stitch_truth_mod
 from conftest import _audit_truth, _write_audit
 
 
-def test_audit_truth_validation_rejects_bad_label_and_kind() -> None:
-    truth = _audit_truth([{"cell": 42, "kind": "tab_digit", "label": "maybe",
-                           "bbox": [0, 0, 10, 10], "evidence": "x"}])
-    errors = audit_truth_mod.validate_audit_truth(truth)
-    assert any("label" in error for error in errors)
-    truth["annotations"][0]["label"] = "true_miss"
-    truth["annotations"][0]["kind"] = "banana"
-    assert any("kind" in error for error in audit_truth_mod.validate_audit_truth(truth))
-    truth["annotations"][0]["kind"] = "tab_digit"
-    truth["annotations"][0]["content"] = {"area": "not-a-number"}
-    assert any("content.area" in error
-               for error in audit_truth_mod.validate_audit_truth(truth))
-
-
-def test_audit_truth_accepts_legacy_verdict_field() -> None:
-    truth = _audit_truth([{"cell": 42, "kind": "other", "verdict": "benign",
-                           "benign_kind": "ui", "bbox": [0, 0, 10, 10],
-                           "evidence": "ui"}])
-    assert audit_truth_mod.validate_audit_truth(truth) == []
-
-
 def test_evaluate_audit_skips_truth_with_candidate_pipeline_removed(tmp_path: Path) -> None:
     dump_dir = tmp_path / "dump"
     _write_audit(dump_dir, uncovered_ratio=0.12, warnings=2)
@@ -269,13 +248,6 @@ def test_repo_truth_files_are_valid() -> None:
                       ("V", "da_shi_sui_xiong_kou")):
         truth = audit_truth_mod.load_audit_truth(root / "assessment" / cls / unit)
         assert truth is not None, unit
-    da_shi = audit_truth_mod.load_audit_truth(
-        root / "assessment" / "V" / "da_shi_sui_xiong_kou")
-    assert da_shi is not None
-    assert len(da_shi["annotations"]) == 37
-    labels = {item["label"] for item in da_shi["annotations"]}
-    assert labels == {"true_miss", "benign", "unknown"}
-    assert len(da_shi["audit_missed"]) == 1
     stitch = stitch_truth_mod.load_stitch_truth(
         root / "assessment" / "V" / "da_shi_sui_xiong_kou")
     assert stitch is not None

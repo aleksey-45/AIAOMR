@@ -188,71 +188,16 @@ def expected_cells(expected: dict[str, Any]) -> list[dict[str, Any]]:
     return list(expected.get("cells") or [])
 
 
-def scope_display_cells(expected: dict[str, Any]) -> int:
-    return int((expected.get("truth_scope") or {}).get("display_cells", 0))
-
-
-def expected_expanded_sum(expected: dict[str, Any]) -> int:
-    return int((expected.get("truth_scope") or {}).get("sum_multi_rest", 0))
-
-
-def expected_note_count(expected: dict[str, Any]) -> int:
-    return int((expected.get("truth_scope") or {}).get("note_count", 0))
-
-
-def expected_ticks_per_beat(expected: dict[str, Any]) -> int:
-    return int(expected.get("ticks_per_beat", measure_truth_loader.TICKS_PER_BEAT))
-
-
 def record_only(expected: dict[str, Any]) -> bool:
     return bool(expected.get("record_only"))
-
-
-def expected_note_set(expected: dict[str, Any]) -> set[tuple[int, int, int, int]]:
-    """(cell_index, tick, string, fret)：note_f1 的匹配键。"""
-    notes: set[tuple[int, int, int, int]] = set()
-    for cell in expected_cells(expected):
-        cell_index = int(cell.get("index", 0))
-        for beat in cell.get("beats") or []:
-            tick = int(beat.get("tick", 0))
-            for note in beat.get("notes") or []:
-                notes.add((cell_index, tick, int(note.get("string", 0)),
-                           int(note.get("fret", 0))))
-    return notes
-
-
-def expected_onset_set(expected: dict[str, Any]) -> set[tuple[int, int]]:
-    """(cell_index, tick)：onset_f1 的匹配键（忽略时值/弦/品）。"""
-    onsets: set[tuple[int, int]] = set()
-    for cell in expected_cells(expected):
-        cell_index = int(cell.get("index", 0))
-        for beat in cell.get("beats") or []:
-            onsets.add((cell_index, int(beat.get("tick", 0))))
-    return onsets
-
-
-def expected_bar_ticks(expected: dict[str, Any]) -> dict[int, int]:
-    bars: dict[int, int] = {}
-    for cell in expected_cells(expected):
-        if int(cell.get("multi_rest_count", 1)) > 1:
-            continue
-        bars[int(cell.get("index", 0))] = int(cell.get("bar_ticks", 0))
-    return bars
 
 
 __all__ = [
     "LAYER",
     "MeasureExpectedError",
-    "expected_bar_ticks",
     "expected_cells",
-    "expected_expanded_sum",
     "expected_measure_path",
-    "expected_note_count",
-    "expected_note_set",
-    "expected_onset_set",
-    "expected_ticks_per_beat",
     "load_measure_expected",
     "record_only",
-    "scope_display_cells",
     "validate_measure_expected",
 ]

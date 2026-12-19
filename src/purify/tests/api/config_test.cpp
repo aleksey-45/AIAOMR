@@ -52,13 +52,6 @@ TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
     REQUIRE_FALSE(options.value().restack);
 }
 
-TEST_CASE("load_options purify accepts legacy flat keys", "[purify][config]") {
-    const Json config = Json::parse(R"({"purify": {"min_deskew_deg": 0.8}})");
-    auto options = aiaomr::purify::load_options(config);
-    REQUIRE(options.ok());
-    REQUIRE(options.value().min_deskew_deg == Catch::Approx(0.8));
-}
-
 TEST_CASE("load_options purify rejects wrong types", "[purify][config]") {
     const Json config =
         Json::parse(R"({"purify": {"clean": {"content_margin": "wide"}}})");

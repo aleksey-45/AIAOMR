@@ -42,22 +42,6 @@ class TruthSource:
     endings: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "path": self.path,
-            "gp5_measures": self.gp5_measures,
-            "tempo": self.tempo,
-            "string_count": self.string_count,
-            "tuning_midi": list(self.tuning_midi),
-            "empty_runs": [dict(run) for run in self.empty_runs],
-            "empty_measures": list(self.empty_measures),
-            "time_signatures": [dict(ts) for ts in self.time_signatures],
-            "key_changes": [dict(key) for key in self.key_changes],
-            "repeats": [dict(mark) for mark in self.repeats],
-            "endings": [dict(mark) for mark in self.endings],
-            "notes": list(self.notes),
-        }
-
 
 _CACHE: dict[tuple[str, int, int], TruthSource] = {}
 

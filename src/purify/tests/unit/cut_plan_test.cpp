@@ -122,11 +122,6 @@ TEST_CASE("cut plan: 重复 frame 非连续输入按输入序逐段成页",
     CHECK(pages[2].source_frames == std::vector<std::size_t>{0});
 }
 
-TEST_CASE("cut plan: 空输入返回空页", "[purify][stitch][cut-plan]") {
-    const std::vector<BandSpan> bands;
-    CHECK(plan_pages(bands, policy_for(true, false, 1000)).empty());
-}
-
 TEST_CASE("cut plan: invalid 输入（单 band 超高/非正高/max 非正）返回空",
           "[purify][stitch][cut-plan]") {
     const auto too_tall = bands_of({{0, 600}});

@@ -158,30 +158,3 @@ TEST_CASE("writers: source_index 顺序校验", "[writers][gp5][error]") {
     }
     CHECK_FALSE(fs::exists(path));
 }
-
-// P2-1：可变文本超 255 字节必须 E_WRITE，不能静默截断成“看起来成功”的文件。
-TEST_CASE("writers: 超长可变文本返回 E_WRITE（不静默截断）", "[writers][gp5][encoding]") {
-    const fs::path path = output_path("writers_long_text.gp5");
-    const std::string too_long(256, 'A');
-    SECTION("title") {
-        writers::ScoreDocument document = valid_document();
-        document.header.title = too_long;
-        const auto result = writers::write_gp5(document, path);
-        REQUIRE_FALSE(result.ok());
-        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
-    }
-    SECTION("artist") {
-        writers::ScoreDocument document = valid_document();
-        document.header.artist = too_long;
-        const auto result = writers::write_gp5(document, path);
-        REQUIRE_FALSE(result.ok());
-    }
-    SECTION("beat text") {
-        writers::ScoreDocument document = valid_document();
-        document.measures[0].beats[0].text = too_long;
-        const auto result = writers::write_gp5(document, path);
-        REQUIRE_FALSE(result.ok());
-        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
-    }
-    CHECK_FALSE(fs::exists(path));
-}

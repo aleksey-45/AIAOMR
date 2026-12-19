@@ -257,15 +257,6 @@ def _note_y(bar: dict, note: dict, staff_lines: list[float], clef: str) -> float
     return bottom - step * spacing / 2.0
 
 
-def _bar_positions(bar: dict, system_lines: list[float],
-                   clef: str = DEFAULT_CLEF) -> list[tuple[float, bool]]:
-    return [
-        (_note_y(bar, note, system_lines, clef), bool(note["hollow"]))
-        for beat in bar["beats"]
-        for note in beat["notes"]
-    ]
-
-
 def _staff_rows(system: dict) -> list[dict]:
     return [row for row in system.get("rows") or [] if row.get("kind") == "staff"]
 
@@ -288,25 +279,6 @@ def _expected_positions(bar: dict, staff_rows: list[dict], fallback_lines: list[
             clef = str(row.get("clef") or DEFAULT_CLEF)
             expected.append((_note_y(bar, note, lines, clef), bool(note["hollow"]), index))
     return expected
-
-
-def _staff_row_box(measure: dict, staff_lines: list[float]) -> tuple[float, float] | None:
-    """挑与本小节 staff 线位最接近的 MeasureRow，返回其页面 y 范围（无则 None）。"""
-    best: tuple[float, float] | None = None
-    best_error: float | None = None
-    for row in measure.get("rows") or []:
-        if row.get("kind") != "staff" or not row.get("lines") or not row.get("box"):
-            continue
-        offset = float(row["box"][1])
-        absolute = [offset + float(line) for line in row["lines"]]
-        if len(absolute) != len(staff_lines):
-            error = abs(absolute[0] - float(staff_lines[0])) if absolute else float("inf")
-        else:
-            error = sum(abs(a - float(b)) for a, b in zip(absolute, staff_lines))
-        if best_error is None or error < best_error:
-            best_error = error
-            best = (offset, float(row["box"][3]))
-    return best
 
 
 def _crop_head_coverage(truth: dict, systems: dict[int, dict], measures: dict[int, dict],

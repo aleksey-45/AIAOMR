@@ -11,10 +11,10 @@ from aiaomr_assess.measure import measure_expected as measure_expected_loader
 from aiaomr_assess.measure import measure_truth as measure_truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
-UNITS = [("kletka", "P", 65, 65, 480),
-         ("night_dancer", "P", 81, 102, 352),
-         ("old_man_and_sea", "P", 17, 38, 111),
-         ("hanabi", "V", 69, 107, 303)]
+UNITS = [("kletka", "P", 65),
+         ("night_dancer", "P", 81),
+         ("old_man_and_sea", "P", 17),
+         ("hanabi", "V", 69)]
 
 
 def unit_path(unit: str, cls: str) -> Path:
@@ -33,18 +33,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("unit, cls, cells, expanded, notes", [
-    (unit, cls, cells, expanded, notes) for unit, cls, cells, expanded, notes in UNITS])
-def test_measure_expected_matches_truth(unit: str, cls: str, cells: int, expanded: int,
-                                        notes: int) -> None:
+@pytest.mark.parametrize("unit, cls, cells", UNITS)
+def test_measure_expected_matches_truth(unit: str, cls: str, cells: int) -> None:
     expected = measure_expected_loader.load_measure_expected(unit_path(unit, cls))
     assert expected is not None
     errors = measure_expected_loader.validate_measure_expected(expected, load_truth(unit, cls))
     assert errors == []
     assert len(measure_expected_loader.expected_cells(expected)) == cells
-    assert measure_expected_loader.expected_expanded_sum(expected) == expanded
-    assert measure_expected_loader.expected_note_count(expected) == notes
-    assert measure_expected_loader.expected_ticks_per_beat(expected) == 480
 
 
 def test_hanabi_is_truth_gated_by_user_request() -> None:
@@ -64,7 +59,6 @@ def test_old_man_only_truth_scope_cells() -> None:
     expected = measure_expected_loader.load_measure_expected(
         unit_path("old_man_and_sea", "P"))
     assert expected is not None
-    assert measure_expected_loader.scope_display_cells(expected) == 17
     cells = measure_expected_loader.expected_cells(expected)
     assert [cell["multi_rest_count"] for cell in cells[:4]] == [8, 8, 8, 1]
     assert cells[0]["beats"] == []

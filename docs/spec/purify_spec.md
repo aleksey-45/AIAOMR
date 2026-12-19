@@ -715,12 +715,12 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
   - C++：均从 HEAD `build/ninja` 对象手工重链 probe（未跑 ninja）；purify tests **126 cases
     / 1670 assertions 全过**（含新增 4 例）；measure tests 148 cases/1699 assertions 全过
     （measure 代码未改，用 HEAD exe）；pytest **493 passed/5 skipped/4 failed**，失败全在
-    `tools/tests/test_calibration_registry.py`（本任务注释样本引用 purify 27→28、constexpr
+  当时的 `tools/tests/test_calibration_registry.py`（已于 2026-12-19 删除；本任务注释样本引用 purify 27→28、constexpr
     行号 254→255 漂移；`tools/calibration*` 不在 scope，由 root `--build` 重建）。
   - 静态：`check_layers`（default+strict）、`check_format`、`check_spec_counts`、
     `check_config_defaults --quiet`、`check_px_thresholds --strict`（76/76，legacy 61/61）、
     `git diff --check` 全过；`cl /W4`（手工 probe 编译）0 warning。
-- 测试：`purify_v_rotation_test.cpp` 新增 raw-deskew 用例（warning 文案 `before cleaning`、
+- 测试：`purify_v_rotation_test.cpp`（已于 2026-12-19 删除）新增 raw-deskew 用例（warning 文案 `before cleaning`、
   13 systems、页顶 printed 带墨迹相对基线绊线）；`border_artifacts_test.cpp` 新增孔洞填充用例；
   新 `deskew_in_place_test.cpp`（同尺寸/白角/输入不变/非法图）。
 - 阈值/px：无新增判定阈值/新参数；沿用 `kSolidRunMinPageFraction`（0.10×长边）、既有

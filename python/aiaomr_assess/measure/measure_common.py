@@ -18,27 +18,6 @@ STATUS_PENDING = "pending"
 STATUS_RECORD = "record"   # 非门指标（gate=false）：只记录，不进 pass/fail 汇总
 
 
-STATUS_ERROR = "error"
-
-
-GATE_METRICS = (
-    "tab_note_f1",
-    "tab_slide_notes",
-    "fabrication",
-    "measure_coverage",
-    "crop_ok",
-    "deterministic",
-    "fatal_free",
-)
-
-
-RECORD_METRICS = ("tab_tie_notes", "tab_column_order_ok", "abstain_rate", "columns", "notes",
-                  "out_of_scope_notes",
-                  "rest_glyph_f1", "rest_cell_exact", "rest_fabrication",
-                  "whole_half_confusion", "rest_tab_clear", "rest_coverage",
-                  "rest_abstain_rate", "rests")
-
-
 DEFAULT_THRESHOLDS: dict[str, Any] = {
     "tab_note_f1": 0.95,
     "fabrication": 0,
