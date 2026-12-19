@@ -213,7 +213,7 @@ Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；否则保留并记�
 5. **max_layers 边界**：补 `max_layers>3` 与负值（按 0）的最小行为验证。
 6. 每项：A/B、C++/pytest/health/门禁、计数/生成器/文档、reviewer 复核、提交推送。
 
-### Wave 4 已落地（2026-12-19，A/B 进行中）
+### Wave 4 提交时点记录（2026-12-19；W4-B 最终结果见下）
 
 - **W4-A**：`Beams::orphan_tol_deg{0.25}` 显式化；pair.cpp 不再硬编码 0.25；C4 以几何推导登记
   （`measure.staff.beam`）。
@@ -226,8 +226,7 @@ Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；否则保留并记�
 - A/B：10 单元 5 个 staff/measure JSON 50/50 逐字节一致；C++ 222 cases / 13,964 assertions
   全过；C4 421（raw cal 2/comment 19/uncal 400，derived 17；freeze 预算 uncal 383 /
   unmeasured 402 / owner/selection 401）；exemptions 307；docs 140 行号。
-- **W4-B**（coverage 三门、thickness_min_ratio、pair/adaptive 双源消融）由 ab-owner 生成变体，
-  lead 串行构建/对比；结果待补。
+- **W4-B**（coverage 三门、thickness_min_ratio、pair/adaptive 双源消融）结果见下节。
 
 ### Wave 4-B 结果（coverage / thickness_min_ratio / adaptive 双源）
 

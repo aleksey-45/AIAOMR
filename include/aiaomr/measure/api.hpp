@@ -442,8 +442,8 @@ struct StaffSymbolOptions {
         // 0.5×中位间距（至少 2px）。
         double min_layer_width_deg{0.15};
         double thickness_layer_tolerance{0.20}; // 层归属：偏离该 stem 中位厚度的比例上限
-        // 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 2026-12-19
-        // 消融中无边际贡献，已删）
+        // 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 10 个 dev 单元 3583 band 中
+        // 无边际贡献，已删）。
         double min_ink_coverage{0.80};
         bool operator==(const Beams&) const = default;
     } beams;
