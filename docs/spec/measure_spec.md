@@ -189,6 +189,25 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 - **括号带**：统一包络，高 `0.80–1.60 × spacing`、宽 ≤`0.35 × spacing`，并要求无贯穿全高的
   竖笔（见 §3.1.1；常量在 `tab_shapes.cpp`）。P/V 不按 class 分叉。
 
+### 3.2.1 模板存储与匹配内核（当前不统一）
+
+- **TAB 数字/闷音**：冻结软模板，16×24、6bit hex（768 字符/张），0–9 每类 3 个 +
+  X 3 个，共 33 张；`tab_glyphs.cpp` 的 `GlyphClassifier` 做归一化 + L2 + cosine。
+  数据在 [tab_glyph_templates.cpp](../../src/measure/tab/tab_glyph_templates.cpp)。
+- **staff 符头**：不存位图；`head_templates.cpp::templates_for_deg` 按 deg 从
+  `(a, e, angle, ring_ratio)` 现场生成椭圆/椭圆环图与权重图（16 模板，compact 8），
+  用加权 ZNCC 匹配；见 [head_templates.hpp](../../src/measure/staff/head/head_templates.hpp)。
+- **rest**：冻结 ASCII 二值行（`#`/`.`），只有 quarter 18×51、eighth 17×28 两张基础模板，
+  按 `deg / 17` 重采样；十六/三十二分由八分模板的额外钩扫描派生，不单独存模板。
+- **accidental**：冻结 ASCII 二值行（sharp/flat/natural 三张），按候选框重采样。
+- rest 与 accidental 共用 `template_match` 的 1px 容差
+  coverage/precision/score（F1）内核；文件为
+  [rest_template_data.inc](../../src/measure/staff/rest/rest_template_data.inc)、
+  [accidental_template_data.inc](../../src/measure/staff/marks/accidental_template_data.inc)。
+
+三者只在“模板都编译进源码、没有外部模板文件”这一点一致；存储格式和匹配算法各自独立，
+新增模板必须沿用对应子域格式，不能混用。
+
 ### 3.3 列归一
 
 - 同列判定：块中心 `|Δx| ≤ columns.chord_gap_deg × spacing`；否则新列。
