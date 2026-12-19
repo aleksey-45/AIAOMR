@@ -117,19 +117,26 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
 
 ### 1.5 小节层（measure）
 
-- 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁/符尾/附点），
-  writers 用这些符号推导真实时值、对齐 TAB 列；音高优先来自 TAB，TAB 缺列时用 staff
-  谱面音高（谱号+调号+临时记号）换算弦/品；简谱暂不做。
-- 全部机械读谱；AI 审核保留为 `ReadOptions.enable_ai_review=false`（默认跳过）。
-- TAB 内部步骤：数字块扫描 → 字形分类 → 弦号分配 → 逐拍时值/休止 → 连音与证据。
-- 输出逐拍时值/休止、弦号、品位、连音与证据；判不准给 `Abstain{reason}`，不补音。
-- 只接收 `MeasureCrop` + `MeasureContext`，不接触整页图或全局结构。
-- 多行小节按 `crop.rows` 逐行读：staff 行由 staff 子阶段逐行读符头/符干/横梁后合并，休止由 `read_rests` 单独读；tab 行读数字；
-  没有 tab 行时整格 `Abstain{no_tab_row}`，不报错。
-- 关键行为（P0 已落地）：0/1 条 TAB 线 → Error `missing_tab_lines`；闷音 X 走分类评分门控（单候选、
-  非括号、X 领先最佳数字 ≥0.10）；附点填充率用连通域真实墨面积 ≥0.45；多行 `keep=false` 按
-  `row.local_box` 现裁；audit 只把 accepted evidence 当已解释墨迹（拒绝/诊断不进 mask，加线 mask
-  仍 TODO），并统一换算到 `crop.image` 帧一次。
+- 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁/符尾/连线/临时记号/附点），
+  writers 用这些符号推导真实时值、对齐 TAB 列；音高优先来自 TAB，TAB 缺列时用 staff 谱面音高
+  （谱号+调号+临时记号）换算弦/品；简谱暂不做。全部机械读谱；AI 审核默认关闭
+  （当前 measure 读取路径不调用 AI/网络）。
+- **TAB 读取只输出机械读数，不输出时值/Beat/小节自洽**：数字块扫描 → 字形分类 → 弦号/品位 →
+  滑音斜线 → 按 x 分列 → 证据。`MeasureData.time_*` 只是 skeleton 拍号透传；时值、Beat、拍号
+  自洽、TAB↔staff 对齐全部由 writers 装配层完成。TAB 判不准给 `Abstain{reason}`/原因码，不补音、不猜。
+- 输入契约（A12-2）：四个 reader 只收 `skeleton::MeasureInput`；阶段入口
+  `read_measure_cells`/`read_staff_cells` 在层内投影 `MeasureInput`/`MeasureNeighbor`；不读整页图
+  或页面/全局结构。
+- 输出：TAB 为 `TabColumn`/`TabNote`（弦号/品位/tied/mute/slide_in/slide_out）+ `Evidence`；
+  staff 为 `StaffSymbols`（符头/符干/横梁/符尾/连线/滑音/临时记号/附点）；休止为 `RestData`。
+  `MeasureData.columns` 为空表示本格没有 TAB 数字，不是 abstain。
+- 多行小节按 `rows` 逐行读：staff 行由 staff 子阶段逐行读后合并；休止由 `read_rests` 在 TAB 之后
+  单独读（需 TAB 结果做 `tab_clear`、需 `StaffSymbols` 否决与符头/符干重叠的候选）；TAB 行读数字。
+  没有 TAB 行（`meta.string_count <= 0`）时 `columns=[]` + `tab_row_missing` warning，不是
+  abstain；多小节休止格跳过 TAB/staff/rests 读取。audit 只读，仅在 dump/review 路径执行。
+- 关键行为（P0 已落地）：0/1 条 TAB 线 → Error `missing_tab_lines`；TAB 线数与 meta 弦数不一致 →
+  `Abstain{tab_strings_mismatch}`；整格不可扫 → `Abstain` + warning；单候选判不准只进 evidence
+  reason；audit 只把 accepted evidence 当已解释墨迹，并统一换算到 `crop.image` 帧一次。
 
 ### 1.6 输出层（writers）
 
@@ -211,8 +218,10 @@ assessment/{P,V,S}/<song_ascii>/
 enum class InputClass { P, V, S, Unknown };
 struct ImageProfile { InputClass cls; Instrument inst; int strings; std::vector<RowKind> rows; double confidence; };
 struct SkeletonResult { ScoreMeta meta; std::vector<MeasureCrop> measures; };
-struct MeasureData { int index; std::vector<Beat> beats; std::vector<Evidence> evidence;
-                     std::optional<Abstain> abstain; };
+struct MeasureData { int index; int time_beats{0}; int time_beat_type{0};
+                     std::vector<TabColumn> columns; std::vector<Evidence> evidence;
+                     std::optional<Abstain> abstain; std::vector<Warning> warnings; };
+                     // TAB 事实，不含 Beat/时值；Beat 由 writers 的 assemble_layout 从 staff 符号推导
 struct ScoreDocument { ScoreHeader header; std::vector<Measure> measures; };
                                    // Measure=展开后的物理小节（Beat 列表），装配阶段产出
 
@@ -221,12 +230,14 @@ PurifiedSet purify(const Image&, const ImageProfile&, const PurifyOptions&);
 Result<void> purify_append(PurifiedSet&, const Image&, const ImageProfile&, const PurifyOptions&);
                                   // 流式（仅 P）：逐页累加；CLI 边解码边净化，随即释放原图
 SkeletonResult build_skeleton(const PurifiedSet&, const SkeletonOptions&);
-MeasureData read_measure(const MeasureCrop&, const MeasureContext&, const ReadOptions&);
+Result<MeasureData> read_measure(const MeasureInput&, const MeasureContext&, const ReadOptions&);
 struct WriteOptions { bool strict; };  // strict=有损即 E_WRITE，不落盘
 Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&,
                               const WriteOptions& = {});
 Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
-                                     const WriterMetadata&);  // 非 beat 半部；子集外内容进 lossy_reasons
+                                     const WriterMetadata&,
+                                     const std::vector<StaffSymbols>& staff_symbols = {});
+                                     // 推导 Beat/时值/对齐；子集外内容进 lossy_reasons
 ```
 
 约定：

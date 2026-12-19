@@ -1,16 +1,17 @@
 # measure 实现规范（measure spec，TAB-only 阶段）
 
-> 状态：Draft v0.2（2026-11-17）。范围调整：**先只做 TAB 读谱**；节奏（时值/Beat/小节自洽）
-> 暂停，等待重新设计（见 [measure_plan](../archive/plan/20261117measure_plan.md) §11）。
+> 状态：TAB-only 已实现（初稿 2026-11-17；2026-12-19 文档校正）。**TAB 读取只输出机械列事实，
+> 不产出时值/Beat/小节自洽；时值/Beat/对齐由 writers 从 staff 符号推导。**
 > 上级设计见 [outline.md §1.5](../architecture/outline.md)；本文是编码依据。
 
 ## 0. 范围
 
 - 输入：一个小节的显式投影 `skeleton::MeasureInput`（A4；A12-2 起四个 reader 只收它）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
 - 输出：该显示格的 TAB 事实——按 x 从左到右的列，每列是同时发声的音（弦号/品位/连音/闷音）。
-- 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些属后续 rhythm 重设计/M4）。
-- 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由 `video_scale`（成像域/模板，几何判据已统一）
-  和裁片尺度决定；V 不承诺准确率，只保证不崩、有可复核证据。
+  `MeasureData` 不含 Beat/时值字段；`time_beats/time_beat_type` 只透传 skeleton 拍号。
+- 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些归 writers 装配层）。
+- 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由成像域/模板和裁片
+  尺度决定；V 不承诺准确率，只保证不崩、有可复核证据。
 
 ## 1. 输入契约（层间边界，A12-2）
 
@@ -38,7 +39,7 @@ tab_box`）；measure 生产代码不得 include/读取 `skeleton::MeasureCrop`�
 `read_measure_cells`/`read_staff_cells`（`api/cells.cpp`）内的 `skeleton::measure_crop_input`；
 相邻对由 `skeleton::measure_neighbor` 投影成 `MeasureNeighbor` 显式传入
 `complete_cross_measure_connectors(crops, neighbors, symbols)`。该契约由
-`tools/check_layers.py`（静态扫描）与 measure seam 测试（`src/measure/tests/seam`）双重约束。
+`tools/check_layers.py`（静态扫描）约束；旧 measure seam 测试已随 2026-12-19 测试清理删除。
 多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `image`），不读 `box`。
 子图帧与多行：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应 `*_local_box` 从
 `image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
@@ -93,14 +94,14 @@ struct MeasureData { int index; int time_beats{0}; int time_beat_type{0};
                      std::vector<TabColumn> columns;
                      std::vector<Evidence> evidence; std::optional<Abstain> abstain;
                      std::vector<Warning> warnings; };
-struct MeasureContext { int strings; bool video_scale{false};
-                        int time_beats{0}; int time_beat_type{0}; };
+struct MeasureContext { int strings; int time_beats{0}; int time_beat_type{0}; };
 ```
 
 - 拍号排除区：`read_rests`/`read_staff_symbols` 先按 `crop.glyph_exclusions` 把对应像素从二值/浮点
   墨图中抹掉（多 staff 行时换算到行裁片坐标）；休止候选框与排除区相交时记
   `rest_timesig_glyph` evidence 并跳过，避免系统内拍号数字被当休止/符头。
-- `time_*` 只透传（dump 出 `"time"`，供 M4 时值/写谱）；不参与 TAB 读数。
+- `time_*` 只透传（dump 出 `"time"`，供 writers 时值/写谱）；不参与 TAB 读数；
+  TAB 读取本身不产生 Beat/时值。
 
 - `columns` 按 `x_ratio` 升序；同列 `notes` 按弦号排序；空 `columns` = 该格没有 TAB 数字
   （休止/多小节休止格），**不是** abstain。
@@ -185,18 +186,18 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
      从 6/8 模板统计"6 有墨且 8 无墨"/"8 有墨且 6 无墨"像素集；8 没有 5 的顶横杠特征，**不做
      `top_bar` 回退**，覆盖率不可判时保持拒收（不猜）。
   不新增阈值、不改 `accept_min`/`margin_min`。其它数字类**不做**额外防混淆（只做 5/6 与 6/8）。
-- **V 括号带**：括号高 `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`；P 为
-  `0.85–1.60 / ≤0.35`（见 §3.1.1 的 imaging 包络）。两套常量在 `tab_shapes.cpp`。
+- **括号带**：统一包络，高 `0.80–1.60 × spacing`、宽 ≤`0.35 × spacing`，并要求无贯穿全高的
+  竖笔（见 §3.1.1；常量在 `tab_shapes.cpp`）。P/V 不按 class 分叉。
 
 ### 3.3 列归一
 
 - 同列判定：块中心 `|Δx| ≤ columns.chord_gap_deg × spacing`；否则新列。
 - 列顺序按中心 x 升序；`x_ratio` 由 TAB 读取裁片宽归一（不随页面缩放变化）。
 
-### 3.4 V 视频尺度（video_scale=true，M3 后只保留成像域差异）
+### 3.4 V 视频尺度（M3 后只保留成像域差异）
 
-P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）；括号因 P/V 成像形态差异
-暂按 `video_scale` 选括号包络（§3.1.1）。`video_scale=true` 还影响分类器模板与局部灰度：
+P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）；括号也统一一套包络
+（§3.1.1 / `tab_shapes.cpp`），不再按 class 切换。V 的成像差异只影响分类器模板与局部灰度：
 
 - **字形模板**：V 不再持有专用模板（原 V 软模板已删除）；与 P 共用 §3.2 的模板（每数字 3 个：
   1 中心 + 2 特殊，候选池含 gallery）。gallery 与 V 同为 GP8 刻印，补上 V 的 0/4/9；V 若出现

@@ -187,6 +187,10 @@ include 白名单（check_layers 强制；DAG）：
 
 ### 3.6 非职责（measure 全层/各模块）
 
+- **TAB 读取不产 Beat/时值/小节自洽**：`read_measure` 只输出 `TabColumn`/`TabNote`（弦号/品位/
+  tied/mute/slide）与 `Evidence`；`MeasureData.time_*` 只是 skeleton 拍号透传。时值/Beat/
+  TAB↔staff 对齐由 writers 的 `assemble_layout` 从 `StaffSymbols`/`RestData` 推导；休止读取和
+  TAB 读取是两路独立结果（`RestData` 单独产出，只在 `read_rests` 内消费 TAB 做 `tab_clear`）。
 - 不判时值/Beat/小节自洽、不做 TAB↔staff 对齐、不展开多小节休止、不写 `ScoreDocument`/GP5（writers）。
 - 不读整页图、不重算页面/系统/小节布局、不切小节、不读 header/printed；这些归 skeleton。
 - 不在检测中改阈值/加样本特判；阈值只来自 options/默认值（config 只读参数，不决定判定）。
