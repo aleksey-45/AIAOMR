@@ -92,37 +92,3 @@ TEST_CASE("cli write: strict 有损文档 exit 非 0 且不落盘", "[cli][write
     CHECK(exit_code == aiaomr::cli::kExitCodeWriteOrTool);
     CHECK_FALSE(fs::exists(out));
 }
-
-TEST_CASE("cli write: strict 完整文档 exit 0", "[cli][write_command][strict]") {
-    ScratchDir dir("cli_write_stage_strict_ok_tmp");
-    const fs::path score_doc = dir / "score_doc.json";
-    const fs::path out = dir / "strict_ok.gp5";
-    REQUIRE(write_score_document(score_doc, complete_document()));
-    const int exit_code = aiaomr::cli::write_command(score_doc.string(), out, {}, 1, false, true);
-    CHECK(exit_code == 0);
-    CHECK(fs::exists(out));
-}
-
-TEST_CASE("cli write stage: writer metadata 透传到 ScoreDocument", "[cli][write_stage]") {
-    ScratchDir dir("cli_write_stage_meta_tmp");
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1)};
-    writers::WriterMetadata metadata = make_metadata("Song", "Artist", 4);
-    metadata.tabber = "Tabber";
-    metadata.tempo = 96;
-    metadata.tuning = {28, 33, 38, 43};
-    metadata.fret_count = 22;
-    metadata.clef_transpose = -12;
-    const fs::path out = dir / "meta.gp5";
-
-    const auto staged =
-        aiaomr::cli::write_score(skeleton, make_measures({1}), metadata, out, false);
-    REQUIRE(staged.ok());
-    const writers::ScoreHeader& header = staged.value().layout.document.header;
-    CHECK(header.title == "Song");
-    CHECK(header.artist == "Artist");
-    CHECK(header.tabber == "Tabber");
-    CHECK(header.tempo == 96);
-    CHECK(header.tuning == std::vector<int>{28, 33, 38, 43});
-    CHECK(header.fret_count == 22);
-}

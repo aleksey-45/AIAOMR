@@ -64,25 +64,3 @@ TEST_CASE("parse_response maps malformed input to E_VLM_SCHEMA", "[recognition][
         REQUIRE(parsed.error().code == schema);
     }
 }
-
-TEST_CASE("parse_response accepts eight rows and warns on adjacent duplicates",
-          "[recognition][parse]") {
-    auto eight = parse_response(
-        "{\"class\":\"P\",\"rows\":[\"staff\",\"tab\",\"staff\",\"tab\",\"number\","
-        "\"staff\",\"tab\",\"number\"]}");
-    REQUIRE(eight.ok());
-    REQUIRE(eight.value().rows.size() == 8);
-    REQUIRE(eight.value().rows[4] == RowKind::kNumber);
-
-    auto duplicate = parse_response("{\"class\":\"P\",\"rows\":[\"staff\",\"staff\",\"tab\"]}");
-    REQUIRE(duplicate.ok());
-    REQUIRE(duplicate.value().rows.size() == 3);
-    REQUIRE(duplicate.value().warnings.size() == 1);
-    REQUIRE(duplicate.value().warnings[0].find("adjacent duplicate") != std::string::npos);
-    REQUIRE(duplicate.value().warnings[0].find("staff") != std::string::npos);
-
-    auto non_adjacent =
-        parse_response("{\"class\":\"P\",\"rows\":[\"staff\",\"tab\",\"staff\"]}");
-    REQUIRE(non_adjacent.ok());
-    REQUIRE(non_adjacent.value().warnings.empty());
-}

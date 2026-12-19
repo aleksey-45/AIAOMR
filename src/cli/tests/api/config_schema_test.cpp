@@ -124,39 +124,6 @@ TEST_CASE("A6 config: CLI validate_config 与各层 loader 错误语义一致") 
     CHECK(cli_measure.error().message == layer_measure.error().message);
 }
 
-TEST_CASE("A6 config: 合法键（含旧扁平键/rests.types）被 CLI 与层共同接受") {
-    SECTION("旧扁平 purify 键") {
-        const common::Json config = common::Json::parse(R"({"purify": {"min_deskew_deg": 0.8}})");
-        CHECK(cli::validate_config(config).ok());
-        CHECK(aiaomr::purify::load_options(config).ok());
-    }
-    SECTION("旧扁平 skeleton 键（整份 configs/skeleton.toml 展平）") {
-        auto loaded = common::load_config(repo_configs() / "skeleton.toml");
-        REQUIRE(loaded.ok());
-        common::Json flat = common::Json::object();
-        for (const auto& [key, value] : loaded.value()["skeleton"].items()) {
-            if (value.is_object()) {
-                for (const auto& [inner_key, inner_value] : value.items()) {
-                    flat[inner_key] = inner_value;
-                }
-            } else {
-                flat[key] = value;
-            }
-        }
-        const common::Json config = {{"skeleton", flat}};
-        CHECK(cli::validate_config(config).ok());
-        const auto options = aiaomr::skeleton::load_options(config);
-        REQUIRE(options.ok());
-        CHECK(options.value() == aiaomr::skeleton::SkeletonOptions{});
-    }
-    SECTION("measure.rests.types.<kind>") {
-        const common::Json config = common::Json::parse(
-            R"({"measure": {"rests": {"types": {"whole": {"fill_min": 0.5}}}}})");
-        CHECK(cli::validate_config(config).ok());
-        CHECK(aiaomr::measure::load_rest_options(config).ok());
-    }
-}
-
 TEST_CASE("A6 config: 仓库 configs 每个标量键都被层校验器覆盖（坏类型必报错）") {
     auto merged = cli::load_merged_config_from(repo_configs(), {});
     REQUIRE(merged.ok());
@@ -173,29 +140,5 @@ TEST_CASE("A6 config: 仓库 configs 每个标量键都被层校验器覆盖（�
         REQUIRE_FALSE(valid.ok());
         CHECK(valid.error().code == common::ErrorCode::kConfigError);
         CHECK(valid.error().message.find(path) != std::string::npos);
-    }
-}
-
-TEST_CASE("A6 config: 顶层段/根类型校验") {
-    SECTION("根不是 table") {
-        const common::Json config = common::Json::array();
-        const auto valid = cli::validate_config(config);
-        REQUIRE_FALSE(valid.ok());
-        CHECK(valid.error().code == common::ErrorCode::kConfigError);
-        CHECK(valid.error().message.find("config root") != std::string::npos);
-    }
-    SECTION("未知顶层段") {
-        const common::Json config = common::Json::parse(R"({"writer": {"tempo": 120}})");
-        const auto valid = cli::validate_config(config);
-        REQUIRE_FALSE(valid.ok());
-        CHECK(valid.error().code == common::ErrorCode::kConfigError);
-        CHECK(valid.error().message.find("unknown config section: writer") != std::string::npos);
-    }
-    SECTION("顶层段不是 table") {
-        const common::Json config = common::Json::parse(R"({"purify": 3})");
-        const auto valid = cli::validate_config(config);
-        REQUIRE_FALSE(valid.ok());
-        CHECK(valid.error().code == common::ErrorCode::kConfigError);
-        CHECK(valid.error().message.find("config purify") != std::string::npos);
     }
 }

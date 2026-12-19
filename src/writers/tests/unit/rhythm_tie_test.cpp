@@ -226,34 +226,6 @@ TEST_CASE("writers rhythm: 和弦局部 tie 只延续被连的弦", "[writers][r
     CHECK_FALSE(has_lossy_code(layout.value(), "tie_dropped"));
 }
 
-TEST_CASE("writers rhythm: 无符干符头的 tie 弧也生效", "[writers][rhythm][tie]") {
-    skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
-    // 两个无符干空心符头（全音符），同一音高 33 = A1；弧从 0 连到 1。
-    measure::NoteHead first = head_in_space(40.0f, 3);
-    first.fill = measure::NoteHeadFill::kHollow;
-    measure::NoteHead second = head_in_space(120.0f, 3);
-    second.fill = measure::NoteHeadFill::kHollow;
-    measure::StaffSymbols symbols = make_symbols(1, {first, second}, {}, {tie_arc(0, 1)});
-    measure::MeasureResult measures;
-    measures.cells = {make_cell(1, {})};
-
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
-    REQUIRE(layout.ok());
-    const auto& out = layout.value().document.measures;
-    REQUIRE(out.size() == 1);
-    REQUIRE(out[0].beats.size() == 2);
-    const writers::Note* attack = find_note(out[0].beats[0], 2);
-    const writers::Note* tied = find_note(out[0].beats[1], 2);
-    REQUIRE(attack != nullptr);
-    REQUIRE(tied != nullptr);
-    // 音高 33 落在最低把位：string2 fret0（A 空弦）。
-    CHECK(attack->kind == writers::NoteKind::kNormal);
-    CHECK(attack->fret == 0);
-    CHECK(tied->kind == writers::NoteKind::kTie);
-    CHECK(tied->fret == 0);
-    CHECK_FALSE(has_lossy_code(layout.value(), "tie_dropped"));
-}
-
 TEST_CASE("writers rhythm: 休止后的 tie 不能接休止之前的音", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
     measure::StaffSymbols symbols =
@@ -382,30 +354,5 @@ TEST_CASE("writers rhythm: 下一格首个非休止事件之后不得再接上�
     REQUIRE(late != nullptr);
     // 上一格状态只留给下一格的首个非休止事件；首拍不是 tie，第二拍就不能再接上一格。
     CHECK(late->kind == writers::NoteKind::kNormal);
-    CHECK(has_lossy_code(layout.value(), "tie_dropped"));
-}
-
-TEST_CASE("writers rhythm: 被跳过的格清空 tie 状态", "[writers][rhythm][tie]") {
-    skeleton::SkeletonResult skeleton =
-        make_tie_skeleton({make_crop(1), make_crop(2), make_crop(3)});
-    // 第 2 格既没有 MeasureCell 也没有 StaffSymbols（build_rhythm 跳过）。
-    measure::StaffSymbols first = make_symbols(1, {head_on_line(40.0f, 4)}, {make_stem_of({0})});
-    measure::StaffSymbols third =
-        make_symbols(3, {head_on_line(40.0f, 4)}, {make_stem_of({0})}, {tie_arc(-1, 0)});
-    measure::MeasureResult measures;
-    measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 3)})}),
-                      make_cell(3, {tab_column(0.10f, {tab_note(1, 3, true)})})};
-
-    const auto layout =
-        writers::assemble_layout(skeleton, measures, make_metadata(), {first, third});
-    REQUIRE(layout.ok());
-    const auto& out = layout.value().document.measures;
-    REQUIRE(out.size() == 3);
-    CHECK(out[1].beats.empty());
-    REQUIRE(out[2].beats.size() == 1);
-    const writers::Note* tied = find_note(out[2].beats[0], 1);
-    REQUIRE(tied != nullptr);
-    // 跳过的格清空状态：不能把第 1 格末音当成第 3 格首拍的前驱。
-    CHECK(tied->kind == writers::NoteKind::kNormal);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }

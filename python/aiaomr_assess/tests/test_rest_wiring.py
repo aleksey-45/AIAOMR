@@ -58,14 +58,6 @@ def test_evaluate_measure_autoloads_rests(tmp_path: Path) -> None:
     assert all("rest_" not in line for line in evaluation["failures"])
 
 
-def test_evaluate_measure_without_rests_is_pending_not_failing(tmp_path: Path) -> None:
-    evaluation = _evaluate(tmp_path)
-    assert evaluation["status"] == "pass", evaluation["failures"]
-    rests_info = evaluation["rests"]
-    assert rests_info["dump_present"] is False
-    assert evaluation["metrics"]["rest_glyph_f1"]["observed"] == "pending"
-
-
 def test_bad_rests_json_does_not_crash_evaluate_measure(tmp_path: Path) -> None:
     evaluation = _evaluate(tmp_path, lambda dump_dir: (dump_dir / "rests.json").write_text(
         "{bad json", encoding="utf-8"))

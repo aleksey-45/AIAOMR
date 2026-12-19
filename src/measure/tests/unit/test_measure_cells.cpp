@@ -265,40 +265,6 @@ TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/du
     CHECK(measure::to_json_audits(result).at("summary").at("cells").get<int>() == 1);
 }
 
-TEST_CASE("A2 read_measure_cells: rests 子步骤失败进 failures/warning，不阻断其它子结果",
-          "[measure][cells][failure]") {
-    skeleton::MeasureCrop crop = make_crop(1);
-    // 5 条谱线但不是严格递增 → read_rests 返回 Error；TAB 与 audit 调度不受影响。
-    crop.staff_lines = {10.0f, 20.0f, 20.0f, 40.0f, 50.0f};
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {crop});
-    const std::vector<measure::MeasureCellInput> inputs = {input_of(crop)};
-    const auto read = measure::read_measure_cells(skeleton, inputs, {});
-    REQUIRE(read.ok());
-    const measure::MeasureCell& cell = read.value().cells.front();
-    REQUIRE(cell.measure.has_value());
-    CHECK(cell.measure->abstain.has_value());
-    REQUIRE(cell.rests.has_value());
-    REQUIRE(cell.rests->warnings.size() == 1);
-    CHECK(cell.rests->warnings[0].code == "rest_failed");
-    REQUIRE(cell.failures.size() == 1);
-    CHECK(cell.failures[0].index == 1);
-    CHECK(cell.failures[0].stage == "rests");
-    CHECK(cell.failures[0].code == "E_MEASURE_FAILED");
-    CHECK(cell.failures[0].message.find("staff_lines not strictly increasing") !=
-          std::string::npos);
-    CHECK(cell.audit_state == measure::CellAuditState::kNotRequested);
-    // failures 计数仍是 TAB 整格失败口径；子步骤失败只出现在 cell_failures 列表。
-    const measure::MeasureSummary summary = measure::summarize(read.value());
-    CHECK(summary.cells == 1);
-    CHECK(summary.failures == 0);
-    const common::Json json = measure::to_json(read.value());
-    REQUIRE(json.contains("cell_failures"));
-    REQUIRE(json.at("cell_failures").size() == 1);
-    CHECK(json.at("cell_failures").at(0).at("index").get<int>() == 1);
-    CHECK(json.at("cell_failures").at(0).at("stage") == "rests");
-    CHECK(json.at("cell_failures").at(0).at("code") == "E_MEASURE_FAILED");
-}
-
 TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻断、耗时按格序",
           "[measure][staff][cells]") {
     skeleton::MeasureCrop multi = make_crop(1);

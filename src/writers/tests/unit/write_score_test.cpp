@@ -63,42 +63,6 @@ measure::MeasureResult measures_with_columns(int index, int column_count) {
 
 } // namespace
 
-TEST_CASE("writers write_score: staff_symbols 省略等同空向量且不越界", "[writers][write_score]") {
-    ScratchDir dir("writers_write_score_default_staff_symbols");
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1), make_crop(2)};
-    const measure::MeasureResult measures = make_measures({1, 2});
-    const writers::WriterMetadata metadata = make_metadata("Score");
-
-    const auto omitted = writers::assemble_layout(skeleton, measures, metadata);
-    const auto explicit_empty = writers::assemble_layout(skeleton, measures, metadata, {});
-    REQUIRE(omitted.ok());
-    REQUIRE(explicit_empty.ok());
-    CHECK(common::write_json_string(writers::to_json(omitted.value().document), true) ==
-          common::write_json_string(writers::to_json(explicit_empty.value().document), true));
-
-    const fs::path out = dir / "default_staff.gp5";
-    auto written = writers::write_score(skeleton, measures, metadata, out);
-    REQUIRE(written.ok());
-    const writers::ScoreWriteResult& merged = written.value();
-    // 无 staff 证据且无 TAB 数字：不猜休止，写层按空小节记 lossy。
-    CHECK(merged.write.lossy);
-    // 空小节不参与 duration_* 统计（validate 只对非空 beat 校验时值合计）。
-    CHECK(same_lossy_reasons(
-        merged.write.lossy_reasons,
-        {writers::LossyReason{"empty_measure",
-                              "2 个小节没有 beat（空小节），文件可打开但需人工补"}}));
-    // 装配 warning 在前、写层 warning 在后，且与旧分步顺序一致。
-    REQUIRE(merged.write.warnings.size() == 4);
-    CHECK(merged.write.warnings[0].find("调弦未提供") != std::string::npos);
-    CHECK(merged.write.warnings[1].find("tempo 未提供") != std::string::npos);
-    CHECK(merged.write.warnings[2].find("measure 1: 没有 beat") != std::string::npos);
-    CHECK(merged.write.warnings[3].find("measure 2: 没有 beat") != std::string::npos);
-    REQUIRE(fs::exists(out));
-    CHECK(read_bytes(out).size() == merged.write.bytes);
-
-}
-
 TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜底并标 lossy",
           "[writers][write_score][strict]") {
     ScratchDir dir("writers_write_score_tab_only");

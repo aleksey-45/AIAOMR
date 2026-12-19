@@ -14,16 +14,12 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../internal/evidence_semantics.hpp"
 #include "../../staff/head/internal.hpp"
-#include "../../staff/symbols/internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace headscan = aiaomr::measure::detail::headscan;
-namespace staff = aiaomr::measure::detail::staff;
-namespace detail = aiaomr::measure::detail;
 
 namespace {
 
@@ -214,58 +210,6 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
     expect_rejected(decide(hole), "head.gate.hollow_hole");
 }
 
-TEST_CASE("B1 head decision table: 空心扩展检查只走 whole_note_geometry 几何检查",
-          "[measure][staff][decision]") {
-    const auto whole = [](double raw_ncc, Group group, double circularity, double measured_width,
-                          double centroid_offset) {
-        headscan::HeadObservation o = hollow(group, raw_ncc);
-        o.measured_width = measured_width;
-        o.hole_stats.circularity = circularity;
-        o.hole_stats.centroid_offset = centroid_offset;
-        o.coverage = 0.924;
-        o.hole_ratio = 0.21;
-        o.hole_stats.aspect = 1.88;
-        return o;
-    };
-    // 视频全音符环形态：几何检查通过 → accepted 且 extended。
-    headscan::HeadDecision d = decide(whole(0.45, Group::kHollowLarge, 0.70, 41, 3.9));
-    CHECK(d.accepted);
-    CHECK(d.extended);
-    CHECK(d.hollow);
-    CHECK(std::string(d.rule_id) == "head.check.whole_note_geometry");
-    CHECK(std::string(d.reason) == "whole_note_geometry_passed");
-    CHECK(row(d, Rule::kWholeNoteGeometry).passed);
-    CHECK(trace_ids(d) == Ids{"head.check.whole_note_geometry"});
-
-    // 洞不够圆 → whole_note_geometry 拒绝。
-    d = decide(whole(0.45, Group::kHollowLarge, 0.50, 41, 3.9));
-    expect_rejected(d, "head.check.whole_note_geometry", "whole_note_geometry_failed");
-    CHECK(row(d, Rule::kWholeNoteGeometry).trace);
-    CHECK_FALSE(row(d, Rule::kWholeNoteGeometry).passed);
-
-    // 洞心偏移超过 0.1 个头宽（width=20 → 上限 2.0 < 4.0）→ 拒绝。
-    expect_rejected(decide(whole(0.45, Group::kHollowLarge, 0.70, 20, 4.0)),
-                    "head.check.whole_note_geometry", "whole_note_geometry_failed");
-
-    // 窄符头不再有 1.3px 绝对垫底：width=10 → 纯 0.10×width=1.0；0.9 过、1.1 拒。
-    headscan::HeadObservation narrow = whole(0.45, Group::kHollowLarge, 0.70, 10, 0.9);
-    narrow.measured_height = 6;
-    d = decide(narrow);
-    CHECK(d.accepted);
-    narrow.hole_stats.centroid_offset = 1.1;
-    expect_rejected(decide(narrow), "head.check.whole_note_geometry", "whole_note_geometry_failed");
-
-    // raw 低于空心几何检查入口 0.40 → 族硬门拒绝，无 trace。
-    d = decide(whole(0.35, Group::kHollowLarge, 0.70, 41, 3.9));
-    expect_rejected(d, "head.gate.family_ncc", "family_ncc_below_gate");
-    CHECK(trace_ids(d).empty());
-
-    // HollowSmall 不走 whole-note 几何检查。
-    d = decide(whole(0.45, Group::kHollowSmall, 0.70, 41, 3.9));
-    expect_rejected(d, "head.check.whole_note_geometry");
-    CHECK_FALSE(row(d, Rule::kWholeNoteGeometry).trace);
-}
-
 TEST_CASE("B1 head decision table: placement 容差与 off-staff placement 查表",
           "[measure][staff][decision]") {
     // 网格内：不触发 off-staff placement。
@@ -301,74 +245,4 @@ TEST_CASE("B1 head decision table: placement 容差与 off-staff placement 查�
     d = headscan::evaluate_head_placement(0.60, 12, 2.0, 0.90, kOptions);
     CHECK(d.placement_passed);
     CHECK_FALSE(d.accepted);
-}
-
-TEST_CASE("B1 head decision table: Decision accepted/rejected 与 evidence 语义一致",
-          "[measure][staff][decision][evidence]") {
-    skeleton::MeasureInput crop;
-    crop.index = kCell;
-    crop.deg = static_cast<float>(kDeg);
-    common::Image image;
-    image.width = 280;
-    image.height = 190;
-    image.channels = 1;
-    image.pixels.assign(static_cast<std::size_t>(image.width) * image.height, 245);
-    crop.image = image;
-    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
-    const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-    const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-
-    auto raw_head = [](int x, int y, int w, int h, bool extended, double circularity = 0.9) {
-        headscan::RawNoteHead raw;
-        raw.box = common::Rect{x, y, w, h};
-        raw.cx = static_cast<float>(x) + w / 2.0f;
-        raw.cy = static_cast<float>(y) + h / 2.0f;
-        raw.width_deg = w / kDeg;
-        raw.height_deg = h / kDeg;
-        raw.aspect =
-            std::max(raw.width_deg, raw.height_deg) / std::min(raw.width_deg, raw.height_deg);
-        raw.circularity = circularity;
-        raw.raw_ncc = 0.6;
-        raw.weighted_ncc = 0.9;
-        raw.fill_kind = measure::NoteHeadFill::kFilled;
-        raw.extended = extended;
-        return raw;
-    };
-
-    // 存活的扩展候选：Decision accepted → notehead_score 为 accepted evidence。
-    measure::StaffSymbols extended_symbols;
-    const std::vector<measure::NoteHead> kept =
-        staff::refine_noteheads(crop, kDeg, ink, {raw_head(87, 89, 26, 22, true)}, grid,
-                                measure::StaffSymbolOptions{}, extended_symbols);
-    REQUIRE(kept.size() == 1);
-    REQUIRE(extended_symbols.evidence.size() == 1);
-    CHECK(extended_symbols.evidence[0].kind == detail::kEvidenceNoteheadScore);
-    CHECK(detail::evidence_explains_ink(extended_symbols.evidence[0].kind));
-
-    // 被拒候选：只有 rejected evidence（不进 audit mask），没有 accepted notehead_score。
-    measure::StaffSymbols rejected;
-    headscan::RawNoteHead weak =
-        raw_head(182, 74, 26, 22, false); // cy=85：距网格位 5px=0.25deg > 线容差
-    weak.weighted_ncc = 0.5;
-    const std::vector<measure::NoteHead> none = staff::refine_noteheads(
-        crop, kDeg, ink, {weak}, grid, measure::StaffSymbolOptions{}, rejected);
-    CHECK(none.empty());
-    REQUIRE(rejected.evidence.size() == 1);
-    CHECK(rejected.evidence[0].kind == detail::kEvidenceNoteheadOffStaff);
-    CHECK_FALSE(detail::evidence_explains_ink(rejected.evidence[0].kind));
-
-    // 去重淘汰的扩展候选：低分者被 dedup 淘汰，其 notehead_score 不进 accepted evidence。
-    staff::NoteGrid single;
-    single.y = {100.0f};
-    single.steps = {0};
-    measure::StaffSymbols deduped;
-    headscan::RawNoteHead low = raw_head(39, 95, 10, 10, true, 0.4);
-    low.cx = 45.0f; // 与 raw_head(40) 同中心；dedup 按同位置淘汰低分候选。
-    const std::vector<measure::NoteHead> one =
-        staff::refine_noteheads(crop, kDeg, ink, {raw_head(40, 95, 10, 10, true, 0.9), low}, single,
-                                measure::StaffSymbolOptions{}, deduped);
-    REQUIRE(one.size() == 1);
-    REQUIRE(deduped.evidence.size() == 1);
-    CHECK(deduped.evidence[0].kind == detail::kEvidenceNoteheadScore);
-    CHECK(deduped.evidence[0].box.x == 40);
 }

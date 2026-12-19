@@ -95,18 +95,3 @@ TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 �
     CHECK_FALSE(detail::column_run_spans_content(
         gray, cells.back()->box.x1() - 2, cells.back()->box.x1() + 2, content, cut, span_tol));
 }
-
-TEST_CASE("skeleton 切分: 整页边框竖线证据（assessment 真实页）", "[skeleton][split][fixture]") {
-    const std::filesystem::path root = test_support::repo_root();
-    REQUIRE_FALSE(root.empty());
-    // parade page_001 左缘 x=0..2 有贯穿整页（100% 内容高度）的竖线，是页面边框特征。
-    const auto image =
-        common::decode_image(root / "assessment" / "P" / "parade" / "images" / "page_001.png");
-    REQUIRE(image.ok());
-    detail::Gray gray = detail::to_gray(image.value());
-    REQUIRE_FALSE(gray.empty());
-    const double cut = detail::adaptive_cut(gray);
-    const common::Rect content{0, 0, gray.width, gray.height};
-    CHECK(detail::column_run_spans_content(gray, 0, 2, content, cut, /*edge_px=*/8));
-    CHECK_FALSE(detail::column_run_spans_content(gray, 10, 12, content, cut, /*edge_px=*/8));
-}

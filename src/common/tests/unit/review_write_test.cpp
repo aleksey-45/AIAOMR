@@ -32,31 +32,6 @@ common::ReviewDoc doc_with_item(const std::string& kind, const std::string& file
 
 } // namespace
 
-TEST_CASE("A8: write_review 返回本次渲染统计且不跨调用累计", "[common][review][stats]") {
-    ScratchDir dir("aiaomr_common_review_write_tmp/stats");
-    const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
-
-    const auto first = common::write_review(doc, dir);
-    REQUIRE(first.ok());
-    CHECK(first.value().pages == 1);
-    CHECK(first.value().total_ms > 0.0);
-    CHECK(fs::is_regular_file(dir / "page_001.measure.review.png"));
-    CHECK(fs::is_regular_file(dir / "annotations.json"));
-
-    // 第二次只写 JSON：不渲染、不累计上一次的统计（没有进程级全局计数）。
-    const auto second =
-        common::write_review(doc, dir / "json_only", common::ReviewWriteOptions{false, true});
-    REQUIRE(second.ok());
-    CHECK(second.value().pages == 0);
-    CHECK(second.value().total_ms == 0.0);
-
-    // 第三次再渲染：统计只反映本次，不会是 3 页/两次之和。
-    const auto third = common::write_review(doc, dir / "again");
-    REQUIRE(third.ok());
-    CHECK(third.value().pages == 1);
-    CHECK(third.value().total_ms > 0.0);
-}
-
 TEST_CASE("A9: images=false 只写 annotations.json，不渲染不落 PNG", "[common][review][dump]") {
     ScratchDir dir("aiaomr_common_review_write_tmp/json_only");
     const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");

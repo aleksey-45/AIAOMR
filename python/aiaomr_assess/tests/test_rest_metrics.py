@@ -1,9 +1,4 @@
-"""休止符 assessment（R5）测试：合成 rests.json + expected/measure.json 派生。
-
-覆盖：expected 整小节 whole/多小节、逐格多重集 F1/cell exact、fabrication、
-whole-half 混淆、rest_tab_clear（列/evidence/宽度缺失时 unverified）、
-abstain/coverage、unmapped actual、truth_conflicts。
-"""
+"""休止符 assessment（R5）门控测试：合成 rests.json + expected/measure.json 派生。"""
 from __future__ import annotations
 
 import json
@@ -15,9 +10,7 @@ from aiaomr_assess.staff import rests as rests_mod
 from conftest import (
     PNG_1X1,
     annotations,
-    expected_cells,
     rest,
-    rest_beat,
     rest_cell,
     synthetic_expected,
     write_rests,
@@ -119,22 +112,6 @@ def evaluate_synthetic(root: Path, *, actual: list[dict] | None = None,
 # ---------------------------------------------------------------------------
 
 
-def test_expected_rest_whole_bar_and_multirest() -> None:
-    expected = expected_cells([
-        {"index": 1, "printed": 1, "multi_rest_count": 1, "source_measures": [1, 1],
-         "bar_ticks": 1440, "beats": [rest_beat(1440, 0)]},
-        {"index": 2, "printed": 2, "multi_rest_count": 2, "source_measures": [2, 3],
-         "bar_ticks": 1920, "beats": []},
-        {"index": 3, "printed": 3, "multi_rest_count": 1, "source_measures": [4, 4],
-         "bar_ticks": 1920, "beats": [rest_beat(720, 0)]},
-    ])
-    cells = rests_mod.expected_rest_cells(expected)
-    assert cells[1]["rests"] == [{"kind": "whole", "duration_ticks": 1440,
-                                  "tick": 0, "full_bar": True}]
-    assert cells[2]["rests"] == [] and cells[2]["multi_rest"] is True
-    assert cells[3]["rests"][0]["kind"] == "quarter"
-
-
 # ---------------------------------------------------------------------------
 # 指标
 # ---------------------------------------------------------------------------
@@ -218,24 +195,6 @@ def test_rest_tab_clear_evidence_violation(tmp_path: Path) -> None:
     assert reasons == ["tab_evidence"]
 
 
-def test_rest_tab_clear_unverified_without_crop_width(tmp_path: Path) -> None:
-    expected = synthetic_expected()
-    measure_dir = write_measure_dump(tmp_path, synthetic_measure_cells())
-    write_rests(measure_dir, synthetic_actual())
-    rest_dump = rests_mod.load_rest_dump(measure_dir)
-    measure_dump = measure_mod.load_measure_dump(measure_dir)
-    result = rests_mod.evaluate_rests(
-        expected, rest_dump=rest_dump, rest_annotations=None,
-        measure_dump=measure_dump, skeleton_dump=None)
-    tab_clear = result["tab_clear"]
-    assert tab_clear["rests_total"] == 3
-    assert tab_clear["columns_checked"] == 0
-    assert tab_clear["unverified_columns"] == 3
-    assert tab_clear["evidence_checked"] == 3
-    assert result["metrics"]["rest_tab_clear"]["actual"] == 0
-    assert result["warnings"]  # 限制写入 warnings，报告显式提示
-
-
 def test_abstain_coverage_and_rate(tmp_path: Path) -> None:
     actual = synthetic_actual()
     actual[0]["rests"] = []
@@ -245,24 +204,3 @@ def test_abstain_coverage_and_rate(tmp_path: Path) -> None:
     assert result["metrics"]["rest_coverage"]["actual"] == 1  # cell2 仍覆盖
     assert result["metrics"]["rest_coverage"]["expected"] == 2
     assert result["metrics"]["rest_abstain_rate"]["value"] == round(1 / 3, 4)
-
-
-def test_unmapped_actual_kind(tmp_path: Path) -> None:
-    actual = synthetic_actual()
-    actual[2]["rests"] = [rest(4, "weird_glyph", [160, 0, 180, 20])]
-    result = evaluate_synthetic(tmp_path, actual=actual)
-    assert result["unmapped_actual"] == {"weird_glyph": 1}
-    assert result["metrics"]["rest_fabrication"]["actual"] == 1
-
-
-def test_truth_conflicts_excluded_from_rest_scoring(tmp_path: Path) -> None:
-    expected = synthetic_expected()
-    expected["truth_conflicts"] = {"cells": [2], "printed": [2],
-                                   "kind": "page_vs_truth", "reason": "合成测试",
-                                   "excluded_from": ["rest_glyph_f1"]}
-    actual = synthetic_actual()
-    actual[1]["rests"] = []  # 冲突格缺失不影响准确率
-    result = evaluate_synthetic(tmp_path, actual=actual, expected=expected)
-    assert result["metrics"]["rest_glyph_f1"]["value"] == 1.0
-    assert result["cell_exact_total"] == 1  # 只剩 cell1 参与 exact
-    assert result["excluded_cells"] == [2]

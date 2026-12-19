@@ -109,26 +109,6 @@ TEST_CASE("rest components: 残条门随线距 deg 缩放（2px 残条在 deg=40
     CHECK(scaled_flat == 1);
 }
 
-TEST_CASE("rest components: 残条与高块（> deg）仍可合并，既有符头/符干链不变",
-          "[measure][staff][rest][merge]") {
-    common::Image image = white_image(160, 300);
-    paint_rect(image, 50, 45, 90, 46); // 2px 残条（deg 40 时是残条）
-    paint_rect(image, 50, 50, 90, 97); // 高块 48 > deg=40（被 y=60 线行截断后仍并回）
-    const std::vector<float> lines = {60.0f, 100.0f, 140.0f, 180.0f, 220.0f};
-    const std::vector<rest::Component> components =
-        rest::find_components(image, lines, 40.0, aiaomr::measure::RestThresholds{});
-    REQUIRE_FALSE(components.empty());
-    const rest::Component* merged = nullptr;
-    for (const rest::Component& component : components) {
-        if (component.box.x == 50) {
-            merged = &component;
-        }
-    }
-    REQUIRE(merged != nullptr);
-    CHECK(merged->box.y == 45);
-    CHECK(merged->box.height == 53);
-}
-
 TEST_CASE("rest components: deg=19.5 时 1px 谱线残条不并入整休止字形（残条门至少 1 行）",
           "[measure][staff][rest][merge]") {
     // P 归一化后 deg 可到 19.3–19.5，0.05·deg<1px；旧残条门与整数高度比较时，最小 1 行残条

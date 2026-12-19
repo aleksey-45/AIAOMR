@@ -12,7 +12,6 @@
 
 namespace {
 
-using aiaomr::common::ErrorCode;
 using aiaomr::recognition::ImageProfile;
 using aiaomr::recognition::InputClass;
 using aiaomr::recognition::Instrument;
@@ -53,17 +52,6 @@ TEST_CASE("cached profile with stale schema is a miss and is never upgraded",
     REQUIRE_FALSE(loaded.value().has_value());
     // 拒绝旧 schema：不就地改写缓存文件内容。
     REQUIRE(aiaomr::test::read_text_file(dir / "stale.json") == text);
-}
-
-TEST_CASE("profile cache refuses to store a stale schema profile", "[recognition][cache]") {
-    const auto dir = aiaomr::test::temp_dir("cache_store_stale");
-    ImageProfile stale = current_profile();
-    stale.schema_version = "1";
-
-    auto stored = store_cached_profile(dir, "stale", stale);
-    REQUIRE_FALSE(stored.ok());
-    REQUIRE(stored.error().code == ErrorCode::kVlmSchema);
-    REQUIRE_FALSE(std::filesystem::exists(dir / "stale.json"));
 }
 
 TEST_CASE("cache store replaces existing entry and leaves no .tmp files (P0-12)",

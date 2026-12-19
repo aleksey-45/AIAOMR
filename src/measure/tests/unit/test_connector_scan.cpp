@@ -85,20 +85,6 @@ std::vector<measure::ConnectorMark> detect(const Canvas& canvas,
 
 } // namespace
 
-TEST_CASE("connector: 同音高分类为 tie、不同音高分类为 slur", "[measure][staff][connector]") {
-    const measure::NoteHead line2 = make_head(40.0f, 80.0f, 2, -1);
-    const measure::NoteHead line2b = make_head(120.0f, 80.0f, 2, -1);
-    const measure::NoteHead line4 = make_head(120.0f, 97.0f, 4, -1);
-    const measure::NoteHead space2 = make_head(40.0f, 76.0f, -1, 2);
-    const measure::NoteHead space2b = make_head(120.0f, 76.0f, -1, 2);
-    CHECK(std::string(detail::connector_kind(line2, line2b, kDeg)) == "tie");
-    CHECK(std::string(detail::connector_kind(space2, space2b, kDeg)) == "tie");
-    CHECK(std::string(detail::connector_kind(line2, line4, kDeg)) == "slur");
-    // |cy 差| <= 0.3deg 时即使线/间索引不同也判 tie（同音高微差）。
-    const measure::NoteHead near = make_head(120.0f, 82.0f, 4, -1);
-    CHECK(std::string(detail::connector_kind(line2, near, kDeg)) == "tie");
-}
-
 // 上半谱表 line 0/1、space 0/1：旧实现用 >=2 限制把同线/同间判定挡在上半谱表之外，只能靠
 // same_y（|cy 差| <= 0.3deg = 5.1px）兜底；既有用例的 near 覆盖了 same_y 兜底。这里故意让
 // 同线/同间两符头的 cy 差 6px，使 same_y 不成立，tie 只能由索引相等得出；保留 >=2 限制时
@@ -122,26 +108,6 @@ TEST_CASE("connector: 上半谱表 line 0/1 与 space 0/1 同线/同间判 tie",
                                              make_head(120.0f, 37.0f, 1, -1), deg)) == "slur");
     CHECK(std::string(detail::connector_kind(make_head(40.0f, 28.5f, -1, 0),
                                              make_head(120.0f, 45.5f, -1, 1), deg)) == "slur");
-}
-
-// 下半谱表行为不变：line 2/3/4、space 2/3 的同线/同间（即使 cy 差 6px > 5.1px）仍判 tie，
-// 不同线/不同间仍判 slur。
-TEST_CASE("connector: 下半谱表 line 2/3/4 与 space 2/3 分类不变", "[measure][staff][connector]") {
-    const double deg = kDeg;
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 54.0f, 2, -1),
-                                             make_head(120.0f, 60.0f, 2, -1), deg)) == "tie");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 71.0f, 3, -1),
-                                             make_head(120.0f, 77.0f, 3, -1), deg)) == "tie");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 88.0f, 4, -1),
-                                             make_head(120.0f, 94.0f, 4, -1), deg)) == "tie");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 62.5f, -1, 2),
-                                             make_head(120.0f, 68.5f, -1, 2), deg)) == "tie");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 79.5f, -1, 3),
-                                             make_head(120.0f, 85.5f, -1, 3), deg)) == "tie");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 54.0f, 2, -1),
-                                             make_head(120.0f, 71.0f, 3, -1), deg)) == "slur");
-    CHECK(std::string(detail::connector_kind(make_head(40.0f, 62.5f, -1, 2),
-                                             make_head(120.0f, 79.5f, -1, 3), deg)) == "slur");
 }
 
 TEST_CASE("connector: 两符头之间的细弧识别为 tie", "[measure][staff][connector]") {
@@ -182,24 +148,6 @@ TEST_CASE("connector: 直线被 bow 闸剔除", "[measure][staff][connector]") {
     canvas.arc(52, 128, 128, 128, 0.0); // 无弯曲：不是连音弧
     const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
                                                   make_head(140.0f, 120.0f, 5, -1)};
-    CHECK(detect(canvas, heads).empty());
-}
-
-TEST_CASE("connector: 去谱线后不把谱线当弧", "[measure][staff][connector]") {
-    Canvas canvas;
-    canvas.staff_lines(); // 只有五条谱线 + 两个符头，无弧
-    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
-                                                  make_head(140.0f, 120.0f, 5, -1)};
-    CHECK(detect(canvas, heads).empty());
-}
-
-TEST_CASE("connector: 端点离符头太远时不关联", "[measure][staff][connector]") {
-    Canvas canvas;
-    canvas.staff_lines();
-    // 右端停在 x=100，距右头中心 30px (>0.9deg) 且距其框边缘 20px (>0.8deg)。
-    canvas.arc(52, 128, 100, 128, 8.0);
-    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
-                                                  make_head(130.0f, 120.0f, 5, -1)};
     CHECK(detect(canvas, heads).empty());
 }
 

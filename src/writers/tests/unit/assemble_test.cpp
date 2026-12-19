@@ -9,13 +9,11 @@
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "writers.hpp"
-#include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
-namespace detail = aiaomr::writers::detail;
 
 using aiaomr::test_support::has_lossy_code;
 using aiaomr::test_support::has_warning;
@@ -79,19 +77,6 @@ TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦", "[writers][a
     CHECK(has_warning(layout.value(), "标准贝斯调弦"));
 }
 
-TEST_CASE("writers assemble: staff-only 无 TAB 弦数时按 tuning 长度补", "[writers][assemble]") {
-    skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1)}, 0);
-    const measure::MeasureResult measures = make_measures({1});
-
-    writers::WriterMetadata metadata;
-    metadata.title = "T";
-    metadata.tuning = {28, 33, 38, 43};
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata);
-    REQUIRE(layout.ok());
-    CHECK(layout.value().document.header.string_count == 4);
-    CHECK(has_warning(layout.value(), "tuning 长度"));
-}
-
 TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning", "[writers][assemble]") {
     skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2)}, 5);
     skeleton.meta.time_signatures = {skeleton::TimeSignature{1, 4, 4},
@@ -145,18 +130,6 @@ TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出并标 loss
     CHECK(layout.value().document.measures[1].repeat_close == 2);
     CHECK(has_warning(layout.value(), "反复结束次数不可读"));
     CHECK(has_lossy_code(layout.value(), "repeat_count_defaulted"));
-}
-
-TEST_CASE("writers assemble: 多小节休止格里有音符时 warning", "[writers][assemble]") {
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1, 2)};
-    measure::MeasureResult measures = make_measures({1});
-    measures.cells[0].measure->columns.push_back(measure::TabColumn{});
-
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
-    REQUIRE(layout.ok());
-    CHECK(layout.value().document.measures.size() == 2);
-    CHECK(has_warning(layout.value(), "多小节休止格里有 TAB 音符"));
 }
 
 TEST_CASE("writers assemble: kRepeatBoth 同时关/开", "[writers][assemble]") {
@@ -303,58 +276,6 @@ TEST_CASE("writers assemble: MeasureData 重复/多余标 lossy", "[writers][ass
     }
 }
 
-TEST_CASE("writers assemble: tempo 缺省 warning 但不算 lossy", "[writers][assemble]") {
-    skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1)});
-    SECTION("未提供 tempo → 120 + warning（不是 lossy）") {
-        const auto layout = assemble(skeleton, {1});
-        REQUIRE(layout.ok());
-        CHECK(layout.value().document.header.tempo == 120);
-        CHECK(has_warning(layout.value(), "tempo 未提供"));
-        CHECK_FALSE(has_lossy_code(layout.value(), "tempo_defaulted"));
-    }
-    SECTION("显式 tempo 直接使用") {
-        writers::WriterMetadata value = make_metadata("T", "A", 4);
-        value.tempo = 96;
-        const auto layout = writers::assemble_layout(skeleton, make_measures({1}), value);
-        REQUIRE(layout.ok());
-        CHECK(layout.value().document.header.tempo == 96);
-        CHECK_FALSE(has_warning(layout.value(), "tempo 未提供"));
-    }
-}
-
-TEST_CASE("writers time signature: effective 单源 data→meta→声明默认 4/4", "[writers][time]") {
-    skeleton::ScoreMeta meta;
-    meta.time_signatures = {skeleton::TimeSignature{1, 7, 8}, skeleton::TimeSignature{3, 5, 4}};
-    measure::MeasureData data;
-    data.time_beats = 5;
-    data.time_beat_type = 4;
-    detail::EffectiveTimeSignature time = detail::effective_time_signature(meta, &data, 2);
-    CHECK(time.beats == 5);
-    CHECK(time.beat_type == 4);
-    CHECK_FALSE(time.defaulted);
-
-    data.time_beats = 0;
-    data.time_beat_type = 0;
-    time = detail::effective_time_signature(meta, &data, 2);
-    CHECK(time.beats == 7);
-    CHECK(time.beat_type == 8);
-    CHECK_FALSE(time.defaulted);
-    time = detail::effective_time_signature(meta, &data, 3);
-    CHECK(time.beats == 5);
-    CHECK(time.beat_type == 4);
-
-    skeleton::ScoreMeta empty;
-    time = detail::effective_time_signature(empty, nullptr, 1);
-    CHECK(time.beats == 4);
-    CHECK(time.beat_type == 4);
-    CHECK(time.defaulted);
-    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{7, 8, false}) == 3360);
-    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{5, 4, false}) == 4800);
-    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{4, 4, true}) == 3840);
-    // 无法用整数 tick 表达的拍号（3840 不能被 7 整除）退回声明的 4/4 默认，不写 0 tick。
-    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{3, 7, false}) == 3840);
-}
-
 TEST_CASE("writers rhythm: crop.time 不再覆盖 data/meta 有效拍号", "[writers][rhythm][time]") {
     SECTION("多小节休止按 MeasureData/meta 的 3/4 配平（crop 仍写 4/4）") {
         skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1, 3)});
@@ -397,48 +318,5 @@ TEST_CASE("writers rhythm: crop.time 不再覆盖 data/meta 有效拍号", "[wri
         CHECK(measure.beats[0].duration == writers::DurationValue::kHalf);
         CHECK(measure.beats[0].dotted);
         CHECK_FALSE(has_lossy_code(layout.value(), "time_signature_defaulted"));
-    }
-}
-
-TEST_CASE("writers rhythm: 缺拍号默认 4/4 的多小节/整小节休止与 lossy", "[writers][rhythm][time]") {
-    SECTION("多小节休止按声明默认 4/4 配平") {
-        skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1, 2)});
-        skeleton.meta.time_signatures.clear();
-        skeleton.measures[0].time_beats = 0;
-        skeleton.measures[0].time_beat_type = 0;
-        measure::MeasureResult measures = make_measures({1});
-        measures.cells[0].measure->time_beats = 0;
-        measures.cells[0].measure->time_beat_type = 0;
-
-        const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
-        REQUIRE(layout.ok());
-        const auto& out = layout.value().document.measures;
-        REQUIRE(out.size() == 2);
-        for (const writers::Measure& measure : out) {
-            CHECK(measure.time_beats == 4);
-            CHECK(measure.time_beat_type == 4);
-            REQUIRE(measure.beats.size() == 1);
-            CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
-        }
-        CHECK(has_lossy_code(layout.value(), "time_signature_defaulted"));
-        CHECK(has_warning(layout.value(), "缺少拍号"));
-    }
-    SECTION("整小节休止按声明默认 4/4 配平") {
-        skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1)});
-        skeleton.meta.time_signatures.clear();
-        skeleton.measures[0].time_beats = 0;
-        skeleton.measures[0].time_beat_type = 0;
-        measure::MeasureResult measures = full_bar_rest_measures();
-        std::vector<measure::StaffSymbols> symbols = rest_symbols();
-
-        const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4), symbols);
-        REQUIRE(layout.ok());
-        const writers::Measure& measure = layout.value().document.measures.front();
-        REQUIRE(measure.beats.size() == 1);
-        CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
-        CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
-        CHECK(has_lossy_code(layout.value(), "time_signature_defaulted"));
     }
 }

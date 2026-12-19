@@ -72,14 +72,6 @@ skeleton::SkeletonThresholds thresholds() {
 
 }  // namespace
 
-TEST_CASE("multirest: 只有厚谱线光栅时不算粗条", "[skeleton][multirest]") {
-    detail::Gray gray = blank_page(kWidth, 240, kPaper);
-    draw_thick_staff(gray, /*thickness=*/4);   // 4/20 = 0.20 deg，旧 0.15 闸会误判
-    const detail::SystemCore system = make_system();
-    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, 
-                                           thresholds()));
-}
-
 TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 共用）",
           "[skeleton][multirest]") {
     // 同一根 8px=0.4deg 粗条：谱线光栅 2px 时 3×线厚=0.3deg 应通过；光栅 6px 时

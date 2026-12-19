@@ -16,7 +16,6 @@
 #include "core/options.hpp"
 #include "core/timing.hpp"
 #include "pipeline/pipeline_stages.hpp"
-#include "pipeline/staff_stage.hpp"
 
 namespace common = aiaomr::common;
 namespace skeleton = aiaomr::skeleton;
@@ -29,17 +28,6 @@ using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
 
 namespace {
-
-common::Image staff_image(int width, int height) {
-    common::Image image = make_image(width, height, 1, 245);
-    for (int line = 0; line < 5; ++line) {
-        const int y = 10 + line * 20;
-        for (int x = 0; x < width; ++x) {
-            image.row(y)[x] = 30;
-        }
-    }
-    return image;
-}
 
 skeleton::MeasureCrop make_crop(int index) {
     skeleton::MeasureCrop crop;
@@ -183,70 +171,4 @@ TEST_CASE("A2 run_measure_stage: --dump 时 audit 执行且 measure.json 写 cel
     REQUIRE(rests_json.ok());
     CHECK(rests_json.value().at("summary").at("cells").get<int>() == 1);
 
-}
-
-TEST_CASE("A2 run_measure_stage: 全部整格失败仍 exit 1 且失败原因写 stderr",
-          "[cli][measure][cells][failure]") {
-    skeleton::MeasureCrop broken = make_crop(1);
-    broken.tab_lines = {20.0f};
-    StageFixture fixture(false, {});
-    fixture.context.skeleton = make_skeleton({std::move(broken)});
-    std::string out;
-    std::string err;
-    int code = -1;
-    {
-        StreamCapture capture;
-        code = aiaomr::cli::run_measure_stage(fixture.context);
-        out = capture.out.str();
-        err = capture.err.str();
-    }
-    CHECK(code == aiaomr::cli::kExitCodeRuntime);
-    CHECK(err.find("aiaomr: measure: cell 1: E_MEASURE_FAILED: ") != std::string::npos);
-    const std::vector<common::Json> events = parse_event_lines(out);
-    CHECK(find_event(events, "measure.done") == nullptr);
-    const common::Json* failed = find_event(events, "run.failed");
-    REQUIRE(failed != nullptr);
-    CHECK((*failed)["data"]["code"] == "E_MEASURE_FAILED");
-    // 全格失败时事件 message 也带逐格失败项/原因，不只通用文案。
-    CHECK((*failed)["data"]["message"].get<std::string>().find("missing_tab_lines") !=
-          std::string::npos);
-    CHECK((*failed)["data"]["message"].get<std::string>().find("cell 1") != std::string::npos);
-}
-
-TEST_CASE("A2 read_staff_stage: 多小节跳过、失败 warning+stderr、耗时按格序",
-          "[cli][staff][cells]") {
-    skeleton::MeasureCrop multi = make_crop(1);
-    multi.multi_rest_count = 2;
-    multi.image = {};
-    multi.deg = 0.0f;
-    multi.tab_lines.clear();
-    multi.staff_lines.clear();
-    skeleton::MeasureCrop broken = make_crop(2);
-    broken.deg = 0.0f;
-    skeleton::MeasureCrop good = make_crop(3);
-    good.image = staff_image(160, 120);
-    good.tab_lines.clear();
-    good.staff_lines = {10.0f, 30.0f, 50.0f, 70.0f, 90.0f};
-    const skeleton::SkeletonResult skeleton =
-        make_skeleton({std::move(multi), std::move(broken), std::move(good)});
-
-    aiaomr::cli::StaffStageResult stage;
-    std::string err;
-    {
-        StreamCapture capture;
-        stage = aiaomr::cli::read_staff_stage(skeleton);
-        err = capture.err.str();
-    }
-    CHECK_FALSE(stage.error.has_value());
-    REQUIRE(stage.symbols.size() == 3);
-    CHECK(stage.symbols[0].index == 1);
-    CHECK(stage.symbols[0].noteheads.empty());
-    CHECK(stage.symbols[0].warnings.empty());
-    CHECK(stage.symbols[1].index == 2);
-    REQUIRE(stage.symbols[1].warnings.size() == 1);
-    CHECK(stage.symbols[1].warnings[0].code == "staff_symbols_failed");
-    CHECK(stage.symbols[2].index == 3);
-    CHECK(stage.cell_ms.size() == 2); // 多小节不记耗时；失败与成功都读图
-    CHECK(err.find("aiaomr: staff: cell 2: E_MEASURE_FAILED: ") != std::string::npos);
-    CHECK(err.find("invalid deg") != std::string::npos);
 }

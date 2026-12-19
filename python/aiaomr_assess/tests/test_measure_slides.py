@@ -9,7 +9,6 @@ from conftest import (
     column,
     evaluate,
     expected_slide_cells,
-    expected_two_cells,
     note,
 )
 
@@ -85,37 +84,3 @@ def test_tab_slide_notes_in_and_out_same_note_counted(tmp_path: Path) -> None:
     slide = evaluation["metrics"]["tab_slide_notes"]
     assert slide["actual"] == 2 and slide["expected"] == 2
     assert slide["value"] == 1.0
-
-
-def test_tab_slide_notes_record_only_unit_not_gated(tmp_path: Path) -> None:
-    """非 gated 单元：slide 失配只记录（gate=False），不影响整体 verdict。"""
-    expected = expected_slide_cells()
-    expected["record_only"] = True
-    measures = actual_slide_measures()
-    measures[0]["columns"] = [column(0.2, [note(2, 12, slide_in="intoFromBelow")]),
-                              column(0.5, [note(2, 8)])]
-    evaluation = evaluate(tmp_path, measures, expected)
-    slide = evaluation["metrics"]["tab_slide_notes"]
-    assert slide["gate"] is False
-    assert slide["status"] == "fail"
-    assert all("tab_slide_notes" not in line for line in evaluation["failures"])
-    assert evaluation["status"] == "pass"
-
-
-def test_tab_slide_notes_v_class_record_only(tmp_path: Path) -> None:
-    """V 单元：truth 无 slide 数据，actual>0 只记录（gate=False、不参与 fail）。"""
-    expected = expected_two_cells()
-    expected["class"] = "V"
-    measures = actual_measures()
-    measures[0]["columns"][0]["notes"][0]["slide_in"] = "intoFromBelow"
-    evaluation = evaluate(tmp_path, measures, expected)
-    slide = evaluation["metrics"]["tab_slide_notes"]
-    assert slide["status"] == "record"
-    assert slide["gate"] is False
-    assert slide["observed"] == "fail"
-    assert slide["actual"] == 1 and slide["expected"] == 0
-    assert "V truth 无 slide 记录" in slide["detail"]
-    assert any("tab_slide_notes" in item and "V truth" in item
-               for item in evaluation["pending"])
-    assert all("tab_slide_notes" not in line for line in evaluation["failures"])
-    assert evaluation["status"] == "pass", evaluation["failures"]

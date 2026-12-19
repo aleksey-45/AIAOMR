@@ -8,7 +8,7 @@ AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recogniti
 
 - 默认：`detect_systems` 开启，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删；`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 用单一 decision table；P/V/S 画像在 purify；CLI 只传 class/配置。
 - C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：414 条（calibrated 2 / comment 21 / uncalibrated 391；px 规则 0 + 豁免 19；px legacy 59）。**C3/网格仅作 dev 回归，不是泛化证明。**
-- 测试：2026-12-19 两轮 TEST-DELETE 后 **C++ 354 cases / 15,328 assertions、pytest 112 passed / 0 skipped、health 7/7**。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
+- 测试：2026-12-19 三轮 TEST-DELETE 后 **C++ 223 cases / 14,215 assertions、pytest 64 passed / 0 skipped、health 7/7**。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
 
 ## 2. 工作纪律
 

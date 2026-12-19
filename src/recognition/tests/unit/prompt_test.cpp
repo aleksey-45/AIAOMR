@@ -35,31 +35,6 @@ TEST_CASE("prompt prefix sha is locked and matches versions.toml", "[recognition
             kExpectedPrefixSha);
 }
 
-TEST_CASE("suffix rejects invalid variables, bad sections and oversized output",
-          "[recognition][prompt]") {
-    namespace internal = aiaomr::recognition::internal;
-    auto unknown_variable = internal::render_suffix("Value: {{foo}}", 10, 10, std::nullopt);
-    REQUIRE_FALSE(unknown_variable.ok());
-    REQUIRE(unknown_variable.error().code == aiaomr::common::ErrorCode::kConfigError);
-
-    auto mismatched = internal::render_suffix("{{#page_index}}x{{/width}}", 10, 10, 1);
-    REQUIRE_FALSE(mismatched.ok());
-
-    auto unclosed = internal::render_suffix("{{#page_index}}x", 10, 10, 1);
-    REQUIRE_FALSE(unclosed.ok());
-
-    auto zero_page = internal::render_suffix("{{#page_index}}p{{/page_index}}", 10, 10, 0);
-    REQUIRE_FALSE(zero_page.ok());
-
-    std::string oversized;
-    for (int index = 0; index < 600; ++index) {
-        oversized += "{{width}}";
-    }
-    auto too_long = internal::render_suffix(oversized, 10, 10, std::nullopt);
-    REQUIRE_FALSE(too_long.ok());
-    REQUIRE(too_long.error().code == aiaomr::common::ErrorCode::kConfigError);
-}
-
 TEST_CASE("prompt loader rejects modified prefix without version bump",
           "[recognition][prompt]") {
     namespace internal = aiaomr::recognition::internal;
@@ -74,28 +49,6 @@ TEST_CASE("prompt loader rejects modified prefix without version bump",
     REQUIRE_FALSE(assets.ok());
     REQUIRE(assets.error().code == aiaomr::common::ErrorCode::kConfigError);
     REQUIRE(assets.error().message.find("sha256 mismatch") != std::string::npos);
-}
-
-TEST_CASE("prompt loader rejects stale schema_version instead of upgrading it",
-          "[recognition][prompt]") {
-    namespace internal = aiaomr::recognition::internal;
-    const auto dir = aiaomr::test::temp_dir("prompt_stale_schema");
-    for (const char* name : {"classify.md", "suffix.md", "versions.toml"}) {
-        std::filesystem::copy_file(aiaomr::test::prompts_dir() / name, dir / name);
-    }
-    const std::string current = aiaomr::test::read_text_file(dir / "versions.toml");
-    const std::string needle =
-        "schema_version = \"" + std::string(aiaomr::recognition::kProfileSchemaVersion) + "\"";
-    const std::size_t position = current.find(needle);
-    REQUIRE(position != std::string::npos);
-    std::string stale = current;
-    stale.replace(position, needle.size(), "schema_version = \"1\"");
-    REQUIRE(aiaomr::test::write_text_file(dir / "versions.toml", stale));
-
-    auto assets = internal::load_prompt_assets(dir);
-    REQUIRE_FALSE(assets.ok());
-    REQUIRE(assets.error().code == aiaomr::common::ErrorCode::kConfigError);
-    REQUIRE(assets.error().message.find("schema_version") != std::string::npos);
 }
 
 TEST_CASE("prompt loader rejects suffix with non-whitelisted variable",

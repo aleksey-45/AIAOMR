@@ -254,19 +254,6 @@ TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成�
     CHECK(has_lossy_code(layout.value(), "duration_defaulted"));
 }
 
-TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1, 3)});
-    const auto layout = writers::assemble_layout(skeleton, make_measures(1, {}), make_metadata(),
-                                                 std::vector<measure::StaffSymbols>{});
-    REQUIRE(layout.ok());
-    REQUIRE(layout.value().document.measures.size() == 3);
-    for (const writers::Measure& measure : layout.value().document.measures) {
-        REQUIRE(measure.beats.size() == 1);
-        CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
-        CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
-    }
-}
-
 TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整列丢弃）", "[writers][rhythm]") {
     skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     // 只有 1 个符头（x=40）但 2 个数字列（x=40、x=240）：第二列没有 staff 时值证据，
@@ -358,19 +345,4 @@ TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][
         }
     }
     CHECK(rest_beats == 0);
-}
-
-TEST_CASE("writers rhythm: 符头时值读不出时按默认四分写出", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
-    // 实心符头 + 无符干 = 时值未知。
-    symbols[0].stems.clear();
-    const measure::MeasureResult measures = make_measures(1, {0.10f});
-
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
-    REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
-    CHECK(has_lossy_code(layout.value(), "duration_defaulted"));
 }

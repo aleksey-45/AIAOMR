@@ -1,11 +1,10 @@
-"""task-23：review 可用性修复的测试（record 状态 / truth_conflicts / review 根报告与 index 摘要）。"""
+"""review 可用性回归：truth_conflicts 评分排除与 index 摘要。"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 from aiaomr_assess.cli import cli
-from aiaomr_assess.report import report as report_mod
 from conftest import (  # type: ignore[import-not-found]
     actual_measures,
     column,
@@ -48,22 +47,6 @@ def test_truth_conflicts_excluded_from_accuracy_and_diff(tmp_path: Path) -> None
     assert evaluation["total_notes"] == 3
     assert evaluation["excluded_conflict_notes"] == 1
     assert evaluation["actual_notes"] == 2
-
-
-def test_record_metrics_status_and_failures_exclusion(tmp_path: Path) -> None:
-    measures = actual_measures()
-    measures[0]["columns"] = [column(0.2, [note(2, 5)]), column(0.5, [note(1, 3)])]
-    evaluation = evaluate(tmp_path, measures)
-    for name in ("tab_tie_notes", "tab_column_order_ok", "abstain_rate",
-                 "columns", "notes"):
-        metric = evaluation["metrics"][name]
-        assert metric["status"] == "record", name
-        assert metric["gate"] is False
-        assert "observed" in metric, name
-    # record 项不进 failures（即使 observed=fail）
-    assert all("tab_column_order_ok" not in line for line in evaluation["failures"])
-    assert all("tab_tie_notes" not in line for line in evaluation["failures"])
-    assert evaluation["status"] == "pass"
 
 
 def _fake_report(unit_entry: dict) -> dict:
@@ -140,19 +123,3 @@ def test_update_review_index_summary(tmp_path: Path) -> None:
     assert measure["tab_tie_notes"]["status"] == "record"
     assert measure["tab_tie_notes"]["observed"] == "fail"
     assert measure["truth_conflicts"] == [47, 51]
-
-
-def test_render_markdown_record_and_conflicts() -> None:
-    report = _fake_report(_fake_unit())
-    text = report_mod.render_markdown(report)
-    assert "| V | hanabi | pass |" in text
-    assert "truth_conflicts" in text
-    assert "## 记录项（record，不参与硬门" in text
-    assert "record" in text
-    # record 指标不应出现在失败项列表里
-    failures_section = text.split("## 失败项")[1].split("## ")[0]
-    assert "tab_tie_notes" not in failures_section
-    assert "tab_column_order_ok" not in failures_section
-    # 表头含 conflicts 列且显示冲突格数
-    assert "conflicts" in text
-    assert "2格" in text

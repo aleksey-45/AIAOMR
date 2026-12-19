@@ -61,22 +61,3 @@ TEST_CASE("ordered_sequence preserve_input_pages: 单帧超高按 max_side 在�
     CHECK(one.pages.front().sources.size() == 1);
     CHECK(one.pages.front().sources.front() == 0);
 }
-
-TEST_CASE("ordered_sequence preserve: 不同宽输入页使用各自宽度且不超过 max_side",
-          "[purify][system][page-boundary]") {
-    Image wide = blank_page(420, 700);
-    paint_system(wide, 60, kStaffSpacing, kTabSpacing, 1);
-    paint_system(wide, 330, kStaffSpacing, kTabSpacing, 2);
-    Image narrow = blank_page(360, 700);
-    paint_system(narrow, 60, kStaffSpacing, kTabSpacing, 3);
-    paint_system(narrow, 330, kStaffSpacing, kTabSpacing, 4);
-    const std::vector<Image> frames{wide, narrow};
-    const StitchOutput out = run_ordered_domain(frames, /*preserve_input_pages=*/true);
-    REQUIRE(out.pages.size() >= 2);
-    CHECK(out.pages.front().image.width == 420); // 不取全局 min(360)
-    CHECK(out.pages.back().image.width == 360);
-    for (const aiaomr::purify::detail::StitchedPage& page : out.pages) {
-        CHECK(page.image.width <= effective_page_max_side(PurifyOptions{}));
-        CHECK(page.image.height <= effective_page_max_side(PurifyOptions{}));
-    }
-}

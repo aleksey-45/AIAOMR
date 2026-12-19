@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 from aiaomr_assess.cli import cli
-from aiaomr_assess.measure import measure as measure_mod
 
 
 class _Unit:
@@ -149,36 +148,6 @@ def test_runner_exception_produces_error_report_entry(tmp_path: Path,
     assert index["units"][0]["status"] == "error"
 
 
-def test_missing_thresholds_in_runner_produces_error_report(tmp_path: Path,
-                                                             monkeypatch) -> None:
-    """坏/缺阈值文件不静默回退：ThresholdError 进 error 条目 + exit 2。"""
-    def runner(*args, **kwargs):
-        return measure_mod.load_measure_thresholds(tmp_path)  # tmp 无 thresholds.toml
-
-    code, report, _ = _run_main(tmp_path, monkeypatch, runner)
-    assert code == cli.EXIT_TOOL_ERROR
-    unit = report["units"][0]
-    assert unit["status"] == "error"
-    assert "ThresholdError" in unit["error"]
-    assert "拒绝静默回退" in unit["error"]
-    assert report["summary"]["error"] == 1
-
-
-def test_formal_does_not_demote_runner_error(tmp_path: Path, monkeypatch) -> None:
-    def exploding_runner(*args, **kwargs):
-        raise RuntimeError("boom")
-
-    code, report, _ = _run_main(tmp_path, monkeypatch, exploding_runner, formal=True)
-    assert code == cli.EXIT_TOOL_ERROR
-    unit = report["units"][0]
-    assert unit["status"] == "error"
-    assert unit["formal"] is True and unit["gate_status"] == "error"
-    assert unit["degraded"] == []
-    assert report["summary"]["error"] == 1
-    assert report["gate_summary"]["error"] == 1
-    assert report["degraded"] == []
-
-
 def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -> None:
     review_root = tmp_path / "review"
     review_root.mkdir(parents=True)
@@ -225,28 +194,3 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
     assert index["formal"] is True
     assert index["gate_summary"] == report["gate_summary"]
     assert index["degraded"] == []
-
-
-def test_update_review_index_summary_failure_is_visible(tmp_path: Path,
-                                                        monkeypatch) -> None:
-    """A9：index 写失败不再只 stderr exit 0；写入 report.index_error 并返回工具错误。"""
-    def fake_runner(*args, **kwargs):
-        return {
-            "id": "kletka", "class": "P", "display_name": "kletka",
-            "mode": "measure", "dev_only": False, "status": "pass",
-            "exit_code": 0, "checks": {"page_gate_ok": True},
-            "measure": {}, "metrics": {}, "failures": [], "pending": [],
-        }
-
-    def broken_index(review_root, report):
-        raise OSError("index disk full")
-
-    monkeypatch.setattr(cli, "_update_review_index_summary", broken_index)
-    code, report, report_path = _run_main(tmp_path, monkeypatch, fake_runner)
-    assert code == cli.EXIT_TOOL_ERROR
-    assert "index disk full" in report["index_error"]
-    assert any("review index 写失败" in note for note in report["notes_detail"])
-    assert "review index 写失败" in report_path.with_suffix(".md").read_text(
-        encoding="utf-8")
-    # report 里的 exit_code 同步为当前退出码
-    assert report["exit_code"] == cli.EXIT_TOOL_ERROR

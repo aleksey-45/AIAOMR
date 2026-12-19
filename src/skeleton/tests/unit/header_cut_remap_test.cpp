@@ -122,32 +122,3 @@ TEST_CASE("skeleton header cut: 丢格后 marks/printed/拍号事件按新索引
     REQUIRE(result.meta.navigations.size() == 1);
     CHECK(result.meta.navigations[0].measure == 26);
 }
-
-TEST_CASE("skeleton header cut: 首格弱锚定把首小节号读进旧 box0 时带回新首格",
-          "[skeleton][header-cut]") {
-    // 首小节号印在 header 右缘：首格弱锚定可能把它读进旧 box0（header 残格）。
-    // 丢格后新首格没有号时，应把旧 box0 的号带到新首格，不能随残格丢掉。
-    detail::StructureMarks marks;
-    detail::PrintedChain printed;
-    printed.boxes = {printed_box(26), printed_box(0), printed_box(27), printed_box(0)};
-    std::vector<skeleton::TimeSigEvent> events;
-    const std::vector<common::Rect> boxes_after = {common::Rect{174, 0, 1000, 100},
-                                                   common::Rect{1000, 0, 2000, 100},
-                                                   common::Rect{2000, 0, 3000, 100}};
-    REQUIRE(detail::align_results_after_first_box_drop(4, boxes_after, marks, printed, events, 26));
-    REQUIRE(printed.boxes.size() == 3);
-    CHECK(printed.boxes[0].printed == 26);
-    CHECK(printed.boxes[1].printed == 27);
-    CHECK(printed.boxes[2].printed == 0);
-
-    // 新首格已有锚定号（旧 box1）时不覆盖，旧 box0 的号随残格丢弃。
-    detail::StructureMarks marks_dup;
-    detail::PrintedChain both;
-    both.boxes = {printed_box(99), printed_box(26), printed_box(27)};
-    const std::vector<common::Rect> boxes_two = {common::Rect{174, 0, 1000, 100},
-                                                 common::Rect{1000, 0, 2000, 100}};
-    REQUIRE(detail::align_results_after_first_box_drop(3, boxes_two, marks_dup, both, events, 26));
-    REQUIRE(both.boxes.size() == 2);
-    CHECK(both.boxes[0].printed == 26);
-    CHECK(both.boxes[1].printed == 27);
-}

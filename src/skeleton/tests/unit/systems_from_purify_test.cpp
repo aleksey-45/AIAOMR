@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -105,17 +104,6 @@ purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines =
     return page;
 }
 
-std::vector<std::string> warning_messages(const skeleton::SkeletonResult& result,
-                                          std::string_view code) {
-    std::vector<std::string> messages;
-    for (const skeleton::SkeletonWarning& warning : result.warnings) {
-        if (warning.code == code) {
-            messages.push_back(warning.message);
-        }
-    }
-    return messages;
-}
-
 } // namespace
 
 TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一致）", "[skeleton][p3]") {
@@ -150,22 +138,6 @@ TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一�
     CHECK_FALSE(result_has_warning(result.value(), "layout_conflict"));
 }
 
-TEST_CASE("skeleton: layout_rows 与 purify rows 冲突时记 layout_conflict 并以 purify 为准",
-          "[skeleton][p3]") {
-    purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/true));
-    skeleton::SkeletonOptions options;
-    options.layout_rows = {skeleton::RowKind::kTab, skeleton::RowKind::kStaff}; // 故意反序
-    const auto result = skeleton::build_skeleton(set, options);
-    REQUIRE(result.ok());
-    CHECK(result_has_warning(result.value(), "layout_conflict"));
-    REQUIRE(result.value().meta.systems.size() == 1);
-    const auto& rows = result.value().meta.systems.front().rows;
-    REQUIRE(rows.size() == 2);
-    CHECK(rows[0].kind == skeleton::RowKind::kStaff);
-    CHECK(rows[1].kind == skeleton::RowKind::kTab);
-}
-
 TEST_CASE("skeleton: 缺 purify systems 的页显式 warning 且不回退整页检测", "[skeleton][p3]") {
     purify::PurifiedSet set;
     set.pages.push_back(make_page(0, /*with_systems=*/false));
@@ -177,36 +149,6 @@ TEST_CASE("skeleton: 缺 purify systems 的页显式 warning 且不回退整页�
     CHECK(result.error().message.find("page 0") != std::string::npos);
     CHECK(result.error().message.find("page skipped") != std::string::npos);
     CHECK(result.error().message.find("skeleton_legacy_system_detect") == std::string::npos);
-}
-
-TEST_CASE("skeleton: 混合页只跳过缺 systems 的页并显式 warning（不回退）", "[skeleton][p3]") {
-    purify::PurifiedSet mixed;
-    mixed.pages.push_back(make_page(0, /*with_systems=*/true));
-    mixed.pages.push_back(make_page(1, /*with_systems=*/false));
-    const auto mixed_result = skeleton::build_skeleton(mixed, skeleton::SkeletonOptions{});
-    REQUIRE(mixed_result.ok());
-    // 缺 systems 的第 2 页被跳过：旧回退会给它再补一条 from_purify=false 的系统。
-    REQUIRE(mixed_result.value().meta.systems.size() == 1);
-    CHECK(mixed_result.value().meta.systems.front().from_purify);
-    CHECK(mixed_result.value().meta.systems.front().page == 0);
-    for (const skeleton::MeasureCrop& measure : mixed_result.value().measures) {
-        CHECK(measure.page == 0);
-    }
-    const std::vector<std::string> missing =
-        warning_messages(mixed_result.value(), "skeleton_systems_missing");
-    REQUIRE(missing.size() == 1);
-    CHECK(missing.front().find("page 1") != std::string::npos);
-    CHECK(missing.front().find("page skipped") != std::string::npos);
-    CHECK_FALSE(result_has_warning(mixed_result.value(), "skeleton_legacy_system_detect"));
-
-    // 只有缺 systems 的页时没有可产出的 system：warning 进 Error 消息，不静默。
-    purify::PurifiedSet empty;
-    empty.pages.push_back(make_page(0, /*with_systems=*/false));
-    empty.pages.push_back(make_page(1, /*with_systems=*/false));
-    const auto empty_result = skeleton::build_skeleton(empty, skeleton::SkeletonOptions{});
-    REQUIRE_FALSE(empty_result.ok());
-    CHECK(empty_result.error().message.find("skeleton_systems_missing") != std::string::npos);
-    CHECK(empty_result.error().message.find("page 1") != std::string::npos);
 }
 
 TEST_CASE("skeleton: polish_system_lines 把 ±1px 偏移的线位拉回，不改 band", "[skeleton][p3]") {

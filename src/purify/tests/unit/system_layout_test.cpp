@@ -175,27 +175,6 @@ TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layo
     CHECK(aiaomr::test_support::has_warning_code(warnings, "system_band_clipped"));
 }
 
-TEST_CASE("system layout: 声明 staff,tab 严格配对", "[purify][system][layout]") {
-    const GrayImage gray = staff_tab_page();
-    std::vector<PurifyWarning> warnings;
-    const auto systems = layout(gray, {RowKind::kStaff, RowKind::kTab}, warnings);
-    REQUIRE(systems.size() == 1);
-    const ScoreSystem& system = systems[0];
-    CHECK_FALSE(system.layout_inferred);
-    check_full_rows(system);
-    REQUIRE(system.rows[0].lines.size() == 5);
-    CHECK(system.rows[0].lines.front() == Catch::Approx(60.0f));
-    CHECK(system.rows[0].lines.back() == Catch::Approx(140.0f));
-    REQUIRE(system.rows[1].lines.size() == 4);
-    CHECK(system.rows[1].lines.front() == Catch::Approx(230.0f));
-    CHECK(system.rows[1].lines.back() == Catch::Approx(320.0f));
-    CHECK(system.missing_rows.empty());
-    CHECK(system.mark_rows.empty());
-    CHECK(system.deg == Catch::Approx(20.0f));
-    CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "declared_row_mismatch"));
-    CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "undeclared_row_dropped"));
-}
-
 TEST_CASE("system layout: 只声明 staff 时 TAB 块被丢弃", "[purify][system][layout]") {
     const GrayImage gray = staff_tab_page();
     std::vector<PurifyWarning> warnings;
@@ -209,14 +188,6 @@ TEST_CASE("system layout: 只声明 staff 时 TAB 块被丢弃", "[purify][syste
     CHECK(system.core.y1() == 142);
     CHECK(system.band.y1() == 166);
     CHECK(aiaomr::test_support::has_warning_code(warnings, "undeclared_row_dropped"));
-}
-
-TEST_CASE("system layout: 纯空白页为空并报 systems_not_found", "[purify][system][layout]") {
-    const GrayImage gray = blank(200, 120);
-    std::vector<PurifyWarning> warnings;
-    const auto systems = layout(gray, {}, warnings);
-    CHECK(systems.empty());
-    CHECK(aiaomr::test_support::has_warning_code(warnings, "systems_not_found"));
 }
 
 TEST_CASE("system layout: 缺行保留 band 并报 declared_row_mismatch", "[purify][system][layout]") {
@@ -247,24 +218,6 @@ TEST_CASE("system layout: 声明行全都不匹配时整条 band 丢弃", "[puri
     const auto systems = layout(gray, {RowKind::kStaff}, warnings);
     CHECK(systems.empty());
     CHECK(aiaomr::test_support::has_warning_code(warnings, "declared_rows_not_found"));
-}
-
-TEST_CASE("system layout: kNumber 行占 rows 下标但不消耗线块", "[purify][system][layout]") {
-    const GrayImage gray = staff_tab_page();
-    std::vector<PurifyWarning> warnings;
-    const auto systems =
-        layout(gray, {RowKind::kNumber, RowKind::kStaff, RowKind::kTab}, warnings);
-    REQUIRE(systems.size() == 1);
-    const ScoreSystem& system = systems[0];
-    REQUIRE(system.rows.size() == 3);
-    CHECK(system.rows[0].kind == RowKind::kNumber);
-    CHECK(system.rows[0].lines.empty());
-    CHECK(system.rows[1].kind == RowKind::kStaff);
-    CHECK(system.rows[2].kind == RowKind::kTab);
-    REQUIRE(system.mark_rows.size() == 1);
-    CHECK(system.mark_rows[0] == 0);
-    CHECK(system.missing_rows.empty());
-    CHECK(system.deg == Catch::Approx(20.0f));
 }
 
 TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[purify][system][layout]") {

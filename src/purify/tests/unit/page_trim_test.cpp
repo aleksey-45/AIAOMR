@@ -37,16 +37,6 @@ Image ink_block_page(int width, int height) {
     return image;
 }
 
-Image blank_page(int width, int height) {
-    Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3,
-                        255);
-    return image;
-}
-
 } // namespace
 
 TEST_CASE("页收口：按内容框直接裁白边并同步坐标", "[purify][trim]") {
@@ -90,16 +80,4 @@ TEST_CASE("页收口：按内容框直接裁白边并同步坐标", "[purify][tr
     REQUIRE(page.system_origins.size() == 1);
     CHECK(page.system_origins.front().band.x == 12);
     CHECK(page.system_origins.front().band.y == 32);
-}
-
-TEST_CASE("页收口：找不到内容框时保持整页并 warning", "[purify][trim]") {
-    PurifiedPage page;
-    page.image = blank_page(64, 48);
-    std::vector<PurifyWarning> warnings;
-    crop_page_to_content(page, 0.01, warnings);
-
-    CHECK(page.image.width == 64);
-    CHECK(page.image.height == 48);
-    REQUIRE(warnings.size() == 1);
-    CHECK(warnings.front().code == "content_not_found");
 }

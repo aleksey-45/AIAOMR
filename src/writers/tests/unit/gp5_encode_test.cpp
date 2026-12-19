@@ -181,27 +181,6 @@ TEST_CASE("writers: 子集特性覆盖", "[writers][gp5]") {
     fs::remove(path, error);
 }
 
-TEST_CASE("writers: score_doc.json 中间导出", "[writers][dump]") {
-    const writers::ScoreDocument document = features_document();
-    const auto json = writers::to_json(document);
-    CHECK(json.at("schema_version").get<int>() == 1);
-    CHECK(json.at("measures").size() == 4);
-    CHECK(json.at("header").at("tuning").size() == 5);
-    CHECK(json.at("measures")[0].at("beats")[0].at("duration") == "eighth");
-    CHECK(json.at("measures")[1].at("beats")[1].at("notes")[0].at("type") == "tie");
-    CHECK(json.at("measures")[0].at("beats")[1].at("notes")[0].at("slides").size() == 2);
-
-    const fs::path dir = fs::current_path() / "writers_dump";
-    writers::dump(document, common::DumpOptions{dir, false, true});
-    REQUIRE(fs::exists(dir / "score_doc.json"));
-    const auto parsed = common::parse_json_file(dir / "score_doc.json");
-    REQUIRE(parsed.ok());
-    CHECK(parsed.value().at("measures").size() == 4);
-
-    std::error_code error;
-    fs::remove_all(dir, error);
-}
-
 #ifdef _WIN32
 TEST_CASE("writers: cp936 中文标题按 GBK 写出", "[writers][gp5][encoding]") {
     writers::ScoreDocument document = minimal_document();
@@ -216,14 +195,6 @@ TEST_CASE("writers: cp936 中文标题按 GBK 写出", "[writers][gp5][encoding]
 
     std::error_code error;
     fs::remove(path, error);
-}
-#else
-TEST_CASE("writers: 非 Windows 构建拒绝非 ASCII 文本", "[writers][gp5][encoding]") {
-    writers::ScoreDocument document = minimal_document();
-    document.header.title = "测试谱";
-    const auto result = writers::write_gp5(document, output_path("writers_cp936.gp5"));
-    REQUIRE_FALSE(result.ok());
-    CHECK(result.error().code == common::ErrorCode::kWriteFailed);
 }
 #endif
 

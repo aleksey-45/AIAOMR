@@ -98,14 +98,6 @@ TEST_CASE("collect_images: 目录按文件名自然序") {
     fs::remove_all(dir, ignored);
 }
 
-TEST_CASE("review 根目录固定 assessment/review，不再按 run 建时间戳目录") {
-    const fs::path root = aiaomr::cli::default_review_root();
-    CHECK(root.filename() == "review");
-    CHECK(root.parent_path().filename() == "assessment");
-    CHECK(aiaomr::cli::sanitize_run_name("da shi/x") == "da_shi_x");
-    CHECK(aiaomr::cli::sanitize_run_name(" .. ") == "run");
-}
-
 TEST_CASE("natural_less: 超长数字串按数值排序且不抛异常") {
     CHECK(aiaomr::cli::natural_less("page_2.png", "page_10.png"));
     CHECK(aiaomr::cli::natural_less("page_0009.png", "page_10.png"));

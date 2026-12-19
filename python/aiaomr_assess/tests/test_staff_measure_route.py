@@ -1,11 +1,10 @@
-"""task-8：staff_truth 单元同时跑 measure 门（路由 / 状态合并 / report）测试。"""
+"""staff_truth 单元同时跑 measure 门（路由 / 状态合并）测试。"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 from aiaomr_assess.cli import cli
-from aiaomr_assess.report import report as report_mod
 from conftest import (  # type: ignore[import-not-found]
     actual_slide_measures,
     column,
@@ -146,120 +145,3 @@ def test_class_match_false_fails_staff_unit_even_when_staff_and_measure_pass(
     assert result["measure"]["status"] == "pass"
     assert result["checks"]["class_match"] is False
     assert result["status"] == "fail"
-
-
-def test_staff_unit_without_expected_measure_unchanged(tmp_path: Path,
-                                                       monkeypatch) -> None:
-    calls: list[Path] = []
-    _install_fake_pipeline(monkeypatch, actual_slide_measures(), cell_count=1,
-                           measure_dump=False, calls=calls)
-    unit = _staff_unit(tmp_path, "staff_gallery")
-    result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
-        deterministic=True)
-    assert result["status"] == "pass", result["failures"]
-    assert "measure" not in result
-    assert "expected_pending" not in result
-    assert len(calls) == 1  # 没有 measure 门，不需要第二遍 CLI
-
-
-def test_staff_unit_measure_dump_missing_is_error(tmp_path: Path, monkeypatch) -> None:
-    _install_fake_pipeline(monkeypatch, actual_slide_measures(), cell_count=1,
-                           measure_dump=False)
-    unit = _staff_unit(tmp_path)
-    result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
-        expected=expected_slide_cells(), deterministic=False)
-    assert result["status"] == "error"
-    assert result["measure"]["status"] == "error"
-    assert "measure dump" in result["error"]
-
-
-def test_main_passes_measure_expected_only_to_staff_units_with_expected(
-        tmp_path: Path, monkeypatch) -> None:
-    old_man = _staff_unit(tmp_path, "old_man_and_sea")
-    gallery = _staff_unit(tmp_path, "staff_gallery")
-    seen: dict[str, dict] = {}
-
-    monkeypatch.setattr(cli, "discover",
-                        lambda selected, include_dev_only: [old_man, gallery])
-    monkeypatch.setattr(cli, "_prepare_measure",
-                        lambda units: [(old_man, expected_slide_cells(), object())])
-
-    def fake_staff_unit(exe, unit, out_root, review_root, timeout, **kwargs):
-        seen[unit.unit_id] = kwargs
-        return {"id": unit.unit_id, "class": unit.cls, "status": "pass",
-                "mode": "staff", "staff": {"status": "pass"}, "measure": {}}
-
-    monkeypatch.setattr(cli, "run_staff_unit", fake_staff_unit)
-    monkeypatch.setattr(cli.report_writer, "write_report",
-                        lambda report, path: None)
-    monkeypatch.setattr(cli, "_update_review_index_summary",
-                        lambda review_root, report: None)
-    # P0-1：review 根受控；以 tmp_path 为仓库基，避免触碰真实 assessment/review。
-    monkeypatch.setattr(cli, "ROOT", tmp_path)
-    exe = tmp_path / "aiaomr.exe"
-    exe.write_bytes(b"fake")
-    code = cli.main([
-        "--until", "measure", "--exe", str(exe),
-        "--report", str(tmp_path / "report.json"),
-        "--review-root", str(tmp_path / "assessment" / "review"),
-    ])
-    assert code == 0
-    assert seen["old_man_and_sea"]["expected"] is not None
-    assert seen["staff_gallery"]["expected"] is None
-    assert seen["old_man_and_sea"]["deterministic"] is True
-
-
-def _staff_measure_report_unit() -> dict:
-    return {
-        "id": "old_man_and_sea", "class": "P", "status": "fail",
-        "mode": "staff", "dev_only": False,
-        "review_dir": "assessment/review/ts/P/old_man_and_sea",
-        "truth": {"type": "staff_symbols", "path": "unit/truth/staff_symbols_truth.json"},
-        "staff": {"status": "pass"},
-        "metrics": {},
-        "failures": ["measure: tab_slide_notes: actual=1 expected=2"],
-        "measure": {
-            "status": "fail", "schema": "tab_columns", "record_only": False,
-            "metrics": {
-                "tab_note_f1": {"status": "pass", "gate": True, "value": 1.0,
-                                "actual": 111, "expected": 111},
-                "tab_slide_notes": {"status": "fail", "gate": True, "value": 0.6667,
-                                    "actual": 1, "expected": 2},
-            },
-            "failures": ["tab_slide_notes: actual=1 expected=2"],
-            "pending": [], "diff_cells": [11],
-            "readable_cells": 17, "expected_cells": 17,
-            "actual_notes": 111, "expected_notes": 111,
-            "abstained": 0, "abstain_reasons": {}, "truth_conflicts": {},
-            "conflicts_detail": [], "rests": {}, "rest_ablation": None,
-            "truth": {"gp5_measures": 17, "scope_display_cells": 17,
-                      "scope_notes": 111, "tie_in_total": 0,
-                      "scope_kind": "printed_range",
-                      "scope_printed_from": 1, "scope_printed_to": 38},
-        },
-    }
-
-
-def test_report_renders_staff_and_measure_rows_for_same_unit() -> None:
-    report = {
-        "schema_version": 1, "generated_at": "2026-11-27T00:00:00",
-        "mode": "measure", "until": "measure", "exe": {}, "out_root": "out",
-        "review_root": "assessment/review/ts", "notes": "", "notes_detail": [],
-        "units": [_staff_measure_report_unit()],
-        "summary": {"units": 1, "pass": 0, "fail": 1, "pending": 0, "error": 0},
-        "exit_code": 1,
-    }
-    text = report_mod.render_markdown(report)
-    measure_header = next(line for line in text.splitlines()
-                          if line.startswith("| class | id | status | kind"))
-    # measure 表：同一单元有 measure 行，且 tab_slide 列显示 act/exp + 门状态
-    assert "tab_slide act/exp" in measure_header
-    assert "| P | old_man_and_sea | fail | truth |" in text
-    assert "1/2 fail" in text
-    # staff 表照旧仍列出该单元（unit 级 status 是 staff+measure 合并后的 fail）
-    assert "## staff truth" in text
-    assert "| P/old_man_and_sea | fail |" in text
-    # expected 计数表优先用 measure truth（gp5=17），不是 staff truth
-    assert "| old_man_and_sea | truth | 17 | 17 | 111 | 0 |" in text

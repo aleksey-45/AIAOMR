@@ -67,21 +67,6 @@ TEST_CASE("writers: 时值合计与拍号不符标 lossy", "[writers][gp5][lossy
     fs::remove(path, error);
 }
 
-TEST_CASE("writers: strict 对完整文档正常写出", "[writers][gp5][strict]") {
-    const writers::ScoreDocument document = valid_document();
-    const fs::path path = output_path("writers_strict_ok.gp5");
-    writers::WriteOptions options;
-    options.strict = true;
-    const auto result = writers::write_gp5(document, path, options);
-    REQUIRE(result.ok());
-    CHECK_FALSE(result.value().lossy);
-    CHECK(result.value().lossy_reasons.empty());
-    CHECK(fs::exists(path));
-
-    std::error_code error;
-    fs::remove(path, error);
-}
-
 TEST_CASE("writers: strict 对有损文档返回 E_WRITE 且不落盘", "[writers][gp5][strict]") {
     const fs::path path = output_path("writers_strict_lossy.gp5");
     writers::WriteOptions options;

@@ -1,6 +1,5 @@
 #include "catch_amalgamated.hpp"
 
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -225,62 +224,6 @@ TEST_CASE("restack: 单带高于 max_side_px 时整条保留并记 overflow", "[
     CHECK(warnings[0].where->height == 150);
     CHECK(warnings[1].code == "restack_band_overflow");
     CHECK(warnings[1].message.find("page 0 height 198") != std::string::npos);
-}
-
-TEST_CASE("restack: 带高加留白超 max_side_px 也算溢出并独占一页", "[purify][system][restack]") {
-    // band 100 <= max_side 140，但加 2×24 px 页留白 = 148 已超上限；应按溢出处理：
-    // 不缩放、独占一页，并同时报带级与页高两条告警（G5：不能静默越限）。
-    common::Image source = blank_rgb(120, 300);
-    fill_rect(source, common::Rect{10, 10, 80, 100}, 0);
-    std::vector<PurifiedPage> pages;
-    pages.push_back(make_page(0, std::move(source), {system_at(1, 10, 100, {15.0f, 20.0f})}));
-
-    RestackParams params = default_params();
-    params.max_side_px = 140;
-    std::vector<aiaomr::purify::PurifyWarning> warnings;
-    auto restacked = restack_systems(pages, params, warnings);
-    REQUIRE(restacked.ok());
-    const auto& output = restacked.value();
-    REQUIRE(output.size() == 1);
-    CHECK(output[0].image.height == kMarginPx + 100 + kMarginPx);
-    REQUIRE(output[0].systems.size() == 1);
-    CHECK(output[0].systems[0].band.y == kMarginPx);
-    CHECK(output[0].systems[0].band.height == 100);
-    CHECK(output[0].systems[0].rows[0].lines[0] == kMarginPx + 5.0f);
-
-    REQUIRE(warnings.size() == 2);
-    CHECK(warnings[0].code == "restack_band_overflow");
-    CHECK(warnings[0].message.find("band height 100") != std::string::npos);
-    CHECK(warnings[0].message.find("plus 48 px page margins") != std::string::npos);
-    CHECK(warnings[1].code == "restack_band_overflow");
-    CHECK(warnings[1].message.find("page 0 height 148") != std::string::npos);
-}
-
-TEST_CASE("restack: 空输入返回空结果，坏几何返回错误", "[purify][system][restack]") {
-    std::vector<aiaomr::purify::PurifyWarning> warnings;
-    auto empty = restack_systems(std::span<const PurifiedPage>{}, default_params(), warnings);
-    CHECK(empty.ok());
-    CHECK(empty.value().empty());
-
-    // 有系统但页图空：不静默丢小节，返回 kPurifyFailed。
-    PurifiedPage broken;
-    broken.index = 0;
-    broken.systems.push_back(make_system(1, 0, common::Rect{0, 0, 10, 10},
-                                         common::Rect{0, 2, 10, 6}, {staff_row({2.0f})}));
-    auto failed = restack_systems(std::span<const PurifiedPage>(&broken, 1), default_params(),
-                                  warnings);
-    REQUIRE_FALSE(failed.ok());
-    CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
-
-    // deg <= 0 的带不可排（无法按 deg 算留白），同样返回错误。
-    PurifiedPage bad_deg = make_page(0, blank_rgb(50, 50),
-                                     {make_system(1, 0, common::Rect{0, 0, 40, 10},
-                                                  common::Rect{0, 2, 40, 6}, {staff_row({2.0f})})});
-    bad_deg.systems[0].deg = 0.0f;
-    auto bad_degs = restack_systems(std::span<const PurifiedPage>(&bad_deg, 1), default_params(),
-                                    warnings);
-    REQUIRE_FALSE(bad_degs.ok());
-    CHECK(bad_degs.error().code == common::ErrorCode::kPurifyFailed);
 }
 
 TEST_CASE("purify systems.json: 字段与契约示例一致且输出确定", "[purify][system][json]") {

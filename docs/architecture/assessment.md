@@ -152,7 +152,7 @@ assessment/thresholds.toml                # 指标默认门
   `run_cli_matrix.py`（仅 4 case、无入库 baseline；CLI 回归由 `aiaomr_cli_tests` 覆盖）、
   `gallery_time_sig_check.py`（一次性 gallery 拍号检查，已由 P0-3 金丝雀/测试覆盖）；
   历史 `docs/plan`、`docs/review` 中的相关记录保留为当时记录。
-- 已删除（2026-12-19，TEST-DELETE，两轮；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
+- 已删除（2026-12-19，TEST-DELETE，三轮；按用户要求“删除测试而不是压缩测试，以及很多 Python 部分”）：
   - **第一轮**：C++ **594→566 cases / 20,468→20,102 assertions**；整文件删除 `purify_v_rotation_test.cpp`
     （依赖不入库 V 语料、干净 checkout 全 SKIP）、`system_merge_cut_plan_test.cpp`（含全仓不存在
     `cut_plan_mismatch` 的恒真断言/重复页序）、`src/measure/tests/diagnostics/tab_assessment_test.cpp`
@@ -171,6 +171,16 @@ assessment/thresholds.toml                # 指标默认门
     `barline_evidence` 4 个内部聚簇 helper、`gp5_encode_test` 9-section 非法文档表、`test_wzncc`/`ticks`/
     `timing`）。保留真实 bug 回归、真实 fixture、head/rest 决策边界、GP5 字节/校验、CLI 安全与 A5/A10/
     A12 契约、`test_staff_fixture` 等。
+  - **第三轮（继续删，只留真实行为/关键契约）**：C++ **354→223 cases / 15,328→14,215 assertions**
+    （再 −131 cases）；common 5→4、recognition 24→20、purify 69→31、skeleton 38→19；measure 100→73、
+    writers 72→47、cli 46→29。再删 **20 个整测试文件**（purify 9：`border_artifacts`/`page_finalize_scale`/
+    `row_covered_top`/`system_band_noise`/`system_detect`/`system_merge_page_group`/`system_prepend_align`/
+    `system_spacing_robust`/`video_trim`；skeleton 4：`crop_ledger`/`illumination`/`measure_split_stages`/
+    `system_plan_filter`；measure 3：`measure_input_seam`/`audit_evidence_mask`/`test_flag_bay_gate`；
+    writers 3：`staff_pitch`/`page_x`/`validate`；cli 1：`review_frame`）和约 90 个文件内 CASE（内部 helper/
+    合成微场景/阈值表/错误文案表/参数化重复/记录字段等）。保留真实 fixture 端到端（P/parade 旋转救回、
+    staff_gallery 尾格、parade TAB-only）、GP5 字节/格式、CLI 输出/退出码/安全、head/rest 决策边界、
+    系统合并/切分回归等。
   - **Python 生产/工具**：删除 `tools/assessment/reanchor_audit_truth.py`（一次性 truth 迁移）、
     `gen_rest_templates.py`/`gen_accidental_templates.py`（模板已冻结入库的生成器）、
     `tools/perf/{run_perf,mem_timeline}.py`（被 `benchmark.py` 取代/一次内存诊断）、
@@ -179,13 +189,14 @@ assessment/thresholds.toml                # 指标默认门
     `assessment/P/night_dancer/expected/{beams,flags}.json`、`docs/spec/beam_truth_spec.md`；
     删除 audit-truth 旧评分校验（保留 harness 需要的最小加载）、7 个未用 measure_expected 辅助、
     `_system_page`/`sanitize_run_name`/旧 staff 几何辅助/无消费者常量与 `.to_json`/`.by_index` 等死代码。
-  - **Python 测试**：pytest **483 passed/5 skipped → 391→112 passed/0 skipped**。删除全部
+  - **Python 测试**：pytest **483 passed/5 skipped → 391→112→64 passed/0 skipped**。删除全部
     `tools/tests/**`（`test_check_layers.py`/`test_check_px_thresholds.py` 等）与
     `tools/assessment/protocols/tests/**`（协议自测 29 例），以及 assessment 包内 13 个整测试文件
     （harness/stitch/audit truth、tie arcs、reach 数据自检、trace、thresholds、exe 选择、event helper、
-    review inspect/index/report 文案等）和约 90 个低价值 CASE；保留 15 个文件 / **112 cases**：
-    score/gate 行为、CLI 安全与门控、C6 报告主链、truth/expected 对账。
-  - 最终：C++ **354 cases / 15,328 assertions**、pytest **112 passed**、health **7/7** 全过；未改生产
+    review inspect/index/report 文案等）和约 90 个低价值 CASE；第三轮再删 `test_expected.py` 整文件与
+    48 个 fixture 自检/参数化/重复/记录型 CASE（112→64，14 个文件）。最终保留：score/gate、CLI 安全与门控、
+    C6 报告主链、staff/rest/measure/skeleton 核心行为。
+  - 最终：C++ **223 cases / 14,215 assertions**、pytest **64 passed**、health **7/7** 全过；未改生产
     C++ 判定/阈值/输出（`src` 非测试仅删诊断 CMake target + 注释）。历史 `docs/plan`/`docs/review` 中
     旧命令与旧计数保留为当时记录。
 
@@ -1347,7 +1358,7 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
   F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门（17 cells）全修、92 保持
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
-- **测试/门禁**：C++ 354 cases / 15,328 assertions 全过；pytest 112 passed/0 skipped；health 7/7
+- **测试/门禁**：C++ 223 cases / 14,215 assertions 全过；pytest 64 passed/0 skipped；health 7/7
   （2026-12-19 删除测试/Python 瘦身后；删除清单见 §2）。
   C4 registry wave 3 后 `--strict-evidence` 通过（414 条：decision 352 / pipeline_support 62；
   calibrated 2/comment 21/uncalibrated 391；unrecorded 0；px 规则 0 + 豁免 19；px legacy 59）；

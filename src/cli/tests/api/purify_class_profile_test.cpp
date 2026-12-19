@@ -128,38 +128,6 @@ TEST_CASE("A3 CLI: --config 显式键优先于类画像", "[cli][purify][class-p
     CHECK(profile_only.value().min_deskew_deg == Catch::Approx(2.0));
 }
 
-TEST_CASE("A3 CLI: 显式 flag 覆盖 config/类画像；--stitch-domain 仅显式时覆盖",
-          "[cli][purify][class-profile]") {
-    ScratchDir temp = class_profile_dir();
-    const fs::path cfg_scan =
-        write_config(temp.path(), "scan.toml", "[purify.stitch]\nstitch_domain = \"scan\"\n");
-    common::Json explicit_config;
-    auto merged = cli::load_merged_config_from(repo_configs(), {cfg_scan}, &explicit_config);
-    REQUIRE(merged.ok());
-
-    // 不传 --stitch-domain：config 的 scan 生效（旧 CLI 用默认 ordered_sequence 覆盖）。
-    const auto from_config =
-        prepare(cli::RunOptions{}, merged.value(), explicit_config, InputClass::kV);
-    REQUIRE(from_config.ok());
-    CHECK(from_config.value().stitch_domain == purify::StitchDomain::kScan);
-    CHECK(from_config.value().system_stitch);
-
-    cli::RunOptions run;
-    run.stitch_domain = "video_row";
-    run.input_max_side_px = 4000;
-    run.page_max_side_px = 3000;
-    run.dump = true;
-    run.restack = true;
-    const auto overridden = prepare(run, merged.value(), explicit_config, InputClass::kP);
-    REQUIRE(overridden.ok());
-    CHECK(overridden.value().stitch_domain == purify::StitchDomain::kVideoRow);
-    CHECK(overridden.value().input_max_side_px == 4000);
-    CHECK(overridden.value().page_max_side_px == 3000);
-    CHECK(overridden.value().keep_page_mask);
-    CHECK(overridden.value().restack);
-    CHECK(overridden.value().detect_systems);
-}
-
 TEST_CASE("A3 CLI: --config 的显式 enable_denoise 在 P 类产物上可观察（cfgA/cfgB）",
           "[cli][purify][class-profile]") {
     ScratchDir temp = class_profile_dir();

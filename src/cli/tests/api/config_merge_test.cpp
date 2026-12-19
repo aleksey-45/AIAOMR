@@ -95,37 +95,6 @@ TEST_CASE("A6 config: 多个 --config 递归深合并，后给的覆盖先给的
     CHECK(reversed.value()["purify"]["clean"]["max_ui_cover"].get<double>() == Catch::Approx(0.5));
 }
 
-TEST_CASE("A6 config: 合法 --config 只覆盖给定键，其余保持仓库默认") {
-    ScratchDir temp = config_temp();
-    const fs::path extra = write_config(temp.path(), "extra.toml",
-                                        "[recognition]\nmax_side_px = 800\n"
-                                        "[purify.scale]\nmax_staff_spacing_px = 32.0\n"
-                                        "[skeleton.split]\nstaff_bar_coverage = 0.80\n"
-                                        "[measure.rests]\nband_pad_deg = 0.70\n");
-    auto merged = cli::load_merged_config_from(repo_configs(), {extra});
-    REQUIRE(merged.ok());
-    const common::Json& config = merged.value();
-
-    const auto recognition = aiaomr::recognition::load_options(config);
-    REQUIRE(recognition.ok());
-    CHECK(recognition.value().max_side_px == 800);
-    CHECK(recognition.value().max_pixels == 1200000);
-    CHECK(recognition.value().jpeg_quality == 88);
-    const auto purify = aiaomr::purify::load_options(config);
-    REQUIRE(purify.ok());
-    CHECK(purify.value().max_staff_spacing_px == Catch::Approx(32.0));
-    CHECK(purify.value().min_staff_spacing_px == Catch::Approx(20.0));
-    CHECK(purify.value().enable_deskew);
-    const auto skeleton = aiaomr::skeleton::load_options(config);
-    REQUIRE(skeleton.ok());
-    CHECK(skeleton.value().thresholds.split.staff_bar_coverage == Catch::Approx(0.80));
-    CHECK(skeleton.value().thresholds.split.tab_bar_coverage == Catch::Approx(0.75));
-    const auto rests = aiaomr::measure::load_rest_options(config);
-    REQUIRE(rests.ok());
-    CHECK(rests.value().thresholds.global.band_pad_deg == Catch::Approx(0.70));
-    CHECK(rests.value().thresholds.global.tab_pad_deg == Catch::Approx(0.55));
-}
-
 TEST_CASE("A6 config: 默认 TOML 缺文件/坏 TOML 报 E_CONFIG_ERROR") {
     ScratchDir temp = config_temp();
     SECTION("默认目录空：缺 recognition.toml") {

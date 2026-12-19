@@ -177,65 +177,6 @@ TEST_CASE("tab slide: 邻域回填只接受与本格边界带相交的斜线", "
     CHECK_FALSE(detail::margin_slide_accepted(common::Rect{10, 10, 10, 10}, 0));
 }
 
-TEST_CASE("measure dump: schema_version=2 与 slide 字段/证据点序列化", "[measure][tab][slides]") {
-    measure::MeasureData data;
-    data.index = 7;
-    measure::TabColumn column;
-    column.x_ratio = 0.5f;
-    column.confidence = 0.9;
-    measure::TabNote note;
-    note.string = 2;
-    note.fret = 12;
-    note.slide_in = measure::SlideKind::kIntoFromBelow;
-    note.slide_out = measure::SlideKind::kOutDownwards;
-    column.notes.push_back(note);
-    data.columns.push_back(column);
-    measure::Evidence slide;
-    slide.kind = "tab_slide";
-    slide.box = common::Rect{10, 20, 6, 8};
-    slide.label = "slide intoFromBelow A:12";
-    slide.points = {common::PointF{10.0f, 24.0f}, common::PointF{15.0f, 20.0f}};
-    data.evidence.push_back(slide);
-    measure::Evidence digit;
-    digit.kind = "tab_digit";
-    digit.box = common::Rect{20, 20, 6, 10};
-    digit.label = "A:12";
-    digit.confidence = 0.9;
-    data.evidence.push_back(digit);
-
-    measure::MeasureResult result;
-    measure::MeasureCell cell;
-    cell.measure = data;
-    result.cells.push_back(std::move(cell));
-    const common::Json json = measure::to_json(result);
-    REQUIRE(json.at("schema_version").get<int>() == 2);
-    const common::Json& note_json = json.at("measures").at(0).at("columns").at(0).at("notes").at(0);
-    CHECK(note_json.at("slide_in").get<std::string>() == "intoFromBelow");
-    CHECK(note_json.at("slide_out").get<std::string>() == "outDownwards");
-    const common::Json& evidence = json.at("measures").at(0).at("evidence");
-    CHECK(evidence.at(0).at("kind").get<std::string>() == "tab_slide");
-    REQUIRE(evidence.at(0).contains("points"));
-    REQUIRE(evidence.at(0).at("points").size() == 2);
-    CHECK(evidence.at(0).at("points").at(0).at(0).get<float>() == 10.0f);
-    CHECK(evidence.at(0).at("points").at(1).at(1).get<float>() == 20.0f);
-    // 普通证据（空 points）不带 points 键，schema 与旧口径一致。
-    CHECK_FALSE(evidence.at(1).contains("points"));
-
-    // 没有滑音的 note 不输出 slide 键。
-    measure::TabNote plain;
-    plain.string = 1;
-    plain.fret = 3;
-    measure::TabColumn plain_column;
-    plain_column.notes.push_back(plain);
-    measure::MeasureData plain_data;
-    plain_data.index = 8;
-    plain_data.columns.push_back(plain_column);
-    const common::Json plain_note =
-        measure::to_json(plain_data).at("columns").at(0).at("notes").at(0);
-    CHECK_FALSE(plain_note.contains("slide_in"));
-    CHECK_FALSE(plain_note.contains("slide_out"));
-}
-
 TEST_CASE("tab slide: 连续性校验：有孔/不连续的桥接伪斜线被拒", "[measure][tab][slides]") {
     SECTION("段中缺 1 列（Hough 的 maxLineGap 仍会把它桥接成整段斜线）") {
         InkCanvas canvas;

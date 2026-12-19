@@ -96,13 +96,6 @@ skeleton::MeasureCrop make_crop(const common::Image& image, int page, int system
     return crop;
 }
 
-std::vector<measure::StaffSymbols> make_symbol_pair() {
-    std::vector<measure::StaffSymbols> symbols(2);
-    symbols[0].noteheads = {make_head(60.0f, 100.0f)};
-    symbols[1].noteheads = {make_head(40.0f, 100.0f)};
-    return symbols;
-}
-
 // A12-2：生产入口只收 MeasureInput/MeasureNeighbor 值类型；测试保留 MeasureCrop 作为
 // skeleton 侧几何来源，经 skeleton 公共投影后再传给 complete_cross_measure_connectors。
 struct Projected {
@@ -165,63 +158,4 @@ TEST_CASE("cross measure: 不同系统的格不拼接", "[measure][staff][cross]
 
     CHECK(symbols[0].connectors.empty());
     CHECK(symbols[1].connectors.empty());
-}
-
-TEST_CASE("cross measure: 相邻对几何边界（A4 skeleton 投影，数值不变）",
-          "[measure][staff][cross]") {
-    const common::Image left = make_cell_image(60, 100, true, false);
-    const common::Image right = make_cell_image(40, 100, false, true);
-
-    const auto run = [&](const skeleton::MeasureCrop& right_crop,
-                         std::vector<measure::StaffSymbols>& symbols) {
-        std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0), right_crop};
-        symbols = make_symbol_pair();
-        const Projected projected = project(crops);
-        measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
-    };
-
-    SECTION("横向 gap = 1.2deg 容差（24px@20deg）→ 拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, 124, 1);
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.size() == 1);
-    }
-    SECTION("横向 gap 超容差 1px（25px）→ 不拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, 125, 1);
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.empty());
-    }
-    SECTION("允许 2px 边界重叠（gap=-2）→ 拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, 98, 1);
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.size() == 1);
-    }
-    SECTION("边界重叠 3px（gap=-3）→ 不拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, 97, 1);
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.empty());
-    }
-    SECTION("不同 page（同 system）→ 不拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 1, 0, kCellWidth, 1);
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.empty());
-    }
-    SECTION("纵向重叠刚好半高（65px）→ 拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, kCellWidth, 1);
-        right_crop.box = common::Rect{kCellWidth, kCellHeight / 2, kCellWidth, kCellHeight};
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.size() == 1);
-    }
-    SECTION("纵向重叠不足半高（64px）→ 不拼接") {
-        skeleton::MeasureCrop right_crop = make_crop(right, 0, 0, kCellWidth, 1);
-        right_crop.box = common::Rect{kCellWidth, kCellHeight / 2 + 1, kCellWidth, kCellHeight};
-        std::vector<measure::StaffSymbols> symbols;
-        run(right_crop, symbols);
-        CHECK(symbols[1].connectors.empty());
-    }
 }

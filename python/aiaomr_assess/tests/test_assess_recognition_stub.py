@@ -120,34 +120,6 @@ def _purify_checks(tmp_path: Path, monkeypatch, profiles: list[dict[str, Any]],
     return cli.check_purify(_unit(pages=pages), out_dir, tmp_path / "review")["checks"]
 
 
-def test_check_purify_auto_stub_requires_stub_provider_and_class(tmp_path: Path,
-                                                                  monkeypatch) -> None:
-    checks = _purify_checks(tmp_path, monkeypatch,
-                            [{"class": "P", "provider": "stub"}],
-                            env=tmp_path / "stub")
-    assert checks["recognition_auto_checked"] is True
-    assert checks["class_match"] is True
-    assert checks["recognition_providers"] == [{"provider": "stub", "count": 1}]
-
-
-def test_check_purify_auto_stub_all_pages_must_pass(tmp_path: Path, monkeypatch) -> None:
-    checks = _purify_checks(tmp_path, monkeypatch,
-                            [{"class": "P", "provider": "stub"},
-                             {"class": "P", "provider": "class-hint"}],
-                            env=tmp_path / "stub")
-    assert checks["class_match"] is False
-    assert checks["recognition_providers"] == [
-        {"provider": "class-hint", "count": 1}, {"provider": "stub", "count": 1}]
-
-
-def test_check_purify_unset_env_keeps_class_hint_semantics(tmp_path: Path, monkeypatch) -> None:
-    checks = _purify_checks(tmp_path, monkeypatch,
-                            [{"class": "P", "provider": "class-hint"}])
-    assert checks["recognition_auto_checked"] is False
-    assert checks["class_match"] is True
-    assert checks["recognition_providers"] == [{"provider": "class-hint", "count": 1}]
-
-
 def test_check_purify_unset_env_wrong_class_still_fails(tmp_path: Path, monkeypatch) -> None:
     checks = _purify_checks(tmp_path, monkeypatch,
                             [{"class": "V", "provider": "class-hint"}])
@@ -181,22 +153,6 @@ def test_class_match_false_fails_page_gate(tmp_path: Path, monkeypatch) -> None:
 
 
 # --------------------------- formal 降级不误报 informational ---------------------------
-
-
-def test_formalize_skips_informational_check_but_reports_real_failures() -> None:
-    ok = {"status": "fail", "final_gp5": "x.gp5", "exit_code": 0, "warnings": [],
-          "checks": {"class_match": True, "recognition_auto_checked": False,
-                     "recognition_providers": [{"provider": "class-hint", "count": 1}]}}
-    formal = cli._formalize_result(ok)
-    assert formal["status"] == "pass"
-    assert formal["gate_status"] == "fail"
-    assert not any("recognition_auto_checked" in line for line in formal["warnings"])
-
-    bad = {"status": "fail", "final_gp5": "x.gp5", "exit_code": 0, "warnings": [],
-           "checks": {"class_match": False, "recognition_auto_checked": False}}
-    formal_bad = cli._formalize_result(bad)
-    assert any("check:class_match" in line for line in formal_bad["warnings"])
-    assert not any("recognition_auto_checked" in line for line in formal_bad["warnings"])
 
 
 # --------------------------- main 级回归：至少 1 个 auto+stub 单元真实比对 ---------------------------

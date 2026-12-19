@@ -40,45 +40,6 @@ purify::PurifiedSet one_page_set() {
 
 } // namespace
 
-TEST_CASE("A9: annotations 的 layer 用真实 stage（purify/skeleton/staff/measure）",
-          "[cli][review][layer]") {
-    CHECK(std::string(aiaomr::cli::review_stage_layer(aiaomr::cli::ReviewStage::kPurify)) ==
-          "purify");
-    CHECK(std::string(aiaomr::cli::review_stage_layer(aiaomr::cli::ReviewStage::kSkeleton)) ==
-          "skeleton");
-    CHECK(std::string(aiaomr::cli::review_stage_layer(aiaomr::cli::ReviewStage::kStaff)) ==
-          "staff");
-    CHECK(std::string(aiaomr::cli::review_stage_layer(aiaomr::cli::ReviewStage::kMeasure)) ==
-          "measure");
-
-    ScratchDir base("cli_review_publish_tmp/layers");
-    const purify::PurifiedSet set = one_page_set();
-    const std::pair<aiaomr::cli::ReviewStage, const char*> cases[] = {
-        {aiaomr::cli::ReviewStage::kPurify, "purify"},
-        {aiaomr::cli::ReviewStage::kSkeleton, "skeleton"},
-        {aiaomr::cli::ReviewStage::kStaff, "staff"},
-        {aiaomr::cli::ReviewStage::kMeasure, "measure"},
-    };
-    for (const auto& [stage, layer] : cases) {
-        INFO(layer);
-        const fs::path dir = base / layer;
-        const auto written =
-            aiaomr::cli::write_page_review(set, nullptr, nullptr, nullptr, stage, dir, 0);
-        REQUIRE(written.ok());
-        CHECK(written.value().pages == 1);
-        CHECK(written.value().total_ms > 0.0);
-        const fs::path png = dir / (std::string("page_001.") + layer + ".review.png");
-        CHECK(fs::is_regular_file(png));
-        const fs::path annotations =
-            dir / "json" / (std::string("annotations.") + layer + ".review.json");
-        REQUIRE(fs::is_regular_file(annotations));
-        CHECK_FALSE(fs::exists(dir / "annotations.json"));
-        const auto parsed = common::parse_json_file(annotations);
-        REQUIRE(parsed.ok());
-        CHECK(parsed.value()["layer"] == layer);
-    }
-}
-
 TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写入失败）", "[cli][review][error]") {
     ScratchDir root("cli_review_publish_tmp/fault");
     const purify::PurifiedSet set = one_page_set();
@@ -122,21 +83,6 @@ TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写
         CHECK(fs::is_regular_file(dir / "measure_1.staff.review.png"));
         CHECK_FALSE(fs::exists(dir / "annotations.json"));
     }
-}
-
-TEST_CASE("A9: --dump-level json 语义下 purify dump 不渲染、不写 PNG，JSON 保留",
-          "[cli][review][dump]") {
-    ScratchDir root("cli_review_publish_tmp/purify_dump");
-    const purify::PurifiedSet set = one_page_set();
-    // json 级：images=false, json=true -> 只写 annotations.json；full 级才出 purified.png。
-    const auto json_only = purify::dump(set, common::DumpOptions{root / "json", false, true});
-    REQUIRE(json_only.ok());
-    CHECK_FALSE(fs::exists(root / "json" / "page_001.purified.png"));
-    REQUIRE(fs::is_regular_file(root / "json" / "annotations.json"));
-    const auto full = purify::dump(set, common::DumpOptions{root / "full", true, true});
-    REQUIRE(full.ok());
-    CHECK(fs::is_regular_file(root / "full" / "page_001.purified.png"));
-    CHECK(fs::is_regular_file(root / "full" / "annotations.json"));
 }
 
 TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[cli][review][index]") {

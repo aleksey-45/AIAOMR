@@ -163,30 +163,6 @@ bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
 
 } // namespace
 
-TEST_CASE("purify API: 显式 detect_systems=false 不产出 systems/restack（关闭路径保留）",
-          "[purify][api][system]") {
-    purify::PurifyOptions options = base_options();
-    options.detect_systems = false;
-    const auto result =
-        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
-    REQUIRE(result.ok());
-    const purify::PurifiedSet& set = result.value();
-    REQUIRE(set.pages.size() == 1);
-    const purify::PurifiedPage& page = set.pages.front();
-    CHECK(page.systems.empty());
-    CHECK(page.restacked == false);
-    CHECK(page.layout.empty());
-    CHECK_FALSE(purify::detail::has_systems(set));
-    // 关闭开关时页面级字段：已按内容框裁掉白边（页面坐标即内容区，无 content 字段）、
-    // 默认不产页面级 mask（只服务 dump/review 证据）、无 seams。
-    CHECK(page.image.channels == 3);
-    CHECK(page.image.width == kPageWidth);  // 合成页线画满整宽，横向无白边可裁
-    CHECK(page.image.height < kPageHeight); // 纵向白边被裁掉
-    CHECK(page.image.height > 0);
-    CHECK(page.mask.empty());
-    CHECK(page.seams.empty());
-}
-
 TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[purify][api][system]") {
     REQUIRE(purify::PurifyOptions{}.detect_systems);
     const purify::PurifyOptions options = base_options();
@@ -422,23 +398,4 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
     CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
-}
-
-TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化", "[purify][api][scale]") {
-    // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
-    // 再按 20/8=2.5× 放大到 1000×750。若预降采样被丢弃，会按 16px 只放大 1.25×。
-    purify::PurifyOptions options = scale_options(8192);
-    options.input_max_side_px = 400;
-    const auto result = purify::purify(make_staff_page(16, 800, 600),
-                                       profile_of(recognition::InputClass::kP), options);
-    REQUIRE(result.ok());
-    REQUIRE(result.value().report.input_scale_events.size() == 1);
-    const purify::PurifyScaleEvent& event = result.value().report.input_scale_events.front();
-    CHECK(event.estimated_deg == 8);
-    CHECK(event.target_deg == 20);
-    CHECK(event.scale == Catch::Approx(2.5));
-    CHECK(result.value().pages.front().image.width == 1000);
-    // 收口按内容框裁白边：高度小于未裁前的 750，但谱线仍在页内。
-    CHECK(result.value().pages.front().image.height < 750);
-    CHECK(result.value().pages.front().image.height > 0);
 }

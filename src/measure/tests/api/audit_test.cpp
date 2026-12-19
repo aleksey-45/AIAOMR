@@ -138,54 +138,6 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低", "[measure][audit][fi
     CHECK(rate_sum / static_cast<double>(checked) < 0.25);
 }
 
-TEST_CASE("audit: 空图除零安全、归一化指标闭合与序列化稳定", "[measure][audit][fixture]") {
-    // 空图：所有指标为 0 且不崩溃（除零安全），warning 不静默。
-    skeleton::MeasureInput empty_crop;
-    empty_crop.index = 11;
-    empty_crop.deg = 20.0f;
-    empty_crop.image = common::Image{};
-    const measure::CoverageAudit empty_audit = audit_cell(empty_crop);
-    CHECK(empty_audit.metrics.unexplained_ink_rate == 0.0);
-    CHECK(empty_audit.metrics.explained_coverage == 0.0);
-    CHECK(empty_audit.metrics.residual_ink_pixels == 0);
-    CHECK(empty_audit.metrics.symbol_ink_pixels == 0);
-    CHECK(empty_audit.metrics.residual_components == 0);
-    CHECK(empty_audit.metrics.detected_symbol_count == 0);
-    CHECK_FALSE(empty_audit.warnings.empty()); // audit_unsupported，不静默
-    const common::Json cell = measure::to_json(empty_audit);
-    CHECK(common::write_json_string(cell) ==
-          common::write_json_string(measure::to_json(empty_audit)));
-    CHECK(cell.at("index").get<int>() == 11);
-    CHECK(cell.contains("uncovered_ink_ratio"));
-    CHECK_FALSE(cell.contains("candidates"));
-    CHECK(cell.contains("warnings"));
-
-    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
-        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR for normalized-metric fixture checks");
-        return;
-    }
-    FixtureCells fixture;
-    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
-    const auto it = fixture.by_index.find(96);
-    if (it == fixture.by_index.end()) {
-        SUCCEED("fixture has no cell 96");
-        return;
-    }
-    const measure::CoverageAudit audit = audit_cell(fixture.crops[it->second]);
-    const measure::CoverageMetrics& metrics = audit.metrics;
-    // explained + unexplained 应闭合为 1（同一分母）。
-    const double closure = metrics.explained_coverage + metrics.unexplained_ink_rate;
-    if (metrics.residual_ink_pixels + metrics.symbol_ink_pixels > 0) {
-        CHECK(std::abs(closure - 1.0) < 1e-9);
-    }
-    for (const double value :
-         {metrics.mask_coverage_hard, metrics.mask_coverage_symbol, metrics.mask_undercover_rate}) {
-        CHECK(value >= 0.0);
-        CHECK(value <= 1.0);
-    }
-    CHECK(metrics.residual_components >= 0);
-}
-
 TEST_CASE("audit: rejected evidence 不进 mask，清除后指标不变（night_dancer fixture）",
           "[measure][audit][fixture][evidence]") {
     if (!env_set("AIAOMR_STAFF_FIXTURE_DIR")) {

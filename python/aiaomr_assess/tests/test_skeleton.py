@@ -55,29 +55,6 @@ def test_structure_f1_wired_matches_expected_multirests() -> None:
     assert metric["status"] == "fail"
 
 
-def test_structure_f1_old_man_scope_uses_printed_numbers() -> None:
-    expected = expected_for("old_man_and_sea")
-    # truth 区 17 格 → 3 个计数格 printed 1/9/17；范围外 39 只记录。
-    dump = skeleton_mod.SkeletonDump(
-        dump_dir=Path("."), raw={}, systems=[], measures=[],
-        meta={"multi_rests": [
-            {"first_measure": 1, "count": 8},
-            {"first_measure": 9, "count": 8},
-            {"first_measure": 17, "count": 8},
-            {"first_measure": 39, "count": 5},
-        ],
-              "barlines": [{"measure": 1, "kind": "double"},
-                           {"measure": 2, "kind": "double"},
-                           {"measure": 3, "kind": "double"},
-                           {"measure": 11, "kind": "double"},
-                           {"measure": 17, "kind": "double"},
-                           {"measure": 58, "kind": "final"}],
-              "repeat_counts": [], "endings": [], "navigations": []},
-        warnings=[], wired={"marks": True}, pending=[])
-    metric = skeleton_mod._structure_f1(dump, expected)
-    assert metric["status"] == "pass", metric["detail"]
-
-
 def test_multirest_metric_pending_and_wired() -> None:
     expected = expected_for("night_dancer")
     truth = truth_for("night_dancer")
