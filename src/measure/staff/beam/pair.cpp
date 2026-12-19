@@ -3,7 +3,6 @@
 #include "../staff_common.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -14,7 +13,7 @@ namespace aiaomr::measure::detail::staff {
 namespace beam {
 
 std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int direction,
-                              int max_scan) {
+                              int max_scan, int max_runs) {
     std::vector<YRun> runs;
     int y = start_y;
     int scanned = 0;
@@ -35,7 +34,7 @@ std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int dir
             std::swap(run.top, run.bottom);
         }
         runs.push_back(run);
-        if (runs.size() >= 6) {
+        if (static_cast<int>(runs.size()) >= max_runs) {
             break;
         }
     }
@@ -53,6 +52,8 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
     const int right_index = std::max(left, right);
     const Stem& a_stem = stems[static_cast<std::size_t>(left_index)];
     const Stem& b_stem = stems[static_cast<std::size_t>(right_index)];
+    // pair 扫描的层列与层循环上限和层计数/灰度补层共用 max_layers；0 表示关闭横梁层扫描。
+    const int max_layers = std::max(0, options.max_layers);
     ++adaptive.pairs_seen;
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::fprintf(stderr,
@@ -64,6 +65,9 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
                      b_stem.up ? 1 : 0, static_cast<double>(b_stem.x) - a_stem.x,
                      static_cast<double>((b_stem.up ? b_stem.y_top : b_stem.y_bottom) -
                                          (a_stem.up ? a_stem.y_top : a_stem.y_bottom)));
+    }
+    if (max_layers == 0) {
+        return; // 不产出候选；pairs_seen 已计数，诊断仍能显示扫过的 pair 数。
     }
     if (a_stem.up != b_stem.up) {
         ++adaptive.rej_pair_up;
@@ -82,12 +86,17 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
     const double b = y_left - a * static_cast<double>(a_stem.x);
     const int direction = a_stem.up ? 1 : -1;
     const int max_scan = std::max(2, static_cast<int>(std::lround(options.scan_max_deg * deg)));
+    // 每列最多取 max_runs 个暗段：默认 3 层保持旧上限 6（3 层 + 3 段余量，可跳过细线/抗锯齿）；
+    // max_layers 更大时随层数扩大并保留同样 3 段余量，深层梁层也能被扫到。
+    const int max_runs = std::max(6, max_layers + 3);
     const int lead = std::max(1, static_cast<int>(std::lround(options.lead_in_deg * deg)));
     const int max_layer_gap =
         std::max(1, static_cast<int>(std::lround(options.max_stack_gap_deg * deg)));
     const int max_column_gap =
         std::max(2, static_cast<int>(std::lround(options.max_column_gap_deg * deg)));
     const double slope_factor = std::sqrt(1.0 + a * a);
+    // 0.5×/1.6× 只是 pair 阶段的厚度预筛松边界（留给斜率/抗锯齿）；厚度终审在 build_band 的
+    // adaptive 门（thickness_min/max_px，≥4 个梁厚样本时按本页梁厚覆盖）。
     const double min_vertical = options.thickness_min_deg * deg * slope_factor * 0.5;
     const double max_vertical = options.thickness_max_deg * deg * slope_factor * 1.6;
     // 符干宽/deg：同一字形在 P/V 的 px 宽度不同（1px 量化），按 deg 档取值后再做梁厚比。
@@ -96,12 +105,13 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
     const double stem_width_deg =
         std::clamp(stem_width_px / deg, options.stem_width_min_deg, options.stem_width_max_deg);
 
-    std::array<std::vector<LayerColumn>, 3> layer_columns;
+    std::vector<std::vector<LayerColumn>> layer_columns(static_cast<std::size_t>(max_layers));
     const int x_start = static_cast<int>(std::floor(std::min(a_stem.x, b_stem.x)));
     const int x_end = static_cast<int>(std::ceil(std::max(a_stem.x, b_stem.x)));
     for (int x = std::max(0, x_start); x <= std::min(binary.cols - 1, x_end); ++x) {
         const int start_y = static_cast<int>(std::lround(a * static_cast<double>(x) + b));
-        const std::vector<YRun> runs = dark_runs_y(binary, x, start_y, direction, max_scan);
+        const std::vector<YRun> runs =
+            dark_runs_y(binary, x, start_y, direction, max_scan, max_runs);
         if (runs.empty()) {
             continue;
         }
@@ -113,7 +123,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
         int prev_end = start_y;
         int layer = 0;
         for (const YRun& run : runs) {
-            if (layer >= 3) {
+            if (layer >= max_layers) {
                 break;
             }
             const int run_start = direction > 0 ? run.top : run.bottom;
@@ -174,8 +184,11 @@ void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
                   const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive, double deg) {
     const double attach_tol = options.attach_tol_deg * deg;
     const double attach_band = options.attach_band_deg * deg;
-    // 成对扫描的 band 若因 x0 比源符干右移 3–4px 而一个 stem 都没认领，会被当成噪声删掉；
-    // 只有这种“即将被丢”的孤立 partial 梁才放宽到源符干 0.25deg 内认领，已有 stem 的带不动。
+    // 认领规则（既有策略，不改行为）：attach_tol 只约束非源 stem 的 x 门（还须过 attach_band 的
+    // y 门）；源 stem 的 x 容差取 max(attach_tol, 0.25deg) 且跳过 y 门，保证总能认领回自己的梁。
+    // orphan_tol=0.25deg 是已有救援：成对扫描的 band 若因 x0 比源符干右移 3–4px 而一个 stem
+    // 都没认领，会被当成噪声删掉；只有这种“即将被丢”的孤立 partial 梁才放宽到源符干
+    // 0.25deg 内认领，已有 stem 的带不动。
     const double orphan_tol = 0.25 * deg;
     for (Band& band : bands) {
         for (std::size_t index = 0; index < stems.size(); ++index) {

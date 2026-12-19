@@ -158,3 +158,65 @@ TEST_CASE("beam: 灰度谷把粘连双梁读成 2 层", "[measure][staff][beam]"
         CHECK(stem.beam_layers == 2);
     }
 }
+
+// Beams::max_layers 必须真正约束 pair 扫描：分离双梁（两条 5px 梁、8px 间隙）默认 options 得到
+// 每对 2 层；max_layers=1 时第二个 run 不再进入层列，只剩 1 层；max_layers=0 不产出候选。
+// 走二值入口（ink_float 为空），gray_profile_layers 直接返回 0，不会用灰度补层掩盖上限。
+TEST_CASE("beam: Beams::max_layers 限制 pair 扫描层数", "[measure][staff][beam]") {
+    ThickCanvas canvas;
+    constexpr int kStemLeft = 120;
+    constexpr int kStemRight = 240;
+    constexpr int kTop = 40;
+    constexpr int kBeamThickness = 5;
+    constexpr int kLayerGap = 8; // 两层梁之间的空白行数
+    constexpr double kDeg = 17.0;
+    for (int layer = 0; layer < 2; ++layer) {
+        const int top = kTop + layer * (kBeamThickness + kLayerGap);
+        for (int x = kStemLeft; x <= kStemRight; ++x) {
+            for (int y = top; y < top + kBeamThickness; ++y) {
+                canvas.set(x, y);
+            }
+        }
+    }
+    for (const int x : {kStemLeft, kStemRight}) {
+        for (int dx = 0; dx < 2; ++dx) {
+            for (int y = kTop; y <= kTop + 70; ++y) {
+                canvas.set(x - 1 + dx, y);
+            }
+        }
+    }
+    cv::Mat binary(ThickCanvas::kHeight, ThickCanvas::kWidth, CV_8U, canvas.ink.data());
+
+    std::vector<measure::Stem> stems;
+    auto run = [&binary, &stems](const measure::StaffSymbolOptions::Beams& options) {
+        stems = {thick_stem(kStemLeft, kTop), thick_stem(kStemRight, kTop)};
+        std::vector<measure::BeamMark> beams;
+        detail::detect_beams(binary, kDeg, std::vector<float>{}, stems, options, beams);
+        return beams;
+    };
+
+    const std::vector<measure::BeamMark> default_beams = run(measure::StaffSymbolOptions::Beams{});
+    REQUIRE(default_beams.size() == 2);
+    CHECK(default_beams[0].layer == 1);
+    CHECK(default_beams[1].layer == 2);
+    for (const measure::Stem& stem : stems) {
+        CHECK(stem.beam_layers == 2);
+    }
+
+    measure::StaffSymbolOptions::Beams one_layer;
+    one_layer.max_layers = 1;
+    const std::vector<measure::BeamMark> one_beams = run(one_layer);
+    REQUIRE(one_beams.size() == 1);
+    CHECK(one_beams[0].layer == 1);
+    for (const measure::Stem& stem : stems) {
+        CHECK(stem.beam_layers == 1);
+    }
+
+    measure::StaffSymbolOptions::Beams zero_layers;
+    zero_layers.max_layers = 0;
+    const std::vector<measure::BeamMark> zero_beams = run(zero_layers);
+    CHECK(zero_beams.empty());
+    for (const measure::Stem& stem : stems) {
+        CHECK(stem.beam_layers == 0);
+    }
+}

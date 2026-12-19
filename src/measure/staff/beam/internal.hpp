@@ -68,9 +68,10 @@ struct BeamAdaptive {
     int band_layers_sum{0};
 };
 
-// 从 stem 自由端向符头沿 y 取暗段（最多 6 段）；direction=+1 向下、-1 向上。
+// 从 stem 自由端向符头沿 y 取暗段（最多 max_runs 段，默认 6）；direction=+1 向下、-1 向上。
+// max_runs 随 options.max_layers 增大，保证深层梁层也能被扫到；默认 6 保持旧行为。
 std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int direction,
-                              int max_scan);
+                              int max_scan, int max_runs = 6);
 
 // 梁带四角点（平行四边形的上下边按 half 竖直厚度展开）。
 std::array<common::PointF, 4> band_quad(const Band& band);
