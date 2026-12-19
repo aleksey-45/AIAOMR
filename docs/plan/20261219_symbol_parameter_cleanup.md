@@ -225,6 +225,28 @@ Beams 22→21、StaffSymbolOptions 94→93、C4 413→412；否则保留并记�
 - **W4-E**：`max_layers` 测试扩为 4 层 + 负值（case 仍 1 个，assertions +4）。
 - A/B：10 单元 5 个 staff/measure JSON 50/50 逐字节一致；C++ 222 cases / 13,964 assertions
   全过；C4 421（raw cal 2/comment 19/uncal 400，derived 17；freeze 预算 uncal 383 /
-  unmeasured 402 / owner 409? → 401）；exemptions 307；docs 140 行号。
+  unmeasured 402 / owner/selection 401）；exemptions 307；docs 140 行号。
 - **W4-B**（coverage 三门、thickness_min_ratio、pair/adaptive 双源消融）由 ab-owner 生成变体，
   lead 串行构建/对比；结果待补。
+
+### Wave 4-B 结果（coverage / thickness_min_ratio / adaptive 双源）
+
+- 诊断（10 单元，3583 个 band 评估）：`only-column=0`、`both=31`、`only-overall=12`；整体
+  `min_ink_coverage` 实际拒绝 43 个 raw<0.80 的带，列门拒绝的 31 个全部同时被整体门拒。
+- `cov-no-columns` A/B：10/10 五 JSON 逐字节一致（changed_file_count=0）⇒ 删除
+  `min_column_coverage`/`min_column_fraction` 两列门，`polygon_ink_coverage` 只返回整体
+  覆盖率；保留 `min_ink_coverage`（唯一 coverage 门）。Beams 22→20、StaffSymbolOptions
+  110→108、measure 字段 140→138、exemptions 307→305、C4 421→419。
+- `pair-adaptive` A/B：**2 个单元、4 个文件 diff**（P/staff_gallery：beams 255→254、cell43
+  丢第 3 层；V/tenshi：cell63 quad x0 429→427，summary 不变）；其余 8 单元一致 ⇒ 不能把 pair
+  预筛统一到 adaptive；保留 pair 初始 options 预筛 + build_band adaptive 终审双源。
+- `ratio-off` A/B：10/10 五 JSON 一致（changed=0），但 baseline `ratio` 实际拒收 64 次
+  （da_shi 63 + tenshi 1）；A/B 输出惰性≠无贡献，删除会连带废掉 stem-width 链 ⇒ 保留
+  `thickness_min_ratio` 与 stem-width 链。
+- 未跑 A/B（仅 counters/静态，REPORT 已披露）：`pair-none`（min_skips=124964、
+  max_breaks=16702）、`band-no-thickness`（under=596、over=1、retry=0）⇒ 保留双源与终审；
+  `cov-no-ink` 未跑，但 only-overall=12（night 2/da_shi 2/stay 4/tenshi 4）显示整体门被实际
+  触发 ⇒ 保留。
+- 最终：C4 419（raw cal 2/comment 19/uncal 398，derived 17；admission 预算 uncal 381 /
+  unmeasured 400 / owner/selection 399）；tests 222 cases / 13,964 assertions；生产净行数
+  见提交报告（列门删除约 −24 行 src+include）。

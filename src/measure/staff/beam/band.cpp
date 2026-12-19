@@ -186,8 +186,7 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
     out.b = b;
     out.vertical_thickness = median(filtered);
     out.thickness = thickness;
-    out.coverage = polygon_ink_coverage(binary, band_quad(out), options.min_column_coverage,
-                                        options.min_column_fraction);
+    out.coverage = polygon_ink_coverage(binary, band_quad(out));
     return out.coverage >= options.min_ink_coverage;
 }
 

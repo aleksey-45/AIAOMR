@@ -6,7 +6,7 @@
 > 不存在独立的 TAB 参数文件或配置段。除顶层配置（1 项）与 audit（8 项）外，参数只有 TAB 与
 > staff（含 rests）两类。**下表按“文档条目/默认值槽位”列出，不等于独立参数或可配开关**：
 > - TAB：20 个 `MeasureThresholds` 字段 + 14 个 constexpr；
-> - staff 符号：110 个 `StaffSymbolOptions` 字段 + 48 个 constexpr；
+> - staff 符号：108 个 `StaffSymbolOptions` 字段 + 48 个 constexpr；
 > - rests（staff 子模块）：9 个全局键 + 12 字段 `RestTypeSpec` 按 7 种类型展开为 84 个默认值槽位
 >   + 10 个 constexpr（§11/§17/§24）；
 > - 若按独立字段名计（不把 7 种类型的同名字段重复计），rests 是 9+12=21 个配置字段；若按用户
@@ -63,6 +63,7 @@
 
 > `pair` 的 `0.5×/1.6×` 厚度是预筛，终审在 `build_band` 的 adaptive 厚度门。Wave 4 将源 stem 的 `0.25deg` 容差显式化为 `orphan_tol_deg`：源 stem 用 `max(attach_tol_deg, orphan_tol_deg)` 且跳过 y 门；无 stem 的孤立带按源 stem `orphan_tol_deg` 救援（默认与旧隐藏 `0.25*deg` 相同）。
 > Wave 3 已删除 `thickness_cv_max`：过滤后列厚仅保留在 `[0.6, 1.6]×median` 内，CV（标准差/均值）数学上界约 0.5103；原阈值 0.50 只在 `(0.50, 0.5103]` 极窄窗口可触发，10 个 dev 单元 A/B 输出一致后删除。
+> Wave 4-B 已删除列覆盖门 `min_column_coverage`/`min_column_fraction`：10 个 dev 单元 3583 个 band 中 only-column=0、both=31、only-overall=12，删除列门的 `cov-no-columns` 变体 10/10 五个 JSON 逐字节一致。保留 `min_ink_coverage` 为唯一 coverage 门（`polygon_ink_coverage` 仅算整体覆盖率）；`thickness_min_ratio` 与 pair 预筛 / adaptive 厚度双源保留。
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
@@ -85,9 +86,7 @@
 | `max_column_gap_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:440 | pair 分列与 merge 的最大列间隙（超过即切新带/不合并） |
 | `min_layer_width_deg` | double | 0.15 | deg | — | include/aiaomr/measure/api.hpp:443 | `build_band` 默认最小宽度、后续层（layer>0）宽度下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位 stem 间距（至少 2px） |
 | `thickness_layer_tolerance` | double | 0.2 | ratio | — | include/aiaomr/measure/api.hpp:444 | 层归属：梁带厚度偏离该 stem 已认领带中位厚的比例上限；超过不计入层数 |
-| `min_ink_coverage` | double | 0.8 | ratio | — | include/aiaomr/measure/api.hpp:445 | 三道 coverage 门之整体门：polygon 墨迹覆盖率下限 |
-| `min_column_coverage` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:446 | 三道 coverage 门之单列门：单列墨迹覆盖率 ≥ 本项才计入达标列 |
-| `min_column_fraction` | double | 0.7 | ratio | — | include/aiaomr/measure/api.hpp:447 | 三道 coverage 门之列占比门：达标列/总列 ≥ 本项；不足则整体 coverage=0 |
+| `min_ink_coverage` | double | 0.8 | ratio | — | include/aiaomr/measure/api.hpp:447 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（`polygon_ink_coverage` 只算整体覆盖率；列门 Wave 4-B 删除） |
 
 ## 6. 符尾
 

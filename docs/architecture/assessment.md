@@ -956,9 +956,9 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
-> 计数注（2026-12-19 Wave 4 后）：当前 registry **421** 条、`StaffSymbolOptions` **110** 字段
-> （`Stems` 11、`Beams` 22、`Flags` 16）、derived 17；raw uncalibrated 400 / comment 19，
-> admission 预算 uncalibrated 383、owner/selection 401、px 规则 0 + 豁免 19、px legacy 59；
+> 计数注（2026-12-19 Wave 4 后）：当前 registry **419** 条、`StaffSymbolOptions` **108** 字段
+> （`Stems` 11、`Beams` 20、`Flags` 16）、derived 17；raw uncalibrated 398 / comment 19，
+> admission 预算 uncalibrated 381、owner/selection 399、px 规则 0 + 豁免 19、px legacy 59；
 > 下文 414/125/95/391/411/292 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，保留作当时记录。
 
 - 目的与边界：按 `docs/plan/20261214_architecture_algorithm_plan.md` C4 先冻结统计口径并登记

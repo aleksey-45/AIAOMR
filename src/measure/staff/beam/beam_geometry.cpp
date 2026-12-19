@@ -35,8 +35,7 @@ bool fit_line(const std::vector<std::pair<double, double>>& points, double& a, d
     return true;
 }
 
-double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::PointF, 4>& quad,
-                            double min_column_coverage, double min_column_fraction) {
+double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::PointF, 4>& quad) {
     std::vector<cv::Point> points;
     points.reserve(quad.size());
     for (const common::PointF& point : quad) {
@@ -75,28 +74,7 @@ double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::Poin
     const double coverage =
         static_cast<double>(cv::countNonZero(ink)) / static_cast<double>(mask_area);
 
-    int columns = 0;
-    int good_columns = 0;
-    const int x0 = std::max(0, std::min(local[0].x, local[3].x));
-    const int x1 = std::min(mask.cols - 1, std::max(local[1].x, local[2].x));
-    for (int x = x0; x <= x1; ++x) {
-        const cv::Mat mask_column = mask.col(x);
-        const int column_area = cv::countNonZero(mask_column);
-        if (column_area <= 0) {
-            continue;
-        }
-        ++columns;
-        const cv::Mat ink_column = ink.col(x);
-        if (static_cast<double>(cv::countNonZero(ink_column)) /
-                static_cast<double>(column_area) >=
-            min_column_coverage) {
-            ++good_columns;
-        }
-    }
-    if (columns == 0 ||
-        static_cast<double>(good_columns) / static_cast<double>(columns) < min_column_fraction) {
-        return 0.0;
-    }
+    // 只按整体 polygon 墨迹覆盖率判定；逐列覆盖门在 dev A/B 中无边际贡献，已删除。
     return coverage;
 }
 

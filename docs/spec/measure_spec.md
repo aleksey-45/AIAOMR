@@ -450,15 +450,15 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 `rest.override.tab_unavailable`→`rest.check.tab_unavailable`；trace `rescue_kind`→`check_kind`；
 schema_version 1→2；`ablation_disabled` reason 已随开关删除。
 
-### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C / Wave 3-C / Wave 4-F，2026-12-19）
+### 4.3 符干/横梁/符尾参数职责（Wave 1-C / Wave 2-C / Wave 3-C / Wave 4-F/G，2026-12-19）
 
 逐项默认值/来源行号见 `docs/spec/measure_parameters.md` §4–§6；这里固定职责边界。Wave 1
 范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并；Wave 2 完成
 `Stems::aspect_min` 删除（W2-A）与 stem 宽统一夹取（W2-B；10 个 dev 单元 A/B 输出一致）；
 Wave 3 完成 `Beams::thickness_cv_max` 删除（10 个 dev 单元 A/B 与 Wave 2 candidate 一致）。
 Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 接受阈值显式化
-（10 个 dev 单元 A/B 输出一致）；coverage 门、`thickness_min_ratio`/adaptive 双源等 A/B
-消融仍在进行，本段不预设结论。
+（10 个 dev 单元 A/B 输出一致）；Wave 4-B A/B 结论：列覆盖门删除（证据见下），
+`thickness_min_ratio` 保留，pair 厚度预筛与 `build_band` adaptive 厚度门双源保留。
 
 - **符干（`Stems`，11 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
   `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
@@ -475,7 +475,7 @@ Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 
   `synthesize_dangling_beam_stems`：候选符头顶点到梁端 x 容差与救援补干最小纵向长度
   （默认 0.75×`length_min_deg`）；3px 机械框宽与 `confidence=0.5` 仍留内部、不参与判定，
   合成 stem 的 `beam_layers=max(1, beam.layer)` 不变、因此不进入符尾扫描。
-- **横梁（`Beams`，22 项）**：
+- **横梁（`Beams`，20 项）**：
   - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
     首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
     `min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距上下限；后者在 ≥2 个间距样本时被 adaptive
@@ -501,9 +501,11 @@ Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 
     `stem_width_min_deg`/`stem_width_max_deg` 对 pair/adaptive/merge 统一夹取：pair 用两端
     stem 框宽/deg，adaptive/merge 用全格框宽中位/deg，统一 clamp 到 `[min, max]`；`stem_px≥1`
     自带 1px AA 下限（Wave 2-B；10 个 dev 单元 A/B 输出一致）。
-  - 覆盖率：`min_column_coverage` 判单列达标，`min_column_fraction` 判达标列占比（不足则
-    整体 coverage=0），`min_ink_coverage` 是 `build_band` 的 polygon 整体覆盖率下限；三道门
-    在 `polygon_ink_coverage`/`build_band` 串联，均保留。
+  - 覆盖率：`min_ink_coverage` 是唯一 coverage 门（`build_band` 的 polygon 整体覆盖率下限）；
+    `polygon_ink_coverage(binary, quad)` 只算整体覆盖率，不再逐列计算。Wave 4-B A/B 已删除
+    `min_column_coverage`/`min_column_fraction`：10 个 dev 单元 3583 个 band 中 only-column=0、
+    both=31、only-overall=12，`cov-no-columns` 变体 10/10 五个 JSON 逐字节一致。
+    `thickness_min_ratio` 与 pair 厚度预筛/adaptive 双源保留。
 - **符尾（`Flags`，16 项）**：2 项 ROI（`max_len_deg`/`max_width_deg`，从 stem 自由端向符头
   方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px）+ 14 项接受阈值；`Flags`
   不再只是 ROI。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：`beam_layers > 0`
@@ -594,7 +596,8 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   `BeamAdaptive.stem_width_deg`，`pair` 用本地夹取值，梁厚换算成 deg 后做 ratio 闸（不再用
   固定 2px 折算 deg：P 归一化到 deg30 后 2/30 低于实测符干宽，ratio 闸会误拒同层带、梁数
   翻倍）。成对符干最小间距改为
-  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。参数职责详见 §4.3。
+  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。参数职责详见 §4.3；`polygon_ink_coverage`
+  只按整体覆盖率判定（Wave 4-B 删除逐列两门）。
   厚梁字体（V 视频截图，实测梁厚 0.5–0.65deg）另需两条（2026-12）：
   ① `BeamAdaptive` 的梁厚样本按**上四分位**估计而不是中位数——同格非梁相邻 stem 对会在自由端
   高度采到 1–2px 谱线，样本数常多于真梁，中位数把厚梁估薄、ratio 上限随即误拒真实梁；
@@ -793,12 +796,12 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
-也不做“只接一半”的 half-config。C4 registry 已登记其中 140 个可解析字段（`RestThresholds::types`
+也不做“只接一半”的 half-config。C4 registry 已登记其中 138 个可解析字段（`RestThresholds::types`
 84 个位置为 `out_of_scope`）。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|
-| `StaffSymbolOptions` | 8 组 / 110 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 110 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
+| `StaffSymbolOptions` | 8 组 / 108 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 108 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
 | `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
 | `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
 | `RestThresholds::types` | 7 类 × 12 = 84 | 可选 `[measure.rests.types.<kind>]` 由 `load_rest_options` 读取；`configs/measure.toml` 不写默认键（缺省 = `RestTypeSpec` 默认值）；C4 registry 记为 `out_of_scope` |

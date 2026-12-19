@@ -6,13 +6,13 @@
 ## 1. 当前覆盖（真实计数）
 
 - thresholds（skeleton）：8/8 组、114/114 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，92 键为层内常量）。
-- measure 阈值结构（第二阶段）：4/4 结构、14/14 组、140/140 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，131 键为结构默认值）；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5/§8）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
+- measure 阈值结构（第二阶段）：4/4 结构、14/14 组、138/138 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，129 键为结构默认值）；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5/§8）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
 - constexpr：扫描 272 条声明 / 263 个唯一名；登记阈值候选 167 条（165 名），豁免 105 条（格式不变量 40、运行限制 53、机械像素 8、哨兵/保护 4），未分类 0。
 - 样本引用：139 行（src 126 + include api 13；含样本名 51 行 = src 45 + api 6）；映射 27 行 → 21 条规则（constexpr + measure 阈值字段/组）；未映射 112 行（原因见 §7）。
-- 证据：measured 2 / comment_only 19 / none 400（skeleton 114 + measure 140 + constexpr 167 = 421 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- 规则分类（421 条：**decision 359** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
-- status：calibrated 2 / comment_evidence 19 / uncalibrated 400；owner 已认领 20 / unassigned 401；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
-- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 421 条中 calibrated 2 / comment_only 19 / uncalibrated 400；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 0 条（其中 decision px 0 条）+ px 豁免 19 条、`px_threshold_manifest.json` legacy 59 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
+- 证据：measured 2 / comment_only 19 / none 398（skeleton 114 + measure 138 + constexpr 167 = 419 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
+- 规则分类（419 条：**decision 357** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
+- status：calibrated 2 / comment_evidence 19 / uncalibrated 398；owner 已认领 20 / unassigned 399；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 419 条中 calibrated 2 / comment_only 19 / uncalibrated 398；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 0 条（其中 decision px 0 条）+ px 豁免 19 条、`px_threshold_manifest.json` legacy 59 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
 - 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout 计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。
 
 ## 2. 冻结口径
@@ -25,11 +25,11 @@
 
 ### 2.2 measure 阈值结构（C4 第二阶段）
 
-源码：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构——`AuditOptions`（根级 1 标量，单键成组）、`StaffSymbolOptions`（8 嵌套组 / 110 字段）、`RestThresholds`（global 1 组 / 9 字段）、`MeasureThresholds`（4 组 / 20 字段）。解析规则：4 空格嵌套 `struct Group {` 内 8 空格 `type key{value};` 标量字段；根级 4 空格标量单键成组；只解析 `double/int/bool` 默认值（`{...}` 内字面量），不执行 C++ 表达式。
+源码：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构——`AuditOptions`（根级 1 标量，单键成组）、`StaffSymbolOptions`（8 嵌套组 / 108 字段）、`RestThresholds`（global 1 组 / 9 字段）、`MeasureThresholds`（4 组 / 20 字段）。解析规则：4 空格嵌套 `struct Group {` 内 8 空格 `type key{value};` 标量字段；根级 4 空格标量单键成组；只解析 `double/int/bool` 默认值（`{...}` 内字面量），不执行 C++ 表达式。
 
 单位推断（不编造）：先按后缀 `_deg2`→deg^2、`_deg`→deg、`_px`→px、`_ratio/_tol`→ratio；无后缀时按字段名明确语义或源码注释已写明的比例/计数——`overlap/coverage/aspect/fill/fraction/tolerance`→ratio；`accept_min/margin_min/score_min`→score；`max_layers/max_dots_per_note`→count；`slope_tol/outer_ring_scale/outer_ring_white_min/off_staff_min_evidence`→ratio（注释：放大倍数/白像素比例/实心墨占比）。仍无依据的 `compact_templates`（bool 开关）与 `precision_min` 记 `unrecorded`。
 
-配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 131 键为结构默认值，当前不由 TOML 覆盖。`load_rest_options` 还支持 `[measure.rests.types.<kind>]`，但本阶段未登记 types 位置值（§5.5）。
+配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 129 键为结构默认值，当前不由 TOML 覆盖。`load_rest_options` 还支持 `[measure.rests.types.<kind>]`，但本阶段未登记 types 位置值（§5.5）。
 
 ### 2.3 constexpr
 
@@ -43,7 +43,7 @@
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 270、样本引用 126（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+13 样本引用），故为 272/139；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 140 字段），不混入 114/8。
+`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 270、样本引用 126（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+13 样本引用），故为 272/139；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 138 字段），不混入 114/8。
 
 ## 3. 字段与状态
 
@@ -52,7 +52,7 @@
 - `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure 结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 `cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。
 - `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry 回写代码）。
 - `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。
-- `selection_method`：`unrecorded` 401 / 已记录 20；`owner`：`unassigned` 401 / 已认领 20；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
+- `selection_method`：`unrecorded` 399 / 已记录 20；`owner`：`unassigned` 399 / 已认领 20；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
 - `repro`：`python tools/check_calibration_registry.py`（校验命令）。
 
 ## 4. thresholds（SkeletonThresholds，8 组 / 114 键）
@@ -229,14 +229,14 @@
 | `cal.th.count.bar_max_glyph_ratio` | `bar_max_glyph_ratio` | 0.02 | ratio | — | api.hpp:450 | 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam） |
 | `cal.th.count.bar_row_pad_deg` | `bar_row_pad_deg` | 0.1 | deg | — | api.hpp:451 | 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg） |
 
-## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 140 字段）
+## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 138 字段）
 
 源码：`include/aiaomr/measure/api.hpp`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 `[measure.rests]` 配置键；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5）。组级规则不计入证据计数（§1）；字段级与组级 `evidence` 均如实记录注释映射。
 
 | structure | kind | groups | fields | config_exposed | unregistered | source |
 |---|---|---|---|---|---|---|
 | `measure::AuditOptions` | options_with_thresholds | 1 | 1 | 0 | 0 | api.hpp:361 |
-| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 110 | 0 | 0 | api.hpp:374 |
+| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 108 | 0 | 0 | api.hpp:374 |
 | `measure::RestThresholds` | thresholds | 1 | 9 | 9 | 1 | api.hpp:586 |
 | `measure::MeasureThresholds` | thresholds | 4 | 20 | 0 | 0 | api.hpp:625 |
 
@@ -252,7 +252,7 @@
 |---|---|---|---|---|---|---|
 | `cal.mt.audit_options.min_uncovered_ratio` | `min_uncovered_ratio` | 0.06 | ratio | — | api.hpp:362 | uncovered_ink warning 阈值 |
 
-### 5.2 StaffSymbolOptions（8 组 / 110 字段）
+### 5.2 StaffSymbolOptions（8 组 / 108 字段）
 
 结构记录 `cal.mst.staff_symbols`（include/aiaomr/measure/api.hpp:374；kind=options_with_thresholds）。说明：符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
 
@@ -290,7 +290,7 @@
 | `cal.mt.staff_symbols.stems.rescue_x_tol_deg` | `rescue_x_tol_deg` | 1.0 | deg | — | api.hpp:405 | 悬空单 stem 梁救援（synthesize_dangling_beam_stems）：候选符头顶点到梁端的 x 容差。 |
 | `cal.mt.staff_symbols.stems.rescue_min_len_deg` | `rescue_min_len_deg` | 1.5 | deg | — | api.hpp:407 | 救援补干最小纵向长度（允许半遮挡短干）；默认 0.75×length_min_deg。 |
 
-#### 5.2.3 beams（22 键，层内常量）
+#### 5.2.3 beams（20 键，层内常量）
 
 组规则 `cal.mt.group.staff_symbols.beams`（include/aiaomr/measure/api.hpp:412；evidence=none）。说明：横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
 
@@ -315,9 +315,7 @@
 | `cal.mt.staff_symbols.beams.max_column_gap_deg` | `max_column_gap_deg` | 0.25 | deg | — | api.hpp:440 | pair 分列与 merge 的最大列间隙 |
 | `cal.mt.staff_symbols.beams.min_layer_width_deg` | `min_layer_width_deg` | 0.15 | deg | — | api.hpp:443 | build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位间距（至少 2px）。 |
 | `cal.mt.staff_symbols.beams.thickness_layer_tolerance` | `thickness_layer_tolerance` | 0.2 | ratio | — | api.hpp:444 | 层归属：偏离该 stem 中位厚度的比例上限 |
-| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:445 | polygon 整体覆盖率下限 |
-| `cal.mt.staff_symbols.beams.min_column_coverage` | `min_column_coverage` | 0.7 | ratio | — | api.hpp:446 | 单列覆盖率下限 |
-| `cal.mt.staff_symbols.beams.min_column_fraction` | `min_column_fraction` | 0.7 | ratio | — | api.hpp:447 | 达标列占比下限；不足则整体 coverage=0 |
+| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:447 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 2026-12-19 消融中无边际贡献，已删） |
 
 #### 5.2.4 flags（16 键，层内常量）
 
@@ -875,9 +873,9 @@
 | sr-030 | src/measure/staff/beam/band.cpp:75 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-031 | src/measure/staff/beam/band.cpp:165 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-032 | src/measure/staff/beam/band.cpp:166 | yuai | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-033 | src/measure/staff/beam/band.cpp:249 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-034 | src/measure/staff/beam/band.cpp:250 | stay_with_me | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-035 | src/measure/staff/beam/band.cpp:251 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-033 | src/measure/staff/beam/band.cpp:248 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-034 | src/measure/staff/beam/band.cpp:249 | stay_with_me | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-035 | src/measure/staff/beam/band.cpp:250 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-036 | src/measure/staff/beam/internal.hpp:43 | — | m_ref, measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-037 | src/measure/staff/beam/internal.hpp:52 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-038 | src/measure/staff/beam/internal.hpp:79 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
