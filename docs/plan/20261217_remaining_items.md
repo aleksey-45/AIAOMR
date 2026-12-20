@@ -72,8 +72,13 @@
 ### P2-1 — 线程嵌套（未做）
 - `cv::setNumThreads` 线程策略/worker 嵌套评估；kletka timings A/B，稳定字段/GP5 一致。
 
-### P2-2 — per-cell 预处理/线 mask 复用（未做）
-- `CellInk`/缓存一次计算供 head/rest/TAB/audit 复用；输出逐字节不变 + timings A/B；不改阈值。
+### P2-2 — per-cell 预处理/线 mask 复用（部分完成：Otsu 单源；跨 reader `CellInk` 未做）
+- 2026-12-20：measure Otsu 收成 `otsu_threshold`/`make_ink_masks` 一套；staff 单行一次 Otsu
+  生成 `ink_full`/`ink_rich`；rest 单行一次全图 Otsu 供模板/附点，结构复用 gray；rest 带内
+  历史 `+1` 包含边界保留；audit 改用同一 helper。A/B 10/10 核心 JSON 逐字节一致；有休止+
+  audit 时每格 Otsu 6→4；生产净 −6 行。详见 `20261220_otsu_consolidation.md`。
+- **跨 reader `CellInk` 缓存试验未采用**：输出也 10/10 一致、每格 Otsu 6→3，但生产净 +46 行，
+  3 单元墙钟只快约 0.1–0.2s；回退。head/TAB/rest/audit 的 cells 级共享仍未做。
 
 ### P2-3 — rest 热点与 S/V 回退性能（未做）
 - rest 粗筛/早拒/响应复用、`find_multi_rests` 复算；V `match_vertical`/`stitch_sequence`/row assembly 按需化；S/整帧/多行基线。

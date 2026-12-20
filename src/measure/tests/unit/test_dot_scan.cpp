@@ -124,7 +124,7 @@ TEST_CASE("dot scan fixture: 真实裁片附点候选均为实心", "[measure][s
                     continue;
                 }
                 const cv::Mat gray = staff::to_gray(image.value());
-                const cv::Mat binary = staff::binary_ink(gray);
+                const cv::Mat binary = measure::detail::make_ink_masks(gray).ink_full;
                 const cv::Mat cleaned = staff::glyph_ink_without_staff_lines(binary, staff_lines);
                 const std::vector<staff::DotCandidate> candidates =
                     staff::collect_dot_candidates(binary, measure.at("deg").get<float>(),

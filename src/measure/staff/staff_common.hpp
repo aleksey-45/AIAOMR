@@ -13,9 +13,7 @@
 
 namespace aiaomr::measure::detail::staff {
 
-// 灰度/二值/hysteresis 与 audit 共用 measure::detail 的一份实现；保留 staff:: 名字给现有调用方。
-using ::aiaomr::measure::detail::binary_ink;
-using ::aiaomr::measure::detail::binary_ink_hysteresis;
+// 灰度与 Otsu/墨图原语共用 measure::detail 的一份实现；保留 staff:: 名字给现有调用方。
 using ::aiaomr::measure::detail::to_gray;
 
 double median(std::vector<double> values);

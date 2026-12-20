@@ -581,6 +581,22 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   模板门选择方法为 `legacy_template_gate_preserved`，仅在源码注释确有实测范围时引用；
   low-hook score 注释无实测范围，只记旧字面量保留；不编造 p25/median 分布。
 
+### 4.5 二值化原语与复用（2026-12-20）
+
+- **唯一 Otsu 实现**：`src/measure/internal/image.cpp` 的 `otsu_threshold`/`ink_mask`；
+  默认 `gray <= otsu` 为墨。`make_ink_masks(gray, 0.4)` 一次 Otsu 同时产出 `ink_full`
+  （Otsu 反相）与 `ink_rich`（Otsu 强墨 + 8 连通弱墨）。
+- **staff**：`prepare_staff_ink` 对 staff 帧调用一次 `make_ink_masks`，`ink_full`/`ink_rich`
+  共用阈值；排除区在 accidental 预检后同时抹掉 full/float/rich（语义未变）。
+- **休止**：单行 `read_rests` 在带高校验通过后建一次 crop `InkMasks`；结构候选只复用 `gray`
+  并在五线带 ROI 内做 Otsu，模板路径用 `ink_rich`，附点用 `ink_full`。带内历史包含边界
+  `gray <= otsu+1` 显式保留（`rest_candidates.cpp`），10 单元 A/B 逐字节一致。
+- **audit**：`audit_measure` 用 `make_ink_masks(...).ink_rich`，仍独立计算，不共享 rest 的
+  跨函数缓存。cells 级 `CellInk` 试点输出一致但生产净 +46 行、墙钟收益约 0.1–0.2s/3 单元，
+  未采用；P2-2 跨 reader 部分仍未做。详见 `docs/plan/20261220_otsu_consolidation.md`。
+- 有休止+audit 的单行格 Otsu 计算：原 6 次（staff 2 + 带 1 + 模板 1 + 附点 1 + audit 1）
+  降为 4 次（staff 1 + 带 1 + 全 crop 1 + audit 1）。
+
 ## 5. 导出与审核
 
 - `measure.json`：`{schema_version:2, layer, summary{cells,columns,notes,abstained},

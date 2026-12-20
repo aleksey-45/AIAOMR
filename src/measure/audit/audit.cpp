@@ -43,8 +43,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const Me
     // 输入坐标统一到 crop.image：行线并入裁片坐标，各子图偏移按 CropFrame 的帧标记只加一次。
     const detail::CropFrame frame = detail::resolve_crop_frame(crop);
     const cv::Mat bgr = detail::image_to_bgr(crop.image);
-    const cv::Mat gray = detail::to_gray(crop.image);
-    const cv::Mat ink = detail::binary_ink_hysteresis(gray, 0.4);
+    const cv::Mat ink = detail::make_ink_masks(detail::to_gray(crop.image)).ink_rich;
 
     // 1) 四通道 mask；2) 残差像素与 mask 覆盖率指标（写入 audit）。
     const detail::AuditMasks masks =

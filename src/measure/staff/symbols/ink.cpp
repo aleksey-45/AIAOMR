@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
@@ -19,8 +20,9 @@ StaffInk prepare_staff_ink(const skeleton::MeasureInput& crop, const common::Ima
     cv::Mat gray_float;
     gray.convertTo(gray_float, CV_32F, 1.0 / 255.0);
     ink.ink_float = 1.0 - gray_float;
-    ink.ink_full = binary_ink(gray);
-    ink.ink_rich = binary_ink_hysteresis(gray, 0.4);
+    InkMasks masks = make_ink_masks(gray);
+    ink.ink_full = std::move(masks.ink_full);
+    ink.ink_rich = std::move(masks.ink_rich);
     // 临时记号先检出：① 后续符头检测把字形区域从白环统计豁免；② 最终只做关联。
     ink.accidental_glyphs =
         find_accidental_glyphs(ink.ink_rich, deg, crop.staff_lines, options.accidentals);

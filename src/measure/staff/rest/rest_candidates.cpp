@@ -8,7 +8,7 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include "../staff_common.hpp"
+#include "../../internal/image.hpp"
 
 // 候选生成与结构特征：二值化、谱线行忽略、连通域、碎片合并、线位/锚/钩数。
 // 不含类型判定；小矩形判定在 rest_decision.hpp，rests.cpp 只负责装配。
@@ -26,45 +26,6 @@ namespace aiaomr::measure::detail::rest {
 constexpr double kLineResidueMaxHeightDeg = 0.05;
 
 namespace {
-
-// 只用谱表带的行做 Otsu：V 帧裁片里 TAB 区/灰底会把整图阈值抬高（hanabi cell 24 全休止被吞）。
-int otsu_threshold_band(const cv::Mat& gray, int y0, int y1) {
-    y0 = std::max(0, y0);
-    y1 = std::min(gray.rows, y1);
-    std::size_t histogram[256] = {0};
-    for (int y = y0; y < y1; ++y) {
-        const uint8_t* row = gray.ptr<uint8_t>(y);
-        for (int x = 0; x < gray.cols; ++x) {
-            ++histogram[row[x]];
-        }
-    }
-    double total = 0.0;
-    double sum_all = 0.0;
-    for (int index = 0; index < 256; ++index) {
-        total += static_cast<double>(histogram[index]);
-        sum_all += static_cast<double>(index) * static_cast<double>(histogram[index]);
-    }
-    double weight_back = 0.0;
-    double sum_back = 0.0;
-    double best_variance = -1.0;
-    int best = 0;
-    for (int threshold = 0; threshold < 256; ++threshold) {
-        weight_back += static_cast<double>(histogram[threshold]);
-        if (weight_back <= 0.0 || weight_back >= total) {
-            continue;
-        }
-        sum_back += static_cast<double>(threshold) * static_cast<double>(histogram[threshold]);
-        const double mean_back = sum_back / weight_back;
-        const double mean_fore = (sum_all - sum_back) / (total - weight_back);
-        const double variance =
-            weight_back * (total - weight_back) * (mean_back - mean_fore) * (mean_back - mean_fore);
-        if (variance > best_variance) {
-            best_variance = variance;
-            best = threshold;
-        }
-    }
-    return best + 1;
-}
 
 Component merge_two(const Component& a, const Component& b) {
     Component merged;
@@ -234,22 +195,22 @@ Features extract_features(const Component& component, const std::vector<float>& 
     return features;
 }
 
-std::vector<Component> find_components(const common::Image& image, const std::vector<float>& lines,
+std::vector<Component> find_components(const cv::Mat& gray, const std::vector<float>& lines,
                                        double deg, const RestThresholds& thresholds) {
     const double band_top = lines.front() - thresholds.global.band_pad_deg * deg;
     const double band_bottom = lines.back() + thresholds.global.band_pad_deg * deg;
     const int y0 = std::max(0, static_cast<int>(std::floor(band_top)));
-    const int y1 = std::min(image.height, static_cast<int>(std::ceil(band_bottom)) + 1);
+    const int y1 = std::min(gray.rows, static_cast<int>(std::ceil(band_bottom)) + 1);
     if (y1 - y0 < 2) {
         return {};
     }
 
-    cv::Mat gray = staff::to_gray(image);
-    const int threshold = otsu_threshold_band(gray, y0, y1);
-    cv::Mat binary;
-    cv::threshold(gray, binary, threshold, 255, cv::THRESH_BINARY_INV);
+    // 只用谱表带的行做 Otsu：V 帧裁片里 TAB 区/灰底会把整图阈值抬高（hanabi cell 24 整休止被吞）。
+    const cv::Mat band_gray = gray(cv::Rect(0, y0, gray.cols, y1 - y0));
+    // 与旧 band Otsu（返回 best+1 后 INVERSE）相同的包含边界：多包含一个灰度级。
+    cv::Mat binary = ink_mask(band_gray, otsu_threshold(band_gray) + 1);
     for (float line : lines) {
-        const int center = static_cast<int>(std::lround(line));
+        const int center = static_cast<int>(std::lround(line)) - y0;
         for (int row = center - common::kLineRowPadPx; row <= center + common::kLineRowPadPx;
              ++row) {
             if (row >= 0 && row < binary.rows) {
@@ -265,12 +226,11 @@ std::vector<Component> find_components(const common::Image& image, const std::ve
         }
     }
 
-    cv::Mat roi = binary(cv::Rect(0, y0, binary.cols, y1 - y0));
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
     const int label_count =
-        cv::connectedComponentsWithStats(roi, labels, stats, centroids, 8, CV_32S);
+        cv::connectedComponentsWithStats(binary, labels, stats, centroids, 8, CV_32S);
 
     std::vector<Component> components;
     const double min_component_area = 0.01 * deg * deg;

@@ -17,24 +17,32 @@ cv::Mat to_gray(const common::Image& image) {
     return canvas;
 }
 
-cv::Mat binary_ink(const cv::Mat& gray) {
-    cv::Mat binary;
-    cv::threshold(gray, binary, 0, 255, cv::THRESH_BINARY_INV | cv::THRESH_OTSU);
-    return binary;
+int otsu_threshold(const cv::Mat& gray) {
+    if (gray.empty()) {
+        return 0;
+    }
+    cv::Mat scratch;
+    return static_cast<int>(
+        std::lround(cv::threshold(gray, scratch, 0, 255, cv::THRESH_BINARY_INV | cv::THRESH_OTSU)));
 }
 
-cv::Mat binary_ink_hysteresis(const cv::Mat& gray, double weak_ratio) {
-    cv::Mat binary = cv::Mat::zeros(gray.size(), CV_8UC1);
+cv::Mat ink_mask(const cv::Mat& gray, int threshold) {
+    cv::Mat binary;
     if (gray.empty()) {
         return binary;
     }
-    cv::Mat scratch;
-    const double otsu =
-        cv::threshold(gray, scratch, 0, 255, cv::THRESH_BINARY_INV | cv::THRESH_OTSU);
-    if (otsu <= 0.0) {
+    cv::threshold(gray, binary, threshold, 255, cv::THRESH_BINARY_INV);
+    return binary;
+}
+
+namespace {
+
+cv::Mat hysteresis_ink(const cv::Mat& gray, int otsu, double weak_ratio) {
+    cv::Mat binary = cv::Mat::zeros(gray.size(), CV_8UC1);
+    if (gray.empty() || otsu <= 0) {
         return binary;
     }
-    const int strong_threshold = std::max(1, static_cast<int>(std::lround(otsu)));
+    const int strong_threshold = std::max(1, otsu);
     const double ratio = std::clamp(weak_ratio, 0.0, 1.0);
     const int weak_threshold =
         std::min(255, static_cast<int>(std::lround(otsu + ratio * (255.0 - otsu))));
@@ -72,6 +80,20 @@ cv::Mat binary_ink_hysteresis(const cv::Mat& gray, double weak_ratio) {
         }
     }
     return binary;
+}
+
+} // namespace
+
+InkMasks make_ink_masks(const cv::Mat& gray, double weak_ratio) {
+    InkMasks masks;
+    if (gray.empty()) {
+        return masks;
+    }
+    masks.gray = gray;
+    const int otsu = otsu_threshold(gray);
+    masks.ink_full = ink_mask(gray, otsu);
+    masks.ink_rich = hysteresis_ink(gray, otsu, weak_ratio);
+    return masks;
 }
 
 }  // namespace aiaomr::measure::detail

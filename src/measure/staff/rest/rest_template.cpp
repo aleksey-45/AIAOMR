@@ -11,7 +11,6 @@
 #include "../../internal/rest_glyph.hpp"
 #include "../../internal/template_match.hpp"
 #include "../rest_internal.hpp"
-#include "../staff_common.hpp"
 
 // measure/staff：休止符模板路径。模板是“纯谱线像素已擦、字形跨线厚笔保留”的真实字形；
 // 目标用原始二值（不擦谱线），1px 容差内做形状评分。四分/八分只由这里产出，
@@ -119,15 +118,15 @@ std::vector<TemplatedRest> find_multi_rests(const cv::Mat& binary,
 
 std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& crop,
                                                 const StaffSymbols* symbols,
+                                                const cv::Mat& ink_rich,
                                                 std::vector<DecisionTrace>* trace) {
     std::vector<TemplatedRest> rests;
-    if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5) {
+    if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
         return rests;
     }
-    cv::Mat gray = staff::to_gray(crop.image);
-    // 用 hysteresis 二值：Otsu 只给强墨，与强墨连通的弱墨（抗锯齿/视频边缘）补回来；
-    // 否则 hanabi 这类视频帧的休止字形会被削掉一圈，模板覆盖率掉到 0.7 左右。
-    cv::Mat binary = staff::binary_ink_hysteresis(gray, 0.4);
+    // 调用方传入的 hysteresis 墨图（强墨 + 连通弱墨）；这里只复制一份后擦已检出的
+    // 符头/符干/梁框，不修改共享基础墨图。
+    cv::Mat binary = ink_rich.clone();
     // 匹配时保留谱线：模板是“纯谱线像素已擦除”的版本，目标里的谱线只会作为少量
     // 额外墨迹降低 precision（每格 2–3 行 × 模板宽），不改变形状判据；
     // 因此不需要在目标侧抹谱线，避免把跨线字形切坏。
@@ -211,8 +210,9 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
 }
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
-                          const StaffSymbols* symbols, std::vector<DecisionTrace>* trace) {
-    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, trace);
+                          const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                          std::vector<DecisionTrace>* trace) {
+    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, ink_rich, trace);
     // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
     order_template_candidates(templated);
     merge_template_candidates(rests, templated, trace);

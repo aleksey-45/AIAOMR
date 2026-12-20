@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../../internal/evidence_semantics.hpp"
+#include "../../internal/image.hpp"
 #include "../../internal/row_frame.hpp"
 #include "../../internal.hpp"
 #include "rest_decision.hpp"
@@ -226,8 +227,10 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         data.abstain = Abstain{"staff_band_too_small"};
         return data;
     }
+    // 本格只做一次全图 Otsu：结构路径只用 gray，模板路径用 rich，附点用 full。
+    const detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(image));
     const std::vector<detail::rest::Component> components =
-        detail::rest::find_components(image, lines, deg, thresholds);
+        detail::rest::find_components(ink.gray, lines, deg, thresholds);
 
     std::vector<StaffRest> rests;
     bool content_box_evidence_added = false;
@@ -281,7 +284,7 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         shifted_crop.staff_lines = lines;
         template_crop = &shifted_crop;
     }
-    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop,
+    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop, ink.ink_rich,
                                        &data.decision_trace);
 
     // 整小节休止 guard/缺内容框回退由 rest decision 给出，这里只应用结果与诊断证据。
@@ -304,9 +307,7 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
     });
     data.rests = std::move(rests);
     if (!data.rests.empty()) {
-        cv::Mat gray = detail::staff::to_gray(image);
-        cv::Mat binary = detail::staff::binary_ink(gray);
-        detail::rest::detect_rest_dots(binary, deg, lines, data.rests);
+        detail::rest::detect_rest_dots(ink.ink_full, deg, lines, data.rests);
     }
     if (const auto trace =
             detail::rest::evaluate_tab_unavailable(tab_available, data.rests.size(), data.index)) {

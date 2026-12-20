@@ -4,6 +4,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
+#include "../../internal/image.hpp"
 #include "../../staff/rest_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -41,8 +42,8 @@ TEST_CASE("rest components: 1px 谱线残留横条不并入整休止字形", "[m
     paint_rect(image, 50, 34, 90, 48); // 整休止主体（跨谱线行 40，被擦成 34–38 / 42–48 两段）
     paint_rect(image, 50, 32, 90, 32); // 1px 高残留横条，纵向 gap=1px
     const std::vector<float> lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
-    const std::vector<rest::Component> components =
-        rest::find_components(image, lines, 20.0, aiaomr::measure::RestThresholds{});
+    const std::vector<rest::Component> components = rest::find_components(
+        aiaomr::measure::detail::to_gray(image), lines, 20.0, aiaomr::measure::RestThresholds{});
     REQUIRE_FALSE(components.empty());
 
     const rest::Component* body = nullptr;
@@ -78,7 +79,8 @@ TEST_CASE("rest components: 残条门随线距 deg 缩放（2px 残条在 deg=40
         for (int index = 0; index < 5; ++index) {
             lines.push_back(static_cast<float>(60 + static_cast<int>(deg) * index));
         }
-        return rest::find_components(image, lines, deg, aiaomr::measure::RestThresholds{});
+        return rest::find_components(aiaomr::measure::detail::to_gray(image), lines, deg,
+                                     aiaomr::measure::RestThresholds{});
     };
 
     const std::vector<rest::Component> native = components_for(20.0);
@@ -118,8 +120,8 @@ TEST_CASE("rest components: deg=19.5 时 1px 谱线残条不并入整休止字�
     paint_rect(image, 50, 62, 72, 71); // 整休止主体 23x10（y=62..71）
     paint_rect(image, 55, 82, 67, 82); // 1px 残留横条（y=82，距主体 9px）
     const std::vector<float> lines = {60.0f, 79.5f, 99.0f, 118.5f, 138.0f};
-    const std::vector<rest::Component> components =
-        rest::find_components(image, lines, 19.5, aiaomr::measure::RestThresholds{});
+    const std::vector<rest::Component> components = rest::find_components(
+        aiaomr::measure::detail::to_gray(image), lines, 19.5, aiaomr::measure::RestThresholds{});
 
     const rest::Component* body = nullptr;
     int thin_bars = 0;
