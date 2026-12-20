@@ -4,7 +4,8 @@
 //
 // 范围：
 // - TAB：弦号/品位/连音/闷音/列顺序；不输出时值/Beat/小节自洽。
-// - staff/rests：五线谱独立休止字形（全/二/四/八/十六/三十二/六十四），线位+结构判定。
+// - staff/rests：五线谱休止：全/二走线位锚定的小矩形结构门，四/八/十六/三十二走模板匹配；
+//   六十四当前只有枚举/名称，无检测产出。
 // - 输入契约（A12-2）：四个 reader 只收 skeleton::MeasureInput（A4 显式投影；无 page/
 //   system/printed/header_clipped/tab_box）；阶段编排 read_measure_cells/read_staff_cells
 //   在层内从 skeleton 投影 MeasureInput/MeasureNeighbor 后再传给 reader。measure 内不
@@ -565,24 +566,9 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
                                        std::span<const skeleton::MeasureNeighbor> neighbors,
                                        std::span<StaffSymbols> symbols);
 
-// 每类休止的结构签名；单位 deg / deg^2。默认值只作初值，最终由 P+gallery 标定。
-struct RestTypeSpec {
-    double width_min_deg{0.0};
-    double width_max_deg{0.0};
-    double height_min_deg{0.0};
-    double height_max_deg{0.0};
-    double fill_min{0.0};
-    double fill_max{1.0};
-    double aspect_min{0.0};
-    double aspect_max{99.0};
-    double area_min_deg2{0.0};
-    double area_max_deg2{99.0};
-    int hooks_min{0};
-    int hooks_max{0};
-    bool operator==(const RestTypeSpec&) const = default;
-};
-
-// 休止阈值。所有长度单位都是五线间距 deg；缺键回退默认值。
+// 休止全局阈值：结构候选、碎片合并与辅助门。长度单位为五线间距 deg。
+// whole/half 是线位锚定的小矩形（矩形门在 rest_decision.hpp）；四分/八分/十六/三十二分走
+// 模板匹配（模板门在 rest_template_match.cpp）。休止不再有按类型展开的配置槽位。
 struct RestThresholds {
     struct Global {
         double band_pad_deg{0.5};
@@ -596,16 +582,6 @@ struct RestThresholds {
         double tab_pad_deg{0.55};
         bool operator==(const Global&) const = default;
     } global;
-
-    std::array<RestTypeSpec, 7> types{
-        RestTypeSpec{0.8, 1.6, 0.18, 0.60, 0.82, 1.0, 1.8, 8.0, 0.10, 0.95, 0, 0},
-        RestTypeSpec{0.8, 1.6, 0.18, 0.60, 0.82, 1.0, 1.8, 8.0, 0.10, 0.95, 0, 0},
-        RestTypeSpec{0.35, 1.4, 2.0, 3.6, 0.15, 0.55, 1.3, 6.0, 0.08, 2.00, 0, 0},
-        RestTypeSpec{0.35, 1.2, 1.4, 2.4, 0.20, 0.65, 1.0, 3.5, 0.08, 1.70, 1, 1},
-        RestTypeSpec{0.5, 1.4, 1.6, 2.8, 0.20, 0.65, 1.0, 4.0, 0.10, 2.35, 2, 2},
-        RestTypeSpec{0.6, 1.6, 1.8, 3.2, 0.20, 0.65, 1.0, 4.5, 0.15, 3.05, 3, 3},
-        RestTypeSpec{0.7, 1.8, 2.0, 3.6, 0.20, 0.65, 1.0, 4.5, 0.20, 3.85, 4, 4},
-    };
 
     bool operator==(const RestThresholds&) const = default;
 };
@@ -676,7 +652,8 @@ struct ReadOptions {
 // 用户可配的 [measure.rests] 由 load_rest_options 读取。
 Result<ReadOptions> load_options(const common::Json& config);
 
-// 从 [measure.rests] 段读取休止参数；缺段/缺键回退默认值，坏类型回退默认。
+// 从 [measure.rests] 段读取休止全局参数；缺段/缺键回退默认值，坏类型/未知键（含已移除的
+// types）返回 E_CONFIG_ERROR。
 Result<RestOptions> load_rest_options(const common::Json& config);
 
 // 读一个显示格的 TAB。输入非法（空图/deg<=0/上下文非法/tab_lines 非法）-> E_MEASURE_FAILED；

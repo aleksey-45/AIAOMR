@@ -5,8 +5,8 @@
 `check_config_defaults.py` 在此显式登记“不是 configs/*.toml 键”的阈值结构，并校验结构名与
 标量默认值数量；结构缺失/字段数漂移都会让检查失败，避免豁免变成静默漏检。
 
-唯一例外是 `RestThresholds::types`：loader 支持可选 `[measure.rests.types.<kind>]` 覆盖，
-但 `configs/measure.toml` 不写默认键（7 类 × 12 字段），默认值来自 `RestTypeSpec`。
+`RestThresholds` 只有 `[measure.rests]` 的 9 个全局键；原按类型展开的 84 个槽位已删除，
+whole/half 的小矩形门与模板接受门改为源码 constexpr 并登记 C4。
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ class InternalExemption:
     label: str
     header: str  # api.hpp 相对路径（正斜杠）
     structs: tuple[str, ...]  # api_parser 解析出的 struct 名（嵌套 struct 用裸名）
-    multiplier: int  # 同一结构在多处重复使用时的份数（types 为 7 类）
+    multiplier: int  # 同一结构在多处重复使用时的份数（当前均为 1）
     fields: int  # 期望的标量默认值总数（递归统计 × multiplier）
     reason: str
     spec: str  # 文档说明所在 spec（相对路径，校验存在）
@@ -91,15 +91,6 @@ INTERNAL_EXEMPTIONS: tuple[InternalExemption, ...] = (
         multiplier=1,
         fields=20,
         reason="TAB 数字/滑音/字形/列阈值已内聚；[measure] 顶层只允许 rests，ReadOptions 无 TOML 键",
-        spec="docs/spec/measure_spec.md",
-    ),
-    InternalExemption(
-        label="measure::RestThresholds::types",
-        header="include/aiaomr/measure/api.hpp",
-        structs=("RestTypeSpec",),
-        multiplier=7,
-        fields=84,
-        reason="7 类 × 12 字段；[measure.rests.types.<kind>] 可选覆盖由 load_rest_options 读取，configs 不写默认键；C4 registry 记为 out_of_scope",
         spec="docs/spec/measure_spec.md",
     ),
 )

@@ -1,10 +1,11 @@
 # measure 层对外参数：只保留五线谱休止的几何带；TAB 数字/滑音/模板阈值已内聚为
 # 算法常量（见 include/aiaomr/measure/api.hpp 默认值），不再作为用户可配项。
 # 单位：五线间距 deg；面积 deg^2。缺键回退默认值；未知键/坏类型报 E_CONFIG_ERROR
-# （[measure] 顶层只允许 rests；[measure.rests.types.<kind>] 可选，kind=whole/half/quarter/8th/16th/32nd/64th）。
+# （[measure] 顶层只允许 rests；休止不再有按类型的 types 槽位）。
 # 9 个 rests 全局键默认值表见 docs/spec/measure_spec.md §配置默认值（check_config_defaults 三方校验）；
-# StaffSymbolOptions/AuditOptions/MeasureThresholds/RestThresholds.types 为结构默认值，不写入本 TOML
-# （显式豁免，见 tools/check_config_defaults_lib/exemptions.py）。
+# StaffSymbolOptions/AuditOptions/MeasureThresholds 为结构默认值，不写入本 TOML
+# （显式豁免，见 tools/check_config_defaults_lib/exemptions.py）；whole/half 小矩形门与
+# q/8/16/32 模板门是 C4 登记的源码 constexpr，不在此配置。
 
 [measure]
 

@@ -13,6 +13,18 @@
 namespace aiaomr::measure::detail::templ {
 namespace {
 
+// 模板形状门（1px 容差评分的 coverage / precision / score，均 0..1）：普通字形、16/32 的
+// 额外钩、16/32 的最底钩三档。原 accepts* 的字面量显式化，值不变。
+constexpr double kRestGlyphMinCoverage = 0.85;
+constexpr double kRestGlyphMinPrecisionRatio = 0.78;
+constexpr double kRestGlyphMinScore = 0.88;
+constexpr double kRestExtraHookMinCoverage = 0.90;
+constexpr double kRestExtraHookMinPrecisionRatio = 0.66;
+constexpr double kRestExtraHookMinScore = 0.80;
+constexpr double kRestLowHookMinCoverage = 0.95;
+constexpr double kRestLowHookMinPrecisionRatio = 0.72;
+constexpr double kRestLowHookMinScore = 0.85;
+
 bool any_dark_near(const cv::Mat& binary, int x, int y) {
     for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -193,7 +205,8 @@ bool accepts(const TemplateScore& score) {
     // score 0.91–0.97；十六分休止上钩等同形局部 precision 0.75–0.77、score 0.86–0.87。
     // 视频帧降采样后真字形 precision 可低至 0.78、score 仍 >= 0.88；因此 precision
     // 设 0.78，与同形上钩的 0.77 留 0.01 间隔，score 独立卡 0.88 防误收。
-    return score.coverage >= 0.85 && score.precision >= 0.78 && score.score >= 0.88;
+    return score.coverage >= kRestGlyphMinCoverage &&
+           score.precision >= kRestGlyphMinPrecisionRatio && score.score >= kRestGlyphMinScore;
 }
 
 bool accepts_hook(const TemplateScore& score) {
@@ -201,14 +214,17 @@ bool accepts_hook(const TemplateScore& score) {
     // （清晰排版实测 coverage 1.0、precision 0.75–0.77、score 0.86–0.87），单独用更宽的门。
     // 视频帧降采样后笔画变粗，真上钩 precision 可低到 0.67–0.70（V/da_shi 20 处，coverage
     // 仍为 1.0），故门取 0.66；八分模板误配十六分上钩的同形误差在 0.75 以上，不会误收。
-    return score.coverage >= 0.90 && score.precision >= 0.66 && score.score >= 0.80;
+    return score.coverage >= kRestExtraHookMinCoverage &&
+           score.precision >= kRestExtraHookMinPrecisionRatio &&
+           score.score >= kRestExtraHookMinScore;
 }
 
 bool accepts_low_hook(const TemplateScore& score) {
     // 16/32 的最底钩：形状判据仍严格；precision 放宽到 0.72，
     // 因为底钩旁边常紧贴音符/符尾墨迹（实测最差真底钩 coverage 1.0、precision 0.749）。
     // 底钩之后还必须数到额外钩才会输出，所以这里放宽不会单独造成误报。
-    return score.coverage >= 0.95 && score.precision >= 0.72 && score.score >= 0.85;
+    return score.coverage >= kRestLowHookMinCoverage &&
+           score.precision >= kRestLowHookMinPrecisionRatio && score.score >= kRestLowHookMinScore;
 }
 
 std::vector<TemplateScore> scan_line(const cv::Mat& binary,
@@ -235,13 +251,15 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
     // 真正决定 hit 的位置仍用精确 score_at 复算，保证与旧实现逐位一致。
     constexpr double kResponseMargin = 1e-4;
     const auto near_gate = [low_hook](const TemplateScore& score) {
-        if (low_hook) {
-            return score.coverage >= 0.90 - kResponseMargin &&
-                   score.precision >= 0.66 - kResponseMargin &&
-                   score.score >= 0.80 - kResponseMargin;
-        }
-        return score.coverage >= 0.85 - kResponseMargin &&
-               score.precision >= 0.78 - kResponseMargin && score.score >= 0.88 - kResponseMargin;
+        // low_hook 的粗筛沿用旧 0.90/0.66/0.80（额外钩档）作宽预筛，终审才用
+        // accepts_low_hook 的 0.95/0.72/0.85；粗筛必须比终审宽，不能收紧。
+        const double min_coverage = low_hook ? kRestExtraHookMinCoverage : kRestGlyphMinCoverage;
+        const double min_precision =
+            low_hook ? kRestExtraHookMinPrecisionRatio : kRestGlyphMinPrecisionRatio;
+        const double min_score = low_hook ? kRestExtraHookMinScore : kRestGlyphMinScore;
+        return score.coverage >= min_coverage - kResponseMargin &&
+               score.precision >= min_precision - kResponseMargin &&
+               score.score >= min_score - kResponseMargin;
     };
     for (int x = 0; x + w <= binary.cols; ++x) {
         bool potential = false;

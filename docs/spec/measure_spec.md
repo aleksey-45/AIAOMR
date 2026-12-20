@@ -293,8 +293,13 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    px≈2–3（deg 0.15–0.23）→ 自动放宽 tol/厚度上限，避免厚线擦不净或固定 3px 误擦。
    顶缘梁/连音线残片：谱表上方、距裁片顶 y=0 ≤3.3deg、高<0.80deg、宽高比>1.30 的候选过滤并记
    `notehead_top_edge_fragment`（不再用 `0.20×image.height` 比例；近顶真实高音/远离顶扁形保留）。
-   休止模板（shared 内核 `internal/template_match.hpp`，实现 `rest_template_match.cpp`）只用 1px 容差形状门（coverage/precision/score）产出
-    四/八/十六/三十二分休止；B6-2 已净删 raw 门失败后的 WZNCC 补收规则
+   休止分两条路径：**whole/half 是线位锚定的小矩形**（`rest_decision.hpp`，hang/top_line=1 →
+   whole，sit/bottom_line=2 → half，共用 `kRect*` 常量）；**四/八/十六/三十二分走模板匹配**
+   （shared 内核 `internal/template_match.hpp`，实现 `rest_template_match.cpp`；普通档用于
+   quarter/eighth，extra hook 与 low hook 用于 16th/32nd，接受门显式化为 `kRest*` 常量）。
+   64th 当前只有枚举/名称，没有检测产出；`RestTypeSpec` 与 84 个类型槽位已删除（§4.4）。
+   模板只用 1px 容差形状门（coverage/precision/score）产出
+   四/八/十六/三十二分休止；B6-2 已净删 raw 门失败后的 WZNCC 补收规则
     （历史名称 `rest.rescue.template_wzncc`；canonical 52,154 次尝试 0 passed、最高 WZNCC
     0.714<0.82；all-archived 179,290 次尝试 0 passed），raw 不过即拒收、不再补收。16/32 额外钩门
    `rest.template.extra_hook_gate` 保留并声明预算。
@@ -389,7 +394,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `RestGlyphDecision{accepted,kind,anchor_line,rule_id,reason,evidence_kind,evidence_label,
   content_box_missing}`：`rest.gate.near_note`、`timesig_glyph`、`multi_rest_bar`（按内容宽
   ≥0.5×、高≤2.5deg）、`dot_noise`（静默，不写 evidence）、`size`、`tab_clear`、`shape`、
-  `type_signature`；失败只写首个未过 guard 的 evidence（kind/label 与旧输出逐字一致），
+  `rect_signature`（小矩形签名，2026-12-20 由 type_signature 更名）；失败只写首个未过 guard 的
+  evidence（kind/label 与旧输出逐字一致；名字变更只影响该拒收分支），
   `rest_content_box_missing` 仍按旧时点每格一次。旧 `hang&&sit` 歧义分支不可达（anchor 单值），
   已删除 `rest_ambiguous_whole_half` 及 `Features` 的 `edge_*`/`ink_*`/`hook_boxes` 死字段。
   模板候选合并前先按 `rest.confidence`（模板 score）降序、同分按 x/y 升序排序
@@ -546,6 +552,24 @@ Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 
     与旧字面量已删除。机械量仍留内部：root 搜索 pad 0.8deg（≥3px）、bay margin 0.15deg、
     barrier radius 3px、细横线 run≥max(6, 2/3×bbox宽)、1–4px 光栅 floor（含 `min_glyph` 3px）、
     `hook_count` clamp(1..3)、最多 2 个 bay。
+
+### 4.4 休止参数职责（2026-12-20）
+
+- **whole/half（小矩形）**：`rest_decision.hpp` 的 `kRect*`（9 项）只描述小矩形：
+  width 0.8–1.6deg、height 0.18–0.60deg、fill≥0.82、aspect 1.8–8.0、area 0.10–0.95deg²、
+  hooks=0；`hang(top_line=1)` 选 whole，`sit(bottom_line=2)` 选 half。原 `RestTypeSpec`
+  whole/half 两行数值相同，已逐项保留为常量；不再有按类型的 12 字段槽位。
+- **quarter/eighth（模板）**：`rest_template_match.cpp` 普通档三门
+  `kRestGlyphMinCoverage=0.85`、`kRestGlyphMinPrecisionRatio=0.78`、`kRestGlyphMinScore=0.88`；
+  quarter 贴中线、eighth 贴第二低线，均在原始二值图（不擦谱线）上做 1px 容差评分。
+- **16th/32nd（模板 + 钩）**：eighth 模板底钩贴最低线，向上数额外钩（1 个=16th，2 个=32nd）；
+  额外钩门 `0.90/0.66/0.80`、最底钩门 `0.95/0.72/0.85`，均为显式 constexpr 并登记 C4 derived。
+- **64th**：当前无检测器，不产出。
+- **`RestThresholds::global`（9 项）**：结构候选的带/碎片合并/全局尺寸/TAB 重叠/附点窗口；
+  不参与模板 scorer。原 `types`、`RestTypeSpec` 与 `[measure.rests.types.*]` 已删除。
+- 证据：上述 18 个新 constexpr 进入 C4 registry（owner=`measure.staff.rest`，逐项 derivation）；
+  模板门选择方法为 `legacy_template_gate_preserved`，仅在源码注释确有实测范围时引用；
+  low-hook score 注释无实测范围，只记旧字面量保留；不编造 p25/median 分布。
 
 ## 5. 导出与审核
 
@@ -772,10 +796,11 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 `include/aiaomr/measure/api.hpp`，不再从 TOML 覆盖。
 
 - 校验（`load_options` / `load_rest_options`）：缺段/缺键回退默认值；`[measure]` 顶层只允许
-  `rests`；`[measure.rests]` 允许下表 9 键与可选 `types`；`[measure.rests.types.<kind>]`
-  （`kind` = `whole`/`half`/`quarter`/`8th`/`16th`/`32nd`/`64th`）接受 `RestTypeSpec` 的
-  12 个字段（默认值见 `api.hpp`）。未知键/未知 kind/坏类型/非 table 段返回 `E_CONFIG_ERROR`，
-  不静默回退；CLI 的 `--config` 合并结果由这两个 loader 校验（无第二份 schema）。
+  `rests`；`[measure.rests]` 只允许下表 9 个全局键，**没有 `types` 子段**（原
+  `[measure.rests.types.<kind>]` 槽位与 `RestTypeSpec` 已于 2026-12-20 删除，传入时报
+  `unknown config key: measure.rests.types`）。未知键/坏类型/非 table 段返回
+  `E_CONFIG_ERROR`，不静默回退；CLI 的 `--config` 合并结果由这两个 loader 校验（无第二份
+  schema）。
 
 ### `[measure.rests]`
 
@@ -784,7 +809,7 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 | `band_pad_deg` | `0.5` | 谱表带上下余量 |
 | `merge_overlap` | `0.35` | 碎片合并：x 重叠比例下限 |
 | `merge_gap_deg` | `0.6` | 碎片合并：纵向间隙上限 |
-| `min_area_deg2` | `0.02` | 全局噪声底；每类 area 见 types |
+| `min_area_deg2` | `0.02` | 结构候选全局噪声底；小矩形/模板另有各自门 |
 | `min_width_deg` | `0.35` | 最小宽度 |
 | `max_width_deg` | `1.7` | 最大宽度 |
 | `min_height_deg` | `0.18` | 最小高度 |
@@ -796,15 +821,15 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
-也不做“只接一半”的 half-config。C4 registry 已登记其中 138 个可解析字段（`RestThresholds::types`
-84 个位置为 `out_of_scope`）。
+也不做“只接一半”的 half-config。C4 registry 已登记其中 138 个可解析字段；`RestThresholds`
+只有 9 个全局字段，无按类型槽位；whole/half 小矩形门与模板接受门是 18 个 C4 derived
+constexpr。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|
 | `StaffSymbolOptions` | 8 组 / 108 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 108 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
 | `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
 | `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
-| `RestThresholds::types` | 7 类 × 12 = 84 | 可选 `[measure.rests.types.<kind>]` 由 `load_rest_options` 读取；`configs/measure.toml` 不写默认键（缺省 = `RestTypeSpec` 默认值）；C4 registry 记为 `out_of_scope` |
 
 - 覆盖口径：`[measure.rests]` 9 键是唯一 TOML 默认值表，`check_config_defaults.py` 校验
   `spec_covered=9/9`；全仓 52/53，余 1 为 `recognition.string_count` 显式 skip。
@@ -824,7 +849,7 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   - full-bar rest 居中：用 `MeasureInput.staff_local_box` 横向内容中心 ±10% 内容宽；无内容框时
     回退旧 crop 中心并记 evidence `full_bar_fallback_crop_center`。
 - 配置注记（2026-12-16 A6 第二阶段复核）：`StaffSymbolOptions` / `AuditOptions` /
-  `MeasureThresholds` / `RestThresholds::types` 不进入 `configs/measure.toml`，见 §配置默认值
+  `MeasureThresholds` 不进入 `configs/measure.toml`，见 §配置默认值
   “显式豁免”；`StaffSymbolOptions` 是 `read_staff_cells` 的默认参数（`api.hpp` 的 `= {}`，原
   CLI `staff_stage` 已不再自行构造）、**没有 TOML loader 链路**，禁止只加 TOML 键而无解析
   （避免假 config）。若后续接入统一 ImagingParams/loader，须整组暴露并同步 spec/checker/测试，

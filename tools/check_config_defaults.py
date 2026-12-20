@@ -45,7 +45,7 @@
 - spec 覆盖 fail-closed：每个 configs 键要么在 spec 有默认值（或 Options 代码块默认值），要么
   在 registry 显式登记 skip（skip_keys 或 config.cpp 映射 override）；否则报 UNCOVERED。
   不进 TOML 的层内阈值结构（StaffSymbolOptions/
-  AuditOptions/MeasureThresholds/RestThresholds.types、SkeletonThresholds 内部 4 组）在
+  AuditOptions/MeasureThresholds、SkeletonThresholds 内部 4 组）在
   exemptions.py 显式登记结构/字段数/原因，并校验 api.hpp 结构存在与字段数未漂移。
 """
 

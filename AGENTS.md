@@ -1,14 +1,14 @@
 # AGENTS.md
 
-AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recognition → purify → skeleton → measure → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-19。
+AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recognition → purify → skeleton → measure → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-20。
 
 必读：[outline.md](docs/architecture/outline.md)、[module_contracts.md](docs/architecture/module_contracts.md)、[coding_style.md](docs/architecture/coding_style.md)、[threshold_policy.md](docs/architecture/threshold_policy.md)、[assessment.md](docs/architecture/assessment.md)、[build.md](docs/build.md)；待办见 [20261217_remaining_items.md](docs/plan/20261217_remaining_items.md)。
 
 ## 1. 现状
 
 - 默认：`detect_systems` 开启，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删；`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 用单一 decision table；P/V/S 画像在 purify；CLI 只传 class/配置。
-- C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：419 条（calibrated 2 / comment 19 / uncalibrated 398，其中 derived 17；admission 预算 uncalibrated 381；px 规则 0 + 豁免 19；px legacy 59；2026-12-19 参数整理 Wave 2–4 后）。**C3/网格仅作 dev 回归，不是泛化证明。**
-- 测试：2026-12-19 三轮 TEST-DELETE、小范围收尾与符干/横梁/符尾参数整理后 **C++ 222 cases / 13,964 assertions、pytest 64 passed / 0 skipped、health 7/7**（收尾删 7 个高置信度 case、补回 3 项最小行为回归；Wave 1 增 `max_layers` 1 例；Wave 4 扩其负值/4 层覆盖 +4 assertions）。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
+- C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：437 条（calibrated 2 / comment 19 / uncalibrated 416，其中 derived 35；admission 预算 uncalibrated 381；px 规则 0 + 豁免 19；px legacy 59；2026-12-19 Wave 2–4 + 2026-12-20 休止槽位清理后）。**C3/网格仅作 dev 回归，不是泛化证明。**
+- 测试：2026-12-19 三轮 TEST-DELETE、小范围收尾及符干/横梁/符尾/休止参数整理后 **C++ 222 cases / 13,948 assertions、pytest 64 passed / 0 skipped、health 7/7**（Wave 1 增 `max_layers` 1 例；Wave 4 扩负值/4 层 +4 assertions；2026-12-20 删 rest types 配置断言并补 1 条已移除 types 拒绝回归，−16）。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
 
 ## 2. 工作纪律
 

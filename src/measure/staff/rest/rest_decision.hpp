@@ -79,6 +79,19 @@ constexpr double kMultiRestBarWidthFraction = 0.5;
 constexpr double kMultiRestBarMaxHeightDeg = 2.5;
 constexpr double kDotNoiseMaxDeg = 0.25;
 
+// whole/half 共用的小矩形结构门：线位 anchor 决定类型（hang/top_line=1 → whole，
+// sit/bottom_line=2 → half）。原 RestTypeSpec whole/half 两行相同，值逐项保留；fill 天然
+// ≤1，hooks 只允许 0，不再为每种休止展开按类型槽位。
+constexpr double kRectMinWidthDeg = 0.8;
+constexpr double kRectMaxWidthDeg = 1.6;
+constexpr double kRectMinHeightDeg = 0.18;
+constexpr double kRectMaxHeightDeg = 0.60;
+constexpr double kRectMinFillRatio = 0.82;
+constexpr double kRectMinAspectRatio = 1.8;
+constexpr double kRectMaxAspectRatio = 8.0;
+constexpr double kRectMinAreaDeg2 = 0.10;
+constexpr double kRectMaxAreaDeg2 = 0.95;
+
 struct RestGlyphContext {
     bool near_note{false};
     bool timesig_glyph{false};
@@ -99,16 +112,7 @@ struct RestGlyphDecision {
     bool content_box_missing{false};
 };
 
-inline bool rest_in_type(const RestTypeSpec& spec, const Features& f) {
-    return f.width_deg >= spec.width_min_deg && f.width_deg <= spec.width_max_deg &&
-           f.height_deg >= spec.height_min_deg && f.height_deg <= spec.height_max_deg &&
-           f.fill >= spec.fill_min && f.fill <= spec.fill_max && f.aspect >= spec.aspect_min &&
-           f.aspect <= spec.aspect_max && f.area_deg2 >= spec.area_min_deg2 &&
-           f.area_deg2 <= spec.area_max_deg2 && f.hooks >= spec.hooks_min &&
-           f.hooks <= spec.hooks_max;
-}
-
-// 结构路径只产出全/二（矩形族）；四分/八分/十六/三十二由模板路径产出。
+// 结构路径只产出全/二（小矩形族）；四分/八分/十六/三十二由模板路径产出。
 inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphContext& ctx,
                                              const RestThresholds& thresholds) {
     RestGlyphDecision d;
@@ -146,11 +150,10 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
     if (!tab_clear_ok) {
         return reject("rest.gate.tab_clear", kEvidenceRestTabOverlap, "rest_tab_overlap");
     }
-    const RestTypeSpec& whole = thresholds.types[0];
-    const bool rect_family =
-        f.fill >= whole.fill_min && f.aspect >= whole.aspect_min &&
-        f.height_deg >= whole.height_min_deg && f.height_deg <= whole.height_max_deg &&
-        f.width_deg >= whole.width_min_deg && f.width_deg <= whole.width_max_deg && f.hooks == 0;
+    const bool rect_family = f.fill >= kRectMinFillRatio && f.aspect >= kRectMinAspectRatio &&
+                             f.height_deg >= kRectMinHeightDeg &&
+                             f.height_deg <= kRectMaxHeightDeg && f.width_deg >= kRectMinWidthDeg &&
+                             f.width_deg <= kRectMaxWidthDeg && f.hooks == 0;
     const bool hang = f.anchor == Features::Anchor::kHang && f.top_line == 1;
     const bool sit = f.anchor == Features::Anchor::kSit && f.bottom_line == 2;
     RestKind kind = RestKind::kUnknown;
@@ -164,8 +167,9 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
     if (kind == RestKind::kUnknown) {
         return reject("rest.gate.shape", kEvidenceRestShapeUnknown, "rest_shape_unknown");
     }
-    if (!rest_in_type(thresholds.types[static_cast<std::size_t>(kind)], f)) {
-        return reject("rest.gate.type_signature", kEvidenceRestShapeUnknown, "type_signature");
+    if (f.aspect > kRectMaxAspectRatio || f.area_deg2 < kRectMinAreaDeg2 ||
+        f.area_deg2 > kRectMaxAreaDeg2) {
+        return reject("rest.gate.rect_signature", kEvidenceRestShapeUnknown, "rect_signature");
     }
     d.accepted = true;
     d.kind = kind;

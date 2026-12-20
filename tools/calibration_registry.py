@@ -10,8 +10,9 @@ C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
   8 空格 `type key{value};` 字段）。
 - measure_thresholds（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构
   AuditOptions / StaffSymbolOptions / RestThresholds / MeasureThresholds 中可解析的标量
-   默认值（14 组 / 138 字段）；RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值
-  未建立行号→休止类型映射，明确列为未登记（不编造）。与 skeleton thresholds 分开计数，
+   默认值（14 组 / 138 字段）。RestThresholds 只有 global 9 字段；原按类型展开的
+  7×RestTypeSpec 84 槽位已删除，whole/half 改小矩形结构常量、模板接受门为 constexpr，
+  全部进入本 registry。与 skeleton thresholds 分开计数，
   不改 `check_spec_counts.py` 的 114/8 口径。
 - constexpr：`src/{cli,common,measure,purify,recognition,skeleton,writers}` 非测试、非生成模板
   的 `.cpp/.hpp/.h`，加上 `include/aiaomr/*/api.hpp`；非 `//` 注释行匹配
@@ -84,13 +85,6 @@ MEASURE_STRUCTURE_SPECS = (
     ("RestThresholds", "rest_thresholds", "thresholds"),
     ("MeasureThresholds", "measure_thresholds", "thresholds"),
 )
-MEASURE_TYPES_REASON = (
-    "RestThresholds::types 的 7 行 RestTypeSpec 为按字段顺序的位置聚合初始化（无键名），"
-    "行号→休止类型的对应在 rest_config.cpp 的 kKindKeys（whole/half/quarter/8th/16th/32nd/"
-    "64th），loader 还支持 [measure.rests.types.<kind>] 配置；本轮只登记 global 9 键，"
-    "不编造/不登记这 84 个位置值；types 行变化会由 measure_unregistered 快照检出。"
-)
-
 SRC_LAYERS = ("cli", "common", "measure", "purify", "recognition", "skeleton", "writers")
 BASELINE_20261214 = {
     "date": "2026-12-14",
@@ -533,7 +527,6 @@ MEASURE_FIELD_RE = re.compile(
 MEASURE_ROOT_FIELD_RE = re.compile(
     r"^    (double|int|bool|float)\s+(\w+)\s*\{([^}]*)\}\s*;\s*(?://\s*(.*))?$"
 )
-MEASURE_ARRAY_MEMBER_RE = re.compile(r"^    std::array<(\w+),\s*(\d+)>\s+(\w+)\s*\{")
 MEASURE_UNIT_RATIO_TOKENS = ("overlap", "coverage", "aspect", "fill", "fraction", "tolerance")
 MEASURE_UNIT_SCORE_KEYS = ("accept_min", "margin_min", "score_min", "precision_min")
 MEASURE_UNIT_COUNT_KEYS = ("max_layers", "max_dots_per_note", "bay_min_barrier_count")
@@ -611,75 +604,6 @@ def _is_measure_member_line(line: str) -> bool:
     if not text or text.startswith("//") or text in {"};", "{", "}"}:
         return False
     return not (text.startswith(("struct ", "}")) or "operator==" in text)
-
-
-def _measure_spec_fields(lines: list[str], spec_name: str) -> list[str]:
-    """解析 RestTypeSpec 的标量字段名（按声明顺序，位置聚合初始化对应顺序）。"""
-    try:
-        start = lines.index(f"struct {spec_name} {{")
-    except ValueError as error:
-        raise ValueError(f"找不到位置聚合元素 struct {spec_name}") from error
-    end = next((i for i in range(start + 1, len(lines)) if lines[i] == "};"), None)
-    if end is None:
-        raise ValueError(f"struct {spec_name} 缺少顶层结束 }};")
-    names: list[str] = []
-    for index in range(start + 1, end):
-        match = MEASURE_ROOT_FIELD_RE.match(lines[index])
-        if match:
-            names.append(match.group(2))
-    if not names:
-        raise ValueError(f"struct {spec_name} 未解析到标量字段")
-    return names
-
-
-def _measure_array_entry(
-    lines: list[str],
-    index: int,
-    structure: str,
-    structure_id: str,
-    struct_end: int,
-    match: re.Match[str],
-) -> tuple[dict[str, Any], int]:
-    spec_name, declared_text, member = match.groups()
-    declared = int(declared_text)
-    spec_fields = _measure_spec_fields(lines, spec_name)
-    rows = 0
-    cursor = index
-    closed = False
-    while cursor < struct_end:
-        rows += len(re.findall(rf"\b{re.escape(spec_name)}\s*\{{", lines[cursor]))
-        if cursor > index and lines[cursor].strip() == "};":
-            closed = True
-            break
-        cursor += 1
-    if not closed:
-        raise ValueError(f"{structure}::{member} 数组初始化未闭合")
-    if rows != declared:
-        raise ValueError(
-            f"{structure}::{member} 声明 {declared} 行，实际解析到 {rows} 行 {spec_name}"
-        )
-    if member == "types" and structure == "RestThresholds":
-        reason = MEASURE_TYPES_REASON
-    else:
-        reason = "位置聚合数组成员；本轮未登记其位置值（需扩展 parser 或人工登记）"
-    return (
-        {
-            "structure": structure,
-            "structure_id": structure_id,
-            "member": member,
-            "kind": "positional_aggregate_array",
-            "symbol": f"measure::{structure}::{member}",
-            "source": f"{MEASURE_SOURCE}:{index + 1}",
-            "type": f"std::array<{spec_name}, {declared}>",
-            "rows": rows,
-            "row_fields": len(spec_fields),
-            "values": rows * len(spec_fields),
-            "spec": spec_name,
-            "spec_fields": spec_fields,
-            "reason": reason,
-        },
-        cursor,
-    )
 
 
 def _measure_member_entry(
@@ -773,14 +697,6 @@ def parse_measure_structures(root: Path) -> list[dict[str, Any]]:
             if MEASURE_ROOT_FIELD_RE.match(line):
                 root_fields.append(_measure_field_entry(lines, index, MEASURE_ROOT_FIELD_RE))
                 index += 1
-                continue
-            array_match = MEASURE_ARRAY_MEMBER_RE.match(line)
-            if array_match:
-                array_entry, close_index = _measure_array_entry(
-                    lines, index, name, structure_id, end, array_match
-                )
-                unregistered.append(array_entry)
-                index = close_index + 1
                 continue
             if _is_measure_member_line(line):
                 text = line.strip()
@@ -1392,10 +1308,6 @@ def parse_out_of_scope(
         ),
         "items": items,
         "not_covered": [
-            (
-                "RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值（见 items；"
-                "只登记 global 9 键；行号→休止类型映射在 rest_config.cpp，未迁入 registry）"
-            ),
             "B6 rescue budget / 决策 trace 的命中统计与消融（由 B6 产出，本阶段不登记）",
             (
                 "正负样本分布 p25/median、选择方法、owner 未填：源码注释只有零散实测数字"
@@ -1608,6 +1520,155 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "are required for a stable mean (old implementation)"
         ),
     },
+    # Rest 小矩形结构门：原 RestTypeSpec whole/half 两行默认值相同，删槽位后逐项保留。
+    "cal.ce.measure.staff.rest.rest_decision.kRectMinWidthDeg": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half are small filled horizontal rectangles anchored to staff lines; the "
+            "removed whole/half RestTypeSpec rows both had width_min_deg=0.8 (~13.6px at "
+            "deg17); value preserved verbatim"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMaxWidthDeg": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half horizontal rectangle upper width; both removed RestTypeSpec rows had "
+            "width_max_deg=1.6 (~27.2px at deg17); value preserved verbatim"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMinHeightDeg": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half small rectangle lower height; both removed RestTypeSpec rows had "
+            "height_min_deg=0.18 (~3.1px at deg17); value preserved verbatim"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMaxHeightDeg": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half are shallow bars, taller candidates stay with q/8/16/32 templates; "
+            "both removed RestTypeSpec rows had height_max_deg=0.60 (~10.2px at deg17)"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMinFillRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "filled-rectangle gate: ink area / bbox >=0.82; both removed whole/half "
+            "RestTypeSpec rows used fill_min=0.82; fill_max=1.0 is inherent"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMinAspectRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "horizontal bar aspect lower bound; both removed whole/half RestTypeSpec rows "
+            "used aspect_min=1.8"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMaxAspectRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half aspect upper bound; both removed RestTypeSpec rows used "
+            "aspect_max=8.0"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMinAreaDeg2": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half rectangle area lower bound; both removed RestTypeSpec rows used "
+            "area_min_deg2=0.10 (~28.9px^2 at deg17)"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_decision.kRectMaxAreaDeg2": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_rectangle_signature_preserved",
+        "derivation": (
+            "whole/half rectangle area upper bound; both removed RestTypeSpec rows used "
+            "area_max_deg2=0.95 (~274.6px^2 at deg17)"
+        ),
+    },
+    # Rest 模板接受门：原 accepts* 字面量显式化，三档形状评分值不变；不声称独立 measured 分布。
+    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinCoverage": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts() literal preserved (coverage>=0.85); source comment reports "
+            "measured true glyphs (scan/video) coverage=1.0; not a new fitted threshold"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts() literal preserved (precision>=0.78); source comment reports "
+            "true glyphs precision 0.84-0.97 and video down to 0.78; not a new fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts() literal preserved (score>=0.88); source comment reports true "
+            "glyphs score 0.91-0.97 and video >=0.88; not a new fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinCoverage": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_hook() literal preserved (coverage>=0.90); source comment reports "
+            "true 16th/32nd extra hooks coverage=1.0; also reused as the loose low-hook prefilter"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_hook() literal preserved (precision>=0.66); source comment "
+            "reports extra-hook precision 0.75-0.77 (video down to 0.67-0.70); reused as the "
+            "loose low-hook prefilter"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_hook() literal preserved (score>=0.80); source comment reports "
+            "extra-hook score 0.86-0.87; reused as the loose low-hook prefilter"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinCoverage": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_low_hook() literal preserved (coverage>=0.95); source comment "
+            "reports true lowest hook coverage=1.0; not a new fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_low_hook() literal preserved (precision>=0.72); source comment "
+            "reports worst true lowest hook precision 0.749 beside adjacent ink; not a new fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_template_gate_preserved",
+        "derivation": (
+            "existing accepts_low_hook() literal preserved (score>=0.85); the source comment "
+            "states no measured lowest-hook score range, so this is legacy-gate preservation "
+            "only, not measured evidence"
+        ),
+    },
 }
 
 
@@ -1751,6 +1812,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             evidence = _empty_evidence(EVIDENCE_REASON_NONE_CONSTEXPR)
         _with_evidence(rule, evidence)
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
+        _seed_measure_derivation(rule)
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
     for rule in measure_rules + measure_groups:
         mapped = references_by_rule.get(rule["rule_id"], [])
@@ -2016,7 +2078,6 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{mthr['groups']}/{mthr['groups']} 组、{mthr['keys']}/{mthr['keys']} 字段已登记"
         f"（可解析标量默认值；{mthr['config_exposed_keys']} 键经 `configs/measure.toml` "
         f"`[measure.rests]` 可配，{mthr['keys'] - mthr['config_exposed_keys']} 键为结构默认值）；"
-        f"`RestThresholds::types` 的 {mthr['unregistered_values']} 个位置聚合值未登记（§5.5/§8）；"
         f"unit=`unrecorded` {measure_unrecorded} 键（不编造单位，§2.2）。")
     add(f"- constexpr：扫描 {ce['occurrences']} 条声明 / {ce['unique_names']} 个唯一名；"
         f"登记阈值候选 {ce['registered_occurrences']} 条（{ce['registered_unique_names']} 名），"
@@ -2060,8 +2121,8 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{px_rule_count} 条（其中 decision px {sum(1 for rule in evidence_rules if rule.get('unit') == 'px' and rule.get('classification') == CLASSIFICATION_DECISION)} 条）+ px 豁免 {px_exemption_count} 条、`px_threshold_manifest.json` "
         f"legacy {px_manifest_legacy} 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` "
         "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
-    add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
-        "budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/"
+    add("- 未覆盖 / 下一阶段：B6 rescue budget/trace、legacy 证据补齐（见 "
+        "`docs/review/20261214_audit_evidence/calibration/"
         "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；"
         "遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout "
         "计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。")
@@ -2097,8 +2158,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     add("配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取"
         "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 129 键为结构"
-        "默认值，当前不由 TOML 覆盖。`load_rest_options` 还支持 `[measure.rests.types.<kind>]`，"
-        "但本阶段未登记 types 位置值（§5.5）。")
+        "默认值，当前不由 TOML 覆盖。原按类型的 84 个配置槽位已删除。")
     add("")
     add("### 2.3 constexpr")
     add("")
@@ -2195,7 +2255,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 138 字段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 "
-        "`[measure.rests]` 配置键；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5）。"
+        "`[measure.rests]` 配置键；`RestThresholds` 无按类型槽位。"
         "组级规则不计入证据计数（§1）；字段级与组级 `evidence` 均如实记录注释映射。")
     add("")
     structure_rows = [
@@ -2256,17 +2316,14 @@ def render_markdown(registry: dict[str, Any]) -> str:
             add(f"> {structure['structure']} 另有 {len(extra_unregistered)} 个未登记成员（{symbols}），"
                 "原因与位置值见 §5.5。")
             add("")
-    add("### 5.5 未登记的位置聚合值")
-    add("")
-    for item in munregistered:
-        if item["kind"] == "positional_aggregate_array":
-            detail = (f"{item['rows']}×{item['row_fields']}={item['values']} 个位置值；"
-                      f"元素字段（按声明顺序）：{', '.join(item['spec_fields'])}")
-        else:
+    if munregistered:
+        add("### 5.5 未登记的成员")
+        add("")
+        for item in munregistered:
             detail = f"源码：`{item.get('text') or '—'}`"
-        add(f"- `{item['symbol']}`（{item['kind']}，{item['source']}）：{detail}。"
-            f"原因：{item['reason']}")
-    add("")
+            add(f"- `{item['symbol']}`（{item['kind']}，{item['source']}）：{detail}。"
+                f"原因：{item['reason']}")
+        add("")
     add("## 6. constexpr 自动分类")
     add("")
     by_layer_occ = ce["occurrences_by_layer"]

@@ -121,7 +121,7 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
                       "rest.gate.tab_clear", "rest_tab_overlap", "rest_tab_overlap",
                       "rest_tab_overlap");
     }
-    SECTION("全/二形态、形状未知与类型签名") {
+    SECTION("全/二形态、形状未知与矩形签名") {
         rest::Features f = rect_features();
         f.anchor = rest::Features::Anchor::kHang;
         rest::RestGlyphDecision d = rest::evaluate_rest_glyph(f, content_context(), thresholds);
@@ -143,10 +143,10 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
                       "rest_shape_unknown");
 
         f.anchor = rest::Features::Anchor::kHang;
-        f.area_deg2 = 2.0; // > whole area_max 0.95 → 类型签名失败
+        f.area_deg2 = 2.0; // > kRectMaxAreaDeg2 0.95 → 矩形签名失败
         d = rest::evaluate_rest_glyph(f, content_context(), thresholds);
-        expect_reject(d, "rest.gate.type_signature", "type_signature", "rest_shape_unknown",
-                      "type_signature");
+        expect_reject(d, "rest.gate.rect_signature", "rect_signature", "rest_shape_unknown",
+                      "rect_signature");
     }
 }
 

@@ -9,8 +9,8 @@
 2) measure 阈值结构（C4 第二阶段）：`measure/api.hpp` 的 AuditOptions / StaffSymbolOptions /
     RestThresholds / MeasureThresholds 中可解析标量默认值（4 结构 / 14 组 / 138 字段）全部登记；
    结构/组/字段 rule_id、默认值、类型、单位、源码行、注释与当前源码一致；`configs/measure.toml`
-   `[measure.rests]` 9 键只映射到 `RestThresholds::global`；`measure_unregistered` 如实列出
-   `RestThresholds::types` 的 14 组位置聚合值（7×12=84）并随源码快照校验；`out_of_scope` 同步。
+   `[measure.rests]` 9 键只映射到 `RestThresholds::global`；`RestThresholds` 无按类型槽位，
+   `measure_unregistered` 应随源码快照校验（当前为空）；`out_of_scope` 同步。
 3) constexpr：统一口径扫描结果的每条声明恰好落在 `constexpr_rules` 或 `constexpr_exemptions`
    之一（按 rule_id 与源码 file:line/name 双向核对）；登记规则的 default/type/unit/source 与源码
    一致；豁免项 category/reason/value/source 合法；计数（总数、唯一名、按层、按类别）一致。
