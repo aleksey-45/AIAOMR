@@ -21,97 +21,6 @@
 #include "stem_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
-namespace {
-
-// 梁的一端悬空（只挂到 1 根 stem）而另一端正对某个无符干符头的顶点时，补一根符干：
-// 有梁必有干；V 视频帧低对比度会把灰符干二值化漏掉，这里用梁端几何补回，不补音符。
-void synthesize_dangling_beam_stems(double deg, const StaffSymbolOptions::Stems& options,
-                                    const std::vector<NoteHead>& heads, std::vector<Stem>& stems,
-                                    std::vector<BeamMark>& beams) {
-    std::vector<uint8_t> head_has_stem(heads.size(), false);
-    for (const Stem& stem : stems) {
-        for (int index : stem.notehead_indices) {
-            if (index >= 0 && static_cast<std::size_t>(index) < head_has_stem.size()) {
-                head_has_stem[static_cast<std::size_t>(index)] = true;
-            }
-        }
-    }
-    const double x_tol = options.rescue_x_tol_deg * deg;
-    const double min_len = options.rescue_min_len_deg * deg;
-    // 救援路径没有实测干宽：仅按中心列 ±1px（含抗锯齿）写框，不参与候选判定。
-    const int rescue_stem_width_px = 3;
-    for (BeamMark& beam : beams) {
-        if (beam.stems.size() != 1) {
-            continue;
-        }
-        const int existing = beam.stems.front();
-        if (existing < 0 || static_cast<std::size_t>(existing) >= stems.size()) {
-            continue;
-        }
-        const Stem& source = stems[static_cast<std::size_t>(existing)];
-        const double base_x = static_cast<double>(source.x);
-        const double left_x = beam.quad[0].x;
-        const double right_x = beam.quad[1].x;
-        const bool dangling_right = std::abs(base_x - left_x) <= std::abs(base_x - right_x);
-        const double target_x = dangling_right ? right_x : left_x;
-        const bool up = source.up;
-        const double target_y = up ? (dangling_right ? beam.quad[1].y : beam.quad[0].y)
-                                   : (dangling_right ? beam.quad[2].y : beam.quad[3].y);
-        int best = -1;
-        double best_distance = x_tol + 1.0;
-        for (std::size_t index = 0; index < heads.size(); ++index) {
-            if (head_has_stem[index]) {
-                continue;
-            }
-            const NoteHead& head = heads[index];
-            const HeadVertex head_vertex = head_stem_vertex(head, deg, up);
-            const common::PointF vertex{static_cast<float>(head_vertex.x),
-                                        static_cast<float>(head_vertex.y)};
-            const double dx = std::abs(static_cast<double>(vertex.x) - target_x);
-            if (dx > x_tol) {
-                continue;
-            }
-            const double dy = up ? static_cast<double>(vertex.y) - target_y
-                                 : target_y - static_cast<double>(vertex.y);
-            if (dy < min_len) {
-                continue;
-            }
-            if (dx < best_distance) {
-                best_distance = dx;
-                best = static_cast<int>(index);
-            }
-        }
-        if (best < 0) {
-            continue;
-        }
-        const NoteHead& head = heads[static_cast<std::size_t>(best)];
-        const HeadVertex head_vertex = head_stem_vertex(head, deg, up);
-        const common::PointF vertex{static_cast<float>(head_vertex.x),
-                                    static_cast<float>(head_vertex.y)};
-        Stem stem;
-        const int x = static_cast<int>(std::lround(vertex.x));
-        const int y_a = static_cast<int>(std::lround(target_y));
-        const int y_b = static_cast<int>(std::lround(vertex.y));
-        stem.box = common::Rect{x - rescue_stem_width_px / 2, std::min(y_a, y_b),
-                                rescue_stem_width_px, std::max(1, std::abs(y_b - y_a))};
-        stem.x = vertex.x;
-        stem.y_top = static_cast<float>(std::min(y_a, y_b));
-        stem.y_bottom = static_cast<float>(std::max(y_a, y_b));
-        stem.up = up;
-        stem.length_deg = static_cast<float>(std::abs(y_b - y_a) / deg);
-        stem.notehead_indices = {best};
-        stem.beam_layers = std::max(1, beam.layer);
-        // 救援干未经正常检测链确认：固定低置信，仅写入产物、不参与判定。
-        stem.confidence = 0.5f;
-        const int new_index = static_cast<int>(stems.size());
-        stems.push_back(std::move(stem));
-        head_has_stem[static_cast<std::size_t>(best)] = true;
-        beam.stems.push_back(new_index);
-        std::sort(beam.stems.begin(), beam.stems.end());
-    }
-}
-
-} // namespace
 
 void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                           const StaffSymbolOptions& options, const StaffInk& ink,
@@ -145,8 +54,14 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     }
 
     for (const std::vector<int>& members : groups) {
-        const StemCandidate candidate =
+        // Otsu 对低对比符干可能只留下上半段；用已算好的 hysteresis 二值图重试同一套 Stems 门，
+        // 不合成几何。真实 V 裁片中下半段未过 Otsu 的符干在 hysteresis 图上连续成带。
+        StemCandidate candidate =
             find_stem_for_group(ink_full, result.noteheads, members, deg, options.stems);
+        if (candidate.length <= 0.0) {
+            candidate =
+                find_stem_for_group(ink_rich, result.noteheads, members, deg, options.stems);
+        }
         if (candidate.length <= 0.0) {
             continue;
         }
@@ -178,8 +93,6 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     result.timings.beams =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();
-    synthesize_dangling_beam_stems(deg, options.stems, result.noteheads, result.stems,
-                                   result.beams);
     const auto t_flags_start = std::chrono::steady_clock::now();
     detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags);
     result.timings.flags =

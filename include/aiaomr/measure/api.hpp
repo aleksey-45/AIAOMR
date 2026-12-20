@@ -403,10 +403,6 @@ struct StaffSymbolOptions {
         double attach_gap_deg{0.45};   // 带中心到符头椭圆顶点的最大 x 距离
         // 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。
         double gap_deg{0.15};
-        // 悬空单 stem 梁救援（synthesize_dangling_beam_stems）：候选符头顶点到梁端的 x 容差。
-        double rescue_x_tol_deg{1.0};
-        // 救援补干最小纵向长度（允许半遮挡短干）；默认 0.75×length_min_deg。
-        double rescue_min_len_deg{1.5};
         bool operator==(const Stems&) const = default;
     } stems;
 

@@ -71,8 +71,8 @@ INTERNAL_EXEMPTIONS: tuple[InternalExemption, ...] = (
         header="include/aiaomr/measure/api.hpp",
         structs=("StaffSymbolOptions",),
         multiplier=1,
-        fields=108,
-        reason="8 组 108 个符头/符干/梁/尾/滑线/连音弧/临时记号/附点阈值；read_staff_cells 默认参数（api.hpp = {}），无 TOML loader；按 D6 留结构默认值，整组接入前不 half-config",
+        fields=106,
+        reason="8 组 106 个符头/符干/梁/尾/滑线/连音弧/临时记号/附点阈值；read_staff_cells 默认参数（api.hpp = {}），无 TOML loader；按 D6 留结构默认值，整组接入前不 half-config",
         spec="docs/spec/measure_spec.md",
     ),
     InternalExemption(

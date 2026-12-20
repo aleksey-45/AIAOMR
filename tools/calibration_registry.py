@@ -10,7 +10,7 @@ C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
   8 空格 `type key{value};` 字段）。
 - measure_thresholds（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构
   AuditOptions / StaffSymbolOptions / RestThresholds / MeasureThresholds 中可解析的标量
-   默认值（14 组 / 138 字段）。RestThresholds 只有 global 9 字段；原按类型展开的
+  默认值（14 组 / 136 字段）。RestThresholds 只有 global 9 字段；原按类型展开的
   7×RestTypeSpec 84 槽位已删除，whole/half 改小矩形结构常量、模板接受门为 constexpr，
   全部进入本 registry。与 skeleton thresholds 分开计数，
   不改 `check_spec_counts.py` 的 114/8 口径。
@@ -1389,24 +1389,6 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "tolerance stays attach_tol_deg and source uses max(attach_tol_deg, orphan_tol_deg)"
         ),
     },
-    "cal.mt.staff_symbols.stems.rescue_x_tol_deg": {
-        "owner": "measure.staff.stems",
-        "selection_method": "geometric_derivation_from_rescue_search_window",
-        "derivation": (
-            "dangling-beam rescue matches an unstemmed head vertex to the beam end; "
-            "1.0deg covers one head half-axis (kHollowMinWidth 1.05..kHollowMaxWidth 2.05 -> "
-            "half-axis ~0.53..1.03deg) and a small column slack; only used for single-stem "
-            "beams with no-stem heads; explicit old 1.0*deg value"
-        ),
-    },
-    "cal.mt.staff_symbols.stems.rescue_min_len_deg": {
-        "owner": "measure.staff.stems",
-        "selection_method": "geometric_derivation_from_rescue_min_length_ratio",
-        "derivation": (
-            "rescue may synthesize a partly occluded short stem; 1.5deg = 0.75 * normal "
-            "length_min_deg (2.0deg), keeping the old 1.5*deg floor for the rescue path only"
-        ),
-    },
     "cal.mt.staff_symbols.flags.min_root_area_deg2": {
         "owner": "measure.staff.flags",
         "selection_method": "area_normalization_from_deg17_px_floor",
@@ -1906,7 +1888,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         "snapshot_date": SNAPSHOT_DATE,
         "description": (
             "C4 第一/二阶段阈值/constexpr/样本引用校准 registry（含 measure 系 "
-            "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 138 个"
+            "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 136 个"
             "可解析标量默认值）。数据/文档，不参与判定；阈值数值与算法未改动。"
             "机器校验：tools/check_calibration_registry.py。"
             "CAL-1 C4 证据准入（不依赖 C1）：--strict-evidence（health）按 "
@@ -2144,7 +2126,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("### 2.2 measure 阈值结构（C4 第二阶段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}` 的 4 个阈值型结构——`AuditOptions`（根级 1 标量，单键成组）、"
-        "`StaffSymbolOptions`（8 嵌套组 / 108 字段）、`RestThresholds`（global 1 组 / 9 字段）、"
+        "`StaffSymbolOptions`（8 嵌套组 / 106 字段）、`RestThresholds`（global 1 组 / 9 字段）、"
         "`MeasureThresholds`（4 组 / 20 字段）。解析规则：4 空格嵌套 `struct Group {` 内 8 空格 "
         "`type key{value};` 标量字段；根级 4 空格标量单键成组；只解析 `double/int/bool` 默认值"
         "（`{...}` 内字面量），不执行 C++ 表达式。")
@@ -2157,7 +2139,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "占比）。仍无依据的 `compact_templates`（bool 开关）与 `precision_min` 记 `unrecorded`。")
     add("")
     add("配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取"
-        "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 129 键为结构"
+        "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 127 键为结构"
         "默认值，当前不由 TOML 覆盖。原按类型的 84 个配置槽位已删除。")
     add("")
     add("### 2.3 constexpr")
@@ -2197,7 +2179,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"（+{ce['api_only']['occurrences']} constexpr、+{samples['api_only_lines']} 样本引用），"
         "故为 " + f"{ce['occurrences']}/{samples['lines']}；thresholds 沿用 "
         "`check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5"
-        "（4 结构 / 14 组 / 138 字段），不混入 114/8。")
+        "（4 结构 / 14 组 / 136 字段），不混入 114/8。")
     add("")
     add("## 3. 字段与状态")
     add("")
@@ -2252,7 +2234,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         lines.extend(_table(["rule_id", "key", "default", "unit", "config_key", "source", "说明"],
                             rows))
         add("")
-    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 138 字段）")
+    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 136 字段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 "
         "`[measure.rests]` 配置键；`RestThresholds` 无按类型槽位。"

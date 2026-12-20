@@ -463,11 +463,14 @@ schema_version 1→2；`ablation_disabled` reason 已随开关删除。
 范围是职责澄清、pair 接入 `max_layers`、恒真检查删除与重复顶点公式合并；Wave 2 完成
 `Stems::aspect_min` 删除（W2-A）与 stem 宽统一夹取（W2-B；10 个 dev 单元 A/B 输出一致）；
 Wave 3 完成 `Beams::thickness_cv_max` 删除（10 个 dev 单元 A/B 与 Wave 2 candidate 一致）。
-Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 接受阈值显式化
+Wave 4 完成 `Beams::orphan_tol_deg` 与 14 个 `Flags` 接受阈值显式化
 （10 个 dev 单元 A/B 输出一致）；Wave 4-B A/B 结论：列覆盖门删除（证据见下），
 `thickness_min_ratio` 保留，pair 厚度预筛与 `build_band` adaptive 厚度门双源保留。
+2026-12-20 删除悬空符干合成救援与 `Stems::rescue_x_tol_deg`/`rescue_min_len_deg`：
+Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 二值图重试同一套
+`Stems` 门（不合成几何、不改阈值）。
 
-- **符干（`Stems`，11 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
+- **符干（`Stems`，9 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
   `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
   `width_max_deg`/`length_min_deg` 是带形尺寸门；`ink_coverage_min` 是沿途暗行覆盖率。
   `drift_max_deg` 是各列相对 core（最长）列的自由端 y 差（不是 x 漂移）；`attach_gap_deg` 是带中心到
@@ -478,10 +481,16 @@ Wave 4 完成 `Stems` 救援两项、`Beams::orphan_tol_deg` 与 14 个 `Flags` 
   （`stems_marks.cpp` 调用处再转 `float`）。Wave 2-A 已删除 `aspect_min`：默认
   `length_min_deg`/`width_max_deg` 下该长宽比门在常规谱表尺度被长度/宽度门隐含（仅极小
   deg 的 1px 取整边缘可能独立生效），仓库内无调用方覆写；10 个 dev 单元 A/B 输出一致后删除。
-  `rescue_x_tol_deg`/`rescue_min_len_deg`（Wave 4，1.0/1.5deg）只用于
-  `synthesize_dangling_beam_stems`：候选符头顶点到梁端 x 容差与救援补干最小纵向长度
-  （默认 0.75×`length_min_deg`）；3px 机械框宽与 `confidence=0.5` 仍留内部、不参与判定，
-  合成 stem 的 `beam_layers=max(1, beam.layer)` 不变、因此不进入符尾扫描。
+  `find_stem_for_group` 先扫 Otsu 二值图（`ink_full`）；无候选时再用已有 hysteresis 图
+  （`ink_rich`，`weak_ratio=0.4`）重试，选中结果仍走正常 `Stems` 门并写 `confidence=0.8`。
+  `ink_rich` 在临时记号预检之后同样按 `crop.glyph_exclusions` 抹除，回退不会从拍号排除区
+  检出符干（`prepare_staff_ink`；预检输入保持原行为）。
+  实测 V/hanabi 第 71 小节（cell 44）x=154 的真符干在 Otsu 下只有 26/57 行过阈（下段
+  gray 149–178 被漏掉，且顶点探测窗内无暗点，任何 `Stems` 参数都无法锚定）；hysteresis
+  下 57/57 行连续，重试得到 x=154、宽 1px、长 3.2353deg 的正常 stem（头顶点到干心 4.54px，
+  在 `attach_gap_deg=0.45` 的 7.65px 内）。符头组共 5,030 个，Otsu 漏掉 25 组；重试只在
+  hanabi cell44 与 V/tenshi cell65 2 组得到真干（其余 23 组仍无 stem），相对基线净新增
+  V/tenshi cell65 的 x=273 真符干；8/10 单元输出逐字节不变，5 个 staff truth 门全过。
 - **横梁（`Beams`，20 项）**：
   - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
     首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
@@ -822,13 +831,13 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
-也不做“只接一半”的 half-config。C4 registry 已登记其中 138 个可解析字段；`RestThresholds`
+也不做“只接一半”的 half-config。C4 registry 已登记其中 136 个可解析字段；`RestThresholds`
 只有 9 个全局字段，无按类型槽位；whole/half 小矩形门与模板接受门是 18 个 C4 derived
 constexpr。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|
-| `StaffSymbolOptions` | 8 组 / 108 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 108 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
+| `StaffSymbolOptions` | 8 组 / 106 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 106 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
 | `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
 | `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
 

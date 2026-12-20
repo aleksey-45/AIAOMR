@@ -7,7 +7,7 @@
    一致；与 `tools/check_spec_counts.py` 的解析函数逐项对齐（组数、键数、键名与行序、spec 数字、
    config 键/options 口径），并复核 spec 数字与配置键关系（与 check_spec_counts 自身检查同义）。
 2) measure 阈值结构（C4 第二阶段）：`measure/api.hpp` 的 AuditOptions / StaffSymbolOptions /
-    RestThresholds / MeasureThresholds 中可解析标量默认值（4 结构 / 14 组 / 138 字段）全部登记；
+    RestThresholds / MeasureThresholds 中可解析标量默认值（4 结构 / 14 组 / 136 字段）全部登记；
    结构/组/字段 rule_id、默认值、类型、单位、源码行、注释与当前源码一致；`configs/measure.toml`
    `[measure.rests]` 9 键只映射到 `RestThresholds::global`；`RestThresholds` 无按类型槽位，
    `measure_unregistered` 应随源码快照校验（当前为空）；`out_of_scope` 同步。

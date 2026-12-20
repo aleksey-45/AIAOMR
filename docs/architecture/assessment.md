@@ -139,9 +139,9 @@ assessment/thresholds.toml                # 指标默认门
 
 说明：
 
-- 计数注（2026-12-19 Wave 4 后）：§2 的 TEST-DELETE 历史段保留当时 **221 cases / 13,948
-  assertions** 的快照；Wave 1 增 `max_layers` 1 例、Wave 4 扩负值/4 层覆盖后当前为
-  **222 cases / 13,964 assertions**（见 AGENTS.md）。C4 当前计数另见下方“阈值校准 registry”计数注。
+- 计数注（2026-12-20 休止/符干清理后）：§2 的 TEST-DELETE 历史段保留当时快照；当前为
+  **223 cases / 13,947 assertions**（休止清理后 222/13,931；悬空符干/排除区回归 +1 case /
+  +16 assertions，见 AGENTS.md）。C4 当前计数另见下方“阈值校准 registry”计数注。
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
@@ -956,13 +956,14 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
-> 计数注（2026-12-20 休止清理后）：当前 registry **437** 条（skeleton 114 + measure 138 +
-> constexpr 185）、`StaffSymbolOptions` **108** 字段（`Stems` 11、`Beams` 20、`Flags` 16）、
-> derived 35；raw uncalibrated 416 / comment 19 / calibrated 2，admission 预算 uncalibrated 381、
+> 计数注（2026-12-20 休止/符干清理后）：当前 registry **435** 条（skeleton 114 + measure 136 +
+> constexpr 185）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
+> derived 33；raw uncalibrated 414 / comment 19 / calibrated 2，admission 预算 uncalibrated 381、
 > unmeasured 400、owner/selection 399、px 规则 0 + 豁免 19、px legacy 59。`RestThresholds`
 > 只剩 global 9 键，`types` 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门
-> 与模板门为 18 个 derived constexpr。下文 414/125/95/391/411/292 等数字为 2026-12-16 至
-> 2026-12-19 早段的历史快照，保留作当时记录。
+> 与模板门为 18 个 derived constexpr。悬空符干合成救援与 `Stems::rescue_*` 2 字段已删除
+> （2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套 Stems 门。
+> 下文 414/125/95/391/411/292 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，保留作当时记录。
 
 - 目的与边界：按 `docs/plan/20261214_architecture_algorithm_plan.md` C4 先冻结统计口径并登记
   阈值/样本引用的 provenance；**不改阈值/算法/判定**，registry 是离线数据/文档，不参与运行。
@@ -1017,7 +1018,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 ## 配置单源 + spec 默认值覆盖（A6 第二阶段，2026-12-16）
 
 > 历史快照（2026-12-16）：下文“8 项 / 292 字段”含 `RestThresholds::types` 84 槽位；
-> 2026-12-20 已删除该槽位，当前为 **7 项 / 221 字段**（`[measure.rests]` 仍 9 键）。其余 A6
+> 2026-12-20 已删除该槽位及 2 个符干救援字段，当前为 **7 项 / 219 字段**（`[measure.rests]` 仍 9 键）。其余 A6
 > 结论（config 单源、spec 覆盖 53/53）仍有效。
 
 - 目标/边界：沿用 A6 第一阶段（`e63084a`：层 loader 唯一键清单/校验、`--config` 深合并、缺/坏
