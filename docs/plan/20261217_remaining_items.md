@@ -92,6 +92,10 @@
 ### P2-8 — 死代码/大函数/TU 拆分（基本完成，残余）
 - 主要拆分已完成（page_finalize、gp5 encode、assemble/rhythm、header、validate 等），dead code sweep 两轮已做。
 - 残余：大文件/长函数仍可逐项审计；2026-12-19 三轮 TEST-DELETE 与收尾后 C++ 测试约 1.17 万行、Python 测试约 0.20 万行；`tools/tests` 与 `tools/assessment/protocols/tests` 已整体删除，仅保留 assessment 包内 15 个测试文件/64 cases。
+- 2026-12-21：staff 几何规则 P0/P1/P2 整理完成（见 `20261221_staff_simplify.md`）：beam 拆
+  thresholds/diagnostics/context、收拢 build+retry 与层计数（−26 行）；stem 和弦分组改线性扫描、
+  抽 attachment/column helper（−25 行）；dot 候选接受/按头匹配 helper + x 索引（−6 行）。
+  C++ 223/13,947、pytest 64、health 7/7；按用户要求未跑 A/B。
 
 ## P0 残余
 

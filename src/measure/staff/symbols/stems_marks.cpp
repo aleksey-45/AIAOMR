@@ -22,6 +22,29 @@
 
 namespace aiaomr::measure::detail::staff {
 
+namespace {
+
+// 和弦按 x 分组：输入 heads 必须已按 cx 非降序排列（同 cx 按 cy，由 refine_noteheads 保证）。
+// 排序后新组一旦在末尾建立，旧组与后续 x 只会更远、不再命中；故只比当前组末成员即可
+// 等价替代旧 first-fit。输出组顺序 = 首成员出现顺序；组内下标升序（与旧 first-fit 一致）。
+std::vector<std::vector<int>> group_chord_heads(const std::vector<NoteHead>& heads,
+                                                double group_x_tol_deg, double deg) {
+    const double tol = group_x_tol_deg * deg;
+    std::vector<std::vector<int>> groups;
+    float group_last_cx = 0.0f;
+    for (std::size_t i = 0; i < heads.size(); ++i) {
+        const bool joins_group = !groups.empty() && std::abs(heads[i].cx - group_last_cx) <= tol;
+        if (!joins_group) {
+            groups.push_back({});
+        }
+        groups.back().push_back(static_cast<int>(i));
+        group_last_cx = heads[i].cx;
+    }
+    return groups;
+}
+
+} // namespace
+
 void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                           const StaffSymbolOptions& options, const StaffInk& ink,
                           StaffSymbols& result) {
@@ -31,27 +54,8 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     // 所有符头完成之后，才进入符干。和弦按 x 分组；一个 stem 挂组内所有符头。
     // notehead_indices 以 result.noteheads 为下标，避免指向被形状门筛掉的候选。
     const auto t_stems_start = std::chrono::steady_clock::now();
-    std::vector<std::vector<int>> groups;
-    for (std::size_t i = 0; i < result.noteheads.size(); ++i) {
-        int group = -1;
-        for (std::size_t g = 0; g < groups.size(); ++g) {
-            for (int member : groups[g]) {
-                if (std::abs(result.noteheads[static_cast<std::size_t>(member)].cx -
-                             result.noteheads[i].cx) <= options.stems.group_x_tol_deg * deg) {
-                    group = static_cast<int>(g);
-                    break;
-                }
-            }
-            if (group >= 0) {
-                break;
-            }
-        }
-        if (group < 0) {
-            groups.push_back({});
-            group = static_cast<int>(groups.size()) - 1;
-        }
-        groups[static_cast<std::size_t>(group)].push_back(static_cast<int>(i));
-    }
+    const std::vector<std::vector<int>> groups =
+        group_chord_heads(result.noteheads, options.stems.group_x_tol_deg, deg);
 
     for (const std::vector<int>& members : groups) {
         // Otsu 对低对比符干可能只留下上半段；用已算好的 hysteresis 二值图重试同一套 Stems 门，

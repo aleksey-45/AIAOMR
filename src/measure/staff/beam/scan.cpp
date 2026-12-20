@@ -7,8 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 // measure/staff：横梁检测。
@@ -65,8 +65,7 @@ int profile_at(const cv::Mat& ink, const beam::Band& band, double x) {
 
 // 符干本身会从梁带一直向下延伸，正好填掉两根梁线之间的浅谷；取带内几个
 // 避开符干的列采样，取峰数最大值。
-int gray_profile_layers(const cv::Mat& ink, const beam::Band& band, const std::vector<Stem>& stems,
-                        double deg) {
+int gray_profile_layers(const cv::Mat& ink, const beam::Band& band, const beam::BeamContext& ctx) {
     if (ink.empty() || band.width <= 0) {
         return 0;
     }
@@ -75,9 +74,9 @@ int gray_profile_layers(const cv::Mat& ink, const beam::Band& band, const std::v
         const double x = static_cast<double>(band.x0) + fraction * band.width;
         bool near_stem = false;
         for (const int index : band.stems) {
-            if (index >= 0 && static_cast<std::size_t>(index) < stems.size() &&
-                std::abs(static_cast<double>(stems[static_cast<std::size_t>(index)].x) - x) <=
-                    0.25 * deg) {
+            if (index >= 0 && static_cast<std::size_t>(index) < ctx.stems.size() &&
+                std::abs(static_cast<double>(ctx.stems[static_cast<std::size_t>(index)].x) - x) <=
+                    0.25 * ctx.deg) {
                 near_stem = true;
                 break;
             }
@@ -88,6 +87,137 @@ int gray_profile_layers(const cv::Mat& ink, const beam::Band& band, const std::v
         best = std::max(best, profile_at(ink, band, x));
     }
     return best;
+}
+
+// 相邻同向 stem 配对扫描：按 x 排序后每个 stem 找下一根不同 x 的 stem 交给 scan_pair。
+void scan_stem_pairs(beam::BeamContext& ctx, std::vector<beam::Band>& bands) {
+    const std::vector<Stem>& stems = ctx.stems;
+    std::vector<int> order(stems.size());
+    for (std::size_t index = 0; index < order.size(); ++index) {
+        order[index] = static_cast<int>(index);
+    }
+    // 稳定排序 + 初始下标序 = 旧版 (x, 下标) 的确定性次序。
+    std::stable_sort(order.begin(), order.end(), [&stems](int left, int right) {
+        return stems[static_cast<std::size_t>(left)].x < stems[static_cast<std::size_t>(right)].x;
+    });
+    for (std::size_t index = 0; index + 1 < order.size(); ++index) {
+        // 同一列可能被拆成两根符干（上和下各一段）：它们不能当“一对”，跨过去找下一根不同 x 的
+        // 符干，否则相邻配对永远配到同 x 的那根，右侧的真实梁（如 yuai M44 的 16 分）配不上。
+        std::size_t next = index + 1;
+        while (next < order.size() && stems[static_cast<std::size_t>(order[next])].x <=
+                                          stems[static_cast<std::size_t>(order[index])].x) {
+            ++next;
+        }
+        if (next < order.size()) {
+            beam::scan_pair(ctx, order[index], order[next], bands);
+        }
+    }
+}
+
+// 给一根 stem 汇总其认领的 band 并计算层数：按自由端到中心线的距离排序后，用该 stem 的
+// 厚度中位/层宽/最大层数数层，回写 band_layer 与诊断计数，再用灰度剖面补粘连双梁层数。
+// 返回 beam_layers（未知 = -1）；无认领 band 时返回 0（不计 stems_layers_sum、不打印 [stem]）。
+int assign_stem_layers(beam::BeamContext& ctx, const std::vector<beam::Band>& bands,
+                       std::size_t stem_index, std::vector<int>& band_layer) {
+    const Stem& stem = ctx.stems[stem_index];
+    const StaffSymbolOptions::Beams& options = ctx.options;
+    const double free_y = static_cast<double>(stem.up ? stem.y_top : stem.y_bottom);
+    std::vector<std::pair<double, std::size_t>> assigned;
+    std::vector<double> thicknesses;
+    int profile_layers = 0;
+    for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
+        const beam::Band& band = bands[band_index];
+        if (std::find(band.stems.begin(), band.stems.end(), static_cast<int>(stem_index)) ==
+            band.stems.end()) {
+            continue;
+        }
+        assigned.emplace_back(std::abs(free_y - (band.a * static_cast<double>(stem.x) + band.b)),
+                              band_index);
+        thicknesses.push_back(band.thickness);
+        profile_layers = std::max(profile_layers, gray_profile_layers(ctx.ink_float, band, ctx));
+    }
+    if (assigned.empty()) {
+        return 0;
+    }
+    std::sort(assigned.begin(), assigned.end());
+    const double median_thickness = median(thicknesses);
+    int layers = 0;
+    bool unknown = false;
+    for (const auto& entry : assigned) {
+        const beam::Band& band = bands[entry.second];
+        if (median_thickness > 0.0 && std::abs(band.thickness - median_thickness) >
+                                          options.thickness_layer_tolerance * median_thickness) {
+            continue;
+        }
+        const int width_limit =
+            layers == 0 ? static_cast<int>(std::lround(options.min_width_deg * ctx.deg))
+                        : static_cast<int>(std::lround(options.min_layer_width_deg * ctx.deg));
+        if (band.width < width_limit) {
+            if (layers == 0) {
+                unknown = true;
+            } else {
+                ++ctx.diag.layer_skipped_width;
+            }
+            continue;
+        }
+        ++layers;
+        band_layer[entry.second] =
+            band_layer[entry.second] == 0 ? layers : std::min(band_layer[entry.second], layers);
+        if (layers > options.max_layers) {
+            ++ctx.diag.layer_max_break;
+            unknown = true;
+            break;
+        }
+    }
+    // 带数只反映「分离的梁线」；粘连双梁需要灰度剖面补层数。
+    if (!unknown && profile_layers > layers) {
+        layers = std::min(profile_layers, options.max_layers);
+    }
+    ctx.diag.stems_layers_sum += layers;
+    beam::debug_log("[stem] x=%.0f y=%.0f layers=%d unknown=%d bands=%zu\n",
+                    static_cast<double>(stem.x), free_y, layers, unknown ? 1 : 0, assigned.size());
+    return unknown ? -1 : layers;
+}
+
+// 把已认领的 band 转成输出 BeamMark（quad/layer/stems），按左上角 x/y 排序。
+void collect_beams(beam::BeamContext& ctx, const std::vector<beam::Band>& bands,
+                   const std::vector<int>& band_layer, std::vector<BeamMark>& beams) {
+    for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
+        const beam::Band& band = bands[band_index];
+        if (band.stems.empty()) {
+            continue;
+        }
+        BeamMark mark;
+        mark.quad = beam::band_quad(band);
+        mark.layer = band_layer[band_index] > 0 ? band_layer[band_index] : 1;
+        beam::debug_log("[band] idx=%zu x0=%d x1=%d w=%d th=%.1f vt=%.1f layer=%d stems=%zu\n",
+                        band_index, band.x0, band.x1, band.width, band.thickness,
+                        band.vertical_thickness, mark.layer, band.stems.size());
+        ctx.diag.band_layers_sum += mark.layer;
+        mark.stems = band.stems;
+        std::sort(mark.stems.begin(), mark.stems.end());
+        beams.push_back(std::move(mark));
+    }
+    std::sort(beams.begin(), beams.end(), [](const BeamMark& left, const BeamMark& right) {
+        return std::tie(left.quad[0].x, left.quad[0].y) <
+               std::tie(right.quad[0].x, right.quad[0].y);
+    });
+}
+
+// 拒因计数摘要：[beam-early-rej] 在合并/认领前，[beam-rej] 在合并/认领后。
+void log_reject_counts(const char* tag, const beam::BeamDiagnostics& diag, std::size_t band_count) {
+    beam::debug_log("%s pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
+                    "over=%d slope=%d ratio=%d bands=%zu\n",
+                    tag, diag.pairs_seen, diag.rej_pair_up, diag.rej_pair_gap, diag.rej_columns,
+                    diag.rej_width, diag.rej_thickness, diag.rej_thickness_over, diag.rej_slope,
+                    diag.rej_ratio, band_count);
+}
+
+// 层计数摘要：[beam-layer] 在数层前/后各打一次。
+void log_layer_counts(const beam::BeamDiagnostics& diag) {
+    beam::debug_log("[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\n",
+                    diag.stems_layers_sum, diag.band_layers_sum, diag.layer_skipped_width,
+                    diag.layer_max_break);
 }
 
 } // namespace
@@ -102,188 +232,40 @@ void detect_beams(const cv::Mat& binary, const cv::Mat& ink_float, double deg,
                   const std::vector<float>& staff_lines, std::vector<Stem>& stems,
                   const StaffSymbolOptions::Beams& options, std::vector<BeamMark>& beams) {
     beams.clear();
-    if (binary.empty() || deg <= 0.0 || stems.empty()) {
-        for (Stem& stem : stems) {
-            stem.beam_layers = 0;
-        }
-        return;
-    }
     for (Stem& stem : stems) {
         stem.beam_layers = 0;
     }
-
-    std::vector<int> order(stems.size());
-    for (std::size_t index = 0; index < order.size(); ++index) {
-        order[index] = static_cast<int>(index);
+    if (binary.empty() || deg <= 0.0 || stems.empty()) {
+        return;
     }
-    std::sort(order.begin(), order.end(), [&stems](int left, int right) {
-        if (stems[static_cast<std::size_t>(left)].x != stems[static_cast<std::size_t>(right)].x) {
-            return stems[static_cast<std::size_t>(left)].x <
-                   stems[static_cast<std::size_t>(right)].x;
-        }
-        return left < right;
-    });
 
-    beam::BeamAdaptive adaptive = beam::measure_beam_adaptive(binary, deg, stems, options);
+    const beam::BeamThresholds thresholds =
+        beam::measure_beam_adaptive(binary, deg, stems, options);
+    beam::BeamContext ctx{binary, ink_float, deg, staff_lines, stems, options, thresholds};
+
     std::vector<beam::Band> bands;
-    for (std::size_t index = 0; index + 1 < order.size(); ++index) {
-        // 同一列可能被拆成两根符干（上和下各一段）：它们不能当“一对”，跨过去找下一根不同 x 的
-        // 符干，否则相邻配对永远配到同 x 的那根，右侧的真实梁（如 yuai M44 的 16 分）配不上。
-        std::size_t next = index + 1;
-        while (next < order.size() && stems[static_cast<std::size_t>(order[next])].x -
-                                              stems[static_cast<std::size_t>(order[index])].x <=
-                                          0.0f) {
-            ++next;
-        }
-        if (next >= order.size()) {
-            continue;
-        }
-        beam::scan_pair(binary, deg, staff_lines, stems, order[index], order[next], options,
-                        adaptive, bands);
-    }
-    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-        std::fprintf(stderr,
-                     "[beam-early-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
-                     "over=%d slope=%d ratio=%d bands=%zu\\n",
-                     adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
-                     adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
-                     adaptive.rej_thickness_over, adaptive.rej_slope, adaptive.rej_ratio,
-                     bands.size());
-    }
+    scan_stem_pairs(ctx, bands);
+    log_reject_counts("[beam-early-rej]", ctx.diag, bands.size());
     if (bands.empty()) {
         return;
     }
-    // 合并相邻梁带时没有单独符干样本：复用 adaptive 的全格实测符干宽（全格 stem 框宽中位 /
-    // deg，与 pair 一样 clamp 到 [stem_width_min_deg, stem_width_max_deg]）。不要再用固定 2px
-    // 折算 deg：2px 只是 deg17 标定下的抗锯齿量级，P 归一化到 deg30 后 2/30 会低于实测符干宽，
-    // 梁厚/符干宽比闸的基准会失真。
-    const double merge_stem_width_deg = adaptive.stem_width_deg;
-    beam::merge_bands(bands, binary, deg, options, adaptive, merge_stem_width_deg);
-    beam::assign_stems(bands, stems, options, adaptive, deg);
-    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-        std::fprintf(stderr,
-                     "[beam-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
-                     "over=%d slope=%d ratio=%d bands=%zu\n",
-                     adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
-                     adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
-                     adaptive.rej_thickness_over, adaptive.rej_slope, adaptive.rej_ratio,
-                     bands.size());
-        std::fprintf(stderr,
-                     "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
-                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
-                     adaptive.layer_skipped_width, adaptive.layer_max_break);
-        std::fprintf(stderr, "[beam-assign] single=%d multi=%d\n", adaptive.rej_assign_single,
-                     adaptive.rej_assign_multi);
-    }
+    beam::merge_bands(bands, ctx);
+    beam::assign_stems(bands, ctx);
+    // 合并/认领后的阶段摘要（此时层计数尚未开始）。
+    log_reject_counts("[beam-rej]", ctx.diag, bands.size());
+    log_layer_counts(ctx.diag);
+    beam::debug_log("[beam-assign] single=%d multi=%d\n", ctx.diag.rej_assign_single,
+                    ctx.diag.rej_assign_multi);
     if (bands.empty()) {
         return;
     }
 
     std::vector<int> band_layer(bands.size(), 0);
     for (std::size_t index = 0; index < stems.size(); ++index) {
-        Stem& stem = stems[index];
-        const double free_y = static_cast<double>(stem.up ? stem.y_top : stem.y_bottom);
-        std::vector<std::pair<double, std::size_t>> assigned;
-        for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
-            const beam::Band& band = bands[band_index];
-            if (std::find(band.stems.begin(), band.stems.end(), static_cast<int>(index)) ==
-                band.stems.end()) {
-                continue;
-            }
-            assigned.emplace_back(
-                std::abs(free_y - (band.a * static_cast<double>(stem.x) + band.b)), band_index);
-        }
-        if (assigned.empty()) {
-            continue;
-        }
-        std::sort(assigned.begin(), assigned.end());
-        std::vector<double> thicknesses;
-        for (const auto& entry : assigned) {
-            thicknesses.push_back(bands[entry.second].thickness);
-        }
-        const double median_thickness = median(thicknesses);
-        int layers = 0;
-        bool unknown = false;
-        for (const auto& entry : assigned) {
-            const beam::Band& band = bands[entry.second];
-            if (median_thickness > 0.0 &&
-                std::abs(band.thickness - median_thickness) >
-                    options.thickness_layer_tolerance * median_thickness) {
-                continue;
-            }
-            const int width_limit =
-                layers == 0 ? static_cast<int>(std::lround(options.min_width_deg * deg))
-                            : static_cast<int>(std::lround(options.min_layer_width_deg * deg));
-            if (band.width < width_limit) {
-                if (layers == 0) {
-                    unknown = true;
-                } else {
-                    ++adaptive.layer_skipped_width;
-                }
-                continue;
-            }
-            ++layers;
-            if (band_layer[entry.second] == 0) {
-                band_layer[entry.second] = layers;
-            } else {
-                band_layer[entry.second] = std::min(band_layer[entry.second], layers);
-            }
-            if (layers > options.max_layers) {
-                ++adaptive.layer_max_break;
-                unknown = true;
-                break;
-            }
-        }
-        // 带数只反映「分离的梁线」；粘连双梁需要灰度剖面补层数。
-        int profile_layers = 0;
-        for (const auto& entry : assigned) {
-            profile_layers = std::max(
-                profile_layers, gray_profile_layers(ink_float, bands[entry.second], stems, deg));
-        }
-        if (!unknown && profile_layers > layers) {
-            layers = std::min(profile_layers, options.max_layers);
-        }
-        stem.beam_layers = unknown ? -1 : layers;
-        adaptive.stems_layers_sum += layers;
-        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-            std::fprintf(stderr, "[stem] x=%.0f y=%.0f layers=%d unknown=%d bands=%zu\\n",
-                         static_cast<double>(stem.x),
-                         static_cast<double>(stem.up ? stem.y_top : stem.y_bottom), layers,
-                         unknown ? 1 : 0, assigned.size());
-        }
+        stems[index].beam_layers = assign_stem_layers(ctx, bands, index, band_layer);
     }
-
-    for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
-        const beam::Band& band = bands[band_index];
-        if (band.stems.empty()) {
-            continue;
-        }
-        BeamMark mark;
-        mark.quad = beam::band_quad(band);
-        mark.layer = band_layer[band_index] > 0 ? band_layer[band_index] : 1;
-        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-            std::fprintf(stderr,
-                         "[band] idx=%zu x0=%d x1=%d w=%d th=%.1f vt=%.1f layer=%d stems=%zu\\n",
-                         band_index, band.x0, band.x1, band.width, band.thickness,
-                         band.vertical_thickness, mark.layer, band.stems.size());
-        }
-        adaptive.band_layers_sum += mark.layer;
-        mark.stems = band.stems;
-        std::sort(mark.stems.begin(), mark.stems.end());
-        beams.push_back(std::move(mark));
-    }
-    std::sort(beams.begin(), beams.end(), [](const BeamMark& left, const BeamMark& right) {
-        if (left.quad[0].x != right.quad[0].x) {
-            return left.quad[0].x < right.quad[0].x;
-        }
-        return left.quad[0].y < right.quad[0].y;
-    });
-    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-        std::fprintf(stderr,
-                     "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
-                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
-                     adaptive.layer_skipped_width, adaptive.layer_max_break);
-    }
+    collect_beams(ctx, bands, band_layer, beams);
+    log_layer_counts(ctx.diag);
 }
 
 } // namespace aiaomr::measure::detail::staff

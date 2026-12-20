@@ -5,12 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace aiaomr::measure::detail::staff {
 namespace beam {
+namespace {
 
 std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int direction,
                               int max_scan, int max_runs) {
@@ -41,43 +41,43 @@ std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int dir
     return runs;
 }
 
-void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
-               const std::vector<Stem>& stems, int left, int right,
-               const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
-               std::vector<Band>& bands) {
+} // namespace
+
+void scan_pair(BeamContext& ctx, int left, int right, std::vector<Band>& bands) {
     if (left < 0 || right < 0 || left == right) {
         return;
     }
+    const std::vector<Stem>& stems = ctx.stems;
+    const StaffSymbolOptions::Beams& options = ctx.options;
+    const BeamThresholds& thresholds = ctx.thresholds;
+    const double deg = ctx.deg;
     const int left_index = std::min(left, right);
     const int right_index = std::max(left, right);
     const Stem& a_stem = stems[static_cast<std::size_t>(left_index)];
     const Stem& b_stem = stems[static_cast<std::size_t>(right_index)];
     // pair 扫描的层列与层循环上限和层计数/灰度补层共用 max_layers；0 表示关闭横梁层扫描。
     const int max_layers = std::max(0, options.max_layers);
-    ++adaptive.pairs_seen;
-    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-        std::fprintf(stderr,
-                     "[pair] ax=%.0f ay=%.0f aup=%d bx=%.0f by=%.0f bup=%d dx=%.0f dy=%.0f\\n",
-                     static_cast<double>(a_stem.x),
-                     static_cast<double>(a_stem.up ? a_stem.y_top : a_stem.y_bottom),
-                     a_stem.up ? 1 : 0, static_cast<double>(b_stem.x),
-                     static_cast<double>(b_stem.up ? b_stem.y_top : b_stem.y_bottom),
-                     b_stem.up ? 1 : 0, static_cast<double>(b_stem.x) - a_stem.x,
-                     static_cast<double>((b_stem.up ? b_stem.y_top : b_stem.y_bottom) -
-                                         (a_stem.up ? a_stem.y_top : a_stem.y_bottom)));
-    }
+    ++ctx.diag.pairs_seen;
+    debug_log("[pair] ax=%.0f ay=%.0f aup=%d bx=%.0f by=%.0f bup=%d dx=%.0f dy=%.0f\n",
+              static_cast<double>(a_stem.x),
+              static_cast<double>(a_stem.up ? a_stem.y_top : a_stem.y_bottom), a_stem.up ? 1 : 0,
+              static_cast<double>(b_stem.x),
+              static_cast<double>(b_stem.up ? b_stem.y_top : b_stem.y_bottom), b_stem.up ? 1 : 0,
+              static_cast<double>(b_stem.x) - a_stem.x,
+              static_cast<double>((b_stem.up ? b_stem.y_top : b_stem.y_bottom) -
+                                  (a_stem.up ? a_stem.y_top : a_stem.y_bottom)));
     if (max_layers == 0) {
         return; // 不产出候选；pairs_seen 已计数，诊断仍能显示扫过的 pair 数。
     }
     if (a_stem.up != b_stem.up) {
-        ++adaptive.rej_pair_up;
+        ++ctx.diag.rej_pair_up;
         return;
     }
     const double dx = static_cast<double>(b_stem.x) - static_cast<double>(a_stem.x);
     // 最小成对间距也按 deg 归一化（<1px 视为同一列抗锯齿），不再写死 1.5px。
     const double min_pair_gap = std::max(1.0, options.min_pair_gap_deg * deg);
-    if (std::abs(dx) < min_pair_gap || std::abs(dx) > adaptive.max_pair_gap_px) {
-        ++adaptive.rej_pair_gap;
+    if (std::abs(dx) < min_pair_gap || std::abs(dx) > thresholds.max_pair_gap_px) {
+        ++ctx.diag.rej_pair_gap;
         return;
     }
     const double y_left = static_cast<double>(a_stem.up ? a_stem.y_top : a_stem.y_bottom);
@@ -96,7 +96,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
         std::max(2, static_cast<int>(std::lround(options.max_column_gap_deg * deg)));
     const double slope_factor = std::sqrt(1.0 + a * a);
     // 0.5×/1.6× 只是 pair 阶段的厚度预筛松边界（留给斜率/抗锯齿）；厚度终审在 build_band 的
-    // adaptive 门（thickness_min/max_px，≥4 个梁厚样本时按本页梁厚覆盖）。
+    // 实测阈值门（thickness_min/max_px，≥4 个梁厚样本时按本页梁厚覆盖）。
     const double min_vertical = options.thickness_min_deg * deg * slope_factor * 0.5;
     const double max_vertical = options.thickness_max_deg * deg * slope_factor * 1.6;
     // 符干宽/deg：同一字形在 P/V 的 px 宽度不同（1px 量化），按 deg 档取值后再做梁厚比。
@@ -108,10 +108,10 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
     std::vector<std::vector<LayerColumn>> layer_columns(static_cast<std::size_t>(max_layers));
     const int x_start = static_cast<int>(std::floor(std::min(a_stem.x, b_stem.x)));
     const int x_end = static_cast<int>(std::ceil(std::max(a_stem.x, b_stem.x)));
-    for (int x = std::max(0, x_start); x <= std::min(binary.cols - 1, x_end); ++x) {
+    for (int x = std::max(0, x_start); x <= std::min(ctx.binary.cols - 1, x_end); ++x) {
         const int start_y = static_cast<int>(std::lround(a * static_cast<double>(x) + b));
         const std::vector<YRun> runs =
-            dark_runs_y(binary, x, start_y, direction, max_scan, max_runs);
+            dark_runs_y(ctx.binary, x, start_y, direction, max_scan, max_runs);
         if (runs.empty()) {
             continue;
         }
@@ -150,6 +150,13 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
         }
     }
 
+    auto flush_group = [&](const std::vector<LayerColumn>& group) {
+        Band band;
+        if (build_pair_band(group, ctx, stem_width_deg, band)) {
+            band.sources = {left_index, right_index};
+            bands.push_back(std::move(band));
+        }
+    };
     for (std::vector<LayerColumn>& columns : layer_columns) {
         if (columns.size() < 3) {
             continue;
@@ -161,27 +168,19 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
         std::vector<LayerColumn> group;
         for (const LayerColumn& column : columns) {
             if (!group.empty() && column.x - group.back().x > max_column_gap) {
-                Band band;
-                if (build_band_or_pair_staffline_retry(group, binary, deg, options, adaptive,
-                                                       stem_width_deg, staff_lines, band)) {
-                    band.sources = {left_index, right_index};
-                    bands.push_back(std::move(band));
-                }
+                flush_group(group);
                 group.clear();
             }
             group.push_back(column);
         }
-        Band band;
-        if (build_band_or_pair_staffline_retry(group, binary, deg, options, adaptive,
-                                               stem_width_deg, staff_lines, band)) {
-            band.sources = {left_index, right_index};
-            bands.push_back(std::move(band));
-        }
+        flush_group(group);
     }
 }
 
-void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
-                  const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive, double deg) {
+void assign_stems(std::vector<Band>& bands, BeamContext& ctx) {
+    const std::vector<Stem>& stems = ctx.stems;
+    const StaffSymbolOptions::Beams& options = ctx.options;
+    const double deg = ctx.deg;
     const double attach_tol = options.attach_tol_deg * deg;
     const double attach_band = options.attach_band_deg * deg;
     // 认领规则：attach_tol 只约束非源 stem 的 x 门（还须过 attach_band 的 y 门）；源 stem 的
@@ -227,9 +226,9 @@ void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
     // M-79 assign 诊断：band 覆盖 1 个 stem 最终只会成 flag；2+ 才可能成 beam。
     for (const Band& band : bands) {
         if (band.stems.size() == 1) {
-            ++adaptive.rej_assign_single;
+            ++ctx.diag.rej_assign_single;
         } else if (band.stems.size() >= 2) {
-            ++adaptive.rej_assign_multi;
+            ++ctx.diag.rej_assign_multi;
         }
     }
 }

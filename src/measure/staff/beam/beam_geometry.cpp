@@ -1,6 +1,5 @@
 #include "beam_geometry.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -43,28 +42,16 @@ double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::Poin
                             static_cast<int>(std::lround(point.y)));
     }
     // 只在 quad 的 bbox 内建 mask/统计：每根 band 一次整图 zeros+countNonZero 太大。
-    int min_x = points[0].x;
-    int max_x = points[0].x;
-    int min_y = points[0].y;
-    int max_y = points[0].y;
-    for (const cv::Point& point : points) {
-        min_x = std::min(min_x, point.x);
-        max_x = std::max(max_x, point.x);
-        min_y = std::min(min_y, point.y);
-        max_y = std::max(max_y, point.y);
-    }
-    const cv::Rect bounds = cv::Rect(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1) &
-                            cv::Rect(0, 0, binary.cols, binary.rows);
+    const cv::Rect bounds = cv::boundingRect(points) & cv::Rect(0, 0, binary.cols, binary.rows);
     if (bounds.empty()) {
         return 0.0;
     }
-    std::vector<cv::Point> local;
-    local.reserve(points.size());
-    for (const cv::Point& point : points) {
-        local.emplace_back(point.x - bounds.x, point.y - bounds.y);
+    for (cv::Point& point : points) {
+        point.x -= bounds.x;
+        point.y -= bounds.y;
     }
     cv::Mat mask = cv::Mat::zeros(bounds.size(), CV_8U);
-    cv::fillConvexPoly(mask, local, cv::Scalar(255), cv::LINE_8);
+    cv::fillConvexPoly(mask, points, cv::Scalar(255), cv::LINE_8);
     const int mask_area = cv::countNonZero(mask);
     if (mask_area <= 0) {
         return 0.0;
@@ -78,4 +65,4 @@ double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::Poin
     return coverage;
 }
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::staff

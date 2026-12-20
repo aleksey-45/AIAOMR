@@ -22,7 +22,8 @@ struct DotCandidate {
     bool used{false};
 };
 
-// 全图小圆点候选：尺寸/面积/长宽比/填充率过滤，坐标在 binary 坐标系。
+// 全图小圆点候选：尺寸/面积/长宽比/填充率过滤，坐标在 binary 坐标系；返回顺序即连通域
+// 扫描顺序（音符附点距离相等时按此原始顺序取 tie）。
 // 填充率 = 连通域真实墨面积 / 外接框面积，不是 bbox 面积比自身。
 std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double deg,
                                                  const std::vector<float>& staff_lines,
