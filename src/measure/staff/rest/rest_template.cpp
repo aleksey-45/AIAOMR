@@ -212,12 +212,10 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
                           const StaffSymbols* symbols, std::vector<DecisionTrace>* trace) {
-    std::vector<DecisionTrace> local_trace;
-    std::vector<DecisionTrace>* sink = trace != nullptr ? trace : &local_trace;
-    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, sink);
+    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, trace);
     // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
     order_template_candidates(templated);
-    merge_template_candidates(rests, templated, sink);
+    merge_template_candidates(rests, templated, trace);
 }
 
 } // namespace aiaomr::measure::detail::rest

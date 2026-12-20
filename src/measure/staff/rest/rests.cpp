@@ -15,7 +15,8 @@
 #include "../rest_internal.hpp"
 #include "../staff_common.hpp"
 
-// measure/staff：五线谱休止符机械读。主路径是线位 + 结构签名；四分/八分由模板严格匹配替换或补齐。
+// measure/staff：五线谱休止符机械读。whole/half 走线位锚定的小矩形结构门；四分/八分/
+// 十六/三十二分由模板匹配产出并合并（64th 当前无检测产出）。
 // 输入只读 MeasureInput 的小节级字段（image/staff_lines/deg/index/rows 等）与同层 TAB 结果。
 // 所有长度阈值以五线间距 deg 为单位；判不准只进 evidence，整格不可扫才 Abstain。
 

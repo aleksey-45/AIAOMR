@@ -1,5 +1,5 @@
 // B1：rest 决策表/证据统一入口单测（不改阈值/判定，不写大段快照）：
-// - 结构法具名 guard 的 rule/evidence/kind 映射与 content_box_missing 诊断；
+// - 结构法小矩形 guard 的 evidence/kind 映射与 content_box_missing 诊断；
 // - 模板合并 guard（替换/阻断/钩组压制）与整小节回退；
 // - 多小节条内容宽 e2e（原 test_multi_row_keep）。
 #include "catch_amalgamated.hpp"
@@ -60,11 +60,8 @@ bool has_rest_evidence(const measure::RestData& data, const std::string& kind,
     return false;
 }
 
-void expect_reject(const rest::RestGlyphDecision& d, const char* rule, const char* reason,
-                   const char* kind, const char* label) {
+void expect_reject(const rest::RestGlyphDecision& d, const char* kind, const char* label) {
     CHECK_FALSE(d.accepted);
-    CHECK(std::string(d.rule_id) == rule);
-    CHECK(std::string(d.reason) == reason);
     CHECK(std::string(d.evidence_kind) == kind);
     CHECK(std::string(d.evidence_label) == label);
 }
@@ -80,29 +77,26 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
         c.near_note = true;
         c.timesig_glyph = true;
         const rest::RestGlyphDecision d = rest::evaluate_rest_glyph(f, c, thresholds);
-        expect_reject(d, "rest.gate.near_note", "rest_near_note", "rest_near_note",
-                      "rest_near_note");
+        expect_reject(d, "rest_near_note", "rest_near_note");
         CHECK_FALSE(d.content_box_missing);
     }
     SECTION("拍号排除区 → timesig_glyph") {
         rest::RestGlyphContext c = content_context();
         c.timesig_glyph = true;
         expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds),
-                      "rest.gate.timesig_glyph", "timesig_glyph", "rest_timesig_glyph",
-                      "timesig_glyph");
+                      "rest_timesig_glyph", "timesig_glyph");
     }
     SECTION("多小节条门按内容宽；缺内容框记 content_box_missing 但不拦常规门") {
         rest::Features f = rect_features();
         f.width_deg = 6.0;
         rest::RestGlyphContext c = content_context();
         rest::RestGlyphDecision d = rest::evaluate_rest_glyph(f, c, thresholds);
-        expect_reject(d, "rest.gate.multi_rest_bar", "multi_rest_bar", "multi_rest_bar",
-                      "multi_rest_bar");
+        expect_reject(d, "multi_rest_bar", "multi_rest_bar");
         CHECK_FALSE(d.content_box_missing);
 
         c.has_content_box = false;
         d = rest::evaluate_rest_glyph(f, c, thresholds);
-        expect_reject(d, "rest.gate.size", "size_gate", "rest_shape_unknown", "size_gate");
+        expect_reject(d, "rest_shape_unknown", "size_gate");
         CHECK(d.content_box_missing);
     }
     SECTION("附点/噪点静默拒绝（不写 evidence）") {
@@ -111,14 +105,13 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
         f.height_deg = 0.1;
         const rest::RestGlyphDecision d =
             rest::evaluate_rest_glyph(f, content_context(), thresholds);
-        expect_reject(d, "rest.gate.dot_noise", "rest.gate.dot_noise", "", "");
+        expect_reject(d, "", "");
         CHECK_FALSE(d.content_box_missing);
     }
     SECTION("TAB 重叠 → rest_tab_overlap") {
         rest::RestGlyphContext c = content_context();
         c.tab_clear = false;
-        expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds),
-                      "rest.gate.tab_clear", "rest_tab_overlap", "rest_tab_overlap",
+        expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds), "rest_tab_overlap",
                       "rest_tab_overlap");
     }
     SECTION("全/二形态、形状未知与矩形签名") {
@@ -128,7 +121,6 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
         CHECK(d.accepted);
         CHECK(d.kind == measure::RestKind::kWhole);
         CHECK(d.anchor_line == 1);
-        CHECK(std::string(d.rule_id) == "rest.gate.accepted");
 
         f.anchor = rest::Features::Anchor::kSit;
         f.bottom_line = 2;
@@ -139,14 +131,12 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
 
         f.anchor = rest::Features::Anchor::kNone;
         d = rest::evaluate_rest_glyph(f, content_context(), thresholds);
-        expect_reject(d, "rest.gate.shape", "rest_shape_unknown", "rest_shape_unknown",
-                      "rest_shape_unknown");
+        expect_reject(d, "rest_shape_unknown", "rest_shape_unknown");
 
         f.anchor = rest::Features::Anchor::kHang;
         f.area_deg2 = 2.0; // > kRectMaxAreaDeg2 0.95 → 矩形签名失败
         d = rest::evaluate_rest_glyph(f, content_context(), thresholds);
-        expect_reject(d, "rest.gate.rect_signature", "rect_signature", "rest_shape_unknown",
-                      "rect_signature");
+        expect_reject(d, "rest_shape_unknown", "rect_signature");
     }
 }
 

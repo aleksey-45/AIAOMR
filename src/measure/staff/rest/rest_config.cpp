@@ -1,7 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -12,21 +12,18 @@
 namespace aiaomr::measure {
 namespace {
 
-struct KeySpec {
-    std::string_view key;
-};
-
-const std::array<KeySpec, 9> kGlobalKeys{{
-    {"band_pad_deg"},
-    {"merge_overlap"},
-    {"merge_gap_deg"},
-    {"min_area_deg2"},
-    {"min_width_deg"},
-    {"max_width_deg"},
-    {"min_height_deg"},
-    {"max_height_deg"},
-    {"tab_pad_deg"},
+const std::array<std::string_view, 9> kGlobalKeys{{
+    "band_pad_deg",
+    "merge_overlap",
+    "merge_gap_deg",
+    "min_area_deg2",
+    "min_width_deg",
+    "max_width_deg",
+    "min_height_deg",
+    "max_height_deg",
+    "tab_pad_deg",
 }};
+
 std::string_view actual_name(const common::Json& value) {
     if (value.is_boolean()) {
         return "boolean";
@@ -47,16 +44,6 @@ std::string_view actual_name(const common::Json& value) {
         return "table";
     }
     return "null";
-}
-
-template <std::size_t N>
-const KeySpec* find_key(const std::array<KeySpec, N>& keys, std::string_view name) {
-    for (const KeySpec& candidate : keys) {
-        if (candidate.key == name) {
-            return &candidate;
-        }
-    }
-    return nullptr;
 }
 
 common::Result<void> check_value(const common::Json& value, const std::string& path) {
@@ -98,8 +85,7 @@ common::Result<void> validate_rest_config(const common::Json& config) {
     const common::Json& table = measure["rests"];
     for (const auto& [key, value] : table.items()) {
         const std::string path = "measure.rests." + key;
-        const KeySpec* spec = find_key(kGlobalKeys, key);
-        if (spec == nullptr) {
+        if (std::find(kGlobalKeys.begin(), kGlobalKeys.end(), key) == kGlobalKeys.end()) {
             return common::make_error(common::ErrorCode::kConfigError,
                                       "unknown config key: " + path);
         }

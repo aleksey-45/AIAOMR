@@ -10,8 +10,8 @@
 
 #include "../staff_common.hpp"
 
-// 候选生成与结构签名：二值化、谱线行忽略、连通域、碎片合并、线位/钩数/孔数。
-// 不含类型判定；类型判定在 rests.cpp。
+// 候选生成与结构特征：二值化、谱线行忽略、连通域、碎片合并、线位/锚/钩数。
+// 不含类型判定；小矩形判定在 rest_decision.hpp，rests.cpp 只负责装配。
 
 namespace aiaomr::measure::detail::rest {
 

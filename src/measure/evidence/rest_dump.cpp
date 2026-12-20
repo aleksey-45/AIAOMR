@@ -4,7 +4,6 @@
 #include "trace_json.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <string_view>

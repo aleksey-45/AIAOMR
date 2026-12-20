@@ -139,7 +139,8 @@ struct MeasureContext {
     int time_beat_type{0};
 };
 
-// 休止基类型；附点不在本期（后续 dot pass 再加）。
+// 休止基类型；附点由 detect_rest_dots 写入 dotted/dot_count/dot_boxes。
+// kSixtyFourth 只保留数据模型/写出兼容，当前检测器不产出。
 enum class RestKind {
     kWhole,
     kHalf,
@@ -159,7 +160,7 @@ struct StaffRest {
     int line_index{-1};                   // 最近线 0..4（所有类型）
     int anchor_line{-1};                  // 全=1，二=2；其它=-1
     bool full_bar{false};                 // 全休止且整小节
-    std::vector<common::Rect> hook_boxes; // 钩带框（八/十六/三十二/六十四）
+    std::vector<common::Rect> hook_boxes; // 十六/三十二分的额外钩框
     bool dotted{false};                   // 右侧有附点（dotted rest）
     int dot_count{0};
     std::vector<common::Rect> dot_boxes; // 附点框（绿染）

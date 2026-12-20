@@ -388,14 +388,15 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   即决策表 `kRuleRows` 行；`head.placement.offstaff_tolerance` 由 `evaluate_head_placement` 产出）；
   决策表新增的后置 gate 行只进内部 `Decision`（`rule_id/reason`），不写 trace，不新增 JSON 字段；
   C6 `checks`/ablation 的 rule_id 与预算口径随 DE-RESCUE 同步。
-- B1（rest 决策表，2026-12-16）：`src/measure/staff/rest/rest_decision.hpp` 是 rest 的
+- B1（rest 决策表，2026-12-16；2026-12-20 去死字段）：`src/measure/staff/rest/rest_decision.hpp` 是 rest 的
   `Observation → Decision → Evidence` 唯一判定入口；`rests.cpp` / `rest_template.cpp` 只采集观察、
-  生成候选与装配，不再写第二份 guard/模板合并算法。结构法具名 guard 一次求值，产出
-  `RestGlyphDecision{accepted,kind,anchor_line,rule_id,reason,evidence_kind,evidence_label,
-  content_box_missing}`：`rest.gate.near_note`、`timesig_glyph`、`multi_rest_bar`（按内容宽
-  ≥0.5×、高≤2.5deg）、`dot_noise`（静默，不写 evidence）、`size`、`tab_clear`、`shape`、
-  `rect_signature`（小矩形签名，2026-12-20 由 type_signature 更名）；失败只写首个未过 guard 的
-  evidence（kind/label 与旧输出逐字一致；名字变更只影响该拒收分支），
+  生成候选与装配，不再写第二份 guard/模板合并算法。结构法小矩形 guard 一次求值，产出
+  `RestGlyphDecision{accepted,kind,anchor_line,evidence_kind,evidence_label,content_box_missing}`
+  （写后不读的 `rule_id`/`reason` 已删除；下列名称只表示判据顺序，不是输出字段）：按顺序
+  `near_note`、`timesig_glyph`、`multi_rest_bar`（按内容宽≥0.5×、高≤2.5deg）、`dot_noise`
+  （静默，不写 evidence）、`size`、`tab_clear`、`shape`、`rect_signature`（小矩形签名，
+  2026-12-20 由 type_signature 更名）；失败只写首个未过 guard 的 evidence
+  （kind/label 与旧输出逐字一致；名字变更只影响该拒收分支），
   `rest_content_box_missing` 仍按旧时点每格一次。旧 `hang&&sit` 歧义分支不可达（anchor 单值），
   已删除 `rest_ambiguous_whole_half` 及 `Features` 的 `edge_*`/`ink_*`/`hook_boxes` 死字段。
   模板候选合并前先按 `rest.confidence`（模板 score）降序、同分按 x/y 升序排序

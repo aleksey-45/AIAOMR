@@ -1,8 +1,8 @@
 #pragma once
 
 // B1：rest 决策表/证据统一入口（Observation → Decision → Evidence）。
-// rests.cpp / rest_template*.cpp 只做观察、候选与装配；具名 guard、检查、模板合并与整小节
-// 回退统一在这里一次求值并给出 rule_id/reason/evidence。trace 只保留 B6-2 的 2 条规则，
+// rests.cpp / rest_template*.cpp 只做观察、候选与装配；小矩形 guard、模板合并与整小节
+// 回退统一在这里一次求值并给出 Decision/Evidence。trace 只保留 B6-2 的 2 条规则，
 // 元数据/顺序/字节不变；其余 guard 只进内部 Decision（不写 trace、不新增 JSON 字段），
 // B6 预算声明仍在 evidence/trace_json.hpp。只允许 src/measure/staff/ 内 include。
 
@@ -74,7 +74,7 @@ inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
                       accepted ? "tab_abstain_drop_tab_clear" : "tab_abstain_no_rest_output", cell);
 }
 
-// ---- 结构法候选（全/二休止）具名 guard；失败给首个未过 guard 的 rule/reason/evidence ----
+// ---- 结构法候选（全/二休止）小矩形 guard；失败给首个未过 guard 的 evidence（kind/label） ----
 constexpr double kMultiRestBarWidthFraction = 0.5;
 constexpr double kMultiRestBarMaxHeightDeg = 2.5;
 constexpr double kDotNoiseMaxDeg = 0.25;
@@ -105,8 +105,6 @@ struct RestGlyphDecision {
     bool accepted{false};
     RestKind kind{RestKind::kUnknown};
     int anchor_line{-1};
-    const char* rule_id{""};
-    const char* reason{""};
     const char* evidence_kind{""};
     const char* evidence_label{""};
     bool content_box_missing{false};
@@ -116,39 +114,36 @@ struct RestGlyphDecision {
 inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphContext& ctx,
                                              const RestThresholds& thresholds) {
     RestGlyphDecision d;
-    const auto reject = [&d](const char* rule_id, const char* evidence_kind,
-                             const char* evidence_label) {
-        d.rule_id = rule_id;
-        d.reason = *evidence_label != '\0' ? evidence_label : rule_id;
+    const auto reject = [&d](const char* evidence_kind, const char* evidence_label) {
         d.evidence_kind = evidence_kind;
         d.evidence_label = evidence_label;
         return d;
     };
     if (ctx.near_note) {
-        return reject("rest.gate.near_note", kEvidenceRestNearNote, "rest_near_note");
+        return reject(kEvidenceRestNearNote, "rest_near_note");
     }
     if (ctx.timesig_glyph) {
-        return reject("rest.gate.timesig_glyph", kEvidenceRestTimesigGlyph, "timesig_glyph");
+        return reject(kEvidenceRestTimesigGlyph, "timesig_glyph");
     }
     d.content_box_missing = !ctx.has_content_box && f.height_deg <= kMultiRestBarMaxHeightDeg;
     if (ctx.has_content_box && f.width_deg >= kMultiRestBarWidthFraction * ctx.content_width_deg &&
         f.height_deg <= kMultiRestBarMaxHeightDeg) {
-        return reject("rest.gate.multi_rest_bar", kEvidenceMultiRestBar, "multi_rest_bar");
+        return reject(kEvidenceMultiRestBar, "multi_rest_bar");
     }
     if (f.width_deg < kDotNoiseMaxDeg && f.height_deg < kDotNoiseMaxDeg) {
-        return reject("rest.gate.dot_noise", "", "");
+        return reject("", "");
     }
     const RestThresholds::Global& g = thresholds.global;
     if (f.width_deg < g.min_width_deg || f.width_deg > g.max_width_deg ||
         f.height_deg < g.min_height_deg || f.height_deg > g.max_height_deg ||
         f.area_deg2 < g.min_area_deg2) {
-        return reject("rest.gate.size", kEvidenceRestShapeUnknown, "size_gate");
+        return reject(kEvidenceRestShapeUnknown, "size_gate");
     }
     // `rest.check.tab_unavailable`：TAB abstain → 放弃 TAB-clear 约束，由本表统一求值；
     // rests.cpp 的 tab_clear 只观察重叠，不再提前返回 true 另做一份判定。
     const bool tab_clear_ok = ctx.tab_clear || ctx.tab_abstain;
     if (!tab_clear_ok) {
-        return reject("rest.gate.tab_clear", kEvidenceRestTabOverlap, "rest_tab_overlap");
+        return reject(kEvidenceRestTabOverlap, "rest_tab_overlap");
     }
     const bool rect_family = f.fill >= kRectMinFillRatio && f.aspect >= kRectMinAspectRatio &&
                              f.height_deg >= kRectMinHeightDeg &&
@@ -165,17 +160,15 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
         }
     }
     if (kind == RestKind::kUnknown) {
-        return reject("rest.gate.shape", kEvidenceRestShapeUnknown, "rest_shape_unknown");
+        return reject(kEvidenceRestShapeUnknown, "rest_shape_unknown");
     }
     if (f.aspect > kRectMaxAspectRatio || f.area_deg2 < kRectMinAreaDeg2 ||
         f.area_deg2 > kRectMaxAreaDeg2) {
-        return reject("rest.gate.rect_signature", kEvidenceRestShapeUnknown, "rect_signature");
+        return reject(kEvidenceRestShapeUnknown, "rect_signature");
     }
     d.accepted = true;
     d.kind = kind;
     d.anchor_line = kind == RestKind::kWhole ? f.top_line : f.bottom_line;
-    d.rule_id = "rest.gate.accepted";
-    d.reason = "rest_accepted";
     return d;
 }
 
