@@ -945,11 +945,11 @@
 | sr-079 | src/measure/tab/tab_slides.cpp:390 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-080 | src/measure/tab/tab_slides.cpp:470 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-081 | src/measure/tab/tab_slides.hpp:36 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-082 | src/purify/api.cpp:24 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-083 | src/purify/api.cpp:123 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-084 | src/purify/api.cpp:199 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-085 | src/purify/api.cpp:251 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-086 | src/purify/api.cpp:281 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-082 | src/purify/api.cpp:25 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-083 | src/purify/api.cpp:88 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-084 | src/purify/api.cpp:165 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-085 | src/purify/api.cpp:219 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-086 | src/purify/api.cpp:249 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-087 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-088 | src/purify/p_flow.cpp:21 | — | measured | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
 | sr-089 | src/purify/p_flow.cpp:28 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |

@@ -13,6 +13,7 @@
 
 #include "evidence/dump.hpp"
 #include "p_flow.hpp"
+#include "internal/image_ops.hpp"
 #include "internal/input_scale.hpp"
 #include "scroll_flow.hpp"
 #include "system/apply.hpp"
@@ -23,67 +24,30 @@ namespace {
 
 // 输入尺度下限（task-82）：抽样行投影估计谱线间距（原图像素）；失败返回 0。
 
-
-// 确定性双线性放大（不引入随机数/JPEG 二次压缩）。
-// 尺度死区：只有明显越界（<min-4 或 >max+4）才缩放；正常 17deg 扫描/截图不被强行放大到 20，
-// 避免为低质量语料引入的缩放改变清晰输入的字形与检测。
-// V/S 缩放死区 = 上下界的 20%（20/30px → 4/6px），不是固定 px。
-
-common::Image upscale_bilinear(const common::Image& input, double scale) {
-    common::Image out;
-    out.width = std::max(1, static_cast<int>(std::lround(input.width * scale)));
-    out.height = std::max(1, static_cast<int>(std::lround(input.height * scale)));
-    out.channels = input.channels;
-    out.pixels.assign(out.byte_size(), 255);
-    for (int y = 0; y < out.height; ++y) {
-        const double source_y = (y + 0.5) / scale - 0.5;
-        const int y0 = std::clamp(static_cast<int>(std::floor(source_y)), 0, input.height - 1);
-        const int y1 = std::min(input.height - 1, y0 + 1);
-        const double fy = std::clamp(source_y - y0, 0.0, 1.0);
-        for (int x = 0; x < out.width; ++x) {
-            const double source_x = (x + 0.5) / scale - 0.5;
-            const int x0 = std::clamp(static_cast<int>(std::floor(source_x)), 0, input.width - 1);
-            const int x1 = std::min(input.width - 1, x0 + 1);
-            const double fx = std::clamp(source_x - x0, 0.0, 1.0);
-            uint8_t* target = out.pixel(x, y);
-            for (int channel = 0; channel < out.channels; ++channel) {
-                const double c00 = input.pixel(x0, y0)[channel];
-                const double c10 = input.pixel(x1, y0)[channel];
-                const double c01 = input.pixel(x0, y1)[channel];
-                const double c11 = input.pixel(x1, y1)[channel];
-                target[channel] = static_cast<uint8_t>(std::lround(
-                    (c00 * (1 - fx) + c10 * fx) * (1 - fy) + (c01 * (1 - fx) + c11 * fx) * fy));
-            }
-        }
-    }
-    return out;
-}
-
-
 PurifyClass to_purify_class(recognition::InputClass cls) {
     switch (cls) {
-        case recognition::InputClass::kP:
-            return PurifyClass::kP;
-        case recognition::InputClass::kV:
-            return PurifyClass::kV;
-        case recognition::InputClass::kS:
-            return PurifyClass::kS;
-        case recognition::InputClass::kUnknown:
-            return PurifyClass::kP;
+    case recognition::InputClass::kP:
+        return PurifyClass::kP;
+    case recognition::InputClass::kV:
+        return PurifyClass::kV;
+    case recognition::InputClass::kS:
+        return PurifyClass::kS;
+    case recognition::InputClass::kUnknown:
+        return PurifyClass::kP;
     }
     return PurifyClass::kP;
 }
 
-}  // namespace
+} // namespace
 
 std::string_view purify_class_name(PurifyClass cls) {
     switch (cls) {
-        case PurifyClass::kP:
-            return "P";
-        case PurifyClass::kV:
-            return "V";
-        case PurifyClass::kS:
-            return "S";
+    case PurifyClass::kP:
+        return "P";
+    case PurifyClass::kV:
+        return "V";
+    case PurifyClass::kS:
+        return "S";
     }
     return "P";
 }
@@ -94,8 +58,7 @@ Result<PurifiedSet> purify(const common::Image& image, const recognition::ImageP
 }
 
 Result<PurifiedSet> purify(std::span<const common::Image> frames,
-                           const recognition::ImageProfile& profile,
-                           const PurifyOptions& options) {
+                           const recognition::ImageProfile& profile, const PurifyOptions& options) {
     if (frames.empty()) {
         return common::make_error(common::ErrorCode::kImageInvalid, "no input frames");
     }
@@ -115,8 +78,10 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
         common::Image base;
         const common::Image* working = &frame;
         if (needs_downscale) {
-            base = upscale_bilinear(
-                frame, static_cast<double>(input_side) / static_cast<double>(longest));
+            const double scale = static_cast<double>(input_side) / static_cast<double>(longest);
+            const int width = std::max(1, static_cast<int>(std::lround(frame.width * scale)));
+            const int height = std::max(1, static_cast<int>(std::lround(frame.height * scale)));
+            base = detail::resize_rgb(frame, width, height);
             working = &base;
         }
         if (p_class) {
@@ -146,8 +111,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
             continue;
         }
         double target = estimated;
-        if (options.min_staff_spacing_px > 0.0 &&
-            estimated < options.min_staff_spacing_px * 0.8) {
+        if (options.min_staff_spacing_px > 0.0 && estimated < options.min_staff_spacing_px * 0.8) {
             target = options.min_staff_spacing_px;
         } else if (options.max_staff_spacing_px > 0.0 &&
                    estimated > options.max_staff_spacing_px * 1.2) {
@@ -177,7 +141,9 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
             }
         } else {
             event.code = scale > 1.0 ? "input_upscaled" : "input_downscaled";
-            prepared_frames[frame_index] = upscale_bilinear(*working, scale);
+            const int width = std::max(1, static_cast<int>(std::lround(working->width * scale)));
+            const int height = std::max(1, static_cast<int>(std::lround(working->height * scale)));
+            prepared_frames[frame_index] = detail::resize_rgb(*working, width, height);
             frame_prepared[frame_index] = true;
             any_prepared = true;
         }
@@ -195,13 +161,13 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
         any_prepared ? std::span<const common::Image>(prepared_frames) : frames;
     Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
         switch (to_purify_class(profile.cls)) {
-            case PurifyClass::kP:
-                // P 的尺度由页面内实测 staff 线距决定；recognition 不再提供页级尺度估计。
-                return detail::purify_pages(effective_frames, options);
-            case PurifyClass::kV:
-                return detail::purify_video(effective_frames, profile, options);
-            case PurifyClass::kS:
-                return detail::purify_scroll(effective_frames, options);
+        case PurifyClass::kP:
+            // P 的尺度由页面内实测 staff 线距决定；recognition 不再提供页级尺度估计。
+            return detail::purify_pages(effective_frames, options);
+        case PurifyClass::kV:
+            return detail::purify_video(effective_frames, profile, options);
+        case PurifyClass::kS:
+            return detail::purify_scroll(effective_frames, options);
         }
         return detail::purify_pages(effective_frames, options);
     }();
@@ -211,8 +177,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
     if (result) {
         // 系统行识别/重排放在各流程产出页之后统一做：V/S 要先拼页才有稳定的行几何，
         // 行结构来自 profile.rows（声明），不从 options 传。
-        if (auto applied =
-                detail::apply_system_layout(result.value(), profile.rows, options);
+        if (auto applied = detail::apply_system_layout(result.value(), profile.rows, options);
             !applied) {
             return applied.error();
         }
@@ -226,8 +191,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
 }
 
 Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
-                           const recognition::ImageProfile& profile,
-                           const PurifyOptions& options) {
+                           const recognition::ImageProfile& profile, const PurifyOptions& options) {
     if (frame.empty()) {
         return common::make_error(common::ErrorCode::kImageInvalid, "no input frames");
     }
@@ -243,7 +207,11 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
     if (stream_input_side > 0) {
         const int longest = std::max(frame.width, frame.height);
         if (longest > stream_input_side) {
-            upscaled = upscale_bilinear(frame, static_cast<double>(stream_input_side) / longest);
+            const double scale =
+                static_cast<double>(stream_input_side) / static_cast<double>(longest);
+            const int width = std::max(1, static_cast<int>(std::lround(frame.width * scale)));
+            const int height = std::max(1, static_cast<int>(std::lround(frame.height * scale)));
+            upscaled = detail::resize_rgb(frame, width, height);
             effective_frame = &upscaled;
         }
     }
@@ -318,17 +286,16 @@ double estimate_staff_spacing_px(const common::Image& image) {
         sum_background += static_cast<double>(value) * histogram[static_cast<std::size_t>(value)];
         const double mean_background = sum_background / weight_background;
         const double mean_foreground = (sum - sum_background) / weight_foreground;
-        const double variance = static_cast<double>(weight_background) *
-                                static_cast<double>(weight_foreground) *
-                                (mean_background - mean_foreground) *
-                                (mean_background - mean_foreground);
+        const double variance =
+            static_cast<double>(weight_background) * static_cast<double>(weight_foreground) *
+            (mean_background - mean_foreground) * (mean_background - mean_foreground);
         if (variance > best_variance) {
             best_variance = variance;
             otsu = value;
         }
     }
     const int threshold = std::clamp(otsu + 70, 150, 215);
-    const int min_run = std::max(8, image.width / 5);   // 0.20×页宽
+    const int min_run = std::max(8, image.width / 5); // 0.20×页宽
     std::vector<int> line_centers;
     int y = 0;
     while (y < image.height) {
@@ -367,8 +334,7 @@ double estimate_staff_spacing_px(const common::Image& image) {
             weighted_sum += static_cast<long long>(dark) * end_row;
             ++end_row;
         }
-        line_centers.push_back(
-            static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
+        line_centers.push_back(static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
         y = end_row;
     }
     if (line_centers.size() < 3) {
@@ -401,7 +367,6 @@ double estimate_staff_spacing_px(const common::Image& image) {
     return static_cast<double>(best_gap);
 }
 
-}  // namespace detail
+} // namespace detail
 
-}  // namespace aiaomr::purify
-
+} // namespace aiaomr::purify

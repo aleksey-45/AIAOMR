@@ -1,6 +1,6 @@
 # purify 性能优化 + 无用测试清理计划（2026-12-21）
 
-状态：待执行（P1 已确认改用 `cv::resize`；代码未动）。范围：`src/purify/**`、`include/aiaomr/purify/**`
+状态：P1 已执行（2026-12-22，改用 `cv::resize`）；P2 起待执行。范围：`src/purify/**`、`include/aiaomr/purify/**`
 （预期不改公开 API），以及下列测试清理。
 当前工作区有并行改动（measure/writers 等），本计划不碰、不回滚这些文件；每次提交只带本计划的改动。
 
@@ -120,3 +120,19 @@
 3. 最终报告：每个用例 before/after purify ms 与关键分段 ms；P1 的像素/systems/警告差异清单；删除清单及
    cases/assertions 变化；生产净行数；未验证项与回退点。除 P1 已确认的缩放差异外，任何输出字节差异、
    门禁失败或没有实测收益的改动都不合并。
+
+## P1 结果（2026-12-22）
+
+- 删除自写 `upscale_bilinear`，三个调用点（输入降采样、V/S 尺度缩放、`purify_append`）统一走
+  `detail::resize_rgb`（内部 `cv::resize`，缩小 `INTER_AREA`、放大 `INTER_LINEAR`）；尺寸仍按
+  原 `max(1, lround(input * scale))`。`src/purify/api.cpp` 净 **−35 行（+46 / −81）**。
+- 这是已确认的行为变化：11 单元 `--until purify` 均 exit 0、pages 数不变；warnings 仅
+  `V/stay_with_me` 由 50 变 49，其余 10 个不变。像素/下游 systems 需按 P1 后重新冻结基线
+  （P2 起使用新基线做逐字节 A/B）。
+- 受影响的是实际触发缩放的用例：`P/old_man_and_sea` 单页长边 14,468 > 8192 预算，走输入
+  降采样，purify-only 789 → 217 ms；V 的 `yuai` 4,274 → 2,535 ms、`stay_with_me`
+  6,154 → 3,785 ms 触发尺度放大，全链路 `yuai` total 4,851 → 3,328 ms。其余 P 长边 ≤8192、
+  其余 V 为 `input_scale_ok`，路径未变，单次计时波动不计作收益证据。
+- 验证：C++ 8 套测试 250 cases / 14,237 assertions、pytest 77 passed、health 7/7 通过；
+  `calibration_registry` 因源码行号移动用 `tools/calibration_registry.py --build` 重建。
+  未做逐像素差异清单（行为变化已获批，像素级 A/B 留待 P2 前重新冻结基线）。
