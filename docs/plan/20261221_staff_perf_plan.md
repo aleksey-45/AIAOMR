@@ -156,5 +156,21 @@ staff 输出、aligned truth、现有测试不回退；candidates 累计耗时�
   直接造同一 `ink_full`，检测逻辑/阈值未改；`src/measure/staff/cross_measure.cpp` 净 0 行
   （+5/−5，271 行）。
 - 11/11 `staff.json` 与 `head_decision_trace.json` SHA-256 与 f32acc1 基线一致；11 单元
-  `--until staff` 的 staff 墙钟合计约 5,573 → 4,148 ms（单次前后测，含负载噪声，需继续复测）。
+  `--until staff` 的 staff 墙钟合计 5,573.3 → 3,988.2 ms（−28.4%，026605d 新基线 freeze；
+  先前单次 4,148 ms 作废，不再引用）；tail_est 2,883 → 1,478 ms（−48.8%）。
   measure 83 cases/11,823 assertions、CLI 27 cases/494 assertions 通过。
+
+### S2 结论：NO-GO，保留现状（2026-12-22）
+
+- Phase A（零构建 screen，3 单元 × outer 1/2/4/8/12，51 runs，全部 hash 一致）：相对 default:8，
+  outer=12 的 staff SUM 中位省 16.0%，但存在顺序/时段漂移、staff_gallery 仅 +3.8%，不作为结论。
+  outer=1 时 CPU/wall≈2.9，OpenCV 内部线程确有实质并行；outer=8 的 cells_sum 相对 outer=1 膨胀 2.17×。
+- Phase B（临时 `AIAOMR_CV_THREADS` hook，已还原）：P/kletka 校准得 k=1.013——外层=1 时
+  OpenCV 20 线程对单格几乎零墙钟加速，只是多烧 CPU；1:8 相对 default:8 仅 +4.6%。
+  cv=1 后 tail（串行 cross_measure 失去 OpenCV 并行）上升 19–27%。
+- 最佳 cv=1 臂 1:12 全 11 单元 staff SUM 4,003.6 → 3,614.4 ms（+9.72%，2 reps），
+  20/22 单元-rep 胜，但 V/da_shi 回退 −2.8%；CPU 86.06→63.91 s（−25.7%）。
+  收益 <15% 且有单元回退 → 不采用：默认 outer=8、OpenCV default 保持，不提交 hook。
+- 临时 hook 已从 `src/measure/api/cells.cpp` 还原并重编；全部 11 单元 staff+trace SHA 在
+  default 配置下与 f32acc1 / 026605d 基线逐字节一致。Phase B 仅作为 CPU 证据留档于
+  `build/tmp/staff_threads/phaseB_report.md`。
