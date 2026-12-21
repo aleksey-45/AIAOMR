@@ -443,6 +443,8 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 
 本项目以 [Apache License 2.0](LICENSE) 发布。
 
+未来可能考虑改用 [Apache 2.0-NC](https://github.com/try-works/apachenc)（基于 Apache 2.0、排除 Anthropic 的自定义源码可用许可证，非 OSI 开源）；当前仍以 [LICENSE](LICENSE) 为准。
+
 ## 链接
 
 - 原 GitHub：<https://github.com/aleksey-45/AIAOMR>
