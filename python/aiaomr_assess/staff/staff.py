@@ -463,6 +463,83 @@ def _tie_arcs_metric(truth: dict, staff_dump: dict,
     }
 
 
+def expected_slur_arcs(truth: dict) -> dict[int, int]:
+    """每小节 intra-bar slur 弧数；truth 的 slur_ranges 是显式人工/GP 标注。
+
+    只有 kind 缺省或为 "slur" 的独立 slur 计入；hammer / legato_slide 是另一类
+    （H/P 或 sl. 的隐式弧），不能冒充独立 slur。
+    """
+    arcs: dict[int, int] = {int(bar["index"]): 0 for bar in truth.get("bars") or []}
+    for item in truth.get("slur_ranges") or []:
+        if isinstance(item, dict):
+            if str(item.get("kind", "slur")) != "slur":
+                continue
+            bar = int(item.get("bar", 0))
+        else:
+            bar = int(item)
+        arcs[bar] = arcs.get(bar, 0) + 1
+    return arcs
+
+
+def actual_slur_arcs(staff_dump: dict,
+                     bar_to_cell: dict[int, int]) -> dict[int, int] | None:
+    """每小节 actual intra-bar slur 弧数（dump connectors kind=="slur"）。"""
+    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
+    if not any("connectors" in cell for cell in cells.values()):
+        return None
+    actual: dict[int, int] = {}
+    for bar, cell_index in bar_to_cell.items():
+        cell = cells.get(cell_index) or {}
+        actual[int(bar)] = sum(
+            1 for connector in (cell.get("connectors") or [])
+            if isinstance(connector, dict) and connector.get("kind") == "slur"
+            and int(connector.get("from_head", -1)) >= 0
+            and int(connector.get("to_head", -1)) >= 0)
+    return actual
+
+
+def _slur_arcs_metric(truth: dict, staff_dump: dict,
+                      bar_to_cell: dict[int, int]) -> dict[str, Any]:
+    """slur 弧记录指标（record-only，不参与 verdict）；truth 需显式 slur_ranges。"""
+    if "slur_ranges" not in truth:
+        return {"status": "record", "observed": "pending", "actual": None,
+                "expected": None, "matched": None, "expected_by_bar": {},
+                "actual_by_bar": {}, "diff_bars": [],
+                "detail": "staff truth 无 slur_ranges；slur 弧记录 pending"}
+    expected_by_bar = expected_slur_arcs(truth)
+    actual_by_bar = actual_slur_arcs(staff_dump, bar_to_cell)
+    if actual_by_bar is None:
+        return {"status": "record", "observed": "pending", "actual": None,
+                "expected": sum(expected_by_bar.values()), "matched": None,
+                "expected_by_bar": {k: v for k, v in expected_by_bar.items() if v},
+                "actual_by_bar": {}, "diff_bars": [],
+                "detail": "staff dump 无 connectors（旧 schema）；slur 弧记录 pending"}
+    # truth 只覆盖部分印刷小节（如 old_man 1–38 的 17 格）：范围外的检测弧不参与对比。
+    actual_by_bar = {bar: count for bar, count in actual_by_bar.items()
+                     if bar in expected_by_bar}
+    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
+    diff_bars = [
+        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
+         "actual": actual_by_bar.get(bar, 0)}
+        for bar in bars
+        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
+    ]
+    expected_total = sum(expected_by_bar.values())
+    actual_total = sum(actual_by_bar.values())
+    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
+                  for bar in bars)
+    detail = (f"slur 弧记录 actual={actual_total} expected={expected_total} "
+              f"matched={matched}；expected 来自 truth.slur_ranges；record-only")
+    if diff_bars:
+        detail += "；diff bars=" + ", ".join(
+            f"{item['bar']}:{item['actual']}/{item['expected']}" for item in diff_bars[:12])
+    return {"status": "record", "observed": "pass" if not diff_bars else "fail",
+            "actual": actual_total, "expected": expected_total, "matched": matched,
+            "expected_by_bar": {k: v for k, v in expected_by_bar.items() if v},
+            "actual_by_bar": {k: v for k, v in actual_by_bar.items() if v},
+            "diff_bars": diff_bars[:50], "detail": detail}
+
+
 def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
                       staff_dump: dict[str, Any]) -> dict[str, Any]:
     """GP5 expected/measure.json -> staff slide/tie 记录指标。
@@ -688,6 +765,7 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
                                        "pass" if all(item["ok"] for item in
                                                      accidental_checks) else "fail")},
             "tie_arcs": _tie_arcs_metric(truth, staff_dump, bar_to_cell),
+            "slur_arcs": _slur_arcs_metric(truth, staff_dump, bar_to_cell),
             "gp5_marks": _gp5_marks_metric(expected_measure, staff_dump),
             "crop_head_coverage": _crop_head_coverage(truth, systems, measures, bar_to_cell),
             "bars": {"expected": bars_expected, "present": bars_present},

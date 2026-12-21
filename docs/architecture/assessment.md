@@ -139,9 +139,10 @@ assessment/thresholds.toml                # 指标默认门
 
 说明：
 
-- 计数注（2026-12-20 休止/符干清理后）：§2 的 TEST-DELETE 历史段保留当时快照；当前为
-  **223 cases / 13,947 assertions**（休止清理后 222/13,931；悬空符干/排除区回归 +1 case /
-  +16 assertions，见 AGENTS.md）。C4 当前计数另见下方“阈值校准 registry”计数注。
+- 计数注（2026-12-21 slur 回归后）：§2 的 TEST-DELETE 历史段保留当时快照；当前为
+  **225 cases / 13,968 assertions**（休止/符干清理后 223/13,947；slur writer 装配+JSON
+  回归 +2 cases / +21 assertions；pytest 67 passed，staff slur_arcs +3 cases）。
+  C4 当前计数另见下方“阈值校准 registry”计数注。
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
@@ -296,6 +297,17 @@ tie 不计）；actual = `staff.json` cell.connectors 中 `kind=="tie"` 且**两
 （`from_head>=0 && to_head>=0`）的弧数；跨小节弧另一端为 -1，不算 intra-bar。staff dump 仍是
 旧 schema（无 `connectors` 字段）或 truth 完全没有 tie 标注（kletka/night_dancer/hanabi）
 时记 pending——不能把"truth 没写"当成 expected=0 判 fail。弧检测稳定后再开硬门。
+
+slur 弧（`staff_slur_arcs`，**记录项，不设硬门、不影响 verdict**）：truth 在
+`staff_symbols_truth.json` 顶层用 `slur_ranges` 显式标注（`bar` 为印刷小节号，`from_beat`/
+`to_beat` 为 0 起拍序，可带 `kind`/evidence）；只有 `kind` 缺省或为 `"slur"` 的独立 slur
+计入 expected；`"legato_slide"` / `"hammer"` 是 H/P 或 `sl.` 的隐式弧，不冒充独立 slur。
+expected = 每小节独立 slur 范围数；actual = `staff.json` cell.connectors 中
+`kind=="slur"` 且两端都在本格的弧数；只比较 truth 覆盖的 bars（范围外不参与）。没有
+`slur_ranges` 的旧 truth 仍记 pending；当前已为 kletka / night_dancer / old_man_and_sea /
+staff_gallery / hanabi 显式补字段（kletka / gallery / hanabi / old_man scope 内为
+`[]`；night bar51 是 `kind:"legato_slide"`，不计入 slur，因此 slur 实际 1/expected 0 作为
+已知 record-only 误报暴露；old_man bar46 在 truth 覆盖外不参与）。slur 弧与 tie 弧一样先记录。
 
 GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/measure.json`（GP5 派生）
 的 `note.effect.slides` 与 `NoteType.tie` 的 `tie_in` 统计 expected；actual 只取 staff 检测结果

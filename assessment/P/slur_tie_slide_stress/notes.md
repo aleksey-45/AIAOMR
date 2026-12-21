@@ -28,9 +28,10 @@
 - `truth/truth.json` 由 `fixture/slur_tie_slide_clean_v4_48.gp` 的 GPIF 直接转换，不是从 PNG 反推：
   48 小节 / 384 音符；60 个 tie origin、88 个带 slide 的音（80 legato sl. + 8 单音 out）、
   28 条 slur 范围（top-level `slur_ranges` 1-based，当前 measure truth loader 不消费，仅作 truth 记录）。
-- GP8 的 slur 在 GPIF 里是 `<Legato>`；GP5 格式也有 slur（note effect `NOTE_SLUR`），
-  但当前项目的 `writers::Note`/GP5 encoder 和 PyGuitarPro 都没有编码 slur。这是 writers/loader
-  的缺口，不是“GP5 没有 slur”；本单元先用 GP8 直接导出的 JSON truth 记录，不依赖 GP5 writer。
+- GP8 的 slur 在 GPIF 里是 `<Legato>`；GP5 没有独立 slur，只有 note effect 1 的
+  hammer/legato 位（`EFFECT_HAMMER`/`NOTE_SLUR`；MuseScore 读作 slur，GP8 显示 H/P + 弧线）。
+  `writers::Note.slur` 现在把 connectors 的 slur 区间写入该位；本单元仍用 GP8 直接导出的
+  JSON truth 记录独立 slur（28 条）与 legato slide/单音斜线，不依赖 GP5 载体。
 - 仍无 `staff_symbols_truth.json` / `expected/`，所以暂不冻结逐层 expected，也不把本单元当准确率门。
 
 ## 已知限制

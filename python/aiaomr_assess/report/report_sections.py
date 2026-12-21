@@ -20,9 +20,9 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("")
         lines.append("| unit | status | heads act/exp | extra | hollow act/exp | "
                      "stems act/exp | beams act/exp | flags act/exp | hooks act/exp | "
-                     "tie_arcs act/exp record | crop_heads act/exp record | counts | "
-                     "accidentals | bars |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "tie_arcs act/exp record | slur_arcs act/exp record | "
+                     "crop_heads act/exp record | counts | accidentals | bars |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in staff_units:
             metrics = unit.get("metrics") or {}
             totals_actual = metrics.get("actual_totals") or {}
@@ -33,8 +33,10 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
             bars = metrics.get("bars") or {}
             counts = metrics.get("counts_mismatch_bars") or {}
             tie_arcs = metrics.get("tie_arcs") or {}
+            slur_arcs = metrics.get("slur_arcs") or {}
             crop_heads = metrics.get("crop_head_coverage") or {}
             tie_suffix = "pending" if tie_arcs.get("observed") == "pending" else "record"
+            slur_suffix = "pending" if slur_arcs.get("observed") == "pending" else "record"
             lines.append(
                 f"| {unit.get('class')}/{unit.get('id')} | {unit.get('status')} | "
                 f"{_fmt(head.get('actual'))}/{_fmt(head.get('expected'))} | "
@@ -46,6 +48,8 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 f"{_fmt(totals_actual.get('hooks'))}/{_fmt(totals_expected.get('hooks'))} | "
                 f"{_fmt(tie_arcs.get('actual'))}/{_fmt(tie_arcs.get('expected'))} "
                 f"{tie_suffix} | "
+                f"{_fmt(slur_arcs.get('actual'))}/{_fmt(slur_arcs.get('expected'))} "
+                f"{slur_suffix} | "
                 f"{_fmt(crop_heads.get('actual'))}/{_fmt(crop_heads.get('expected'))} "
                 f"{crop_heads.get('status')} | "
                 f"{counts.get('status')}（{_fmt(counts.get('value'))} bars） | "
@@ -56,6 +60,9 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("说明：tie 弧检测先 record（记录项，不设硬门、不影响 verdict）；expected 仅 "
                      "intra-bar tie（同 string 相邻，前音 tieOrigin + 当前音 tieFromPrevious；"
                      "跨小节 tie 不计；gallery 8 条）；旧 staff schema 无 connectors → pending。")
+        lines.append("slur 弧同样 record：expected 来自 truth.slur_ranges 的独立 slur（kind 缺省/"
+                     "slur）；legato_slide/hammer 不冒充独立 slur；没有 slur_ranges 的 truth pending；"
+                     "只比较 truth 覆盖的 bars。")
         lines.append("")
 
     if report.get("until") == "skeleton":

@@ -165,3 +165,35 @@ def test_evaluate_multirest_compressed_truth_not_reported_missing() -> None:
     result = staff.evaluate(truth, staff_dump, skeleton)
     assert not any("missing bars" in item for item in result["failures"]), result["failures"]
 
+
+def test_slur_arcs_use_explicit_truth_ranges() -> None:
+    truth, skeleton, staff_dump = _dump_fixture()
+    truth["slur_ranges"] = [{"bar": 1, "from_beat": 0, "to_beat": 1}]
+    staff_dump["cells"][0]["connectors"] = [
+        {"kind": "slur", "from_head": 0, "to_head": 1}
+    ]
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    slur = result["metrics"]["slur_arcs"]
+    assert slur["status"] == "record"
+    assert slur["observed"] == "pass"
+    assert slur["expected"] == slur["actual"] == 1
+
+
+def test_slur_arcs_pending_when_truth_has_no_slur_ranges() -> None:
+    truth, skeleton, staff_dump = _dump_fixture()
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    assert result["metrics"]["slur_arcs"]["observed"] == "pending"
+
+
+def test_legato_slide_truth_does_not_count_as_independent_slur() -> None:
+    truth, skeleton, staff_dump = _dump_fixture()
+    truth["slur_ranges"] = [{"bar": 1, "from_beat": 0, "to_beat": 1,
+                             "kind": "legato_slide"}]
+    staff_dump["cells"][0]["connectors"] = [
+        {"kind": "slur", "from_head": 0, "to_head": 1}
+    ]
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    slur = result["metrics"]["slur_arcs"]
+    assert slur["expected"] == 0
+    assert slur["actual"] == 1
+    assert slur["observed"] == "fail"
