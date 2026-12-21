@@ -1494,7 +1494,7 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
 |---|---|---|---|---|---|---|
 | `eternal_flame` | 0.9986 | 0 | 129/129 | 12/36 | 0.9245 | slide、rest_glyph、rest_cell_exact（whole rest 漏 8） |
 | `black_shout` | 0.3213 | 516 | 153/162 | 4/13 | 0.4058 | pickup 偏移+末页尺度：note/slide/fab/coverage/rest/crop |
-| `moujiki_natsu`（修正后） | 0.9947 | 0 | 156/156 | 0/0 | 0.9512 | **仅 rest_fabrication=5**；bar62 被 skeleton 误判 multirest（FN 6，F1 仍过） |
+| `moujiki_natsu`（PDF 修正 + M62 修复后） | 1.0 | 0 | 156/156 | 0/0 | 0.9555 | **仅 rest_fabrication=5**（32nd/16th 时值） |
 | `parade_yorushika` | 0.9917 | 0 | 138/138 | 14/24 (F1 .42) | 1.0 | **仅 slide** |
 | `doukoukai` | 0.5445 | 395 | 134/136 | 58/108 | 0.8125 | note/slide/fab/coverage/rest/crop/whole_half |
 | `tenkyuu` | 1.0 | 0 | 213/215 | 8/15 | 0.8 | slide、coverage/crop（skeleton 少 2 格）、rest |
@@ -1511,8 +1511,9 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
    单侧 `outDownwards/outUpwards/intoFromBelow` 与 legato/shift 召回、方向（`seiza` cell130 反向）是主要缺口。
 2. **cell/bar 对齐与分段**：`black_shout`（PDF 未编号 pickup 被 skeleton 当 cell1 + p5 尺度误估）note_f1
    被整体偏移拖到 0.32；忽略 cell 的 aggregate 内容 F1 为 0.92–1.00（aitsura 0.956、yuushinron 0.943、
-   plan_b 0.863）。`doukoukai` bars70–71 未切 barline；skeleton 对 multirest/印号/tuplet 误判（`moujiki` bar62、
-   `aitsura` 46/51、`yuushinron` 多位、`black_shout` 155–158）与尾部截断（tenkyuu/plan_b/go_go）。
+   plan_b 0.863）。`doukoukai` bars70–71 未切 barline；skeleton 对 multirest/印号/tuplet 误判（`aitsura` 46/51、
+   `yuushinron` 多位、`black_shout` 155–158）与尾部截断（tenkyuu/plan_b/go_go）。`moujiki` bar62 的假
+   multirest 已由长横条比例判据修复（见下）。
 3. **rest**：whole-rest 连续空小节漏检（eternal 8、tenkyuu、go_go、plan_b）；`rest_fabrication`（短休止 32nd/16th
    归一化、extra 16th/8th）；`rest_tab_clear`（seiza 11、plan_b 6）是真实 rest 压 TAB evidence。
 4. **多检硬门**：`fabrication=0` 要求严格；`moujiki` 修复后 0；`seiza` 2；其它 noise 与 dead/grace 相关。
@@ -1521,12 +1522,23 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
 6. **合成 GP-render 仅适合作 baseline**：aitsura/yuushinron/plan_b/go_go 的 skeleton 印号/barline/clef 远差；
    不建议把当前 4 个合成单元当正式门槛指标（可后续降级 record-only/dev-only，本次未改，保留诊断价值）。
 
+**2026-12-21 后续修复（skeleton 多小节休止）：** 长横条判据由 `3.5deg` 绝对长度改为
+`0.35 × 本格宽`（`src/skeleton/system/printed/count_bar.cpp::kLongBarMinRatio`；854 格真实 crop
+实测：真条 run_ratio 0.653–0.958、负例最大 0.290、V 首格约 0.42；derivation/owner 见
+`tools/calibration_registry.json`）。复测（当前 exe，`build/tmp/mr_fix_verify/`）：
+`moujiki` bar62 `multi_rest_count` 3→1、恢复读出 `3 0 3 5 5 5`，note_f1 0.9947→**1.0**、
+column order 156/156、仅余 rest_fabrication=5；`black_shout` 3/4、`night_dancer` 5/5、
+`old_man_and_sea` 12/12、`hanabi` 4/4、`da_shi` 1/1 真多小节条保持不变；`yuushinron`
+假条 `(87,0,9)` 消失（仍缺 4 个真条，synthetic baseline）。
+
 ### 8.4 已知限制 / 后续
 
 - `expected/skeleton.json` 新单元均 `layout_pending=true`（pages/systems=null）；未冻结图面布局。
 - `black_shout`：truth/expected 不含 PDF p1 未编号 pickup（GP anacrusis bar1，空、无 rest glyph），skeleton
   却把它当 measure cell1，造成 +1 偏移、skeleton 157 measures < expected cells 162（crop_ok fail）。需在
   “expected 收录 pickup / skeleton 排除 pickup”之间选一；模型化 pickup 或修复 p5 尺度后再评。
+- `moujiki` 的 M62 假 multirest 已修（见 §8.3）；剩余 `rest_fabrication=5` 是 32nd/16th 时值归一化，
+  与 truth/切分无关。
 - `tenkyuu`：tempo 变化只进 structure（beat-level MixTableChange），`load_gp5` 只暴露初始 92，expected 未硬门；
   `seiza` 2/4@108 同理只记录在 truth。
 - 无 `staff_truth` / writers 回写评分；`expected/measure.json` 的 `frozen_at` 沿用 `build_measure_expected`
@@ -1534,5 +1546,7 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
 - 证据/生成脚本（未入库，均在 `build/tmp/bass_import/`）：`tools/build_assess_units.py`、
   `gp_extract_truth.mjs`、`gp_build_structure.py`、`pdf_render.py`、`pdf_layout_scan.py`、`render_gp.mjs`、
   `lead_fix_moujiki_pdf.py`；报告 `gp_truth_report.md`、`layout_report.md`、`gp_render_report.md`、
-  `unit_builder_report.md`、`eval_report.md`（含 moujiki 修正后的 `eval/moujiki_after_fix_report.json`：
-  note_f1 0.9947、fab 0，仅 rest_fabrication=5 fail）。
+  `unit_builder_report.md`、`eval_report.md`（含 moujiki PDF 修正后的 `eval/moujiki_after_fix_report.json`：
+  note_f1 0.9947、fab 0，仅 rest_fabrication=5 fail；M62 修复后的
+  `eval/moujiki_after_ratio_fix_report.json`：note_f1 1.0、fab 0、rest_fabrication=5、deterministic pass）；
+  比例判据实测与验证报告在 `build/tmp/mr_analysis/`、`build/tmp/mr_fix_verify/`。

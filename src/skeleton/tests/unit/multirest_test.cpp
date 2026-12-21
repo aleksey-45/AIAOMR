@@ -149,3 +149,28 @@ TEST_CASE("multirest: 号差本身不能补 count_digit，只有强粗条证据�
     printed::validate_printed_chain(with_bar, has_bar, boxes, system);
     CHECK(with_bar.boxes[0].count_digit == 4);
 }
+
+TEST_CASE("multirest: 宽格上的斜 beam 长 run 不再按绝对长度冒充粗条", "[skeleton][multirest]") {
+    // moujiki M62：beam 斜跨 12 行（0.6deg），每行连续 run≈150px（占 700px 格宽 21%），
+    // 旧的 3.5deg=70px 绝对长度会把它当候选行；按格宽比例 0.35 应直接拒绝。
+    detail::Gray gray = blank_page(900, 260, kPaper);
+    draw_thick_staff(gray, /*thickness=*/3);
+    for (int row = 0; row < 12; ++row) {
+        const int x0 = 180 + row * 4;
+        fill(gray, x0, 146 + row, x0 + 150, 146 + row);
+    }
+    const detail::SystemCore system = make_system();
+    const common::Rect wide_box{70, 90, 700, 110};
+    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds()));
+}
+
+TEST_CASE("multirest: 首格被谱号/调号稀释到 42% 格宽的真粗条仍通过", "[skeleton][multirest]") {
+    // V 首格真多小节条（da_shi M93 约 42% box 宽）：run_ratio=0.44 ≥ 0.35；
+    // 不能因为去掉 3.5deg 绝对下限而整类漏检。
+    detail::Gray gray = blank_page(900, 260, kPaper);
+    draw_thick_staff(gray, /*thickness=*/3);
+    fill(gray, 250, 146, 559, 157); // 310px / 700px = 0.443, 12px = 0.6deg
+    const detail::SystemCore system = make_system();
+    const common::Rect wide_box{70, 90, 700, 110};
+    CHECK(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds()));
+}

@@ -210,7 +210,7 @@
 | `kBarMinThicknessLineMultiple` | double | 3.0 | ratio | — | src/skeleton/system/printed/count_bar.cpp:85 | 小节最小厚度谱线Multiple；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
 | `kBarMinThicknessFloorDeg` | double | 0.15 | deg | — | src/skeleton/system/printed/count_bar.cpp:86 | 小节最小厚度Floor角度；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
 | `kBarMinThicknessCapDeg` | double | 0.5 | deg | — | src/skeleton/system/printed/count_bar.cpp:87 | 小节最小厚度Cap角度；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
-| `kLongBarRunSpacings` | double | 3.5 | deg | — | src/skeleton/system/printed/count_bar.cpp:90 | Long小节连续段Spacings；“长横条”的绝对长度下限（线距倍数）：粗条本身就得有几拍长；用它替代按 box 宽度比， 避免首格被谱号/调号稀释后整类漏检。 |
+| `kLongBarMinRatio` | double | 0.35 | ratio | — | src/skeleton/system/printed/count_bar.cpp:92 | 长横条比例下限：最长连续墨迹 / 本格宽；替代 3.5deg 绝对长度（实测真多小节条 run_ratio 0.653–0.958，假候选行最大 0.290，V 首格真条约 0.42，取 0.35；详见 registry derivation）。 |
 | `kTemplateBlurSigma` | double | 0.8 | — | — | src/skeleton/system/printed/glyph.cpp:28 | 旧 tab/glyphs.py::_BLUR_SIGMA |
 
 ## 附：非判定常量（豁免）

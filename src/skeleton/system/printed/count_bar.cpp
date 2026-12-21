@@ -85,9 +85,11 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     constexpr double kBarMinThicknessLineMultiple = 3.0;
     constexpr double kBarMinThicknessFloorDeg = 0.15;
     constexpr double kBarMinThicknessCapDeg = 0.50;
-    // “长横条”的绝对长度下限（线距倍数）：粗条本身就得有几拍长；用它替代按 box 宽度比，
-    // 避免首格被谱号/调号稀释后整类漏检。
-    constexpr double kLongBarRunSpacings = 3.5;
+    // 长横条按“最长连续墨迹 / 本格宽”的比例判定；不再用 3.5deg 绝对长度（绝对长度在宽格上
+    // 会把斜 beam 的逐行长 run 当成粗条，moujiki M62：beam 0.066×格宽、厚 0.644deg 曾靠
+    // 3.5deg 放行）。实测真多小节条 run_ratio 0.653–0.958、假候选行最大 0.290；V 首格真条
+    // 约 0.42（da_shi M93）→ 取 0.35，上下均留余量。
+    constexpr double kLongBarMinRatio = 0.35;
     const double line_thickness_deg = measured_staff_line_thickness_deg(gray, cut, system, box);
     const double min_thickness = line_thickness_deg > 0.0
                                      ? std::clamp(kBarMinThicknessLineMultiple * line_thickness_deg,
@@ -136,10 +138,10 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         const double coverage = static_cast<double>(info.dark) / width;
         const double run_ratio = static_cast<double>(longest) / width;
         // 系统首格的 box 从系统左缘起算，谱号/调号占掉左边一截，粗条相对整 box 的占比被稀释
-        // （da_shi M93 的 12 小节休止条只占 box 宽 42%）。足够长的横条单独算候选行，厚度/
+        // （da_shi M93 的 12 小节休止条只占 box 宽 42%）。按比例足够长的横条单独算候选行，厚度/
         // 填充率/跨度内的字形墨由下面组级判据把关。
-        info.bar = (coverage >= min_coverage && run_ratio >= min_run) ||
-                   static_cast<double>(longest) >= kLongBarRunSpacings * deg;
+        info.bar =
+            (coverage >= min_coverage && run_ratio >= min_run) || run_ratio >= kLongBarMinRatio;
         rows.push_back(info);
     }
     std::vector<std::pair<int, int>> groups; // 行下标（含）
@@ -197,7 +199,7 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         // 厚实心粗条自带排他性，跨度只要够长即可；窄粗条仍按 box 宽度的比例要求。
         const bool thick_bar = thickness >= kUnambiguousBarThicknessDeg;
         const double span_min =
-            thick_bar ? kLongBarRunSpacings * deg : min_run * static_cast<double>(width);
+            (thick_bar ? kLongBarMinRatio : min_run) * static_cast<double>(width);
         if (span <= 0 || static_cast<double>(span) < span_min) {
             continue;
         }
