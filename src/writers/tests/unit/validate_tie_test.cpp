@@ -1,4 +1,5 @@
 // writers 写层 validate：tie 前驱状态（休止/空拍/dead/跨事件）与跨小节/和弦 tie 回归。
+// tie 链是 assemble::validate_score 的模型不变量；write_gp5 另跑 writers/gp5 格式范围校验。
 #include "catch_amalgamated.hpp"
 
 #include <filesystem>

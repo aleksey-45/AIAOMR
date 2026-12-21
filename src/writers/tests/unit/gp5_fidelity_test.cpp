@@ -135,16 +135,91 @@ TEST_CASE("writers: source_index 顺序校验", "[writers][gp5][error]") {
     CHECK_FALSE(fs::exists(path));
 }
 
-TEST_CASE("writers: 非法头部在编码前返回 E_WRITE 且不落盘", "[writers][gp5][error]") {
+TEST_CASE("writers: GP5 可表示范围非法时编码前返回 E_WRITE 且不落盘", "[writers][gp5][error]") {
+    const fs::path path = output_path("writers_invalid_format.gp5");
+    std::error_code ignored;
+    fs::remove(path, ignored);
+
+    SECTION("string_count 不在 4..7") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.string_count = 3;
+        document.header.tuning = {40, 45, 50};
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(result.error().message == "string_count 必须在 4..7（GP5 调弦只有 7 个槽位）");
+    }
+    SECTION("tuning 长度与 string_count 不一致") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.tuning = {28, 33, 38};
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "tuning 长度与 string_count 不一致");
+    }
+    SECTION("tuning 不严格递增") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.tuning = {28, 33, 33, 43};
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "tuning 必须严格递增（低音弦在前）");
+    }
+    SECTION("tuning MIDI 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.tuning = {28, 33, 38, 140};
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "tuning 的 MIDI 值必须在 0..127");
+    }
+    SECTION("fret_count 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.fret_count = 37;
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "fret_count 必须在 0..36");
+    }
+    SECTION("clef_transpose 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.clef_transpose = 25;
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "clef_transpose 必须在 -24..24");
+    }
+    SECTION("tempo 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.header.tempo = 0; // 合法范围 30..320
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "tempo 必须在 30..320");
+    }
+    SECTION("repeat_close 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.measures[0].repeat_close = 1;
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "measure 1: repeat_close 必须是 -1 或 2..126");
+    }
+    SECTION("repeat_alternative 越界") {
+        assemble::ScoreDocument document = valid_document();
+        document.measures[0].repeat_alternative = 256;
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message == "measure 1: repeat_alternative 必须在 0..255");
+    }
+    CHECK_FALSE(fs::exists(path));
+}
+
+TEST_CASE("writers: 模型错误在前、GP5 格式错误追加在后", "[writers][gp5][error]") {
     assemble::ScoreDocument document = valid_document();
-    document.header.tempo = 0; // 合法范围 30..320
-    const fs::path path = output_path("writers_invalid_header.gp5");
+    document.measures[0].index = 7; // 模型不变量（assemble）
+    document.header.tempo = 0;      // GP5 可表示范围（writers/gp5）
+    const fs::path path = output_path("writers_model_then_format.gp5");
     std::error_code ignored;
     fs::remove(path, ignored);
 
     const auto result = writers::write_gp5(document, path);
     REQUIRE_FALSE(result.ok());
     CHECK(result.error().code == common::ErrorCode::kWriteFailed);
-    CHECK(result.error().message.find("tempo") != std::string::npos);
+    CHECK(result.error().message ==
+          "measure 1: index 应为 1（实际 7），小节顺序不可信; tempo 必须在 30..320");
     CHECK_FALSE(fs::exists(path));
 }

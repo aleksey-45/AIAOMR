@@ -12,6 +12,7 @@
 #endif
 
 #include "gp5/encode.hpp"
+#include "gp5/validate_format.hpp"
 
 namespace aiaomr::writers {
 namespace {
@@ -81,8 +82,13 @@ Result<WriteResult> write_gp5(const assemble::ScoreDocument& document,
                               const std::filesystem::path& output_path,
                               const WriteOptions& options) {
     assemble::ScoreValidation validation = assemble::validate_score(document);
-    if (!validation.errors.empty()) {
-        return common::make_error(ErrorCode::kWriteFailed, join(validation.errors));
+    // 模型不变量（assemble）在前，GP5 可表示范围（writers/gp5）追加在后。
+    std::vector<std::string> errors = std::move(validation.errors);
+    for (std::string& error : detail::validate_gp5_format(document)) {
+        errors.push_back(std::move(error));
+    }
+    if (!errors.empty()) {
+        return common::make_error(ErrorCode::kWriteFailed, join(errors));
     }
     // strict：有损即拒绝，且必须在落盘前判断（不留半成品）。
     if (options.strict && !validation.lossy_reasons.empty()) {

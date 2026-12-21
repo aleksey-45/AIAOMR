@@ -28,37 +28,6 @@ bool valid_duration(DurationValue value) {
     return false;
 }
 
-// 头部字段范围/调弦契约：越界时 GP5 编码器无法给出可信文件。
-void validate_header(const ScoreHeader& header, std::vector<std::string>& errors) {
-    if (header.string_count < 4 || header.string_count > 7) {
-        errors.push_back("string_count 必须在 4..7（GP5 调弦只有 7 个槽位）");
-    }
-    if (static_cast<int>(header.tuning.size()) != header.string_count) {
-        errors.push_back("tuning 长度与 string_count 不一致");
-    }
-    for (std::size_t index = 1; index < header.tuning.size(); ++index) {
-        if (header.tuning[index] <= header.tuning[index - 1]) {
-            errors.push_back("tuning 必须严格递增（低音弦在前）");
-            break;
-        }
-    }
-    for (const int midi : header.tuning) {
-        if (midi < 0 || midi > 127) {
-            errors.push_back("tuning 的 MIDI 值必须在 0..127");
-            break;
-        }
-    }
-    if (header.fret_count < 0 || header.fret_count > 36) {
-        errors.push_back("fret_count 必须在 0..36");
-    }
-    if (header.clef_transpose < -24 || header.clef_transpose > 24) {
-        errors.push_back("clef_transpose 必须在 -24..24");
-    }
-    if (header.tempo < 30 || header.tempo > 320) {
-        errors.push_back("tempo 必须在 30..320");
-    }
-}
-
 // validate 的跨小节状态：来源顺序只增不减；tie 只接紧邻前一拍同弦音。
 struct ValidationState {
     int empty_measures = 0;
@@ -225,14 +194,6 @@ void validate_measure(const Measure& measure, int number, const ScoreHeader& hea
     if (measure.key_fifths < -7 || measure.key_fifths > 7) {
         errors.push_back("measure " + std::to_string(number) + ": key_fifths 越界");
     }
-    if (measure.repeat_close != -1 && (measure.repeat_close < 2 || measure.repeat_close > 126)) {
-        errors.push_back("measure " + std::to_string(number) +
-                         ": repeat_close 必须是 -1 或 2..126");
-    }
-    if (measure.repeat_alternative < 0 || measure.repeat_alternative > 255) {
-        errors.push_back("measure " + std::to_string(number) +
-                         ": repeat_alternative 必须在 0..255");
-    }
     if (measure.beats.empty()) {
         // GP5 允许空小节（truth 里有），但不能静默：warning + lossy code 让人/下游看见。
         ++state.empty_measures;
@@ -297,7 +258,6 @@ ScoreValidation validate_score(const ScoreDocument& document) {
     if (document.measures.size() > 10000U) {
         result.errors.push_back("measures 超过 10000，疑似装配错误");
     }
-    validate_header(document.header, result.errors);
     ValidationState state;
     state.last_fret.fill(-1);
     for (std::size_t measure_index = 0; measure_index < document.measures.size(); ++measure_index) {
