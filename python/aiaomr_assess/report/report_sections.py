@@ -21,8 +21,10 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("| unit | status | heads act/exp | extra | hollow act/exp | "
                      "stems act/exp | beams act/exp | flags act/exp | hooks act/exp | "
                      "tie_arcs act/exp record | slur_arcs act/exp record | "
+                     "legato_slide act/exp gate | shift_slide act/exp gate | "
+                     "single_slides act/exp record | "
                      "crop_heads act/exp record | counts | accidentals | bars |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in staff_units:
             metrics = unit.get("metrics") or {}
             totals_actual = metrics.get("actual_totals") or {}
@@ -34,9 +36,17 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
             counts = metrics.get("counts_mismatch_bars") or {}
             tie_arcs = metrics.get("tie_arcs") or {}
             slur_arcs = metrics.get("slur_arcs") or {}
+            legato = metrics.get("legato_slide_to") or {}
+            shift = metrics.get("shift_slide_to") or {}
+            single = metrics.get("single_slides") or {}
             crop_heads = metrics.get("crop_head_coverage") or {}
             tie_suffix = "pending" if tie_arcs.get("observed") == "pending" else "record"
             slur_suffix = "pending" if slur_arcs.get("observed") == "pending" else "record"
+            legato_suffix = ("pending" if legato.get("observed") == "pending"
+                             else legato.get("status") if legato.get("gate") else "record")
+            shift_suffix = ("pending" if shift.get("observed") == "pending"
+                            else shift.get("status") if shift.get("gate") else "record")
+            single_suffix = ("pending" if single.get("observed") == "pending" else "record")
             lines.append(
                 f"| {unit.get('class')}/{unit.get('id')} | {unit.get('status')} | "
                 f"{_fmt(head.get('actual'))}/{_fmt(head.get('expected'))} | "
@@ -50,6 +60,12 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 f"{tie_suffix} | "
                 f"{_fmt(slur_arcs.get('actual'))}/{_fmt(slur_arcs.get('expected'))} "
                 f"{slur_suffix} | "
+                f"{_fmt(legato.get('actual'))}/{_fmt(legato.get('expected'))} "
+                f"{legato_suffix} | "
+                f"{_fmt(shift.get('actual'))}/{_fmt(shift.get('expected'))} "
+                f"{shift_suffix} | "
+                f"{_fmt(single.get('actual'))}/{_fmt(single.get('expected'))} "
+                f"{single_suffix} | "
                 f"{_fmt(crop_heads.get('actual'))}/{_fmt(crop_heads.get('expected'))} "
                 f"{crop_heads.get('status')} | "
                 f"{counts.get('status')}（{_fmt(counts.get('value'))} bars） | "
@@ -63,6 +79,17 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("slur 弧同样 record：expected 来自 truth.slur_ranges 的独立 slur（kind 缺省/"
                      "slur）；legato_slide/hammer 不冒充独立 slur；没有 slur_ranges 的 truth pending；"
                      "只比较 truth 覆盖的 bars。")
+        lines.append("legato/shift SlideTo 是硬门：truth 有 slide_pairs（或 legacy slur_ranges "
+                     "legato_slide 别名归一化）时，expected 按 bar 计 truth.slide_pairs 的 "
+                     "legato_slide/shift_slide（intra-bar；跨小节 pair 不计），actual 取 staff.json "
+                     "cell.slide_pairs 中 kind 匹配且 from_head/to_head>=0 的条目；act/exp、matched、"
+                     "diff bars 不符计入 failures → unit fail。truth 无 slide_pairs 标注（kletka/"
+                     "gallery/hanabi/old_man）→ pending，不按 expected=0 计；旧 exe schema 无 "
+                     "slide_pairs 字段 → pending（不静默通过）。legato 弧融合后不再进 connectors，"
+                     "所以不会重复算独立 slur/tie。")
+        lines.append("single_slides 仅 record：truth 有 single_slides（v4 truth）时按 bar 计 "
+                     "raw slides 中单侧/同 head 斜线（from_head==to_head 或一侧<0）；已融合 pair "
+                     "的斜线不重复计，不进 failures/verdict。")
         lines.append("")
 
     if report.get("until") == "skeleton":

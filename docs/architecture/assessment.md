@@ -306,13 +306,33 @@ expected = 每小节独立 slur 范围数；actual = `staff.json` cell.connector
 `kind=="slur"` 且两端都在本格的弧数；只比较 truth 覆盖的 bars（范围外不参与）。没有
 `slur_ranges` 的旧 truth 仍记 pending；当前已为 kletka / night_dancer / old_man_and_sea /
 staff_gallery / hanabi 显式补字段（kletka / gallery / hanabi / old_man scope 内为
-`[]`；night bar51 是 `kind:"legato_slide"`，不计入 slur，因此 slur 实际 1/expected 0 作为
-已知 record-only 误报暴露；old_man bar46 在 truth 覆盖外不参与）。slur 弧与 tie 弧一样先记录。
+`[]`；night 原 bar51 `kind:"legato_slide"` 于 2026-12-21 移入 `slide_pairs` 的
+`shift_slide`，`slur_ranges=[]`，slur expected 0；old_man bar46 在 truth 覆盖外不参与）。
+slur 弧与 tie 弧一样先记录。融合后 legato 弧已从 connectors 移除，不会重复计 slur。
+
+**legato/shift SlideTo（2026-12-21，新硬门）**：truth 顶层 `slide_pairs` 标注
+`{bar,from_beat,to_beat,from_string,from_fret,to_string,to_fret,kind:"legato_slide"|"shift_slide"}`
+（0 起 beat；legacy `[[bar,beat],[bar,beat],"legato"]` 归一化为 0 起 beat；旧
+`slur_ranges` 中 `kind:"legato_slide"`/`"shift_slide"` 作为 legacy 别名并入并去重）。
+expected = 每 bar intra-bar pair 数（`from_bar==to_bar`）；actual = `staff.json` schema 6
+cell.slide_pairs 中 kind 匹配且 `from_head/to_head>=0` 的条数。`staff_legato_slide_to` /
+`staff_shift_slide_to` 记录 expected/actual/matched/diff_bars/P/R/F1：truth 有 `slide_pairs`
+（或 legacy 别名）时 gate=true，act/exp、matched 或 diff bars 不符 → failures → unit fail；
+truth 无 slide_pairs 标注（kletka/gallery/hanabi/old_man）→ pending（不按 expected=0）；
+旧 exe 的 staff.json 无 `slide_pairs` → pending（不静默通过）。`single_slides` 仅在 truth 有
+`single_slides`（v4 truth）时记录 raw 单侧/同 head 斜线数，不进 verdict。
+2026-12-21：night truth 的 bar11/bar51 均补 `shift_slide`（同一 `sl.`+直斜线无弧样例；
+原 truth 只标了 bar51）；tenshi 由 GP5 truth + expected/measure 生成
+`truth/staff_symbols_truth.json`（131 bars/829 notes/51 tie-in、4 条 legato slide_pairs
+bars 15/51/59/98、`slur_ranges=[]`）并写入 manifest `staff_truth`（V 语料本地不入库）。
+tenshi 新增 staff truth 暴露的是既有检出缺口（heads 791/829、hollow 7/9、counts
+bars 8/13/53/57/65、tie record 36/37），slide 门 4/4、0/0、0/0 通过；未改 truth 迁就。
 
 GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/measure.json`（GP5 派生）
 的 `note.effect.slides` 与 `NoteType.tie` 的 `tie_in` 统计 expected；actual 只取 staff 检测结果
 （同一 staff dump 的 `cells[].slides` 与 `connectors(kind=tie)`），不从 TAB 兜底借数——否则
-指标测的是 TAB 而不是 staff。跨小节 tie 挂右格，逐格归属会有差；V 的 GP truth 不带 slide，
+指标测的是 TAB 而不是 staff。2026-12-21 起 slide actual 按语义计：融合 `slide_pairs`
+（legato/shift 一条只算一次）+ raw 单侧/同 head 斜线；raw pair 候选不重复计。跨小节 tie 挂右格，逐格归属会有差；V 的 GP truth 不带 slide，
 `slides` 差异只记录、不参与 `observed`。当前只记录 expected/actual/matched 与 diff cells，
 等 staff slide/tie 坐标级校准后再开硬门。没有 `expected/measure.json` 的单元
 （如 P/staff_gallery）继续用 gallery truth 的 `staff_tie_arcs`。
@@ -349,6 +369,7 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
 | staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
 | staff 符头位置容差 | `HEAD_TOLERANCE_PX=4.0` | truth 理想线位 vs 检测符头质心；deg≈30.5 时质心偏移可达 ~3.4px，4px 仍小于最小 staff 间距 13px 的一半（6.5px），不会混淆相邻线/间 |
 | staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
+| staff legato/shift SlideTo | 硬门（truth 有 `slide_pairs` 时） | expected=truth `slide_pairs` 按 bar 的 legato_slide/shift_slide 数；actual=staff.json schema 6 `slide_pairs`；act/exp、matched、diff bars 全等才 pass，否则 failures→unit fail；truth 无标注或旧 schema → pending；`single_slides` 仅记录。2026-12-21 新增 |
 | staff crop head coverage | 记录，不设硬门 | truth 符头（writtenPitch→grid，含谱线外加线音；多谱表按 note.`staff` + 行 clef）完整落在 skeleton cell crop 与该 staff 行裁片内；缺失进 `crop_head_coverage.missing` |
 | writers roundtrip | true | 必须 |
 | writers audit | pitch=0, bar=0 | 必须 |

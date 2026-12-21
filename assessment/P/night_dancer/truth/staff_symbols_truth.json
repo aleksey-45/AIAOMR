@@ -6937,13 +6937,27 @@
    "beats": []
   }
  ],
- "slur_ranges": [
+ "slur_ranges": [],
+ "slide_pairs": [
+  {
+   "bar": 11,
+   "from_beat": 2,
+   "to_beat": 3,
+   "from_string": 1,
+   "from_fret": 3,
+   "to_string": 1,
+   "to_fret": 6,
+   "kind": "shift_slide"
+  },
   {
    "bar": 51,
    "from_beat": 2,
    "to_beat": 3,
-   "kind": "legato_slide",
-   "evidence": "image + TAB: legato slide S1 fret 3->6; connector from_head 0 to 1 is the straight diagonal, not an independent slur"
+   "from_string": 1,
+   "from_fret": 3,
+   "to_string": 1,
+   "to_fret": 6,
+   "kind": "shift_slide"
   }
  ]
 }
