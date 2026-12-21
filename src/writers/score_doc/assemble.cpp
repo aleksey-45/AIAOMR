@@ -15,6 +15,7 @@
 
 #include "rhythm.hpp"
 #include "rhythm_internal.hpp"
+#include "score_meta.hpp"
 
 namespace aiaomr::writers {
 namespace {
@@ -41,23 +42,6 @@ std::optional<std::vector<int>> standard_bass_tuning(int string_count) {
 void add_lossy(LayoutResult& result, std::string code, std::string message) {
     result.warnings.push_back(message);
     result.lossy_reasons.push_back(LossyReason{std::move(code), std::move(message)});
-}
-
-skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
-    skeleton::KeySignature key;
-    key.measure = 1;
-    key.fifths = 0;
-    key.major = true;
-    if (meta.key.has_value()) {
-        key = *meta.key;
-    }
-    for (const skeleton::KeySignature& change : meta.key_changes) {
-        if (change.measure > display_index) {
-            break;
-        }
-        key = change;
-    }
-    return key;
 }
 
 int repeat_times(const skeleton::ScoreMeta& meta, int display_index) {
@@ -137,22 +121,36 @@ Result<std::set<int>> validate_display_order(const std::vector<skeleton::Measure
     return display_indices;
 }
 
-std::map<int, const measure::MeasureData*>
-index_measure_data(const measure::MeasureResult& measures, LayoutResult& result) {
-    std::map<int, const measure::MeasureData*> data_by_index;
-    // 单一 cells 容器：只挑有 TAB 子结果的格子；重复 index 的判定口径与旧 measures 向量一致。
+std::map<int, const measure::MeasureCell*> index_cells(const measure::MeasureResult& measures,
+                                                       LayoutResult& result) {
+    std::map<int, const measure::MeasureCell*> cells_by_index;
+    // 单一 cells 容器：重复 index 的整格取第一份（measure/rests/beats 同一来源），
+    // 后续带 MeasureData 的重复格记 lossy；装配与 rhythm 共用这张表。
     for (const measure::MeasureCell& cell : measures.cells) {
-        if (!cell.measure.has_value()) {
+        const int index = cell.index();
+        if (index <= 0) {
             continue;
         }
-        const measure::MeasureData& data = *cell.measure;
-        if (data_by_index.count(data.index) != 0) {
-            add_lossy(result, "measure_data_duplicate",
-                      "measure " + std::to_string(data.index) +
-                          ": MeasureData 重复，后续忽略（该格读数取第一份）");
+        if (cells_by_index.count(index) != 0) {
+            if (cell.measure.has_value()) {
+                add_lossy(result, "measure_data_duplicate",
+                          "measure " + std::to_string(index) +
+                              ": MeasureData 重复，后续忽略（该格读数取第一份）");
+            }
             continue;
         }
-        data_by_index[data.index] = &data;
+        cells_by_index[index] = &cell;
+    }
+    return cells_by_index;
+}
+
+std::map<int, const measure::MeasureData*>
+measure_data_by_index(const std::map<int, const measure::MeasureCell*>& cells_by_index) {
+    std::map<int, const measure::MeasureData*> data_by_index;
+    for (const auto& [index, cell] : cells_by_index) {
+        if (cell->measure.has_value()) {
+            data_by_index[index] = &*cell->measure;
+        }
     }
     return data_by_index;
 }
@@ -162,7 +160,6 @@ struct BarlinePlan {
     std::map<int, int> repeat_close;
     std::map<int, BarlineStyle> barline_style;
     int final_downgraded{0};
-    int repeat_close_defaulted{0};
 };
 
 // 反复：barline 的 side 表示边界归属；start=格左缘，end=格右缘。
@@ -270,8 +267,50 @@ struct MeasureLoopState {
     int repeat_close_defaulted{0};
 };
 
-// 逐显示格展开小节（含多小节休止占位、反复/结尾/小节线落位与 beats 挂接）；
-// lossy 顺序与旧实现一致：先多小节休止相关，再收尾统计。
+struct MeasureCropInfo {
+    int count{1};
+    int beats{4};
+    int beat_type{4};
+    skeleton::KeySignature key;
+};
+
+// 读取一个显示格的展开参数；warning/lossy 的 push 顺序与旧实现一致。
+MeasureCropInfo prepare_crop(const skeleton::MeasureCrop& crop, const measure::MeasureData* data,
+                             const skeleton::ScoreMeta& meta, LayoutResult& result,
+                             MeasureLoopState& state) {
+    MeasureCropInfo info;
+    info.count = crop.multi_rest_count;
+    if (info.count < 1) {
+        add_lossy(result, "multi_rest_count_invalid",
+                  "measure " + std::to_string(crop.index) + ": multi_rest_count=" +
+                      std::to_string(crop.multi_rest_count) + "，按 1 处理");
+        info.count = 1;
+    }
+    // 与 rhythm 共用有效拍号单源：MeasureData.time 优先 → skeleton meta 传播 → 4/4 默认。
+    const detail::EffectiveTimeSignature time =
+        detail::effective_time_signature(meta, data, crop.index);
+    info.beats = time.beats;
+    info.beat_type = time.beat_type;
+    if (time.defaulted) {
+        if (state.missing_time_measures == 0) {
+            state.first_missing_time = crop.index;
+        }
+        ++state.missing_time_measures;
+    }
+    info.key = detail::effective_key(meta, crop.index);
+    if (info.key.fifths < -7 || info.key.fifths > 7) {
+        result.warnings.push_back("measure " + std::to_string(crop.index) + ": 调号 fifths=" +
+                                  std::to_string(info.key.fifths) + " 超出 -7..7");
+    }
+    if (info.count > 1 && data != nullptr && !data->columns.empty()) {
+        add_lossy(result, "multi_rest_tab_notes_dropped",
+                  "measure " + std::to_string(crop.index) +
+                      ": 多小节休止格里有 TAB 音符，展开后 beats 仍为空");
+    }
+    return info;
+}
+
+// 逐显示格展开小节（含多小节休止占位、反复/结尾/小节线落位与 beats 挂接）。
 void append_measures(const skeleton::SkeletonResult& skeleton,
                      const std::map<int, const measure::MeasureData*>& data_by_index,
                      const detail::RhythmBuild& rhythm, const BarlinePlan& plan,
@@ -280,79 +319,50 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
     const skeleton::ScoreMeta& meta = skeleton.meta;
     result.document.measures.reserve(count_total_measures(skeleton.measures));
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-        int count = crop.multi_rest_count;
-        if (count < 1) {
-            add_lossy(result, "multi_rest_count_invalid",
-                      "measure " + std::to_string(crop.index) +
-                          ": multi_rest_count=" + std::to_string(count) + "，按 1 处理");
-            count = 1;
-        }
         const auto data_it = data_by_index.find(crop.index);
         const measure::MeasureData* data =
             data_it == data_by_index.end() ? nullptr : data_it->second;
+        const MeasureCropInfo info = prepare_crop(crop, data, meta, result, state);
 
-        // 与 rhythm 共用有效拍号单源：MeasureData.time 优先 → skeleton meta 传播 → 4/4 默认。
-        const detail::EffectiveTimeSignature time =
-            detail::effective_time_signature(meta, data, crop.index);
-        const int beats = time.beats;
-        const int beat_type = time.beat_type;
-        if (time.defaulted) {
-            if (state.missing_time_measures == 0) {
-                state.first_missing_time = crop.index;
+        const auto open_it = plan.repeat_open.find(crop.index);
+        const auto close_it = plan.repeat_close.find(crop.index);
+        int repeat_close = -1;
+        if (close_it != plan.repeat_close.end()) {
+            if (close_it->second >= 2) {
+                repeat_close = close_it->second;
+            } else {
+                // 反复结束已检出，但 xN 次数数字读不出：按最常见的 x2 写出并 warning，
+                // 不因一个数字丢掉整个反复结构（用户可后续在 GP 里改次数）。
+                repeat_close = 2;
+                ++state.repeat_close_defaulted;
             }
-            ++state.missing_time_measures;
         }
+        const auto alt_it = alternative.find(crop.index);
+        const auto style_it = plan.barline_style.find(crop.index);
+        const auto rhythm_it = rhythm.beats_by_display.find(crop.index);
 
-        skeleton::KeySignature key = effective_key(meta, crop.index);
-        if (key.fifths < -7 || key.fifths > 7) {
-            result.warnings.push_back("measure " + std::to_string(crop.index) + ": 调号 fifths=" +
-                                      std::to_string(key.fifths) + " 超出 -7..7");
-        }
-
-        if (count > 1 && data != nullptr && !data->columns.empty()) {
-            add_lossy(result, "multi_rest_tab_notes_dropped",
-                      "measure " + std::to_string(crop.index) +
-                          ": 多小节休止格里有 TAB 音符，展开后 beats 仍为空");
-        }
-
-        for (int offset = 0; offset < count; ++offset) {
+        for (int offset = 0; offset < info.count; ++offset) {
             Measure measure;
             measure.index = static_cast<int>(result.document.measures.size()) + 1;
             measure.source_index = crop.index;
-            measure.time_beats = beats;
-            measure.time_beat_type = beat_type;
-            measure.key_fifths = key.fifths;
-            measure.key_major = key.major;
-            if (offset == 0) {
-                const auto open_it = plan.repeat_open.find(crop.index);
-                if (open_it != plan.repeat_open.end()) {
-                    measure.repeat_open = open_it->second;
-                }
+            measure.time_beats = info.beats;
+            measure.time_beat_type = info.beat_type;
+            measure.key_fifths = info.key.fifths;
+            measure.key_major = info.key.major;
+            if (offset == 0 && open_it != plan.repeat_open.end()) {
+                measure.repeat_open = open_it->second;
             }
-            if (offset == count - 1) {
-                const auto close_it = plan.repeat_close.find(crop.index);
+            if (offset == info.count - 1) {
                 if (close_it != plan.repeat_close.end()) {
-                    if (close_it->second >= 2) {
-                        measure.repeat_close = close_it->second;
-                    } else {
-                        // 反复结束已检出，但 xN 次数数字读不出：按最常见的 x2 写出并 warning，
-                        // 不因一个数字丢掉整个反复结构（用户可后续在 GP 里改次数）。
-                        measure.repeat_close = 2;
-                        ++state.repeat_close_defaulted;
-                    }
+                    measure.repeat_close = repeat_close;
                 }
-            }
-            const auto alt_it = alternative.find(crop.index);
-            if (alt_it != alternative.end()) {
-                measure.repeat_alternative = alt_it->second;
-            }
-            if (offset == count - 1) {
-                const auto style_it = plan.barline_style.find(crop.index);
                 if (style_it != plan.barline_style.end()) {
                     measure.barline = style_it->second;
                 }
             }
-            const auto rhythm_it = rhythm.beats_by_display.find(crop.index);
+            if (alt_it != alternative.end()) {
+                measure.repeat_alternative = alt_it->second;
+            }
             if (rhythm_it != rhythm.beats_by_display.end()) {
                 measure.beats = rhythm_it->second;
             }
@@ -419,11 +429,13 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
     const std::set<int>& display_indices = order.value();
 
+    const std::map<int, const measure::MeasureCell*> cells_by_index = index_cells(measures, result);
     const std::map<int, const measure::MeasureData*> data_by_index =
-        index_measure_data(measures, result);
+        measure_data_by_index(cells_by_index);
 
     // 真实节奏：时值/休止优先来自 staff 符号；音高优先 TAB，TAB 缺列时用 staff 音高。
-    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols, header);
+    detail::RhythmBuild rhythm =
+        detail::build_rhythm(skeleton, cells_by_index, staff_symbols, header);
     for (const std::string& warning : rhythm.warnings) {
         result.warnings.push_back(warning);
     }
@@ -444,9 +456,6 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state);
     report_assembly_losses(plan, display_indices, data_by_index, state, result);
 
-    if (result.document.measures.empty()) {
-        return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
-    }
     return result;
 }
 

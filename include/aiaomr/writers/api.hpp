@@ -5,8 +5,8 @@
 // 本期只写 GP5 的一个子集：单轨、4..7 弦（GP5 调弦槽位上限 7）、whole..sixtyFourth
 // 时值 + 附点、休止、弦号/品位、闷音、括号音、滑音、拍号/调号、反复。不写多轨/多声部/
 // 和弦图/歌词/效果器/RSE 细节；GP5 表达不了的装配内容默认降级写出并标 lossy（结构化 code），
-// strict 时由写层拒绝。只有一侧证据（TAB 或 staff）也写出音符：缺时值按默认四分音符、
-// 缺音高用 staff 谱面音高换算弦/品，两种兜底都逐条标 lossy，不静默。
+// strict 时由写层拒绝。只有一侧证据（TAB 或 staff）也写出音符：缺时值按默认四分音符并逐条
+// 标 lossy；缺音高用 staff 谱面音高换算弦/品，只记 warning、不计 lossy。
 //
 // 实现是纯 C++（docs/spec/gp5_format_notes.md）；PyGuitarPro 只作为开发期 oracle
 // 放在测试里，不进产品运行链。
@@ -145,7 +145,7 @@ struct MeasureAlignment {
     int bar_ticks{0};
     int beats_ticks{0};          // 已产出 beat 的 tick 合计
     int events_without_columns{0}; // 有符头无数字：合法，只计数
-    int columns_dropped{0};      // 无符头或落在休止上、未写出的数字
+    int columns_dropped{0};        // 落在休止上、未写出的数字（无符头列按 defaulted 补写）
     std::vector<AlignedColumn> columns;
 };
 

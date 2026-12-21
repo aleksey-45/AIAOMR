@@ -14,6 +14,7 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "rhythm_align.hpp"
+#include "score_meta.hpp"
 #include "staff_pitch.hpp"
 
 namespace aiaomr::writers::detail {
@@ -27,22 +28,6 @@ skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index
         }
     }
     return clef;
-}
-
-skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
-    skeleton::KeySignature key;
-    key.measure = 1;
-    key.fifths = 0;
-    key.major = true;
-    if (meta.key.has_value()) {
-        key = *meta.key;
-    }
-    for (const skeleton::KeySignature& change : meta.key_changes) {
-        if (change.measure > 0 && change.measure <= display_index) {
-            key = change;
-        }
-    }
-    return key;
 }
 
 PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeader& header,
@@ -144,12 +129,9 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     }
     const measure::RestData* rests =
         cell != nullptr && cell->rests.has_value() ? &*cell->rests : nullptr;
-    int unknown_heads = 0;
-    int double_dots = 0;
     const std::vector<RhythmEvent> events =
         symbols == nullptr ? std::vector<RhythmEvent>{}
-                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks,
-                                            &unknown_heads, &double_dots);
+                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks);
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
     if (events.empty() && columns.empty()) {
@@ -166,33 +148,29 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     std::vector<PlacedBeat> placed;
     placed.reserve(events.size() + aligned.unmatched.size());
     std::vector<uint8_t> orphan_written(aligned.unmatched.size(), 0);
-    CellRhythmState state{crop,
-                          columns,
-                          aligned.x,
-                          events,
-                          aligned.columns_of_event,
-                          aligned.unmatched,
-                          pitch_context,
-                          previous_notes,
-                          diagnostic,
-                          placed,
-                          orphan_written};
+    CellRhythmState state{.crop = crop,
+                          .columns = columns,
+                          .column_x = aligned.x,
+                          .events = events,
+                          .columns_of_event = aligned.columns_of_event,
+                          .unmatched_columns = aligned.unmatched,
+                          .pitch_context = pitch_context,
+                          .previous_notes = previous_notes,
+                          .diagnostic = diagnostic,
+                          .placed = placed,
+                          .orphan_written = orphan_written};
     place_event_beats(state, tolerance);
     finalize_cell_rhythm(state, build);
 }
 
 RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
-                         const measure::MeasureResult& measures,
+                         const std::map<int, const measure::MeasureCell*>& cells_by_index,
                          const std::vector<measure::StaffSymbols>& staff_symbols,
                          const ScoreHeader& header) {
     RhythmBuild build;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     for (const measure::StaffSymbols& symbols : staff_symbols) {
         symbols_by_index[symbols.index] = &symbols;
-    }
-    std::map<int, const measure::MeasureCell*> cells_by_index;
-    for (const measure::MeasureCell& cell : measures.cells) {
-        cells_by_index[cell.index()] = &cell;
     }
     // tie 链跨相邻格携带：状态是上一非休止事件的音符；休止/空拍/跳过格会清空。
     std::vector<writers::Note> previous_notes;

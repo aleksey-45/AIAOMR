@@ -68,6 +68,72 @@ std::optional<DurationValue> head_duration(const measure::NoteHead& head,
     }
 }
 
+void append_rest_events(const skeleton::MeasureCrop& crop, const measure::RestData* rests,
+                        int bar_ticks, std::vector<RhythmEvent>& events) {
+    if (rests == nullptr) {
+        return;
+    }
+    for (const measure::StaffRest& rest : rests->rests) {
+        const auto duration = rest_kind_duration(rest.kind);
+        if (!duration.has_value()) {
+            continue;
+        }
+        RhythmEvent event;
+        event.rest = true;
+        // rest.box 已在裁片坐标；x_ratio 只用于 TAB 列对齐，不参与休止定位。
+        event.x = static_cast<double>(crop.box.x) + rest.box.x + rest.box.width / 2.0;
+        if (rest.full_bar) {
+            if (const auto whole = whole_bar_rest(bar_ticks); whole.has_value()) {
+                event.duration = whole->duration;
+                event.dotted = whole->dotted;
+            } else {
+                event.duration = *duration;
+            }
+        } else {
+            event.duration = *duration;
+            event.dotted = rest.dot_count == 1;
+            if (rest.dot_count >= 2) {
+                event.duration_known = false;
+            }
+        }
+        events.push_back(std::move(event));
+    }
+}
+
+// slur 弧按 head 起止；GP5 用 hammer/legato 位从起点连续标到终点前一个事件
+// （读到第一个没有该位的 event 才闭合 slur，见 importgtp-gp5 createSlur）。
+// 必须在事件按 x 排序之后调用：事件下标即时间顺序。
+void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
+                    const std::vector<measure::ConnectorMark>& connectors,
+                    std::vector<RhythmEvent>& events) {
+    std::vector<int> event_of_head(noteheads.size(), -1);
+    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
+        for (const int head : events[event_index].heads) {
+            if (head >= 0 && static_cast<std::size_t>(head) < event_of_head.size()) {
+                event_of_head[static_cast<std::size_t>(head)] = static_cast<int>(event_index);
+            }
+        }
+    }
+    for (const measure::ConnectorMark& connector : connectors) {
+        if (connector.kind != "slur" || connector.from_head < 0 || connector.to_head < 0) {
+            continue;
+        }
+        const std::size_t from = static_cast<std::size_t>(connector.from_head);
+        const std::size_t to = static_cast<std::size_t>(connector.to_head);
+        if (from >= event_of_head.size() || to >= event_of_head.size()) {
+            continue;
+        }
+        const int from_event = event_of_head[from];
+        const int to_event = event_of_head[to];
+        if (from_event < 0 || to_event <= from_event) {
+            continue;
+        }
+        for (int event_index = from_event; event_index < to_event; ++event_index) {
+            events[static_cast<std::size_t>(event_index)].slur = true;
+        }
+    }
+}
+
 } // namespace
 
 EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
@@ -104,16 +170,10 @@ int bar_ticks_for_time(const EffectiveTimeSignature& time) {
     return measure_ticks(kDefaultTimeBeats, kDefaultTimeBeatType);
 }
 
-double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
-    // A4：页面 x 单源在 skeleton（与 review 共用同一组 helper）。
-    return skeleton::tab_page_x(crop, x_ratio);
-}
-
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int bar_ticks,
-                                        int* unknown_heads, int* double_dots) {
+                                        const PitchContext& pitch_context, int bar_ticks) {
     std::vector<RhythmEvent> events;
     std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
@@ -140,7 +200,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         }
         if (!duration.has_value()) {
             event.duration_known = false;
-            ++(*unknown_heads);
         } else {
             event.duration = *duration;
         }
@@ -168,7 +227,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                  event.tie_in_heads.end());
         event.tie_in = !event.tie_in_heads.empty();
         if (dots >= 2) {
-            ++(*double_dots);
             event.duration_known = false;
         } else {
             event.dotted = dots == 1;
@@ -198,74 +256,18 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
             event.duration = DurationValue::kWhole;
         } else {
             event.duration_known = false;
-            ++(*unknown_heads);
         }
         if (head.dot_count >= 2) {
-            ++(*double_dots);
             event.duration_known = false;
         } else {
             event.dotted = head.dot_count == 1;
         }
         events.push_back(std::move(event));
     }
-    if (rests != nullptr) {
-        for (std::size_t index = 0; index < rests->rests.size(); ++index) {
-            const measure::StaffRest& rest = rests->rests[index];
-            const auto duration = rest_kind_duration(rest.kind);
-            if (!duration.has_value()) {
-                continue;
-            }
-            RhythmEvent event;
-            event.rest = true;
-            // rest.box 已在裁片坐标；x_ratio 只用于 TAB 列对齐，不参与休止定位。
-            event.x = static_cast<double>(crop.box.x) + rest.box.x + rest.box.width / 2.0;
-            if (rest.full_bar) {
-                if (const auto whole = whole_bar_rest(bar_ticks); whole.has_value()) {
-                    event.duration = whole->duration;
-                    event.dotted = whole->dotted;
-                } else {
-                    event.duration = *duration;
-                }
-            } else {
-                event.duration = *duration;
-                event.dotted = rest.dot_count == 1;
-                if (rest.dot_count >= 2) {
-                    event.duration_known = false;
-                }
-            }
-            events.push_back(std::move(event));
-        }
-    }
+    append_rest_events(crop, rests, bar_ticks, events);
     std::sort(events.begin(), events.end(),
               [](const RhythmEvent& left, const RhythmEvent& right) { return left.x < right.x; });
-    // slur 弧按 head 起止；GP5 用 hammer/legato 位从起点连续标到终点前一个事件
-    // （读到第一个没有该位的 event 才闭合 slur，见 importgtp-gp5 createSlur）。
-    std::vector<int> event_of_head(symbols.noteheads.size(), -1);
-    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
-        for (const int head : events[event_index].heads) {
-            if (head >= 0 && static_cast<std::size_t>(head) < event_of_head.size()) {
-                event_of_head[static_cast<std::size_t>(head)] = static_cast<int>(event_index);
-            }
-        }
-    }
-    for (const measure::ConnectorMark& connector : symbols.connectors) {
-        if (connector.kind != "slur" || connector.from_head < 0 || connector.to_head < 0) {
-            continue;
-        }
-        const std::size_t from = static_cast<std::size_t>(connector.from_head);
-        const std::size_t to = static_cast<std::size_t>(connector.to_head);
-        if (from >= event_of_head.size() || to >= event_of_head.size()) {
-            continue;
-        }
-        const int from_event = event_of_head[from];
-        const int to_event = event_of_head[to];
-        if (from_event < 0 || to_event <= from_event) {
-            continue;
-        }
-        for (int event_index = from_event; event_index < to_event; ++event_index) {
-            events[static_cast<std::size_t>(event_index)].slur = true;
-        }
-    }
+    annotate_slurs(symbols.noteheads, symbols.connectors, events);
     return events;
 }
 

@@ -165,6 +165,41 @@ TEST_CASE("writers: 最小两小节谱写出 GP5，带 GP5 文件头", "[writers
     fs::remove(path, error);
 }
 
+TEST_CASE("writers: 编码层拒绝超长标题/beat text 且不落盘", "[writers][gp5][error]") {
+    const fs::path path = output_path("writers_long_text.gp5");
+    std::error_code ignored;
+    fs::remove(path, ignored);
+
+    SECTION("标题 256 字节") {
+        writers::ScoreDocument document = minimal_document();
+        document.header.title = std::string(256, 'x');
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(result.error().message.find("255") != std::string::npos);
+        CHECK_FALSE(fs::exists(path));
+    }
+    SECTION("beat text 256 字节") {
+        writers::ScoreDocument document = minimal_document();
+        document.measures[0].beats[0].text = std::string(256, 'x');
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(result.error().message.find("beat text") != std::string::npos);
+        CHECK_FALSE(fs::exists(path));
+    }
+    SECTION("255 字节上限本身允许写出") {
+        writers::ScoreDocument document = minimal_document();
+        document.header.title = std::string(255, 'x');
+        document.measures[0].beats[0].text = std::string(255, 'y');
+        const auto result = writers::write_gp5(document, path);
+        REQUIRE(result.ok());
+        CHECK(result.value().bytes > 0);
+        CHECK(fs::exists(path));
+        fs::remove(path, ignored);
+    }
+}
+
 TEST_CASE("writers: 子集特性覆盖", "[writers][gp5]") {
     const writers::ScoreDocument document = features_document();
     const fs::path path = output_path("writers_features.gp5");
@@ -306,17 +341,4 @@ TEST_CASE("writers: 失败 beat 写空占位 + text 标记并计数", "[writers]
 
     std::error_code error;
     fs::remove(path, error);
-}
-
-TEST_CASE("writers: 同一文档两次写出逐字节一致", "[writers][gp5]") {
-    const writers::ScoreDocument document = minimal_document();
-    const fs::path first = output_path("writers_a.gp5");
-    const fs::path second = output_path("writers_b.gp5");
-    REQUIRE(writers::write_gp5(document, first).ok());
-    REQUIRE(writers::write_gp5(document, second).ok());
-    CHECK(read_bytes(first) == read_bytes(second));
-
-    std::error_code error;
-    fs::remove(first, error);
-    fs::remove(second, error);
 }

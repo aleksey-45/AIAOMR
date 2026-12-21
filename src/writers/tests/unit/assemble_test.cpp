@@ -263,10 +263,26 @@ TEST_CASE("writers assemble: 缺拍号按 4/4 写出并标 lossy", "[writers][as
 TEST_CASE("writers assemble: MeasureData 重复/多余标 lossy", "[writers][assemble][lossy]") {
     SECTION("重复 index 取第一份并标 lossy") {
         skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1)});
-        const auto layout = assemble(skeleton, {1, 1});
+        measure::MeasureResult measures = make_measures({1, 1});
+        measure::TabColumn column;
+        column.x_ratio = 0.10f;
+        measure::TabNote note;
+        note.string = 1;
+        note.fret = 3;
+        column.notes.push_back(note);
+        measures.cells[0].measure->columns.push_back(column);
+        column.notes[0].fret = 7;
+        measures.cells[1].measure->columns.push_back(column);
+        const auto layout =
+            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
         REQUIRE(layout.ok());
         CHECK(has_lossy_code(layout.value(), "measure_data_duplicate"));
-        CHECK(layout.value().document.measures.size() == 1);
+        REQUIRE(layout.value().document.measures.size() == 1);
+        const writers::Measure& measure = layout.value().document.measures[0];
+        REQUIRE(measure.beats.size() == 1);
+        REQUIRE(measure.beats[0].notes.size() == 1);
+        // 重复 index 时 beats 也来自第一份 cell，不再与装配取到不同份。
+        CHECK(measure.beats[0].notes[0].fret == 3);
     }
     SECTION("没有对应显示格的 MeasureData 标 lossy") {
         skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1)});

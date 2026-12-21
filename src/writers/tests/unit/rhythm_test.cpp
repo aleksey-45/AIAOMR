@@ -8,13 +8,11 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "writers.hpp"
-#include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
-namespace detail = aiaomr::writers::detail;
 
 using aiaomr::test_support::has_lossy_code;
 
@@ -254,17 +252,6 @@ TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成�
         symbols[0].dots.push_back(mark);
     }
 
-    int unknown = 0;
-    int doubles = 0;
-    detail::PitchContext pitch_context;
-    const std::vector<detail::RhythmEvent> events = detail::collect_events(
-        make_crop(1), symbols[0], nullptr, pitch_context, 3840, &unknown, &doubles);
-    REQUIRE(events.size() == 1);
-    CHECK_FALSE(events[0].duration_known);
-    CHECK_FALSE(events[0].dotted);
-    CHECK(doubles == 1);
-    CHECK(unknown == 0);
-
     const measure::MeasureResult measures = make_measures(1, {0.10f});
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
@@ -367,4 +354,28 @@ TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][
         }
     }
     CHECK(rest_beats == 0);
+}
+
+TEST_CASE("writers rhythm: 有效调号单源（忽略 measure<=0 的 key_change）", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+    skeleton.meta.clef = skeleton::Clef::kBass;
+    skeleton.meta.key_changes.push_back(skeleton::KeySignature{0, 1, true});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    // 第三线 F3（发声音高 F2=41 → 3 弦 3 品）；若 measure<=0 的升号被应用会变成 F#2 → 4 品。
+    symbols[0].noteheads[0].line_index = 1;
+    symbols[0].noteheads[0].space_index = -1;
+    symbols[0].noteheads[0].position = measure::NoteHeadPosition::kOnLine;
+    writers::WriterMetadata metadata = make_metadata();
+    metadata.tuning = {28, 33, 38, 43};
+    metadata.fret_count = 24;
+    const measure::MeasureResult measures = make_measures(1, {});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, metadata, symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    CHECK(measure.key_fifths == 0);
+    REQUIRE(measure.beats.size() == 1);
+    REQUIRE(measure.beats[0].notes.size() == 1);
+    CHECK(measure.beats[0].notes[0].string == 3);
+    CHECK(measure.beats[0].notes[0].fret == 3);
 }

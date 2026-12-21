@@ -59,6 +59,19 @@ writers::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
     return out;
 }
 
+// tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明连音弧配对/归属有误，
+// 宁可降成普通音并记 lossy，也不写出坏 tie。
+void apply_tab_tie(writers::Note& out, const measure::TabNote& note, CellRhythmState& state) {
+    const auto previous = predecessor_fret(state.previous_notes, note.string);
+    if (!note.mute && previous.has_value() && *previous == note.fret) {
+        out.kind = NoteKind::kTie;
+        out.slides.clear();
+    } else {
+        out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+        ++state.tie_dropped;
+    }
+}
+
 } // namespace
 
 double align_tolerance(double deg) { return 0.75 * deg; }
@@ -135,7 +148,7 @@ ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
     ColumnAlignment aligned;
     aligned.x.reserve(columns.size());
     for (const measure::TabColumn& column : columns) {
-        aligned.x.push_back(tab_column_page_x(crop, column.x_ratio));
+        aligned.x.push_back(skeleton::tab_page_x(crop, column.x_ratio));
     }
     const std::vector<int> column_event = align_columns(events, aligned.x, tolerance);
     aligned.columns_of_event.resize(events.size());
@@ -167,16 +180,7 @@ void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& be
         writers::Note out = to_writer_note(note, false);
         out.slur = event.slur;
         if (tie_targets[slot] != 0) {
-            // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明
-            // 连音弧配对/归属有误，宁可降成普通音并记 lossy，也不写出坏 tie。
-            const auto previous = predecessor_fret(state.previous_notes, note.string);
-            if (!note.mute && previous.has_value() && *previous == note.fret) {
-                out.kind = NoteKind::kTie;
-                out.slides.clear();
-            } else {
-                out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
-                ++state.tie_dropped;
-            }
+            apply_tab_tie(out, note, state);
         }
         beat.notes.push_back(std::move(out));
     }
@@ -205,14 +209,7 @@ void emit_orphan_beat(int column_index, double x, CellRhythmState& state) {
     for (const measure::TabNote& note : column.notes) {
         writers::Note out = to_writer_note(note, false);
         if (note.tied) {
-            const auto previous = predecessor_fret(state.previous_notes, note.string);
-            if (!note.mute && previous.has_value() && *previous == note.fret) {
-                out.kind = NoteKind::kTie;
-                out.slides.clear();
-            } else {
-                out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
-                ++state.tie_dropped;
-            }
+            apply_tab_tie(out, note, state);
         }
         item.beat.notes.push_back(std::move(out));
     }

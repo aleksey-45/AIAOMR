@@ -16,8 +16,6 @@
 
 namespace aiaomr::writers::detail {
 
-double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio);
-
 // 有效拍号：measure 层拍号（MeasureData.time）优先，其次 skeleton meta 传播，缺省 4/4 并标
 // defaulted。assemble 写小节拍号与 rhythm 算 bar_ticks/整小节休止共用同一结果，禁止再读
 // MeasureCrop.time_*（那是 dump/review 视图，不是 measure 层输入契约）。
@@ -126,8 +124,7 @@ int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int bar_ticks,
-                                        int* unknown_heads, int* double_dots);
+                                        const PitchContext& pitch_context, int bar_ticks);
 
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);

@@ -337,7 +337,10 @@ common::Result<void> write_beat_text(ByteWriter& writer, const Beat& beat) {
     return {};
 }
 
-void write_sorted_notes(ByteWriter& writer, const Beat& beat, int string_count) {
+common::Result<void> write_sorted_notes(ByteWriter& writer, const Beat& beat, int string_count) {
+    if (beat.notes.size() > 7) {
+        return common::make_error(common::ErrorCode::kWriteFailed, "beat 音符数超过 7");
+    }
     std::array<const Note*, 7> sorted{};
     std::size_t count = 0;
     for (const Note& note : beat.notes) {
@@ -351,12 +354,10 @@ void write_sorted_notes(ByteWriter& writer, const Beat& beat, int string_count) 
     for (std::size_t index = 0; index < count; ++index) {
         write_note(writer, *sorted[index]);
     }
+    return {};
 }
 
 common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string_count) {
-    if (beat.notes.size() > 7) {
-        return common::make_error(common::ErrorCode::kWriteFailed, "beat 音符数超过 7");
-    }
     const std::uint8_t flags = beat_flags(beat);
     std::uint8_t string_flags = 0;
     for (const Note& note : beat.notes) {
@@ -372,7 +373,9 @@ common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string
         return encoded.error();
     }
     writer.u8(string_flags);
-    write_sorted_notes(writer, beat, string_count);
+    if (auto sorted = write_sorted_notes(writer, beat, string_count); !sorted) {
+        return sorted.error();
+    }
     writer.i16(0);  // GP5 beat display flags
     return {};
 }

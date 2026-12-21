@@ -25,8 +25,9 @@ struct RhythmBuild {
 // 时值优先 staff（符头/符干/梁/符尾/附点/休止），判不出时按四分音符兜底并记 lossy；
 // 音高优先 TAB 数字，TAB 没有该列时用 staff 符头音高（谱号/调号/临时记号）+ 调弦换算弦品。
 // 只有一侧有证据也照写：staff 仅有时值→补音高；TAB 仅有数字→补默认时值。
+// cells_by_index 是显示格 index→MeasureCell 的单一表（assemble 构造，重复 index 已取第一份）。
 RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
-                         const measure::MeasureResult& measures,
+                         const std::map<int, const measure::MeasureCell*>& cells_by_index,
                          const std::vector<measure::StaffSymbols>& staff_symbols,
                          const ScoreHeader& header);
 

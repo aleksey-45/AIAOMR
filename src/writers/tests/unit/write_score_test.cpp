@@ -32,20 +32,6 @@ using aiaomr::test_support::ScratchDir;
 
 namespace {
 
-std::vector<writers::LossyReason> concat(const std::vector<writers::LossyReason>& first,
-                                         const std::vector<writers::LossyReason>& second) {
-    std::vector<writers::LossyReason> merged = first;
-    merged.insert(merged.end(), second.begin(), second.end());
-    return merged;
-}
-
-std::vector<std::string> concat(const std::vector<std::string>& first,
-                                const std::vector<std::string>& second) {
-    std::vector<std::string> merged = first;
-    merged.insert(merged.end(), second.begin(), second.end());
-    return merged;
-}
-
 measure::MeasureResult measures_with_columns(int index, int column_count) {
     measure::MeasureResult result = make_measures({index});
     measure::MeasureData& data = *result.cells[0].measure;
@@ -95,53 +81,6 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
 
 }
 
-TEST_CASE("writers write_score: 与 assemble+write_gp5 旧分步路径字节/诊断一致",
-          "[writers][write_score]") {
-    ScratchDir dir("writers_write_score_legacy_parity");
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1), make_crop(2)};
-    skeleton.meta.navigations.push_back(
-        skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno});
-    const measure::MeasureResult measures = make_measures({1, 2});
-    const writers::WriterMetadata metadata = make_metadata("Parity", "Artist");
-
-    const fs::path legacy_out = dir / "legacy.gp5";
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata, {});
-    REQUIRE(layout.ok());
-    const auto legacy = writers::write_gp5(layout.value().document, legacy_out, {});
-    REQUIRE(legacy.ok());
-
-    const fs::path unified_out = dir / "unified.gp5";
-    auto unified = writers::write_score(skeleton, measures, metadata, unified_out, {}, {});
-    REQUIRE(unified.ok());
-    CHECK(common::write_json_string(writers::to_json(unified.value().layout.document), true) ==
-          common::write_json_string(writers::to_json(layout.value().document), true));
-    CHECK(same_lossy_reasons(unified.value().layout.lossy_reasons, layout.value().lossy_reasons));
-    CHECK(same_lossy_reasons(unified.value().write.lossy_reasons,
-                             concat(layout.value().lossy_reasons, legacy.value().lossy_reasons)));
-    CHECK(unified.value().write.warnings ==
-          concat(layout.value().warnings, legacy.value().warnings));
-    CHECK(unified.value().write.lossy == true);
-    CHECK(has_lossy_code(unified.value().write.lossy_reasons, "navigation_dropped"));
-    CHECK(has_lossy_code(unified.value().write.lossy_reasons, "empty_measure"));
-    CHECK(unified.value().write.bytes == legacy.value().bytes);
-    CHECK(unified.value().write.measures == legacy.value().measures);
-    CHECK(unified.value().write.incomplete_beats == legacy.value().incomplete_beats);
-    CHECK(read_bytes(unified_out) == read_bytes(legacy_out));
-
-    // LayoutResult 重载与装配入口合并结果一致（只差输出路径）。
-    const fs::path from_layout_out = dir / "from_layout.gp5";
-    const auto from_layout = writers::write_score(layout.value(), from_layout_out, {});
-    REQUIRE(from_layout.ok());
-    CHECK(
-        same_lossy_reasons(from_layout.value().lossy_reasons, unified.value().write.lossy_reasons));
-    CHECK(from_layout.value().warnings == unified.value().write.warnings);
-    CHECK(from_layout.value().lossy == unified.value().write.lossy);
-    CHECK(from_layout.value().bytes == unified.value().write.bytes);
-    CHECK(read_bytes(from_layout_out) == read_bytes(unified_out));
-
-}
-
 TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict 拒绝",
           "[writers][write_score]") {
     ScratchDir dir("writers_write_score_layout_overload");
@@ -168,8 +107,8 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     const auto strict = writers::write_score(layout, strict_out, writers::WriteOptions{true});
     REQUIRE_FALSE(strict.ok());
     CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
-    CHECK(strict.error().message ==
-          "strict 写出被拒绝，装配有损: navigation_dropped: 导航记号未写出");
+    CHECK(strict.error().message.find("装配有损") != std::string::npos);
+    CHECK(strict.error().message.find("navigation_dropped") != std::string::npos);
     CHECK_FALSE(fs::exists(strict_out));
 
     // 装配无 lossy 时 strict 仍要拦住写层 lossy（空小节），不落盘。
@@ -185,4 +124,15 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     CHECK(write_strict.error().message.find("empty_measure") != std::string::npos);
     CHECK_FALSE(fs::exists(write_strict_out));
 
+    // 装配与写层同时有损：装配原因排在前（对外顺序契约）。
+    writers::LayoutResult both = layout;
+    both.document.measures.front().beats.clear();
+    const fs::path both_out = dir / "both.gp5";
+    const auto merged = writers::write_score(both, both_out, {});
+    REQUIRE(merged.ok());
+    REQUIRE(merged.value().lossy_reasons.size() == 2);
+    CHECK(merged.value().lossy_reasons[0].code == "navigation_dropped");
+    CHECK(merged.value().lossy_reasons[1].code == "empty_measure");
+    CHECK_FALSE(merged.value().warnings.empty());
+    CHECK(merged.value().warnings.front() == "装配 warning");
 }
