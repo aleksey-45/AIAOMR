@@ -141,7 +141,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   整首的 1 当括号剥掉（da_shi 曾丢 83 个 1，并且 “10/12” 被读成 “0/2”）。P 窄品数 “1”
   （h≈0.77 spacing）本来就在包络外，不受影响。
 - 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不再参与几何判定）；P/V 共用同一套
-  数字块几何与括号包络（常量在 `tab_shapes.cpp`），V 差异只保留软模板/细笔画。
+  数字块几何与括号包络（常量在 `digits/candidates.cpp`），V 差异只保留软模板/细笔画。
 
 ### 3.2 字形归一化（模板匹配前的固定流程）
 
@@ -187,7 +187,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
      `top_bar` 回退**，覆盖率不可判时保持拒收（不猜）。
   不新增阈值、不改 `accept_min`/`margin_min`。其它数字类**不做**额外防混淆（只做 5/6 与 6/8）。
 - **括号带**：统一包络，高 `0.80–1.60 × spacing`、宽 ≤`0.35 × spacing`，并要求无贯穿全高的
-  竖笔（见 §3.1.1；常量在 `tab_shapes.cpp`）。P/V 不按 class 分叉。
+  竖笔（见 §3.1.1；常量在 `digits/candidates.cpp`）。P/V 不按 class 分叉。
 
 ### 3.2.1 16×24 字形模板格式（统一记录/解码，分域匹配）
 
@@ -214,7 +214,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 ### 3.4 V 视频尺度（M3 后只保留成像域差异）
 
 P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）；括号也统一一套包络
-（§3.1.1 / `tab_shapes.cpp`），不再按 class 切换。V 的成像差异只影响分类器模板与局部灰度：
+（§3.1.1 / `digits/candidates.cpp`），不再按 class 切换。V 的成像差异只影响分类器模板与局部灰度：
 
 - **字形模板**：V 不再持有专用模板（原 V 软模板已删除）；与 P 共用 §3.2 的模板（每数字 3 个：
   1 中心 + 2 特殊，候选池含 gallery）。gallery 与 V 同为 GP8 刻印，补上 V 的 0/4/9；V 若出现
@@ -223,7 +223,7 @@ P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）
   （eval_harness `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，
   不回调阈值。
 - 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不参与判定）；括号成像包络常量在
-  `tab_shapes.cpp`。
+  `digits/candidates.cpp`。
 
 ### 3.5 page/truth 冲突登记
 
@@ -956,7 +956,7 @@ constexpr。
 
 - **TAB slide 角度 10–75°**：`MeasureThresholds.tab_slides.min_angle_deg` 20→10（staff `Slides`
   同步）。night bar11/bar51 的 `3—6` 连音滑线实测 ~11°，Hough 只报靠近一端的一小段；
-  `tab_slide_tracking.cpp` 沿斜率窄带（`±kInkTrackHalfWidthDeg`）把线段续到真实墨迹端点
+  `tab_slides.cpp` 沿斜率窄带（`±kInkTrackHalfWidthDeg`）把线段续到真实墨迹端点
   （最大 `kSlideContinuationMaxDeg` 弦距），再重新做数字关联/两侧块检查：两侧都有数字的
   连线不产出单侧 `into/out`（`tab_slide_notes` night 2→0），真单侧斜线（old_man 2/2、
   kletka 0/0）不变。`test_tab_slides.cpp` 锁边界/续接。

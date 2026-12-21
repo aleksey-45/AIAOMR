@@ -2,7 +2,7 @@
 
 // meta 子模块内部共享（非 public）：header 字形候选、分阶段 helper、拍号字形读取。
 // 由 meta.cpp（系统 header 流程）、meta_shared.cpp（候选/起点/谱号/切线）、
-// signature_helpers.cpp（调号链/拍号/调号）、timesig.cpp（拍号事件）共用。
+// signature_helpers.cpp（调号链/拍号/调号）、timesig_events.cpp（拍号事件）共用。
 
 #include <optional>
 #include <utility>

@@ -198,8 +198,8 @@
 |---|---|---|---|---|---|---|
 | `kMinMeasurableStaffSpacingPx` | double | 5.0 | px | — | src/purify/p_flow.cpp:23 | 最小Measurable谱表间距px；P 与 V/S 共用 PurifyOptions 的 staff 间距上下界；P 在页内实测后落到该区间。 |
 | `kGeometryThresholds` | int | [150, 170, 190, 205, 215] | — | — | src/purify/p_flow.cpp:26 | 几何阈值；页内几何的灰度阈值梯；几何失败后的回退估角复用同一组阈值（从高到低：先取墨迹更全的）。 |
-| `kMinLineThicknessPx` | double | 1.0 | px | — | src/purify/page_finalize_internal.hpp:28 | 最小谱线厚度px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
-| `kMinStaffSpacingPx` | double | 8.0 | px | — | src/purify/page_finalize_internal.hpp:29 | 最小谱表间距px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
+| `kMinLineThicknessPx` | double | 1.0 | px | — | src/purify/page_finalize.cpp:57 | 最小谱线厚度px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
+| `kMinStaffSpacingPx` | double | 8.0 | px | — | src/purify/page_finalize.cpp:58 | 最小谱表间距px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
 
 ## 11. 全局/警告
 
@@ -227,7 +227,7 @@
 | kMaxSourceIdLabel | 60 | — | src/purify/evidence/dump.cpp:25 | evidence dump 标签长度上限（输出限制） |
 | kRowLineThickness | 1 | — | src/purify/evidence/dump.cpp:31 | evidence dump 行线宽（输出布局） |
 | kAnalysisMaxSide | 1536 | — | src/purify/mask/ui.cpp:16 | 分析用降采样长边上限（性能限制） |
-| kAnalysisMaxSide | 1024 | — | src/purify/page_finalize_internal.hpp:71 | 分析用降采样长边上限（性能限制） |
+| kAnalysisMaxSide | 1024 | — | src/purify/page_finalize.cpp:100 | 分析用降采样长边上限（性能限制） |
 | kSampleWidth | 384 | — | src/purify/stitch/match.cpp:13 | 拼接匹配采样宽（采样/性能） |
 | kFlatVariance | 1e-6 | — | src/purify/stitch/match.cpp:15 | 数值保护 epsilon（方差≈0 判平） |
 | kMaxRefineRows | 3 | count | src/purify/stitch/match.cpp:16 | 拼接精修半径（搜索范围） |

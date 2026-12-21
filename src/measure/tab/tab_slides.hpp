@@ -46,21 +46,6 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
                                            const std::vector<TabBlock>& blocks, double spacing,
                                            const MeasureThresholds::TabSlides& thresholds);
 
-// TAB 滑音斜线沿墨迹追踪（tab_slide_tracking.cpp）：Hough 在 10–20° 浅斜线上只报出靠近一端
-// 的一小段，沿原斜率窄带把线段补到真实墨迹端点，再做数字关联/两侧块检查。
-// 坐标：TAB 带内像素（y 相对 band_top）；长度单位 spacing（弦距）。
-inline constexpr double kInkTrackHalfWidthDeg = 0.18;
-inline constexpr double kSlideContinuationMaxDeg = 2.5;
-struct TabSlideSegment {
-    int x1{0};
-    int y1{0};
-    int x2{0};
-    int y2{0};
-};
-TabSlideSegment extend_tab_slide_along_ink(const std::vector<std::uint8_t>& ink_mask, int width,
-                                           int height, const TabSlideSegment& segment,
-                                           double spacing, double hough_gap_deg);
-
 // 从 TAB 输入图生成 TAB 带二值 ink 并检测斜线；供 read_measure 在 scan_tab_digits 之后调用。
 // 前置：image 已校验、tab_lines 与 blocks 都来自同一张输入图；spacing>0。
 std::vector<TabSlide> detect_tab_slides(const common::Image& image,

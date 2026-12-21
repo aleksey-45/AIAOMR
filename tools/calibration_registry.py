@@ -1553,6 +1553,47 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "is kept; distinct parallel slides in v4 are side-by-side with zero box overlap."
         ),
     },
+    "cal.ce.measure.tab.digits.candidates.kParenMinHeightDeg": {
+        "owner": "measure.tab.digits",
+        "selection_method": "legacy_paren_geometry_envelope_preserved",
+        "derivation": (
+            "existing TAB glyph shape gate: candidate parentheses must be tall relative to "
+            "TAB string spacing (>=0.80 spacing), regardless of P/V class; this lower bound "
+            "is the old tab_shapes envelope preserved while the file is merged into "
+            "digits/candidates.cpp. No new calibration distribution."
+        ),
+    },
+    "cal.ce.measure.tab.digits.candidates.kParenMaxHeightDeg": {
+        "owner": "measure.tab.digits",
+        "selection_method": "legacy_paren_geometry_envelope_preserved",
+        "derivation": (
+            "existing TAB glyph shape gate: candidate parentheses are limited to <=1.60 "
+            "string spacing tall, and combined with the >=0.80 envelope and narrow width "
+            "to separate parentheses from digits. Existing geometry rationale preserved "
+            "from tab_shapes.cpp; no new calibration distribution."
+        ),
+    },
+    "cal.ce.measure.tab.digits.candidates.kParenMaxWidthDeg": {
+        "owner": "measure.tab.digits",
+        "selection_method": "legacy_paren_geometry_envelope_preserved",
+        "derivation": (
+            "existing TAB glyph shape gate: parentheses are narrow glyphs, width <=0.35 "
+            "string spacing. The source comment notes da_shi video digits can also be "
+            "narrow (w=0.345 spacing, h=0.86 spacing), so width alone is insufficient "
+            "and the column-ink ratio gate below removes the digit stem. Existing "
+            "geometry rationale preserved; no new calibration distribution."
+        ),
+    },
+    "cal.ce.measure.tab.digits.candidates.kParenMaxColumnInkRatio": {
+        "owner": "measure.tab.digits",
+        "selection_method": "legacy_paren_arc_vs_digit_stem_observation",
+        "derivation": (
+            "the source comment records parenthesis arcs having a maximum single-column "
+            "ink height of about 0.75-0.88 of the glyph height, while a digit '1' stem is "
+            "about full height; 0.92 is the preserved separator between those observed "
+            "shapes. Existing geometry rationale preserved; no new calibration distribution."
+        ),
+    },
     "cal.ce.measure.tab.tab_slides.kInkTrackHalfWidthDeg": {
         "owner": "measure.tab.slides",
         "selection_method": "legacy_track_band_preserved_plus_continuation_validation",

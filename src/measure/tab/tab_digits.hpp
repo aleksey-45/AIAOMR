@@ -46,13 +46,6 @@ struct TabScan {
 
 // 扫描一个小节裁片的 TAB 数字块。输入只有小节图与相对弦线（measure 输入契约）；
 // 前置：image 已校验、tab_lines 至少 2 条（0/1 条由调用方按 missing_tab_lines 处理）。
-// 括号 / 闷音 X 的形状候选判据（tab_shapes.cpp）。
-// 括号判据 P/V 共用：高/宽是 TAB 弦距的比例带，另加形状条件“没有贯穿全高的竖笔”——
-// 极窄的品数字 "1"（厚梁/视频字体）同样窄而高，但它是竖笔，不能被当成括号剥掉。
-bool is_paren_shaped(int width, int height, int max_column_ink, double spacing,
-                     const MeasureThresholds& thresholds);
-bool is_mute_candidate(int width, int height, int area, double spacing, double min_area);
-
 TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& tab_lines,
                         const MeasureContext& context, const ReadOptions& options);
 

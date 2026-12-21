@@ -333,18 +333,18 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kBlockAspectMin` | double | 0.2 | ratio | — | src/measure/tab/digits/candidates.cpp:28 | 块长宽比下限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
-| `kBlockAspectMax` | double | 1.6 | ratio | — | src/measure/tab/digits/candidates.cpp:29 | 块长宽比上限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
+| `kBlockAspectMin` | double | 0.2 | ratio | — | src/measure/tab/digits/candidates.cpp:67 | 块长宽比下限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
+| `kBlockAspectMax` | double | 1.6 | ratio | — | src/measure/tab/digits/candidates.cpp:68 | 块长宽比上限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
 | `kMinGraySpan` | int | 8 | luma8 | — | src/measure/tab/tab_digits.hpp:23 | 最小Gray跨度；TAB 弦带二值化所需的最小灰度跨度（max-min）；数字块与滑音斜线检测共用的带准备门槛。 |
 | `kMuteOverDigitMarginMin` | double | 0.1 | score | — | src/measure/tab/tab_glyphs.hpp:28 | MuteOver数字余量下限；X 相对最佳数字的最小领先分：P/V 实测（16 个真 X、4215 个数字分量）X-数字分差 真 X 为 0.192–0.250、数字最高 -0.130；取 0.10 落在间隔内，两侧各留 ≥0.09 余量。 |
-| `kParenMinHeightDeg` | double | 0.8 | deg | — | src/measure/tab/tab_shapes.cpp:11 | Paren最小高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
-| `kParenMaxHeightDeg` | double | 1.6 | deg | — | src/measure/tab/tab_shapes.cpp:12 | Paren最大高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
-| `kParenMaxWidthDeg` | double | 0.35 | deg | — | src/measure/tab/tab_shapes.cpp:13 | Paren最大宽度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
-| `kParenMaxColumnInkRatio` | double | 0.92 | ratio | — | src/measure/tab/tab_shapes.cpp:15 | Paren最大列墨迹比例；括号是弧线，没有贯穿全高的竖笔；品数字 "1" 是竖笔（单列墨迹高度≈全高）。 |
-| `kInkTrackHalfWidthDeg` | double | 0.18 | deg | — | src/measure/tab/tab_slides.hpp:52 | 墨迹Track半宽度角度；沿线段回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。 |
-| `kSlideContinuationMaxDeg` | double | 2.5 | deg | — | src/measure/tab/tab_slides.hpp:53 | 滑音Continuation最大角度；沿斜率追踪截断斜线的最大延伸（弦距）：night 3—6 连音滑线从 Hough 端点续到对侧数字 实测 1.95 弦距；2.5 弦距覆盖且到弦距边界即停。 |
-| `kHoughMinLengthRatio` | double | 0.3 | ratio | — | src/measure/tab/tab_slides.cpp:35 | Hough最小长度比例；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
-| `kMinHoughVotes` | int | 8 | count | — | src/measure/tab/tab_slides.cpp:36 | 最小HoughVotes；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
+| `kParenMinHeightDeg` | double | 0.8 | deg | — | src/measure/tab/digits/candidates.cpp:18 | Paren最小高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
+| `kParenMaxHeightDeg` | double | 1.6 | deg | — | src/measure/tab/digits/candidates.cpp:19 | Paren最大高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
+| `kParenMaxWidthDeg` | double | 0.35 | deg | — | src/measure/tab/digits/candidates.cpp:20 | Paren最大宽度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
+| `kParenMaxColumnInkRatio` | double | 0.92 | ratio | — | src/measure/tab/digits/candidates.cpp:22 | Paren最大列墨迹比例；括号是弧线，没有贯穿全高的竖笔；品数字 "1" 是竖笔（单列墨迹高度≈全高）。 |
+| `kInkTrackHalfWidthDeg` | double | 0.18 | deg | — | src/measure/tab/tab_slides.cpp:33 | 墨迹Track半宽度角度；沿线段回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。 |
+| `kSlideContinuationMaxDeg` | double | 2.5 | deg | — | src/measure/tab/tab_slides.cpp:34 | 滑音Continuation最大角度；沿斜率追踪截断斜线的最大延伸（弦距）：night 3—6 连音滑线从 Hough 端点续到对侧数字 实测 1.95 弦距；2.5 弦距覆盖且到弦距边界即停。 |
+| `kHoughMinLengthRatio` | double | 0.3 | ratio | — | src/measure/tab/tab_slides.cpp:107 | Hough最小长度比例；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
+| `kMinHoughVotes` | int | 8 | count | — | src/measure/tab/tab_slides.cpp:108 | 最小HoughVotes；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
 
 ## 23. 审计（constexpr）
 
@@ -393,5 +393,5 @@
 | kMuteLabel | 10 | — | src/measure/tab/tab_glyphs.hpp:25 | TAB 闷音标签 10（表示格式） |
 | kGlyphCanvasWidth | 16 | — | src/measure/tab/tab_glyphs.hpp:4 | TAB 字形画布 16×24（表示格式） |
 | kGlyphCanvasHeight | 24 | — | src/measure/tab/tab_glyphs.hpp:5 | TAB 字形画布 16×24（表示格式） |
-| kEdgeBandPx | 2 | px | src/measure/tab/tab_slides.cpp:238 | TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差） |
-| kEdgeTouchPx | 2 | px | src/measure/tab/tab_slides.cpp:275 | TAB 滑线 Hough 端点贴边容差 ±2px（端点取整） |
+| kEdgeBandPx | 2 | px | src/measure/tab/tab_slides.cpp:309 | TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差） |
+| kEdgeTouchPx | 2 | px | src/measure/tab/tab_slides.cpp:346 | TAB 滑线 Hough 端点贴边容差 ±2px（端点取整） |

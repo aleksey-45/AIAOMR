@@ -38,6 +38,7 @@ AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recogniti
 
 - C++20；4 空格；行宽 100；`snake_case`/`PascalCase`/`kPascalCase`；`#pragma once`；值语义/const/RAII；`enum class`；不写魔法数字；注释简短写 why；不批量格式化。
 - 分层：禁止 include 其它层内部头；层间只走 API；`cli/` 不放业务；`audit/evidence` 只读；measure 生产代码不出现 `MeasureCrop`；`check_layers --strict-submodules` 守护。
+- 文件行数：每个 `.cpp` 与独立 `.hpp` 必须在 [file_size_tiers.py](tools/file_size_tiers.py) 登记 S/M/L/X（300/500/1000/无上限）；对应 cpp 的 `.hpp` 不计。工作时自觉判断**改档**还是**拆分**：一句话能说清职责、改动集中就改档，职责混装才拆；禁止把实现塞进 `.hpp` 或拆成单调用 helper。
 - Python 3.10+，只用 `.venv\Scripts\python.exe`；ruff/black；PyGuitarPro 仅 dev oracle；评估必须离线 stub（`--provider stub --stub-path ...`），禁止真实网络/密钥。
 - 生成物只写 `build/tmp/` 或 `assessment/review/`；不改 `archive/`、`assessment/V/`、truth/原图；不提交 `out/`、`.venv/`、大文件/大 JSON。Conventional Commits，一次一事；提交前跑相关门禁。
 

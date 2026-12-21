@@ -63,11 +63,6 @@ inline int SystemHeader::max_header_right() const {
     return right;
 }
 
-// V 视频尺度：拍号区域右缘（header 搜索窗内，竖向穿过多条线间空隙的宽墨列）。
-int detect_timesig_region_right(const Gray& gray, double cut, int clef_x, double staff_top,
-                                double staff_bottom, const std::vector<float>& staff_lines,
-                                double window_px, double deg);
-
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
                                   const SkeletonThresholds& thresholds = {});
 

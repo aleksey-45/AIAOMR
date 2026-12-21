@@ -67,7 +67,7 @@
 |---|---|---|---|---|---|---|
 | `api` | 入口编排：逐页/系统计划、marks 映射、time 传播、header 安全裁切编排、dump | `build_skeleton`、`dump` | `PurifiedSet` + `SkeletonOptions` → `SkeletonResult` | split、meta、system、crop、projection、config | 读谱/判音符；整页行检测（purify 交付 systems） | `src/skeleton/api/{build,page,system_plan,finalize,marks,header_cut,row_detect,recover,ui_barline,json}.cpp` |
 | `projection` | A4 投影单源：`MeasureInput`/`MeasureNeighbor`、staff/TAB 页面 x/帧偏移 | `measure_crop_input`、`measure_neighbor`、`staff_frame_offset`、`staff_page_x`、`tab_page_frame`、`tab_page_x` | `MeasureCrop/MeasureRow` → 输入投影/几何 | api 类型 | 读图判定；页面 x 另算 | `src/skeleton/api/{measure_cell_frame,measure_cell_rows}.cpp` |
-| `split` | measure box 切分与边界/尾格证据（不裁改内容） | `find_measure_boxes`（`measure_split_internal.hpp`） | Gray + SystemCore → boxes | internal | 符号/时值判定 | `src/skeleton/measure_split*.{cpp,hpp}` |
+| `split` | measure box 切分与边界/尾格证据（不裁改内容） | `find_measure_boxes`（`internal/system_detect.hpp` 声明，`measure_split.cpp` 实现） | Gray + SystemCore → boxes | internal | 符号/时值判定 | `src/skeleton/measure_split.cpp` |
 | `crop` | header 安全切线、框向墨/加线扩展、装饰裁除 | `safe_header_cut`、`expand_box_to_ink/ledger`、`clip_header` | Gray/box → 裁剪框 | internal | 读谱 | `src/skeleton/crop.cpp` |
 | `meta` | 谱号/调号/拍号检测与传播、measure signature、meta 收口 | `detect_band_header`、`propagate_time_signatures`、measure signatures | 行带 + header → `ScoreMeta` 事件 | internal、system/common | 音符/符号 | `src/skeleton/meta/**` |
 | `system` | 系统预处理；结构 marks（barline/repeat/ending/navigation）；printed 号链 | `detect_structure_marks`、printed chain/count | Gray + SystemCore → marks/printed | internal、system/common | 跨层/读谱 | `src/skeleton/system/**`（`marks/*`、`printed/*`） |

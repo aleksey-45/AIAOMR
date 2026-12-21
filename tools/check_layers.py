@@ -12,7 +12,10 @@
    crop`、指针/引用）并沿 `.`/`->`/`[]`/`rows` 链路检查；越界读取必须登记在
    CONTRACT_EXEMPTIONS，`--verbose` 逐条报出；纯赋值写入局部副本不算读取。
 3) 公共头预算：`include/aiaomr/*/api.hpp` 非空行数 ≤ PUBLIC_HEADER_BUDGETS。
-4) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；白名单为空。
+4) 单文件行数：每个 src/**/*.cpp 与独立 src/**/*.hpp 必须且只能登记在
+   file_size_tiers.FILE_TIERS 的 S/M/L/X 档之一（上限 300/500/1000/无上限）；
+   未登记、重复、失效登记均失败。对应 cpp 的 .hpp（同目录 X.hpp 或 X_internal.hpp
+   存在 X.cpp）不单独登记、不单独计行。
 5) 目录结构：非 tests 目录平铺源文件 ≤15、禁止单文件空壳子域；Python 根目录模块 ≤15。
 6) 二级模块边界（A12，measure 试点；契约见 docs/architecture/module_contracts.md）：
    - measure 内部 include 按二级模块白名单（MEASURE_SUBMODULE_ALLOWED，目标 DAG）检查；
@@ -39,8 +42,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from file_size_tiers import FILE_TIERS, TIER_LIMITS
+
 ROOT = Path(__file__).resolve().parents[1]
-MAX_LINES = 500
 MAX_FLAT_SOURCES = 15
 MAX_FLAT_PY_MODULES = 15
 
@@ -54,9 +58,6 @@ ALLOWED_LAYER_INCLUDES: dict[str, set[str]] = {
     "writers": {"common", "measure", "skeleton", "writers"},
     "cli": {"common", "recognition", "purify", "skeleton", "measure", "writers"},
 }
-
-# 行数上限白名单：清理完成后必须为空；不允许新增条目。
-LINE_EXEMPTIONS: set[str] = set()
 
 # measure 允许读取的 MeasureCrop 字段（见 include/aiaomr/skeleton/api.hpp 契约注释）。
 # 白名单而非黑名单：新增页面/全局字段读取必须显式登记，否则检查失败。
@@ -622,13 +623,57 @@ def analyze_measure_contract(
 # ---- 行数、目录结构与 Python 包 ----
 
 
-def check_line_limit(path: Path, root: Path = ROOT) -> list[str]:
-    rel = _rel(path, root)
-    if rel in LINE_EXEMPTIONS:
+def _header_companion_cpp(path: Path) -> Path | None:
+    stem = path.with_suffix("")
+    candidates = [stem]
+    if stem.name.endswith("_internal"):
+        candidates.append(stem.with_name(stem.name[: -len("_internal")]))
+    for candidate in candidates:
+        cpp = candidate.with_suffix(".cpp")
+        if cpp.is_file():
+            return cpp
+    return None
+
+
+def _line_tier_registrations(
+    root: Path = ROOT,
+) -> tuple[dict[str, str], set[str], list[str]]:
+    registered: dict[str, str] = {}
+    errors: list[str] = []
+    for tier, paths in FILE_TIERS.items():
+        if tier not in TIER_LIMITS:
+            errors.append(f"file_size_tiers.FILE_TIERS: 未定义的档位 {tier!r}（只允许 S/M/L/X）")
+            continue
+        for rel in paths:
+            if rel in registered:
+                errors.append(f"{rel}: 行数档重复登记（{registered[rel]} 与 {tier}）")
+                continue
+            registered[rel] = tier
+    src_root = root / "src"
+    considered = (
+        {_rel(path, root) for path in src_root.rglob("*.cpp") if path.is_file()}
+        if src_root.is_dir()
+        else set()
+    )
+    if src_root.is_dir():
+        for path in src_root.rglob("*.hpp"):
+            if path.is_file() and _header_companion_cpp(path) is None:
+                considered.add(_rel(path, root))
+    for rel in sorted(considered - registered.keys()):
+        errors.append(f"{rel}: 未登记行数档（必须登记为 S/M/L/X 之一）")
+    for rel in sorted(registered.keys() - considered):
+        errors.append(f"{rel}: 行数档登记了不存在或已被归为配套头的 src 文件")
+    return registered, considered, errors
+
+
+def check_line_limit(path: Path, tier: str, root: Path = ROOT) -> list[str]:
+    limit = TIER_LIMITS[tier]
+    if limit is None:
         return []
+    rel = _rel(path, root)
     lines = len(_read_text(path).splitlines())
-    if lines > MAX_LINES:
-        return [f"{rel}: {lines} 行 > 上限 {MAX_LINES}（请拆分模块；白名单只放 M2 遗留）"]
+    if lines > limit:
+        return [f"{rel}: {lines} 行 > 已登记 {tier} 档上限 {limit}（请拆分/合并或评审后改档）"]
     return []
 
 
@@ -704,6 +749,8 @@ def collect_checks(
     report.submodule_edge_count = sub_scan.edge_count
 
     hit_exemptions: set[tuple[str, str]] = set()
+    registered_tiers, tier_files, tier_errors = _line_tier_registrations(root)
+    report.errors.extend(tier_errors)
     src_root = root / "src"
     if src_root.is_dir():
         for path in sorted(src_root.rglob("*")):
@@ -713,7 +760,11 @@ def collect_checks(
             if layer is None:
                 continue
             report.source_count += 1
-            report.errors.extend(check_line_limit(path, root))
+            rel = _rel(path, root)
+            if rel in tier_files:
+                tier = registered_tiers.get(rel)
+                if tier is not None:
+                    report.errors.extend(check_line_limit(path, tier, root))
             # 测试可以用上游层 public API 构造真实输入，测的是被测层契约。
             if not _in_tests(path, root):
                 report.errors.extend(check_includes(path, layer, root))

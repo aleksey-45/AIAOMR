@@ -143,15 +143,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const PitchContext& pitch_context, int bar_ticks,
                                         int* slide_unmapped = nullptr);
 
-// staff 事件上的连音记号标注（rhythm_marks.cpp）：必须在事件按 x 排序后调用。
-void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
-                    const std::vector<measure::ConnectorMark>& connectors,
-                    std::vector<RhythmEvent>& events);
-// pair slide 起点/目标挂到起点事件；目标缺失/倒序仍挂在起点上，由 apply_pair_slides 记 drop。
-void annotate_pair_slides(const std::vector<measure::NoteHead>& noteheads,
-                          const std::vector<measure::StaffSlidePair>& slide_pairs,
-                          std::vector<RhythmEvent>& events, int* slide_unmapped = nullptr);
-
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);
 
