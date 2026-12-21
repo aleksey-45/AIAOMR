@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "../../internal/image_ops.hpp"
@@ -24,6 +25,8 @@ constexpr int kRowDupClippedPhasePx = 3;
 // C3-noise 行样本平滑核半宽（5×5 盒式）：噪声方差压到 1/25，仍为固定 px 核、未随 deg/scale
 // 推导；PX-1 记 legacy_fixed_kernel（见 PX-1 清单），待按线距/尺度迁移。
 constexpr int kRowNoiseSmoothHalfSpanPx = 2;
+// 行匹配/号行 NCC 的列采样上限（行比较只压列、保留原始行数）。
+constexpr int kRowSampleCols = 160;
 
 // 行比较只取页面中部：视频截图/扫描页左右边缘常有页框、滚动条、水印等 UI 边条，
 // 它们不是谱面内容，且在不同帧/裁切/旋转后的宽度与位置会变化，会把整行 NCC 拉低
@@ -79,6 +82,36 @@ GrayImage smooth_row_sample(const GrayImage& sample) {
         }
     }
     return out;
+}
+
+// 行匹配输入：160 列原始样本（线行判定/号行 NCC）+ 160 列平滑样本（内容 NCC 取值）。
+BandRowSample make_row_sample(const GrayImage& sample, int first_line) {
+    BandRowSample out;
+    out.raw = column_sample(sample, kRowSampleCols);
+    out.smooth = column_sample(smooth_row_sample(sample), kRowSampleCols);
+    out.first_line = first_line;
+    return out;
+}
+
+// 号行 NCC 只用原始样本：不要为它平滑。
+BandRowSample make_row_raw_sample(const GrayImage& sample, int first_line) {
+    BandRowSample out;
+    out.raw = column_sample(sample, kRowSampleCols);
+    out.first_line = first_line;
+    return out;
+}
+
+// 按 (frame, band) 取/建行匹配输入：同一带只算一次，build/dedupe 共用。
+const BandRowSample& row_match_input(const FrameBands& frame, std::size_t band) {
+    if (frame.row_match_inputs.size() != frame.bands.size()) {
+        frame.row_match_inputs.resize(frame.bands.size());
+    }
+    std::optional<BandRowSample>& slot = frame.row_match_inputs[band];
+    if (!slot) {
+        slot = make_row_sample(frame.samples[band],
+                               frame.bands[band].first_line - frame.sample_offsets.at(band));
+    }
+    return *slot;
 }
 
 double median_line_spacing(const std::vector<int>& centers) {
@@ -227,24 +260,19 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
 // - 搜索小范围行偏移：两帧的 first_line 都是检测值，常差 1–3px；像素级 NCC 对细音符线
 //   极敏感，差 1px 就能把同一条系统压到 0.2。只搜小范围，避免靠“错一行”对上别的系统。
 namespace {
-double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upper_band,
-                            const GrayImage& lower_sample, const SystemBand& lower_band,
+double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& lower,
                             int min_segments) {
-    constexpr int kRowSampleCols = 160;
     constexpr int kSegmentRows = 24;
     constexpr int kMaxRowShift = 6;
-    if (upper_sample.empty() || lower_sample.empty()) {
+    if (upper.raw.empty() || lower.raw.empty() || upper.smooth.empty() || lower.smooth.empty()) {
         return -1.0;
     }
-    const GrayImage raw_a = column_sample(upper_sample, kRowSampleCols);
-    const GrayImage raw_b = column_sample(lower_sample, kRowSampleCols);
-    if (raw_a.empty() || raw_b.empty()) {
-        return -1.0;
-    }
-    const GrayImage a = column_sample(smooth_row_sample(upper_sample), kRowSampleCols);
-    const GrayImage b = column_sample(smooth_row_sample(lower_sample), kRowSampleCols);
-    const int base_upper = std::clamp(upper_band.first_line - upper_band.y0, 0, a.height - 1);
-    const int base_lower = std::clamp(lower_band.first_line - lower_band.y0, 0, b.height - 1);
+    const GrayImage& raw_a = upper.raw;
+    const GrayImage& raw_b = lower.raw;
+    const GrayImage& a = upper.smooth;
+    const GrayImage& b = lower.smooth;
+    const int base_upper = std::clamp(upper.first_line, 0, a.height - 1);
+    const int base_lower = std::clamp(lower.first_line, 0, b.height - 1);
     const int sampled_cols = std::min(a.width, b.width);
     const int edge_cols = row_compare_edge_cols(sampled_cols);
     const int cols = sampled_cols - 2 * edge_cols;
@@ -295,33 +323,34 @@ double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upp
 
 double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
                        const GrayImage& lower_sample, const SystemBand& lower_band) {
-    return row_content_ncc_impl(upper_sample, upper_band, lower_sample, lower_band, 3);
+    return row_content_ncc_impl(
+        make_row_sample(upper_sample, upper_band.first_line - upper_band.y0),
+        make_row_sample(lower_sample, lower_band.first_line - lower_band.y0), 3);
 }
 
-double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
-                      bool upper_has_number_row, const GrayImage& lower_sample,
-                      const SystemBand& lower_band, bool lower_has_number_row) {
+namespace {
+double row_number_ncc_impl(const BandRowSample& upper, bool upper_has_number_row,
+                           const BandRowSample& lower, bool lower_has_number_row) {
     constexpr int kNumberStripRows = 36;
     // 号行被帧顶切掉的一侧不能当“号行”比（由调用方标记；合并行的号行来自上帧，是完整的）。
     if (!upper_has_number_row || !lower_has_number_row) {
         return -2.0;
     }
-    const int upper_strip = std::min(upper_band.first_line - upper_band.y0, kNumberStripRows);
-    const int lower_strip = std::min(lower_band.first_line - lower_band.y0, kNumberStripRows);
+    const int upper_strip = std::min(upper.first_line, kNumberStripRows);
+    const int lower_strip = std::min(lower.first_line, kNumberStripRows);
     if (upper_strip < 8 || lower_strip < 8) {
         return -2.0;
     }
     // 号行以 first_line 为基准对齐：两侧样本首行（含检测余量）不同，从样本顶起比会
     // 把公共号行削短到 <8 行，正确偏移直接落进搜索窗之外。
-    const int strip_rows =
-        std::min({upper_strip, lower_strip, upper_sample.height, lower_sample.height});
+    const int strip_rows = std::min({upper_strip, lower_strip, upper.raw.height, lower.raw.height});
     if (strip_rows < 8) {
         return -2.0;
     }
     const int upper_base = upper_strip - strip_rows;
     const int lower_base = lower_strip - strip_rows;
-    const GrayImage a = column_sample(upper_sample, 160);
-    const GrayImage b = column_sample(lower_sample, 160);
+    const GrayImage& a = upper.raw;
+    const GrayImage& b = lower.raw;
     if (a.empty() || b.empty()) {
         return -2.0;
     }
@@ -396,6 +425,21 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
     return best;
 }
 
+} // namespace
+
+double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
+                      bool upper_has_number_row, const GrayImage& lower_sample,
+                      const SystemBand& lower_band, bool lower_has_number_row) {
+    if (!upper_has_number_row || !lower_has_number_row) {
+        return -2.0;
+    }
+    return row_number_ncc_impl(
+        make_row_raw_sample(upper_sample, upper_band.first_line - upper_band.y0),
+        upper_has_number_row,
+        make_row_raw_sample(lower_sample, lower_band.first_line - lower_band.y0),
+        lower_has_number_row);
+}
+
 bool row_structure_compatible(const SystemBand& a, const SystemBand& b) {
     if (a.staff_lines != b.staff_lines || std::abs(a.tab_lines - b.tab_lines) > 1) {
         return false;
@@ -415,10 +459,11 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b) {
     return ratio >= kRowDupMinHeightRatio && ratio <= kRowDupMaxHeightRatio;
 }
 
-RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_sample_top,
-                         const GrayImage& b_sample, const SystemBand& b, int b_sample_top,
-                         bool allow_staff_line_gap) {
+RowMatch match_row_bands(const FrameBands& upper, std::size_t upper_band, const FrameBands& lower,
+                         std::size_t lower_band, bool allow_staff_line_gap) {
     RowMatch match;
+    const SystemBand& a = upper.bands[upper_band];
+    const SystemBand& b = lower.bands[lower_band];
     // 帧底/帧顶切残的副本只缺一侧块（staff 或 TAB），与完整副本仍属同一系统；
     // 结构判定放行这种“一侧完整”的配对，内容 NCC 只比公共的 staff 行，足以排除不同行。
     // TAB 也可能只被切掉一半（4 根里剩 2 根），此时 tab_lines 差 >1，不能靠行结构判等；
@@ -442,22 +487,16 @@ RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_s
     }
     match.structure = true;
     match.staff_line_gap = staff_line_gap;
-    // band 坐标是帧坐标，样本首行从 sample_top 开始；行内容/号行 NCC 都要用样本内偏移。
-    SystemBand a_local = a;
-    a_local.y0 = 0;
-    a_local.y1 = a_sample.height;
-    a_local.first_line = a.first_line - a_sample_top;
-    SystemBand b_local = b;
-    b_local.y0 = 0;
-    b_local.y1 = b_sample.height;
-    b_local.first_line = b.first_line - b_sample_top;
+    // 行匹配缓存：160 列原始/平滑样本与样本内 first_line 每带只建一次，不再复制 band 造
+    // 局部坐标视图。
+    const BandRowSample& a_row = row_match_input(upper, upper_band);
+    const BandRowSample& b_row = row_match_input(lower, lower_band);
     const int min_segments = (same_staff_clipped || staff_line_gap) ? 2 : 3;
-    match.content = row_content_ncc_impl(a_sample, a_local, b_sample, b_local, min_segments);
+    match.content = row_content_ncc_impl(a_row, b_row, min_segments);
     const auto has_number_row = [](const SystemBand& band) {
         return band.y0 > row_top_glue_px(band.y1 - band.y0);
     };
-    match.number =
-        row_number_ncc(a_sample, a_local, has_number_row(a), b_sample, b_local, has_number_row(b));
+    match.number = row_number_ncc_impl(a_row, has_number_row(a), b_row, has_number_row(b));
     if (staff_line_gap) {
         match.matched =
             match.number >= kRowDupClippedNumberNcc && match.content >= kRowDupClippedContentNcc;

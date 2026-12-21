@@ -34,15 +34,22 @@ PreparedFrames prepare_frames(std::span<const common::Image> frames, const Purif
             ++prepared.dropped_frames;
             continue;
         }
-        auto rgb = normalize_color(frames[index]);
-        if (!rgb) {
-            add_warning(warnings, "frame_invalid",
-                        "frame " + std::to_string(index) + " skipped: " + rgb.error().message,
-                        std::nullopt);
-            ++prepared.dropped_frames;
-            continue;
+        // 3 通道已满足 normalize_color 的输出格式（它只做整帧拷贝）：直接交给 downscale_rgb，
+        // 未降采样时只拷贝一次；灰度输入才先归一为 RGB（降采样的灰度分支输出 1 通道）。
+        common::Image frame;
+        if (frames[index].channels == 3) {
+            frame = downscale_rgb(frames[index], max_side);
+        } else {
+            auto rgb = normalize_color(frames[index]);
+            if (!rgb) {
+                add_warning(warnings, "frame_invalid",
+                            "frame " + std::to_string(index) + " skipped: " + rgb.error().message,
+                            std::nullopt);
+                ++prepared.dropped_frames;
+                continue;
+            }
+            frame = downscale_rgb(rgb.value(), max_side);
         }
-        common::Image frame = downscale_rgb(rgb.value(), max_side);
         if (options.enable_denoise && !options.system_stitch) {
             median_denoise(frame);
         }

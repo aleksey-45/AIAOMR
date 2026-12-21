@@ -1,6 +1,6 @@
 # purify 性能优化 + 无用测试清理计划（2026-12-21）
 
-状态：P1 已执行（2026-12-22，改用 `cv::resize`）；P2 起待执行。范围：`src/purify/**`、`include/aiaomr/purify/**`
+状态：P1–P4 与无用测试清理已执行（2026-12-22）；P5 条件项未触发（目标已达成）。范围：`src/purify/**`、`include/aiaomr/purify/**`
 （预期不改公开 API），以及下列测试清理。
 当前工作区有并行改动（measure/writers 等），本计划不碰、不回滚这些文件；每次提交只带本计划的改动。
 
@@ -136,3 +136,34 @@
 - 验证：C++ 8 套测试 250 cases / 14,237 assertions、pytest 77 passed、health 7/7 通过；
   `calibration_registry` 因源码行号移动用 `tools/calibration_registry.py --build` 重建。
   未做逐像素差异清单（行为变化已获批，像素级 A/B 留待 P2 前重新冻结基线）。
+
+## P2–P4 与测试清理结果（2026-12-22）
+
+- **P2（stitch 缓存，+121/−72，净 +49）**：`FrameBands` 增加 per-band 惰性派生缓存
+  （160 列 raw/smooth 样本、`first_line`、`band_completeness`）；`build/dedupe/overlap` 共用，
+  `match_row_bands` 不再每次 `smooth_row_sample + column_sample`，删除 `SystemBand` 整对象拷贝；
+  阈值/13 个偏移/NCC/tie-break 未改。`seam_dedupe.cpp` 515 行，`file_size_tiers` M→L。
+- **P3（逐帧清理，+145/−51，净 +60）**：`detect_ui_mask` 三遍合并为一遍行主序；
+  `whiten_masked` 改就地、`wipe_tint_overlays` 非噪声分支只回访候选像素；`ui_trim` 使用
+  move 和整宽纵向就地裁剪，去掉多次 image/mask 整帧分配；3 通道输入跳过 `normalize_color`
+  的纯拷贝。阈值/裁剪顺序/警告顺序不变。
+- **P4（P 扫描，+145/−51，净 +94）**：`row_dark_counts`/`accumulate_band_ink` 改行指针+整数 cut；
+  `adaptive_layout_cut` 直方图 8 路分桶计数；`estimate_from_gray` 按列批量累加投影；
+  `find_content_box` 复用上下/左右投影；P 几何测量灰度只转一次并复用、融合 line 行的
+  两次扫描、未缩放分支 move 省整页 RGB 拷贝。阈值/多阈值顺序/半尺寸重试/角度网格未改。
+- **A/B**：对比 P1 后冻结的 `p1_baseline_dump` 与 `p234_after_dump`（11 单元、`--until staff --dump
+  --dump-level json`，各 137 个文件）：**126 个文件 SHA-256 完全一致**；其余 11 个是
+  `dump/purify/report.json`，去掉 `duration_ms` 后字段完全相等。含 `staff.json`/`systems.json`/
+  `skeleton.json` 等全部一致。
+- **性能（purify-only，单次，11 单元合计）**：P1 后 18,728 → **8,620 ms（−54.0%）**；
+  P/kletka 389→246、night_dancer 966→686、old_man_and_sea 217→158、parade 40→28、
+  slur_stress 251→170、staff_gallery 684→537；V/da_shi 5107→1816、hanabi 897→450、
+  stay_with_me 3785→1685、tenshi 3858→1616、yuai 2535→1228 ms。
+  全链路 10 个成功单元 total 合计 29,785（P1 前）→ **21,824 ms**；10 个成功单元 GP5 大小不变。
+- **测试清理（−145 行）**：按计划删除 6 处高置信候选：recognition dump 确定性 CASE、
+  cli config_schema 53 键表驱动 CASE 及独用 helper、python `test_measure_expected.py` 整文件、
+  purify 默认值/empty_set 断言、restack 重复序列化确定性断言、recognition serialize 默认常量断言。
+  无新增测试、无无关重构。C++ 现 **248 cases / 14,067 assertions**（−2 cases/170 assertions）、
+  pytest **76 passed**；health **7/7**；health 报告与 registry 已按提示重建；
+  `AGENTS.md` 计数同步为 248/14,067/76。P2–P4 生产净 **+203 行**；测试净 **−145 行**。
+- P5 条件项：P2–P4 后 purify 合计已降 54%，无需跨帧并行（未实现）。

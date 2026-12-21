@@ -43,14 +43,19 @@ void accumulate_band_ink(SystemBand& band, const GrayImage& gray) {
     const int height = band.y1 - band.y0;
     const int top_strip = std::max(8, height / 4);
     const int bottom_strip = std::max(8, height / 8);
+    // 整数像素 (double)v < kDarkThreshold 等价于 v < ceil(kDarkThreshold)；按行指针
+    // 顺序扫描，省掉每像素 GrayImage::at 的 y*width 下标重算。
+    const int dark_cut = static_cast<int>(std::ceil(kDarkThreshold));
     for (int y = band.y0; y < std::min(band.y1, band.y0 + top_strip); ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
         for (int x = 0; x < gray.width; ++x) {
-            band.top_ink += gray.at(x, y) < kDarkThreshold ? 1 : 0;
+            band.top_ink += row[x] < dark_cut ? 1 : 0;
         }
     }
     for (int y = std::max(band.y0, band.y1 - bottom_strip); y < band.y1; ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
         for (int x = 0; x < gray.width; ++x) {
-            band.bottom_ink += gray.at(x, y) < kDarkThreshold ? 1 : 0;
+            band.bottom_ink += row[x] < dark_cut ? 1 : 0;
         }
     }
 }

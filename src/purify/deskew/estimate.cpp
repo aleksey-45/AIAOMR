@@ -30,28 +30,43 @@ double estimate_from_gray(const GrayImage& gray, int threshold, double limit) {
         return 0.0;
     }
     const double area = static_cast<double>(gray.width) * static_cast<double>(gray.height);
-    std::vector<int> xs;
-    std::vector<int> ys;
+    // 按列归组墨迹：每个角度对同一列的全部墨点施加同一个 shift，按列连续遍历省掉
+    // 每像素一次 shifts[x] 查表；累进累加器的桶集合与逐墨点写法完全相同（整数加法可交换）。
+    std::vector<int> column_start(static_cast<std::size_t>(gray.width) + 1, 0);
     for (int y = 0; y < gray.height; ++y) {
         const uint8_t* row = gray.pixels.data() + gray.index(0, y);
         for (int x = 0; x < gray.width; ++x) {
             if (row[x] < threshold) {
-                xs.push_back(x);
-                ys.push_back(y);
+                ++column_start[static_cast<std::size_t>(x) + 1];
             }
         }
     }
-    if (xs.empty()) {
+    for (int x = 0; x < gray.width; ++x) {
+        column_start[static_cast<std::size_t>(x) + 1] += column_start[static_cast<std::size_t>(x)];
+    }
+    const int ink_count = column_start.back();
+    if (ink_count == 0) {
         return 0.0;
     }
-    const double ink_fraction = static_cast<double>(xs.size()) / area;
+    const double ink_fraction = static_cast<double>(ink_count) / area;
     if (ink_fraction < kMinInkFraction || ink_fraction > kMaxInkFraction) {
         return 0.0;
+    }
+    std::vector<int> column_ys(static_cast<std::size_t>(ink_count));
+    std::vector<int> cursor(column_start.begin(), column_start.end() - 1);
+    for (int y = 0; y < gray.height; ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
+        for (int x = 0; x < gray.width; ++x) {
+            if (row[x] < threshold) {
+                column_ys[static_cast<std::size_t>(cursor[static_cast<std::size_t>(x)]++)] = y;
+            }
+        }
     }
 
     const double center_x = static_cast<double>(gray.width - 1) / 2.0;
     const double offset =
         std::ceil(std::sin(limit * std::numbers::pi / 180.0) * center_x) + 2.0;
+    const int offset_px = static_cast<int>(offset);
     const int acc_size =
         gray.height + static_cast<int>(offset) * 2;
     std::vector<int> shifts(static_cast<std::size_t>(gray.width), 0);
@@ -65,10 +80,14 @@ double estimate_from_gray(const GrayImage& gray, int threshold, double limit) {
                 static_cast<int>(std::lround(-sine * (static_cast<double>(x) - center_x)));
         }
         accumulator.assign(static_cast<std::size_t>(acc_size), 0);
-        for (std::size_t index = 0; index < xs.size(); ++index) {
-            const int y = ys[index] + static_cast<int>(offset) +
-                          shifts[static_cast<std::size_t>(xs[index])];
-            ++accumulator[static_cast<std::size_t>(y)];
+        for (int x = 0; x < gray.width; ++x) {
+            const int shift = offset_px + shifts[static_cast<std::size_t>(x)];
+            const int begin = column_start[static_cast<std::size_t>(x)];
+            const int end = column_start[static_cast<std::size_t>(x) + 1];
+            for (int index = begin; index < end; ++index) {
+                const int y = column_ys[static_cast<std::size_t>(index)] + shift;
+                ++accumulator[static_cast<std::size_t>(y)];
+            }
         }
         int64_t sum = 0;
         for (const int32_t value : accumulator) {

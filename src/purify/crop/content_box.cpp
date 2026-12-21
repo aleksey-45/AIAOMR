@@ -79,15 +79,19 @@ Result<common::Rect> find_content_box(const common::Image& image, double margin)
     }
 
     // 2) 去掉左右连续暗带（黑边/装订阴影/滚动条），只看上下暗带之间的行。
-    const common::Rect band_roi{0, top, width, bottom - top};
-    InkCounts band = count_ink(gray, threshold, band_roi);
+    // 上下没有暗带时 band 区域就是整页，直接复用 full 的投影。
+    InkCounts band;
+    if (top != 0 || bottom != height) {
+        band = count_ink(gray, threshold, common::Rect{0, top, width, bottom - top});
+    }
+    const InkCounts& band_counts = (top == 0 && bottom == height) ? full : band;
     int left = 0;
     int right = width;
     const int col_edge_limit = static_cast<int>((bottom - top) * kEdgeBandInkFraction);
-    while (left < right && band.cols[static_cast<std::size_t>(left)] > col_edge_limit) {
+    while (left < right && band_counts.cols[static_cast<std::size_t>(left)] > col_edge_limit) {
         ++left;
     }
-    while (right > left && band.cols[static_cast<std::size_t>(right - 1)] > col_edge_limit) {
+    while (right > left && band_counts.cols[static_cast<std::size_t>(right - 1)] > col_edge_limit) {
         --right;
     }
 
@@ -98,24 +102,54 @@ Result<common::Rect> find_content_box(const common::Image& image, double margin)
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no content after removing page borders");
     }
-    const common::Rect core_roi{left, top, content_width, content_span};
-    InkCounts core = count_ink(gray, threshold, core_roi);
+    // 左右没有暗带时 core 区域就是 band 区域，复用其行投影。
+    InkCounts core;
+    const std::vector<int>* core_rows = nullptr;
+    if (left == 0 && right == width) {
+        core_rows = &band_counts.rows;
+    } else {
+        core = count_ink(gray, threshold, common::Rect{left, top, content_width, content_span});
+        core_rows = &core.rows;
+    }
     const int row_threshold =
         std::max(2, static_cast<int>(std::lround(content_width * kContentInkFraction)));
-    const int first_row = first_ink(core.rows, 0, content_span, row_threshold);
-    const int last_row = last_ink(core.rows, 0, content_span, row_threshold);
+    const int first_row = first_ink(*core_rows, 0, content_span, row_threshold);
+    const int last_row = last_ink(*core_rows, 0, content_span, row_threshold);
     if (first_row < 0 || last_row < 0) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no content rows after projection");
     }
 
     // 4) 在内容行范围内找显著内容列。
-    const common::Rect rows_roi{left, top + first_row, content_width, last_row - first_row + 1};
-    InkCounts rows = count_ink(gray, threshold, rows_roi);
+    const int content_rows = last_row - first_row + 1;
     const int col_threshold =
-        std::max(2, static_cast<int>(std::lround(rows_roi.height * kContentInkFraction)));
-    const int first_col = first_ink(rows.cols, 0, content_width, col_threshold);
-    const int last_col = last_ink(rows.cols, 0, content_width, col_threshold);
+        std::max(2, static_cast<int>(std::lround(content_rows * kContentInkFraction)));
+    int first_col = -1;
+    int last_col = -1;
+    if (left == 0 && right == width) {
+        // 内容行的列投影 = band 列投影去掉内容行上下方的行；只补扫这些边行再相减。
+        std::vector<int> content_cols = band_counts.cols;
+        const auto subtract_rows = [&](int begin_row, int row_count) {
+            if (row_count <= 0) {
+                return;
+            }
+            const InkCounts removed =
+                count_ink(gray, threshold, common::Rect{0, begin_row, width, row_count});
+            for (int x = 0; x < content_width; ++x) {
+                content_cols[static_cast<std::size_t>(x)] -=
+                    removed.cols[static_cast<std::size_t>(x)];
+            }
+        };
+        subtract_rows(top, first_row);
+        subtract_rows(top + last_row + 1, content_span - last_row - 1);
+        first_col = first_ink(content_cols, 0, content_width, col_threshold);
+        last_col = last_ink(content_cols, 0, content_width, col_threshold);
+    } else {
+        const InkCounts rows = count_ink(
+            gray, threshold, common::Rect{left, top + first_row, content_width, content_rows});
+        first_col = first_ink(rows.cols, 0, content_width, col_threshold);
+        last_col = last_ink(rows.cols, 0, content_width, col_threshold);
+    }
     if (first_col < 0 || last_col < 0) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no content columns after projection");

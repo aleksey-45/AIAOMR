@@ -34,7 +34,7 @@ struct PPageGeometry {
     int tab_groups{0};
 };
 
-bool measure_page_geometry_once(const common::Image& image, double threshold_ratio,
+bool measure_page_geometry_once(const common::Image& image, const GrayImage& gray, int threshold,
                                 PPageGeometry* out) {
     const int channels = image.channels;
     const int width = image.width;
@@ -44,45 +44,57 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
     }
     const int min_run = std::max(8, width / 4);
     std::vector<int> centers;
-    int y = 0;
-    const auto row_is_line = [&](int row) {
+    // 逐像素 luma_rgb 的加权除法会挡住向量化；扫描共享的 RGB2GRAY 结果，只在
+    // gray == threshold 的边界像素上用 luma_rgb 复核。随仓 OpenCV 4.10 RGB2GRAY 与
+    // luma_rgb 在 8-bit RGB 上逐像素最多差 1（cv ≥ luma；2^24 组合已穷举），故暗像素
+    // 判定与原式逐像素一致。
+    const auto scan_row = [&](int row, int* dark_out) {
+        const uint8_t* gray_row = gray.pixels.data() + gray.index(0, row);
         const uint8_t* data = image.row(row);
         int run = 0;
         int longest = 0;
+        int dark = 0;
         for (int x = 0; x < width; ++x) {
-            const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-            const int luminance = common::luma_rgb(pixel, channels);
-            if (static_cast<double>(luminance) < threshold_ratio) {
+            const int value = gray_row[x];
+            bool is_dark = value < threshold;
+            if (!is_dark && value == threshold) {
+                const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
+                is_dark = common::luma_rgb(pixel, channels) < threshold;
+            }
+            if (is_dark) {
+                ++dark;
                 ++run;
-                longest = std::max(longest, run);
+                if (run > longest) {
+                    longest = run;
+                }
             } else {
                 run = 0;
             }
         }
+        *dark_out = dark;
         return longest >= min_run;
     };
+    int y = 0;
     while (y < height) {
-        if (!row_is_line(y)) {
+        int dark = 0;
+        if (!scan_row(y, &dark)) {
             ++y;
             continue;
         }
         int end_row = y;
-        long long weight = 0;
-        long long weighted_sum = 0;
-        while (end_row < height && row_is_line(end_row)) {
-            const uint8_t* data = image.row(end_row);
-            int dark = 0;
-            for (int x = 0; x < width; ++x) {
-                const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-                const int luminance = common::luma_rgb(pixel, channels);
-                dark += static_cast<double>(luminance) < threshold_ratio ? 1 : 0;
+        long long weight = dark;
+        long long weighted_sum = static_cast<long long>(dark) * y;
+        while (end_row + 1 < height) {
+            int next_dark = 0;
+            if (!scan_row(end_row + 1, &next_dark)) {
+                break;
             }
-            weight += dark;
-            weighted_sum += static_cast<long long>(dark) * end_row;
             ++end_row;
+            weight += next_dark;
+            weighted_sum += static_cast<long long>(next_dark) * end_row;
         }
         centers.push_back(static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
-        y = end_row;
+        y = end_row + 1;
     }
     if (centers.size() < 4) {
         return false;
@@ -141,17 +153,20 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
 
 bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
     // 多阈值/多尺度重试一次；合法 P 图尽量测出，仍失败则返回 false（调用方报错，不输出巨页）。
+    // 同一尺寸的灰度只转一次，各阈值（以及半尺寸重试）复用同一份。
+    const GrayImage gray = detail::to_gray(image);
     for (const int threshold : kGeometryThresholds) {
-        if (measure_page_geometry_once(image, static_cast<double>(threshold), out)) {
+        if (measure_page_geometry_once(image, gray, threshold, out)) {
             return true;
         }
     }
     if (std::min(image.width, image.height) > 512) {
         const common::Image half =
             detail::resize_rgb(image, std::max(1, image.width / 2), std::max(1, image.height / 2));
+        const GrayImage half_gray = detail::to_gray(half);
         for (const int threshold : kGeometryThresholds) {
             PPageGeometry half_geometry;
-            if (measure_page_geometry_once(half, static_cast<double>(threshold), &half_geometry)) {
+            if (measure_page_geometry_once(half, half_gray, threshold, &half_geometry)) {
                 out->staff_spacing_px = half_geometry.staff_spacing_px * 2.0;
                 out->tab_band_ratio = half_geometry.tab_band_ratio;
                 out->staff_groups = half_geometry.staff_groups;
@@ -254,7 +269,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
                         " scale=" + std::to_string(scale).substr(0, 5),
                     std::nullopt);
     } else {
-        working = normalized;
+        // 未缩放时 normalized 不再使用：直接接管，避免整页 RGB 再拷贝一次。
+        working = std::move(normalized);
         PurifyScaleEvent event;
         event.frame = frame_index;
         event.estimated_deg = static_cast<int>(std::lround(source_deg));

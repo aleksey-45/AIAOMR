@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -91,11 +90,11 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             const FrameBands& lower_frame = ctx.frames[frame_index];
             const SystemBand& upper_band_data = upper_frame.bands[upper_band];
             const SystemBand& lower_band_data = lower_frame.bands[pair];
-            const BandCompleteness upper_completeness =
-                band_completeness(upper_band_data, upper_frame.samples[upper_band],
-                                  upper_frame.sample_offsets.at(upper_band));
-            const BandCompleteness lower_completeness = band_completeness(
-                lower_band_data, lower_frame.samples[pair], lower_frame.sample_offsets.at(pair));
+            // 完整度按 (frame, band) 缓存，dedupe 阶段直接复用。
+            const BandCompleteness& upper_completeness =
+                band_completeness_cached(upper_frame, upper_band);
+            const BandCompleteness& lower_completeness =
+                band_completeness_cached(lower_frame, pair);
             const bool lower_preferred = band_more_complete(lower_completeness, upper_completeness);
             if (lower_preferred) {
                 ref->frame = frame_index;
@@ -302,18 +301,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
     const std::vector<FrameBands>& frames = ctx.frames;
     std::vector<BandRef> deduped_sequence;
     deduped_sequence.reserve(sequence.size());
-    std::map<std::pair<std::size_t, std::size_t>, BandCompleteness> completeness_cache;
-    const auto completeness = [&](const BandRef& ref) -> const BandCompleteness& {
-        const auto key = std::make_pair(ref.frame, ref.band);
-        const auto found = completeness_cache.find(key);
-        if (found != completeness_cache.end()) {
-            return found->second;
-        }
-        const FrameBands& frame = frames[ref.frame];
-        return completeness_cache
-            .emplace(key, band_completeness(frame.bands[ref.band], frame.samples[ref.band],
-                                            frame.sample_offsets.at(ref.band)))
-            .first->second;
+    const auto completeness = [&frames](const BandRef& ref) -> const BandCompleteness& {
+        return band_completeness_cached(frames[ref.frame], ref.band);
     };
     const auto row_better = [&completeness](const BandRef& candidate, const BandRef& kept) {
         // 内容覆盖优先：完整小节/小节线数/左右端覆盖；同分保留先出现版本。
@@ -343,10 +332,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                 continue;
             }
             const FrameBands& other_frame = frames[other.frame];
-            const RowMatch other_match = match_row_bands(
-                current_frame.samples[current.band], current_frame.bands[current.band],
-                current_frame.sample_offsets.at(current.band), other_frame.samples[other.band],
-                other_frame.bands[other.band], other_frame.sample_offsets.at(other.band), true);
+            const RowMatch other_match =
+                match_row_bands(current_frame, current.band, other_frame, other.band, true);
             if (!other_match.matched || !other_match.staff_line_gap) {
                 continue;
             }
@@ -383,10 +370,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                     if (kept.band >= kept_frame.samples.size()) {
                         continue;
                     }
-                    const RowMatch match = match_row_bands(
-                        candidate_frame.samples[ref.band], candidate_frame.bands[ref.band],
-                        candidate_frame.sample_offsets.at(ref.band), kept_frame.samples[kept.band],
-                        kept_frame.bands[kept.band], kept_frame.sample_offsets.at(kept.band), true);
+                    const RowMatch match =
+                        match_row_bands(candidate_frame, ref.band, kept_frame, kept.band, true);
                     if (!match.matched) {
                         continue;
                     }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -73,13 +74,28 @@ inline int band_extra_bottom(int source_height, double spacing = 0.0) {
     return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.05)));
 }
 
+// 行匹配输入（P2 缓存）：一个带的 160 列原始样本（线行判定/号行 NCC）、160 列平滑样本
+// （内容 NCC 取值），以及样本坐标里的五线首线行（band.first_line - sample_top）。
+struct BandRowSample {
+    GrayImage raw;
+    GrayImage smooth;
+    int first_line{0};
+};
+
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
 struct FrameBands {
     std::vector<SystemBand> bands;
     std::vector<GrayImage> samples;  // 每个 band 的灰度缩略（匹配用）
     std::vector<int> sample_offsets; // 样本首行在帧内的 y；band.first_line 不是样本坐标
     bool ok{false};
+    // P2 匹配缓存：按 band 惰性填充，build/dedupe 共用；mutable 让 const 匹配入口也能复用
+    // （纯派生数据，不参与任何判定/输出）。
+    mutable std::vector<std::optional<BandRowSample>> row_match_inputs;
+    mutable std::vector<std::optional<BandCompleteness>> completeness_cache;
 };
+
+// 按 (frame, band) 取/建 band 完整度缓存：build/dedupe 共用，同一带只扫描一次。
+const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band);
 
 // 检测一帧的系统带并裁出匹配缩略；不足 2 个可用带时 ok=false。
 FrameBands extract_bands(const common::Image& image);
@@ -134,6 +150,7 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b);
 
 // 两行是否同一系统行：结构一致 + 行内容 NCC + 印刷号行 NCC（号行不可用只用内容）。
 // 相邻帧重叠检测与全序列去重共用，避免整带灰度 NCC 被谱线/横梁抬成假重复。
+// 直接消费 FrameBands 的行匹配缓存（每带 160 列原始/平滑样本只算一次），不复制 band。
 struct RowMatch {
     bool structure{false};
     // 帧边残带缺一根 staff 线时走的宽松匹配；只有 clipped 侧带 clip_edge 时置位。
@@ -143,9 +160,8 @@ struct RowMatch {
     bool matched{false};
 };
 // allow_staff_line_gap：只给全序列去重用；相邻帧重叠检测保持严格，避免改帧拼接。
-RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_sample_top,
-                         const GrayImage& b_sample, const SystemBand& b, int b_sample_top,
-                         bool allow_staff_line_gap = false);
+RowMatch match_row_bands(const FrameBands& upper, std::size_t upper_band, const FrameBands& lower,
+                         std::size_t lower_band, bool allow_staff_line_gap = false);
 
 // 取相邻帧的重叠系统带数：后帧前 k 个系统带与前帧最后 k 个一一对应。
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower);

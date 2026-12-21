@@ -36,11 +36,15 @@ std::vector<int> cluster_line_rows(const std::vector<int>& line_rows, int cluste
 }
 
 std::vector<int> row_dark_counts(const GrayImage& gray, double dark_cut) {
+    // 整数像素 (double)v < dark_cut 等价于 v < ceil(dark_cut)；用整数比较 + 行指针，
+    // 避免逐像素的 double 转换与 y*width 下标重算（同一判定，便于向量化）。
+    const int cut = static_cast<int>(std::ceil(dark_cut));
     std::vector<int> counts(static_cast<std::size_t>(gray.height), 0);
     for (int y = 0; y < gray.height; ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
         int dark = 0;
         for (int x = 0; x < gray.width; ++x) {
-            if (static_cast<double>(gray.at(x, y)) < dark_cut) {
+            if (row[x] < cut) {
                 ++dark;
             }
         }
@@ -91,9 +95,25 @@ double adaptive_layout_cut(const GrayImage& gray, const SystemDetectParams& para
     if (gray.empty()) {
         return params.layout_ink_cut_max;
     }
+    // 大片白底会让连续像素命中同一桶，单一计数器的读改写有串行依赖；分 8 路独立计数
+    // 再合并，直方图内容完全相同（净化页像素数远小于 uint32 上限）。
+    std::array<std::array<uint32_t, 256>, 8> lanes{};
+    const std::vector<uint8_t>& pixels = gray.pixels;
+    const std::size_t pixel_count = pixels.size();
+    std::size_t index = 0;
+    for (; index + lanes.size() <= pixel_count; index += lanes.size()) {
+        for (std::size_t lane = 0; lane < lanes.size(); ++lane) {
+            ++lanes[lane][pixels[index + lane]];
+        }
+    }
+    for (; index < pixel_count; ++index) {
+        ++lanes[0][pixels[index]];
+    }
     std::array<std::size_t, 256> histogram{};
-    for (const uint8_t value : gray.pixels) {
-        ++histogram[value];
+    for (int value = 0; value < 256; ++value) {
+        for (const auto& lane : lanes) {
+            histogram[static_cast<std::size_t>(value)] += lane[static_cast<std::size_t>(value)];
+        }
     }
     const auto target = static_cast<std::size_t>(static_cast<double>(gray.pixels.size()) *
                                                  params.layout_ink_percentile);

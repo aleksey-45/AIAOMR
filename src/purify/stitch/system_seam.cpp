@@ -171,11 +171,7 @@ int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
         for (int t = 0; t < k && matched; ++t) {
             const std::size_t upper_index = upper.samples.size() - static_cast<std::size_t>(k - t);
             const std::size_t lower_index = static_cast<std::size_t>(t);
-            matched =
-                match_row_bands(upper.samples[upper_index], upper.bands[upper_index],
-                                upper.sample_offsets.at(upper_index), lower.samples[lower_index],
-                                lower.bands[lower_index], lower.sample_offsets.at(lower_index))
-                    .matched;
+            matched = match_row_bands(upper, upper_index, lower, lower_index).matched;
         }
         if (matched) {
             return k;

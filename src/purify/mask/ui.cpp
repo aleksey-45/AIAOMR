@@ -85,23 +85,19 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
     const int width = gray.width;
     const int height = gray.height;
 
-    // 页面背景灰度（直方图中位数），用于滚动条“与纸色不同”的判断。
+    // 行/列统计一遍行主序累计：灰度与 RGB 每像素只读一次；列累加仍按 y 递增，
+    // 与原先逐列遍历的浮点累加顺序一致，结果逐位相同。
+    struct ColumnStats {
+        double sum{0.0};
+        double sum_sq{0.0};
+        double red{0.0};
+        double green{0.0};
+        double blue{0.0};
+        int dark{0};
+    };
     int histogram[256] = {};
-    for (const uint8_t value : gray.pixels) {
-        ++histogram[value];
-    }
-    int background = 0;
-    std::size_t accumulated = 0;
-    const std::size_t half = gray.pixels.size() / 2;
-    for (int value = 0; value < 256; ++value) {
-        accumulated += static_cast<std::size_t>(histogram[value]);
-        if (accumulated > half) {
-            background = value;
-            break;
-        }
-    }
-
-    std::vector<RowStats> row_stats(static_cast<std::size_t>(height));
+    std::vector<uint8_t> row_flags(static_cast<std::size_t>(height), 0);
+    std::vector<ColumnStats> columns(static_cast<std::size_t>(width));
     for (int y = 0; y < height; ++y) {
         double sum = 0.0;
         double sum_sq = 0.0;
@@ -118,9 +114,23 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
             if (value < kDarkGray) {
                 ++dark;
             }
-            red += rgb_row[static_cast<std::size_t>(x) * 3];
-            green += rgb_row[static_cast<std::size_t>(x) * 3 + 1];
-            blue += rgb_row[static_cast<std::size_t>(x) * 3 + 2];
+            const uint8_t* pixel = rgb_row + static_cast<std::size_t>(x) * 3;
+            const int pixel_red = pixel[0];
+            const int pixel_green = pixel[1];
+            const int pixel_blue = pixel[2];
+            red += pixel_red;
+            green += pixel_green;
+            blue += pixel_blue;
+            ++histogram[gray_row[x]];
+            ColumnStats& column = columns[static_cast<std::size_t>(x)];
+            column.sum += value;
+            column.sum_sq += value * value;
+            if (value < kDarkGray) {
+                ++column.dark;
+            }
+            column.red += pixel_red;
+            column.green += pixel_green;
+            column.blue += pixel_blue;
         }
         const double mean = sum / width;
         const double variance = std::max(0.0, sum_sq / width - mean * mean);
@@ -133,12 +143,6 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
         const double mean_blue = blue / width;
         stats.color_spread = std::max({mean_red, mean_green, mean_blue}) -
                              std::min({mean_red, mean_green, mean_blue});
-        row_stats[static_cast<std::size_t>(y)] = stats;
-    }
-
-    std::vector<uint8_t> row_flags(static_cast<std::size_t>(height), 0);
-    for (int y = 0; y < height; ++y) {
-        const RowStats& stats = row_stats[static_cast<std::size_t>(y)];
         const double y_fraction = static_cast<double>(y) / height;
         const bool edge_row = y_fraction < kEdgeBandFraction ||
                               y_fraction >= 1.0 - kEdgeBandFraction;
@@ -156,6 +160,19 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
         }
         row_flags[static_cast<std::size_t>(y)] = flag ? 1 : 0;
     }
+
+    // 页面背景灰度（直方图中位数），用于滚动条“与纸色不同”的判断。
+    int background = 0;
+    std::size_t accumulated = 0;
+    const std::size_t half = gray.pixels.size() / 2;
+    for (int value = 0; value < 256; ++value) {
+        accumulated += static_cast<std::size_t>(histogram[value]);
+        if (accumulated > half) {
+            background = value;
+            break;
+        }
+    }
+
     const int min_band_rows =
         std::max(2, static_cast<int>(std::lround(height * kMinBandFraction)));
     std::vector<Band> row_bands = collect_bands(row_flags, min_band_rows);
@@ -168,40 +185,18 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
         row_bands.clear();
     }
 
-    std::vector<RowStats> col_stats(static_cast<std::size_t>(width));
+    std::vector<uint8_t> col_flags(static_cast<std::size_t>(width), 0);
     for (int x = 0; x < width; ++x) {
-        double sum = 0.0;
-        double sum_sq = 0.0;
-        double red = 0.0;
-        double green = 0.0;
-        double blue = 0.0;
-        int dark = 0;
-        for (int y = 0; y < height; ++y) {
-            const double value = gray.at(x, y);
-            sum += value;
-            sum_sq += value * value;
-            if (value < kDarkGray) {
-                ++dark;
-            }
-            const uint8_t* pixel = small.pixel(x, y);
-            red += pixel[0];
-            green += pixel[1];
-            blue += pixel[2];
-        }
-        const double mean = sum / height;
-        const double variance = std::max(0.0, sum_sq / height - mean * mean);
+        const ColumnStats& column = columns[static_cast<std::size_t>(x)];
+        const double mean = column.sum / height;
+        const double variance = std::max(0.0, column.sum_sq / height - mean * mean);
         RowStats stats;
         stats.mean = mean;
         stats.stddev = std::sqrt(variance);
-        stats.dark_fraction = static_cast<double>(dark) / height;
-        stats.color_spread = std::max({red / height, green / height, blue / height}) -
-                             std::min({red / height, green / height, blue / height});
-        col_stats[static_cast<std::size_t>(x)] = stats;
-    }
-
-    std::vector<uint8_t> col_flags(static_cast<std::size_t>(width), 0);
-    for (int x = 0; x < width; ++x) {
-        const RowStats& stats = col_stats[static_cast<std::size_t>(x)];
+        stats.dark_fraction = static_cast<double>(column.dark) / height;
+        stats.color_spread =
+            std::max({column.red / height, column.green / height, column.blue / height}) -
+            std::min({column.red / height, column.green / height, column.blue / height});
         const double x_fraction = static_cast<double>(x) / width;
         const bool near_edge = x_fraction < kScrollbarEdgeFraction ||
                                x_fraction >= 1.0 - kScrollbarEdgeFraction;

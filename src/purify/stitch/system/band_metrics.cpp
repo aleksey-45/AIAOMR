@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace aiaomr::purify::detail {
@@ -104,6 +105,18 @@ BandCompleteness band_completeness(const SystemBand& band, const GrayImage& samp
         }
     }
     return result;
+}
+
+const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band) {
+    if (frame.completeness_cache.size() != frame.bands.size()) {
+        frame.completeness_cache.resize(frame.bands.size());
+    }
+    std::optional<BandCompleteness>& slot = frame.completeness_cache[band];
+    if (!slot) {
+        slot = band_completeness(frame.bands[band], frame.samples[band],
+                                 frame.sample_offsets.at(band));
+    }
+    return *slot;
 }
 
 bool band_more_complete(const BandCompleteness& candidate, const BandCompleteness& kept) {
