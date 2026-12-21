@@ -1553,7 +1553,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "is kept; distinct parallel slides in v4 are side-by-side with zero box overlap."
         ),
     },
-    "cal.ce.measure.tab.tab_slide_tracking.kInkTrackHalfWidthDeg": {
+    "cal.ce.measure.tab.tab_slides.kInkTrackHalfWidthDeg": {
         "owner": "measure.tab.slides",
         "selection_method": "legacy_track_band_preserved_plus_continuation_validation",
         "derivation": (
@@ -1563,7 +1563,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "follow adjacent strings."
         ),
     },
-    "cal.ce.measure.tab.tab_slide_tracking.kSlideContinuationMaxDeg": {
+    "cal.ce.measure.tab.tab_slides.kSlideContinuationMaxDeg": {
         "owner": "measure.tab.slides",
         "selection_method": "measured_night_3to6_continuation_length",
         "derivation": (

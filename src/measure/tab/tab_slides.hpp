@@ -9,6 +9,7 @@
 // 该图坐标。所有长度阈值以 TAB 弦距 spacing（px）为单位，角度单位是度。
 // 内部头，只允许 src/measure/ 内 include。
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -20,12 +21,12 @@ namespace aiaomr::measure::detail {
 
 // 一条斜线相对数字块的位置与方向（几何事实；语义映射见 slide_kind_for）。
 struct TabSlide {
-    int block_index{-1};              // 对应 blocks 下标
-    bool side_left{false};            // true = 斜线在数字左侧，false = 右侧
-    bool up{false};                   // true = 从左到右抬升（y 变小）
-    common::Rect box;                 // 斜线段外接框（输入图像素）
-    std::vector<common::PointF> ink;  // 沿斜线采到的墨迹折线点（输入图像素）
-    double length_deg{0.0};           // 斜线长度 / TAB 弦距
+    int block_index{-1};             // 对应 blocks 下标
+    bool side_left{false};           // true = 斜线在数字左侧，false = 右侧
+    bool up{false};                  // true = 从左到右抬升（y 变小）
+    common::Rect box;                // 斜线段外接框（输入图像素）
+    std::vector<common::PointF> ink; // 沿斜线采到的墨迹折线点（输入图像素）
+    double length_deg{0.0};          // 斜线长度 / TAB 弦距
 };
 
 // 斜线方向 → 滑音类型：左+up=滑入 from below，左+down=from above，
@@ -45,6 +46,21 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
                                            const std::vector<TabBlock>& blocks, double spacing,
                                            const MeasureThresholds::TabSlides& thresholds);
 
+// TAB 滑音斜线沿墨迹追踪（tab_slide_tracking.cpp）：Hough 在 10–20° 浅斜线上只报出靠近一端
+// 的一小段，沿原斜率窄带把线段补到真实墨迹端点，再做数字关联/两侧块检查。
+// 坐标：TAB 带内像素（y 相对 band_top）；长度单位 spacing（弦距）。
+inline constexpr double kInkTrackHalfWidthDeg = 0.18;
+inline constexpr double kSlideContinuationMaxDeg = 2.5;
+struct TabSlideSegment {
+    int x1{0};
+    int y1{0};
+    int x2{0};
+    int y2{0};
+};
+TabSlideSegment extend_tab_slide_along_ink(const std::vector<std::uint8_t>& ink_mask, int width,
+                                           int height, const TabSlideSegment& segment,
+                                           double spacing, double hough_gap_deg);
+
 // 从 TAB 输入图生成 TAB 带二值 ink 并检测斜线；供 read_measure 在 scan_tab_digits 之后调用。
 // 前置：image 已校验、tab_lines 与 blocks 都来自同一张输入图；spacing>0。
 std::vector<TabSlide> detect_tab_slides(const common::Image& image,
@@ -52,4 +68,4 @@ std::vector<TabSlide> detect_tab_slides(const common::Image& image,
                                         const std::vector<TabBlock>& blocks, double spacing,
                                         const MeasureThresholds& thresholds);
 
-}  // namespace aiaomr::measure::detail
+} // namespace aiaomr::measure::detail

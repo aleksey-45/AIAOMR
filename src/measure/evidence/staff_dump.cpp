@@ -34,6 +34,15 @@ const char* fill_name(NoteHeadFill fill) {
     return fill == NoteHeadFill::kHollow ? "hollow" : "filled";
 }
 
+template <typename Points> common::Json points_json(const Points& points) {
+    common::Json json = common::Json::array();
+    for (const common::PointF& point : points) {
+        json.push_back(
+            common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
+    }
+    return json;
+}
+
 // B6：head 检查/placement trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
 // B6-2：顶层 rule_budgets 声明保留规则的观测预算（enforced=false）。
 common::Json head_trace_json(const std::vector<StaffSymbols>& symbols) {
@@ -110,12 +119,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     common::Json beams = common::Json::array();
     for (const BeamMark& beam : symbols.beams) {
         common::Json node;
-        common::Json quad = common::Json::array();
-        for (const common::PointF& point : beam.quad) {
-            quad.push_back(
-                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
-        }
-        node["quad"] = std::move(quad);
+        node["quad"] = points_json(beam.quad);
         node["layer"] = beam.layer;
         node["stems"] = beam.stems;
         beams.push_back(std::move(node));
@@ -128,12 +132,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["stem_index"] = flag.stem_index;
         node["hook_index"] = flag.hook_index;
         node["box"] = common::rect_size_to_json(flag.box);
-        common::Json centerline = common::Json::array();
-        for (const common::PointF& point : flag.centerline) {
-            centerline.push_back(
-                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
-        }
-        node["centerline"] = std::move(centerline);
+        node["centerline"] = points_json(flag.centerline);
         flags.push_back(std::move(node));
     }
     cell["flags"] = std::move(flags);
@@ -145,12 +144,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["from_head"] = connector.from_head;
         node["to_head"] = connector.to_head;
         node["box"] = common::rect_size_to_json(connector.box);
-        common::Json points = common::Json::array();
-        for (const common::PointF& point : connector.points) {
-            points.push_back(
-                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
-        }
-        node["points"] = std::move(points);
+        node["points"] = points_json(connector.points);
         connectors.push_back(std::move(node));
     }
     cell["connectors"] = std::move(connectors);
@@ -161,12 +155,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["from_head"] = slide.from_head;
         node["to_head"] = slide.to_head;
         node["box"] = common::rect_size_to_json(slide.box);
-        common::Json points = common::Json::array();
-        for (const common::PointF& point : slide.points) {
-            points.push_back(
-                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
-        }
-        node["points"] = std::move(points);
+        node["points"] = points_json(slide.points);
         slides.push_back(std::move(node));
     }
     cell["slides"] = std::move(slides);
@@ -180,22 +169,12 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["to_head"] = pair.to_head;
         common::Json slide;
         slide["box"] = common::rect_size_to_json(pair.slide_box);
-        common::Json slide_points = common::Json::array();
-        for (const common::PointF& point : pair.slide_points) {
-            slide_points.push_back(
-                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
-        }
-        slide["points"] = std::move(slide_points);
+        slide["points"] = points_json(pair.slide_points);
         node["slide"] = std::move(slide);
         if (pair.arc_box.has_value()) {
             common::Json arc;
             arc["box"] = common::rect_size_to_json(pair.arc_box.value());
-            common::Json arc_points = common::Json::array();
-            for (const common::PointF& point : pair.arc_points) {
-                arc_points.push_back(common::Json::array(
-                    {common::json_number(point.x), common::json_number(point.y)}));
-            }
-            arc["points"] = std::move(arc_points);
+            arc["points"] = points_json(pair.arc_points);
             node["arc"] = std::move(arc);
         }
         slide_pairs.push_back(std::move(node));

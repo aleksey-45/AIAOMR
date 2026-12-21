@@ -1,13 +1,10 @@
 #include "slide_scan.hpp"
 #include "geometry.hpp"
-#include "slide_pair_scan.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
-
-#include <opencv2/imgproc.hpp>
 
 #include "../staff_common.hpp"
 
@@ -30,11 +27,7 @@ int nearest_head(const std::vector<NoteHead>& heads, const common::PointF& point
     int best = -1;
     double best_distance = 1e18;
     for (std::size_t index = 0; index < heads.size(); ++index) {
-        const NoteHead& head = heads[index];
-        const double dx = std::max({static_cast<double>(head.box.x) - point.x,
-                                    static_cast<double>(point.x) - head.box.x1(), 0.0});
-        const double dy = std::max({static_cast<double>(head.box.y) - point.y,
-                                    static_cast<double>(point.y) - head.box.y1(), 0.0});
+        const auto [dx, dy] = head_point_gap(heads[index], point);
         if (dx > max_dx || dy > max_dy) {
             continue;
         }
@@ -60,49 +53,6 @@ bool overlaps_head(const common::Rect& box, const std::vector<NoteHead>& heads, 
         }
     }
     return false;
-}
-
-double angle_of(const StaffSlide& slide) {
-    const double dx = slide.points.back().x - slide.points.front().x;
-    const double dy = slide.points.back().y - slide.points.front().y;
-    return std::atan2(std::abs(dy), std::abs(dx)) * 180.0 / std::acos(-1.0);
-}
-
-double endpoint_gap(const StaffSlide& left, const StaffSlide& right) {
-    const double dx = right.points.front().x - left.points.back().x;
-    const double dy = right.points.front().y - left.points.back().y;
-    return std::hypot(dx, dy);
-}
-
-bool mergeable(const StaffSlide& left, const StaffSlide& right, double deg,
-               const StaffSymbolOptions::Slides& options) {
-    if (std::abs(angle_of(left) - angle_of(right)) > options.merge_angle_tol_deg) {
-        return false;
-    }
-    const double gap = endpoint_gap(left, right);
-    return gap <= std::max(4.0, options.merge_gap_deg * deg);
-}
-
-StaffSlide merge_slides(const StaffSlide& left, const StaffSlide& right) {
-    StaffSlide merged;
-    merged.points = {left.points.front(), left.points.back()};
-    merged.points.push_back(right.points.front());
-    merged.points.push_back(right.points.back());
-    std::sort(merged.points.begin(), merged.points.end(),
-              [](const common::PointF& a, const common::PointF& b) {
-                  if (a.x != b.x) {
-                      return a.x < b.x;
-                  }
-                  return a.y < b.y;
-              });
-    const common::PointF first = merged.points.front();
-    const common::PointF last = merged.points.back();
-    merged.points = {first, last};
-    merged.box = common::Rect{static_cast<int>(std::floor(first.x)),
-                              static_cast<int>(std::floor(std::min(first.y, last.y))),
-                              std::max(1, static_cast<int>(std::ceil(last.x - first.x))),
-                              std::max(1, static_cast<int>(std::ceil(std::abs(last.y - first.y))))};
-    return merged;
 }
 
 common::PointF extend_endpoint(const cv::Mat& ink, const common::PointF& start,
@@ -148,126 +98,20 @@ void detect_single_sided_slides(const cv::Mat& ink, const cv::Mat& clean, double
                                 const std::vector<NoteHead>& heads,
                                 const StaffSymbolOptions::Slides& options,
                                 std::vector<StaffSlide>& out) {
-    cv::Mat labels;
-    cv::Mat stats;
-    cv::Mat centroids;
-    const int components =
-        cv::connectedComponentsWithStats(clean, labels, stats, centroids, 8, CV_32S);
+    std::vector<SlideLineSegment> lines = fit_slide_lines(clean, 0, 0, deg, options);
+    // sl. 的长滑线会被谱线切断成几段；沿同一直线、间隔很小的段合并成一整条。
+    merge_collinear_slide_lines(lines, deg, options);
     std::vector<StaffSlide> segments;
-    const double min_length = std::max(4.0, options.min_length_deg * deg);
-    const double max_thickness = std::max(2.0, options.max_thickness_deg * deg);
-    const double max_residual = std::max(1.0, options.max_residual_deg * deg);
-    for (int label = 1; label < components; ++label) {
-        const int x = stats.at<int>(label, cv::CC_STAT_LEFT);
-        const int y = stats.at<int>(label, cv::CC_STAT_TOP);
-        const int width = stats.at<int>(label, cv::CC_STAT_WIDTH);
-        const int height = stats.at<int>(label, cv::CC_STAT_HEIGHT);
-        const int area = stats.at<int>(label, cv::CC_STAT_AREA);
-        if (width < 3 || height < 3 || area < 6) {
-            continue;
-        }
-        const double span = std::hypot(static_cast<double>(width), static_cast<double>(height));
-        if (span < min_length) {
-            continue;
-        }
-        const double fill = static_cast<double>(area) / std::max(1, width * height);
-        if (fill < options.min_fill || fill > options.max_fill) {
-            continue;
-        }
-        const double thickness = static_cast<double>(area) / std::max(1.0, span);
-        if (thickness > max_thickness) {
-            continue;
-        }
-        std::vector<cv::Point> points;
-        points.reserve(static_cast<std::size_t>(area));
-        for (int row = 0; row < height; ++row) {
-            const int* label_row = labels.ptr<int>(y + row);
-            for (int column = 0; column < width; ++column) {
-                if (label_row[x + column] == label) {
-                    points.emplace_back(x + column, y + row);
-                }
-            }
-        }
-        if (points.size() < 2) {
-            continue;
-        }
-        cv::Vec4f fitted;
-        cv::fitLine(points, fitted, cv::DIST_L2, 0, 0.01, 0.01);
-        const double vx = fitted[0];
-        const double vy = fitted[1];
-        if (std::abs(vx) < 1e-6) {
-            continue;
-        }
-        const double angle = std::atan2(std::abs(vy), std::abs(vx)) * 180.0 / std::acos(-1.0);
-        if (angle < options.min_angle_deg || angle > options.max_angle_deg) {
-            continue;
-        }
-        int first = 0;
-        int last = 0;
-        double min_projection = 1e18;
-        double max_projection = -1e18;
-        std::vector<double> distances;
-        distances.reserve(points.size());
-        for (std::size_t index = 0; index < points.size(); ++index) {
-            const double dx = points[index].x - fitted[2];
-            const double dy = points[index].y - fitted[3];
-            const double projection = dx * vx + dy * vy;
-            if (projection < min_projection) {
-                min_projection = projection;
-                first = static_cast<int>(index);
-            }
-            if (projection > max_projection) {
-                max_projection = projection;
-                last = static_cast<int>(index);
-            }
-            distances.push_back(std::abs(dx * vy - dy * vx));
-        }
-        // 与 pair 路径同一口径：90 分位垂距 <= max_residual（抗笔画端部 1px 毛刺）。
-        const std::size_t residual_index = static_cast<std::size_t>(
-            static_cast<double>(distances.size() - 1) * kSlideResidualPercentileRatio);
-        std::nth_element(distances.begin(),
-                         distances.begin() + static_cast<std::ptrdiff_t>(residual_index),
-                         distances.end());
-        if (distances[residual_index] > max_residual) {
-            continue;
-        }
-        int x1 = points[first].x;
-        int y1 = points[first].y;
-        int x2 = points[last].x;
-        int y2 = points[last].y;
-        if (x1 > x2) {
-            std::swap(x1, x2);
-            std::swap(y1, y2);
-        }
-        if (x1 == x2) {
-            continue;
-        }
+    segments.reserve(lines.size());
+    for (const SlideLineSegment& line : lines) {
         StaffSlide segment;
-        segment.points = {common::PointF{static_cast<float>(x1), static_cast<float>(y1)},
-                          common::PointF{static_cast<float>(x2), static_cast<float>(y2)}};
-        segment.box =
-            common::Rect{std::min(x1, x2), std::min(y1, y2), std::abs(x2 - x1), std::abs(y2 - y1)};
+        segment.box = line.box;
+        segment.points = line.points;
         segments.push_back(std::move(segment));
     }
     std::sort(segments.begin(), segments.end(), [](const StaffSlide& a, const StaffSlide& b) {
         return a.points.front().x < b.points.front().x;
     });
-    // sl. 的长滑线会被谱线切断成几段；沿同一直线、间隔很小的段合并成一整条。
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (std::size_t i = 0; i < segments.size() && !changed; ++i) {
-            for (std::size_t j = 0; j < segments.size(); ++j) {
-                if (i == j || !mergeable(segments[i], segments[j], deg, options)) {
-                    continue;
-                }
-                segments[i] = merge_slides(segments[i], segments[j]);
-                segments.erase(segments.begin() + static_cast<std::ptrdiff_t>(j));
-                changed = true;
-                break;
-            }
-        }
-    }
     for (StaffSlide slide : segments) {
         // 延长前先看原始连通域：两端已分别贴住两个不同符头的是 pair 滑线，交给路径 1；
         // 否则沿原墨迹延长会把一条普通 pair 滑线（或弧端小残片）走成很长的“单侧斜线”。

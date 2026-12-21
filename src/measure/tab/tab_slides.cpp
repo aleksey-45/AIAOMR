@@ -1,5 +1,4 @@
 #include "tab_slides.hpp"
-#include "tab_slide_tracking.hpp"
 
 #include <cstdio>
 #include <cstdlib>

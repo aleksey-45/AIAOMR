@@ -290,7 +290,7 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kStemBridgeDeg` | double | 0.15 | deg | — | src/measure/staff/marks/connector_scan.cpp:177 | 符干Bridge角度；符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。 |
+| `kStemBridgeDeg` | double | 0.15 | deg | — | src/measure/staff/marks/connector_scan.cpp:174 | 符干Bridge角度；符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。 |
 | `kMaxCenterDyDeg` | double | 0.3 | deg | — | src/measure/staff/marks/connector_scan.cpp:35 | 同音高：\|cy 差\| 上限 |
 | `kMinChordDxDeg` | double | 0.2 | deg | — | src/measure/staff/marks/connector_scan.cpp:36 | 同和弦：cx 差 <= 该值不算一对 |
 | `kRoiPadYDeg` | double | 5.0 | deg | — | src/measure/staff/marks/connector_scan.cpp:37 | ROI 纵向余量（含低音弧底） |
@@ -300,12 +300,12 @@
 | `kSameInkOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_fusion.cpp:23 | Same墨迹重叠比例；slide 框/弧框重合比下限：≥该比例视为同一墨迹（防止把弧片段当 slide 融合）。 |
 | `kSameInkToleranceDeg` | double | 0.25 | deg | — | src/measure/staff/marks/slide_fusion.cpp:25 | Same墨迹Tolerance角度；slide 端点/中点到弧折线的距离容差：实测弧端残片 3.6–5.0px（0.25deg≈6px@deg24）。 |
 | `kChainXEpsilonDeg` | double | 0.05 | deg | — | src/measure/staff/marks/slide_fusion.cpp:28 | Chain横向Epsilon角度；链上“下一符头在右侧”的坐标 epsilon：0.05deg（deg24≈1.2px），只是 x 顺序比较； 用 deg 比例而非固定 px。 |
-| `kPairRoiPadYDeg` | double | 2.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:22 | 成对Roi外扩纵向角度；符头对 ROI 的纵向余量：v4/tenshi 滑线端点可越过符头中心约 1.4deg；2.5deg 覆盖且不把 谱表下方的大弧整段收进来。 |
-| `kPairRoiPadXDeg` | double | 1.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:25 | 成对Roi外扩横向角度；符头对 ROI 的横向余量：V/tenshi 的 sl. 框左缘比左符头 cx 还靠左约 0.7deg；1.5deg 让整条 滑线落在 ROI 内，才不会被“贴 ROI 边”的弧片段闸误杀。 |
-| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:28 | 成对Face间隙角度；pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
-| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:30 | 临时记号间隙角度；距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
-| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_pair_scan.cpp:32 | 成对Duplicate重叠比例；同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
-| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:24 | Single延伸角度；单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
+| `kPairRoiPadYDeg` | double | 2.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:20 | 成对Roi外扩纵向角度；符头对 ROI 的纵向余量：v4/tenshi 滑线端点可越过符头中心约 1.4deg；2.5deg 覆盖且不把 谱表下方的大弧整段收进来。 |
+| `kPairRoiPadXDeg` | double | 1.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:23 | 成对Roi外扩横向角度；符头对 ROI 的横向余量：V/tenshi 的 sl. 框左缘比左符头 cx 还靠左约 0.7deg；1.5deg 让整条 滑线落在 ROI 内，才不会被“贴 ROI 边”的弧片段闸误杀。 |
+| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:26 | 成对Face间隙角度；pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
+| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:28 | 临时记号间隙角度；距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
+| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_pair_scan.cpp:30 | 成对Duplicate重叠比例；同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
+| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:21 | Single延伸角度；单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
 | `kSlideResidualPercentileRatio` | double | 0.9 | ratio | — | src/measure/staff/marks/slide_scan.hpp:16 | 滑音残差Percentile比例；滑线直线性用 90 分位垂距（抗笔画端部 1–2px 毛刺/临时记号残边）；pair/单侧两条路径共用。 |
 
 ## 20. 符号装配（constexpr）
@@ -341,10 +341,10 @@
 | `kParenMaxHeightDeg` | double | 1.6 | deg | — | src/measure/tab/tab_shapes.cpp:12 | Paren最大高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
 | `kParenMaxWidthDeg` | double | 0.35 | deg | — | src/measure/tab/tab_shapes.cpp:13 | Paren最大宽度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
 | `kParenMaxColumnInkRatio` | double | 0.92 | ratio | — | src/measure/tab/tab_shapes.cpp:15 | Paren最大列墨迹比例；括号是弧线，没有贯穿全高的竖笔；品数字 "1" 是竖笔（单列墨迹高度≈全高）。 |
-| `kInkTrackHalfWidthDeg` | double | 0.18 | deg | — | src/measure/tab/tab_slide_tracking.hpp:13 | 墨迹Track半宽度角度；沿线段回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。 |
-| `kSlideContinuationMaxDeg` | double | 2.5 | deg | — | src/measure/tab/tab_slide_tracking.hpp:16 | 滑音Continuation最大角度；沿斜率追踪截断斜线的最大延伸（弦距）：night 3—6 连音滑线从 Hough 端点续到对侧数字 实测 1.95 弦距；2.5 弦距覆盖且到弦距边界即停。 |
-| `kHoughMinLengthRatio` | double | 0.3 | ratio | — | src/measure/tab/tab_slides.cpp:36 | Hough最小长度比例；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
-| `kMinHoughVotes` | int | 8 | count | — | src/measure/tab/tab_slides.cpp:37 | 最小HoughVotes；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
+| `kInkTrackHalfWidthDeg` | double | 0.18 | deg | — | src/measure/tab/tab_slides.hpp:52 | 墨迹Track半宽度角度；沿线段回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。 |
+| `kSlideContinuationMaxDeg` | double | 2.5 | deg | — | src/measure/tab/tab_slides.hpp:53 | 滑音Continuation最大角度；沿斜率追踪截断斜线的最大延伸（弦距）：night 3—6 连音滑线从 Hough 端点续到对侧数字 实测 1.95 弦距；2.5 弦距覆盖且到弦距边界即停。 |
+| `kHoughMinLengthRatio` | double | 0.3 | ratio | — | src/measure/tab/tab_slides.cpp:35 | Hough最小长度比例；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
+| `kMinHoughVotes` | int | 8 | count | — | src/measure/tab/tab_slides.cpp:36 | 最小HoughVotes；Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段， 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏）， 真正的 0.5 弦距长度闸… |
 
 ## 23. 审计（constexpr）
 

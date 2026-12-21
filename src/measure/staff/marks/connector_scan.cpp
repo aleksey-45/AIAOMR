@@ -163,10 +163,7 @@ bool endpoint_touches(const NoteHead& head, const common::PointF& point, double 
 
 // 端点离符头框的距离（已在容差内）；越小越像这个符头的端点。
 double endpoint_cost(const NoteHead& head, const common::PointF& point) {
-    const double dx = std::max({static_cast<double>(head.box.x) - point.x,
-                                static_cast<double>(point.x) - head.box.x1(), 0.0});
-    const double dy = std::max({static_cast<double>(head.box.y) - point.y,
-                                static_cast<double>(point.y) - head.box.y1(), 0.0});
+    const auto [dx, dy] = head_point_gap(head, point);
     return std::hypot(dx, dy);
 }
 

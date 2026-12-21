@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <opencv2/core.hpp>
 
@@ -41,6 +42,15 @@ inline void blank_rect(cv::Mat& ink, const common::Rect& rect) {
 inline common::Rect expanded(const common::Rect& rect, int width, int height) {
     return clamp_rect(rect.x - kExpandPx, rect.y - kExpandPx, rect.x1() + kExpandPx,
                       rect.y1() + kExpandPx, width, height);
+}
+
+// 点相对符头框的 x/y 间隙（框外为正，框内为 0）；符头关联、pair 端点锚定与弧端点代价共用。
+inline std::pair<double, double> head_point_gap(const NoteHead& head, const common::PointF& point) {
+    const double dx = std::max({static_cast<double>(head.box.x) - point.x,
+                                static_cast<double>(point.x) - head.box.x1(), 0.0});
+    const double dy = std::max({static_cast<double>(head.box.y) - point.y,
+                                static_cast<double>(point.y) - head.box.y1(), 0.0});
+    return {dx, dy};
 }
 
 // 横梁四边形 quad 的外接框（左上 floor、右下 ceil），再外扩 kExpandPx 并夹到图像内。

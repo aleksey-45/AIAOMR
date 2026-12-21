@@ -1,6 +1,6 @@
-#include "slide_pair_scan.hpp"
 #include "geometry.hpp"
 #include "slide_scan.hpp"
+#include "../staff_common.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,8 +8,6 @@
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
-
-#include "../staff_common.hpp"
 
 // 符头对引导的滑线候选：在两个符头的 ROI 内找细直线连通域。
 // 滑线常贴住符头（连成整块），不做去头处理会被形态闸整体拒掉（V/tenshi 的 16 分 sl.）；
@@ -36,18 +34,12 @@ constexpr double kPairDuplicateOverlapRatio = 0.6;
 // 判定才不会把该给右端符头的端点错配回左端。
 bool endpoint_near_head(const NoteHead& head, const common::PointF& point, double deg,
                         const StaffSymbolOptions::Slides& options) {
-    const double dx = std::max({static_cast<double>(head.box.x) - point.x,
-                                static_cast<double>(point.x) - head.box.x1(), 0.0});
-    const double dy = std::max({static_cast<double>(head.box.y) - point.y,
-                                static_cast<double>(point.y) - head.box.y1(), 0.0});
+    const auto [dx, dy] = head_point_gap(head, point);
     return dx <= options.head_gap_x_deg * deg && dy <= options.head_gap_y_deg * deg;
 }
 
 double box_distance(const NoteHead& head, const common::PointF& point) {
-    const double dx = std::max({static_cast<double>(head.box.x) - point.x,
-                                static_cast<double>(point.x) - head.box.x1(), 0.0});
-    const double dy = std::max({static_cast<double>(head.box.y) - point.y,
-                                static_cast<double>(point.y) - head.box.y1(), 0.0});
+    const auto [dx, dy] = head_point_gap(head, point);
     return std::hypot(dx, dy);
 }
 
@@ -63,14 +55,7 @@ double accidental_gap(const common::Rect& box, const std::vector<Accidental>& ac
     return best;
 }
 
-// 一个通过直线形态闸的滑线候选（裁片像素坐标，points 左→右）。
-struct LineSegment {
-    common::Rect box;
-    std::vector<common::PointF> points;
-    double residual{0.0};
-};
-
-double segment_angle(const LineSegment& segment) {
+double segment_angle(const SlideLineSegment& segment) {
     const double dx = segment.points.back().x - segment.points.front().x;
     const double dy = segment.points.back().y - segment.points.front().y;
     return std::atan2(std::abs(dy), std::abs(dx)) * 180.0 / std::acos(-1.0);
@@ -80,10 +65,12 @@ double endpoint_distance(const common::PointF& a, const common::PointF& b) {
     return std::hypot(static_cast<double>(a.x) - b.x, static_cast<double>(a.y) - b.y);
 }
 
+} // namespace
+
 // 共线残段合并：V 视频帧里滑线在谱线交叉处会被 `glyph_ink_without_staff_lines` 切断
 // （tenshi cell98 的 sl. 被切成 3 段），沿同一直线、间隔 <= merge_gap_deg 的段拼回一条。
-void merge_collinear_segments(std::vector<LineSegment>& segments, double deg,
-                              const StaffSymbolOptions::Slides& options) {
+void merge_collinear_slide_lines(std::vector<SlideLineSegment>& segments, double deg,
+                                 const StaffSymbolOptions::Slides& options) {
     const double max_gap = std::max(4.0, options.merge_gap_deg * deg);
     bool changed = true;
     while (changed) {
@@ -109,7 +96,7 @@ void merge_collinear_segments(std::vector<LineSegment>& segments, double deg,
                           [](const common::PointF& a, const common::PointF& b) {
                               return a.x != b.x ? a.x < b.x : a.y < b.y;
                           });
-                LineSegment merged;
+                SlideLineSegment merged;
                 merged.points = {ends.front(), ends.back()};
                 merged.box = common::Rect{
                     static_cast<int>(std::floor(ends.front().x)),
@@ -127,18 +114,17 @@ void merge_collinear_segments(std::vector<LineSegment>& segments, double deg,
     }
 }
 
-// 从 `local`（已去谱线/stem/beam/flag/符头框/临时记号框的 ROI 二值图）里找细直线连通域。
-std::vector<LineSegment> line_segments(const cv::Mat& local, int offset_x, int offset_y, double deg,
-                                       const StaffSymbolOptions::Slides& options) {
-    std::vector<LineSegment> out;
-    if (local.empty()) {
-        return out;
-    }
+// 从 mask（已去谱线/stem/beam/flag/符头框/临时记号框的二值图）里找细直线连通域；
+// pair ROI 传局部图 + 偏移，单侧路径传整格 clean（偏移 0）。
+std::vector<SlideLineSegment> fit_slide_lines(const cv::Mat& mask, int offset_x, int offset_y,
+                                              double deg,
+                                              const StaffSymbolOptions::Slides& options) {
+    std::vector<SlideLineSegment> out;
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
     const int components =
-        cv::connectedComponentsWithStats(local, labels, stats, centroids, 8, CV_32S);
+        cv::connectedComponentsWithStats(mask, labels, stats, centroids, 8, CV_32S);
     const double min_length = std::max(4.0, options.min_length_deg * deg);
     const double max_thickness = std::max(2.0, options.max_thickness_deg * deg);
     const double max_residual = std::max(1.0, options.max_residual_deg * deg);
@@ -231,7 +217,7 @@ std::vector<LineSegment> line_segments(const cv::Mat& local, int offset_x, int o
         if (x1 == x2) {
             continue;
         }
-        LineSegment segment;
+        SlideLineSegment segment;
         segment.points = {common::PointF{static_cast<float>(x1), static_cast<float>(y1)},
                           common::PointF{static_cast<float>(x2), static_cast<float>(y2)}};
         segment.box =
@@ -241,8 +227,6 @@ std::vector<LineSegment> line_segments(const cv::Mat& local, int offset_x, int o
     }
     return out;
 }
-
-} // namespace
 
 void detect_pair_slides(const cv::Mat& pair_clean, double deg, const std::vector<NoteHead>& heads,
                         const StaffSymbolOptions::Slides& options,
@@ -292,11 +276,12 @@ void detect_pair_slides(const cv::Mat& pair_clean, double deg, const std::vector
                                           roi_y + 1, pair_clean.rows);
             const cv::Rect roi(roi_x, roi_y, roi_x1 - roi_x, roi_y1 - roi_y);
             const cv::Mat local = pair_clean(roi).clone();
-            std::vector<LineSegment> segments = line_segments(local, roi_x, roi_y, deg, options);
-            merge_collinear_segments(segments, deg, options);
-            const LineSegment* best = nullptr;
+            std::vector<SlideLineSegment> segments =
+                fit_slide_lines(local, roi_x, roi_y, deg, options);
+            merge_collinear_slide_lines(segments, deg, options);
+            const SlideLineSegment* best = nullptr;
             double best_cost = 0.0;
-            for (const LineSegment& segment : segments) {
+            for (const SlideLineSegment& segment : segments) {
                 // 被 ROI 边界截断的连通域是别的长弧/长线穿过本 ROI 的片段，不是本对符头之间
                 // 的滑线（真滑线两端止于符头框附近，不触 ROI 边）。v4 bar28 整小节 slur 尾段
                 // 被截成 6→7 “滑线”正是这种情况。
