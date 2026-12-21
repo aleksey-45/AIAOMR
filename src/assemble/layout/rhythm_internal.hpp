@@ -50,11 +50,18 @@ struct RhythmEvent {
     std::vector<int> pitches; // 每个 head 的发声音高（MIDI）；-1=判不出，与 heads 等长
     // 有 tie 弧连入的 head 在 heads 中的下标（升序）：和弦里只延续被连的符头。
     std::vector<int> tie_in_heads;
-    bool slur{false}; // 本事件落在 slur 的起点/中段（GP5 hammer/legato 位）
     bool duration_known{true};
     // 以本事件某个 head 为起点的 pair slide（measure 融合出的 legato/shift）。
     // 目标校验与写入在落拍后的 apply_pair_slides 里做（需要目标拍已生成）。
     std::vector<RhythmSlide> pair_slides;
+};
+
+// 事件级连音段：from_event/to_event 为 events 下标（闭区间端点）；落拍后经
+// PlacedBeat.event_index 映射到 beat 下标，写入 RhythmBuild::slurs_by_display。
+struct RhythmSlur {
+    int from_event{0};
+    int to_event{0};
+    SlurKind kind{SlurKind::kSlur};
 };
 
 struct PlacedBeat {
@@ -78,6 +85,7 @@ struct CellRhythmState {
     const std::vector<measure::TabColumn>& columns;
     const std::vector<double>& column_x;
     const std::vector<RhythmEvent>& events;
+    const std::vector<RhythmSlur>& slurs;
     const std::vector<std::vector<int>>& columns_of_event;
     const std::vector<int>& unmatched_columns;
     const PitchContext& pitch_context;
@@ -137,11 +145,10 @@ std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
 int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous_notes,
                           const std::vector<uint8_t>& used, const std::vector<int>& tuning);
 
-std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
-                                        const measure::StaffSymbols& symbols,
-                                        const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int bar_ticks,
-                                        int* slide_unmapped = nullptr);
+std::vector<RhythmEvent>
+collect_events(const skeleton::MeasureCrop& crop, const measure::StaffSymbols& symbols,
+               const measure::RestData* rests, const PitchContext& pitch_context, int bar_ticks,
+               int* slide_unmapped = nullptr, std::vector<RhythmSlur>* slurs = nullptr);
 
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);

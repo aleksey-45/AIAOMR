@@ -103,11 +103,31 @@ void append_rest_events(const skeleton::MeasureCrop& crop, const measure::RestDa
 // staff 事件上的连音记号标注（slur 区间 / pair slide 起点），在事件按 x 排序之后调用：
 // 事件下标即时间顺序；head 下标经 event_of_head 映射到事件。
 
-// slur 弧按 head 起止；GP5 用 hammer/legato 位从起点连续标到终点前一个事件
-// （读到第一个没有该位的 event 才闭合 slur，见 importgtp-gp5 createSlur）。
+// 端点发声音高 → 连音语义：后音更高=hammer-on、后音更低=pull-off；相等/判不出=generic slur。
+SlurKind slur_kind(const RhythmEvent& from_event, int from_head, const RhythmEvent& to_event,
+                   int to_head) {
+    const auto pitch_of_head = [](const RhythmEvent& event, int head) {
+        for (std::size_t position = 0; position < event.heads.size(); ++position) {
+            if (event.heads[position] == head && position < event.pitches.size()) {
+                return event.pitches[position];
+            }
+        }
+        return -1;
+    };
+    const int from_pitch = pitch_of_head(from_event, from_head);
+    const int to_pitch = pitch_of_head(to_event, to_head);
+    if (from_pitch < 0 || to_pitch < 0 || from_pitch == to_pitch) {
+        return SlurKind::kSlur;
+    }
+    return to_pitch > from_pitch ? SlurKind::kHammerOn : SlurKind::kPullOff;
+}
+
+// slur 弧按 head 起止产出事件级 span（from_event..to_event 闭区间端点）；GP5 用 hammer/legato
+// 位从起点连续标到终点前一个事件（读到第一个没有该位的 event 才闭合 slur，见
+// importgtp-gp5 createSlur）。
 void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
                     const std::vector<measure::ConnectorMark>& connectors,
-                    std::vector<RhythmEvent>& events) {
+                    const std::vector<RhythmEvent>& events, std::vector<RhythmSlur>* slurs) {
     std::vector<int> event_of_head(noteheads.size(), -1);
     for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
         for (const int head : events[event_index].heads) {
@@ -130,8 +150,12 @@ void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
         if (from_event < 0 || to_event <= from_event) {
             continue;
         }
-        for (int event_index = from_event; event_index < to_event; ++event_index) {
-            events[static_cast<std::size_t>(event_index)].slur = true;
+        if (slurs != nullptr) {
+            const RhythmEvent& from_rhythm = events[static_cast<std::size_t>(from_event)];
+            const RhythmEvent& to_rhythm = events[static_cast<std::size_t>(to_event)];
+            slurs->push_back(RhythmSlur{
+                from_event, to_event,
+                slur_kind(from_rhythm, connector.from_head, to_rhythm, connector.to_head)});
         }
     }
 }
@@ -215,7 +239,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
                                         const PitchContext& pitch_context, int bar_ticks,
-                                        int* slide_unmapped) {
+                                        int* slide_unmapped, std::vector<RhythmSlur>* slurs) {
     std::vector<RhythmEvent> events;
     std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
@@ -309,7 +333,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
     append_rest_events(crop, rests, bar_ticks, events);
     std::sort(events.begin(), events.end(),
               [](const RhythmEvent& left, const RhythmEvent& right) { return left.x < right.x; });
-    annotate_slurs(symbols.noteheads, symbols.connectors, events);
+    annotate_slurs(symbols.noteheads, symbols.connectors, events, slurs);
     annotate_pair_slides(symbols.noteheads, symbols.slide_pairs, events, slide_unmapped);
     return events;
 }
@@ -493,9 +517,6 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
         note.kind = NoteKind::kNormal;
         built.push_back(std::move(note));
         ++staff_pitch;
-    }
-    for (assemble::Note& note : built) {
-        note.slur = event.slur;
     }
     if (complete) {
         beat.notes = std::move(built);

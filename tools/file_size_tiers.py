@@ -302,7 +302,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/tests/unit/write_score_test.cpp",
     ),
     "M": (
-        "src/assemble/evidence/dump.cpp",
         "src/assemble/layout/assemble.cpp",
         "src/assemble/layout/rhythm_align.cpp",
         "src/assemble/tests/unit/assemble_test.cpp",
@@ -361,6 +360,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/tests/unit/gp5_encode_test.cpp",
     ),
     "L": (
+        "src/assemble/evidence/dump.cpp",
         "src/assemble/layout/rhythm_events.cpp",
         "src/measure/tab/tab_slides.cpp",
         "src/purify/page_finalize.cpp",

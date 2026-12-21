@@ -16,6 +16,8 @@ namespace aiaomr::assemble::detail {
 struct RhythmBuild {
     // key = 显示格 index；value = 该格的小节内 beats（多小节休止只放整小节休止）。
     std::map<int, std::vector<Beat>> beats_by_display;
+    // key = 显示格 index；value = 该格的连音段（下标是 beats_by_display 对应小节的 beat 下标）。
+    std::map<int, std::vector<SlurSpan>> slurs_by_display;
     std::vector<std::string> warnings;
     std::vector<LossyReason> lossy_reasons;
     // 逐小节对齐诊断（TAB 列 → staff 事件 / 补写 / 丢弃）。

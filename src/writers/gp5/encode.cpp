@@ -411,20 +411,33 @@ void write_track(ByteWriter& writer, const assemble::ScoreDocument& document) {
     writer.zeros(1);                  // 轨道区结束保留字节
 }
 
-void write_note(ByteWriter& writer, const assemble::Note& note) {
+// shift/legato slideTo 是 pair slide 的起点（由 slides 表达）：旧装配会清掉该起始音的
+// hammer 位（origin_note.slur=false），写层按同一语义抑制；单侧 in/out 滑音不清。
+bool has_slide_to(const std::vector<assemble::SlideKind>& slides) {
+    for (const assemble::SlideKind slide : slides) {
+        if (slide == assemble::SlideKind::kShiftSlideTo ||
+            slide == assemble::SlideKind::kLegatoSlideTo) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void write_note(ByteWriter& writer, const assemble::Note& note, bool hammer) {
+    const bool hammer_on = hammer && !has_slide_to(note.slides);
     std::uint8_t flags = 0x20;  // 有 type + fret
     if (note.ghost) {
         flags |= 0x04;
     }
-    if (note.slur || !note.slides.empty()) {
+    if (hammer_on || !note.slides.empty()) {
         flags |= 0x08;
     }
     writer.u8(flags);
     writer.u8(note_type_code(note.kind));
     writer.i8(note.kind == assemble::NoteKind::kTie ? 0 : note.fret);
     writer.u8(0);  // GP5 second flags（无 swap accidentals）
-    if (note.slur || !note.slides.empty()) {
-        writer.u8(note.slur ? 0x02 : 0);           // effectsFlags1: hammer/slur bit
+    if (hammer_on || !note.slides.empty()) {
+        writer.u8(hammer_on ? 0x02 : 0);           // effectsFlags1: hammer/slur bit
         writer.u8(note.slides.empty() ? 0 : 0x08); // slide 位在 effectsFlags2
         if (!note.slides.empty()) {
             writer.u8(slide_mask(note.slides)); // GP5 slide 位掩码
@@ -449,7 +462,7 @@ common::Result<void> write_beat_text(ByteWriter& writer, const assemble::Beat& b
 }
 
 common::Result<void> write_sorted_notes(ByteWriter& writer, const assemble::Beat& beat,
-                                        int string_count) {
+                                        int string_count, bool hammer) {
     if (beat.notes.size() > 7) {
         return common::make_error(common::ErrorCode::kWriteFailed, "beat 音符数超过 7");
     }
@@ -464,12 +477,13 @@ common::Result<void> write_sorted_notes(ByteWriter& writer, const assemble::Beat
                          gp_string(right->string, string_count);
               });
     for (std::size_t index = 0; index < count; ++index) {
-        write_note(writer, *sorted[index]);
+        write_note(writer, *sorted[index], hammer);
     }
     return {};
 }
 
-common::Result<void> write_beat(ByteWriter& writer, const assemble::Beat& beat, int string_count) {
+common::Result<void> write_beat(ByteWriter& writer, const assemble::Beat& beat, int string_count,
+                                bool hammer) {
     const std::uint8_t flags = beat_flags(beat);
     std::uint8_t string_flags = 0;
     for (const assemble::Note& note : beat.notes) {
@@ -485,7 +499,7 @@ common::Result<void> write_beat(ByteWriter& writer, const assemble::Beat& beat, 
         return encoded.error();
     }
     writer.u8(string_flags);
-    if (auto sorted = write_sorted_notes(writer, beat, string_count); !sorted) {
+    if (auto sorted = write_sorted_notes(writer, beat, string_count, hammer); !sorted) {
         return sorted.error();
     }
     writer.i16(0);  // GP5 beat display flags
@@ -495,9 +509,19 @@ common::Result<void> write_beat(ByteWriter& writer, const assemble::Beat& beat, 
 common::Result<void> write_measures(ByteWriter& writer, const assemble::ScoreDocument& document) {
     const int string_count = document.header.string_count;
     for (const assemble::Measure& measure : document.measures) {
+        // 旧 Note.slur 语义：slur 覆盖 [from_beat, to_beat) 的拍、终点不加；按拍传给编码。
+        // slur 范围已由 assemble::validate_score 校验，这里信任模型不变量。
+        std::vector<std::uint8_t> hammer_beats(measure.beats.size(), 0);
+        for (const assemble::SlurSpan& slur : measure.slurs) {
+            for (int beat = slur.from_beat; beat < slur.to_beat; ++beat) {
+                hammer_beats[static_cast<std::size_t>(beat)] = 1;
+            }
+        }
         writer.i32(static_cast<std::int32_t>(measure.beats.size()));  // voice 1
-        for (const assemble::Beat& beat : measure.beats) {
-            if (auto written = write_beat(writer, beat, string_count); !written) {
+        for (std::size_t beat_index = 0; beat_index < measure.beats.size(); ++beat_index) {
+            if (auto written = write_beat(writer, measure.beats[beat_index], string_count,
+                                          hammer_beats[beat_index] != 0);
+                !written) {
                 return written.error();
             }
         }

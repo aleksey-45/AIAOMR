@@ -90,11 +90,23 @@ Result<WriteResult> write_gp5(const assemble::ScoreDocument& document,
     if (!errors.empty()) {
         return common::make_error(ErrorCode::kWriteFailed, join(errors));
     }
+    // 导航记号 GP5 表达不了：由写层补等价 warning + lossy（装配不再记）；排在校验 lossy
+    // 之前，保持 write_score 对外 code/warning 顺序与改前一致。
+    std::vector<std::string> warnings;
+    std::vector<assemble::LossyReason> lossy_reasons;
+    if (!document.navigations.empty()) {
+        std::string message =
+            "导航记号未写出（" + std::to_string(document.navigations.size()) + " 处）";
+        warnings.push_back(message);
+        lossy_reasons.push_back(assemble::LossyReason{"navigation_dropped", message});
+    }
+    warnings.insert(warnings.end(), validation.warnings.begin(), validation.warnings.end());
+    lossy_reasons.insert(lossy_reasons.end(), validation.lossy_reasons.begin(),
+                         validation.lossy_reasons.end());
     // strict：有损即拒绝，且必须在落盘前判断（不留半成品）。
-    if (options.strict && !validation.lossy_reasons.empty()) {
+    if (options.strict && !lossy_reasons.empty()) {
         return common::make_error(ErrorCode::kWriteFailed,
-                                  "strict 写出被拒绝，文件有损: " +
-                                      join_codes(validation.lossy_reasons));
+                                  "strict 写出被拒绝，文件有损: " + join_codes(lossy_reasons));
     }
     auto bytes = detail::encode_gp5(document);
     if (!bytes) {
@@ -126,9 +138,9 @@ Result<WriteResult> write_gp5(const assemble::ScoreDocument& document,
     result.bytes = bytes.value().size();
     result.measures = static_cast<int>(document.measures.size());
     result.incomplete_beats = validation.incomplete_beats;
-    result.warnings = std::move(validation.warnings);
-    result.lossy = !validation.lossy_reasons.empty();
-    result.lossy_reasons = std::move(validation.lossy_reasons);
+    result.warnings = std::move(warnings);
+    result.lossy = !lossy_reasons.empty();
+    result.lossy_reasons = std::move(lossy_reasons);
     return result;
 }
 

@@ -16,6 +16,7 @@
 
 namespace common = aiaomr::common;
 namespace assemble = aiaomr::assemble;
+namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -145,6 +146,30 @@ fs::path output_path(const std::string& name) {
     return fs::current_path() / name;
 }
 
+// 4 个四分音符填满 4/4（s1 品 0..3）：slur 投影/JSON 往返用例共用。
+assemble::ScoreDocument quarter_document() {
+    assemble::ScoreDocument document = minimal_document();
+    document.measures[0].beats.clear();
+    for (int beat = 0; beat < 4; ++beat) {
+        assemble::Beat note;
+        note.duration = assemble::DurationValue::kQuarter;
+        note.notes.push_back(assemble::Note{1, beat, assemble::NoteKind::kNormal, false, {}});
+        document.measures[0].beats.push_back(note);
+    }
+    return document;
+}
+
+std::vector<std::uint8_t> gp5_bytes(const assemble::ScoreDocument& document,
+                                    const std::string& name) {
+    const fs::path path = output_path(name);
+    const auto written = writers::write_gp5(document, path);
+    REQUIRE(written.ok());
+    const std::vector<std::uint8_t> bytes = read_bytes(path);
+    std::error_code error;
+    fs::remove(path, error);
+    return bytes;
+}
+
 }  // namespace
 
 TEST_CASE("writers: 最小两小节谱写出 GP5，带 GP5 文件头", "[writers][gp5]") {
@@ -253,13 +278,84 @@ TEST_CASE("writers: score_doc JSON 往返后写出字节一致", "[writers][json
     fs::remove(second, error);
 }
 
-TEST_CASE("writers: score_doc JSON 往返保留 slur", "[writers][json][slur]") {
-    assemble::ScoreDocument document = minimal_document();
-    document.measures[0].beats[0].notes[0].slur = true;
+TEST_CASE("writers: score_doc JSON 往返保留 clef/navigations/slur span", "[writers][json][slur]") {
+    assemble::ScoreDocument document = quarter_document();
+    document.measures[0].clef = skeleton::Clef::kBass;
+    document.measures[0].slurs = {assemble::SlurSpan{0, 1, assemble::SlurKind::kHammerOn},
+                                  assemble::SlurSpan{1, 2, assemble::SlurKind::kPullOff}};
+    document.navigations = {skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno},
+                            skeleton::NavigationMark{2, skeleton::NavigationKind::kToCoda}};
+
     const auto parsed = assemble::from_json(assemble::to_json(document));
     REQUIRE(parsed.ok());
-    REQUIRE(parsed.value().measures.size() == document.measures.size());
-    CHECK(parsed.value().measures[0].beats[0].notes[0].slur);
+    const assemble::ScoreDocument& value = parsed.value();
+    REQUIRE(value.measures.size() == document.measures.size());
+    CHECK(value.measures[0].clef == skeleton::Clef::kBass);
+    CHECK(value.measures[1].clef == skeleton::Clef::kUnknown); // 缺省
+    REQUIRE(value.measures[0].slurs.size() == 2);
+    CHECK(value.measures[0].slurs[0].from_beat == 0);
+    CHECK(value.measures[0].slurs[0].to_beat == 1);
+    CHECK(value.measures[0].slurs[0].kind == assemble::SlurKind::kHammerOn);
+    CHECK(value.measures[0].slurs[1].from_beat == 1);
+    CHECK(value.measures[0].slurs[1].to_beat == 2);
+    CHECK(value.measures[0].slurs[1].kind == assemble::SlurKind::kPullOff);
+    REQUIRE(value.navigations.size() == 2);
+    CHECK(value.navigations[0].measure == 1);
+    CHECK(value.navigations[0].kind == skeleton::NavigationKind::kSegno);
+    CHECK(value.navigations[1].measure == 2);
+    CHECK(value.navigations[1].kind == skeleton::NavigationKind::kToCoda);
+
+    // 旧 JSON：没有 navigations/slurs/clef 键且 note 上仍是旧 bool slur → 可读，新字段取缺省。
+    common::Json legacy = assemble::to_json(document);
+    legacy.erase("navigations");
+    legacy["measures"][0].erase("slurs");
+    legacy["measures"][0].erase("clef");
+    legacy["measures"][0]["beats"][0]["notes"][0]["slur"] = true;
+    const auto legacy_parsed = assemble::from_json(legacy);
+    REQUIRE(legacy_parsed.ok());
+    CHECK(legacy_parsed.value().navigations.empty());
+    CHECK(legacy_parsed.value().measures[0].slurs.empty());
+    CHECK(legacy_parsed.value().measures[0].clef == skeleton::Clef::kUnknown);
+}
+
+TEST_CASE("writers: slur span 投影为 GP5 hammer/legato 位（[from, to)、kind 不改位）",
+          "[writers][gp5][slur]") {
+    const assemble::ScoreDocument plain = quarter_document();
+    const auto with_slur = [&plain](assemble::SlurSpan span) {
+        assemble::ScoreDocument document = plain;
+        document.measures[0].slurs = {span};
+        return document;
+    };
+    const std::vector<std::uint8_t> plain_bytes = gp5_bytes(plain, "writers_slur_a.gp5");
+    const std::vector<std::uint8_t> hammer_bytes =
+        gp5_bytes(with_slur({0, 3, assemble::SlurKind::kHammerOn}), "writers_slur_b.gp5");
+    const std::vector<std::uint8_t> pull_bytes =
+        gp5_bytes(with_slur({1, 2, assemble::SlurKind::kPullOff}), "writers_slur_c.gp5");
+    const std::vector<std::uint8_t> generic_bytes =
+        gp5_bytes(with_slur({0, 3, assemble::SlurKind::kSlur}), "writers_slur_d.gp5");
+    const std::vector<std::uint8_t> leading_bytes =
+        gp5_bytes(with_slur({0, 1, assemble::SlurKind::kSlur}), "writers_slur_e.gp5");
+
+    // 三类连音在 GP5 都投影到同一个 hammer/legato 位。
+    CHECK(hammer_bytes == generic_bytes);
+    // [0,3) 标 beat 0..2 三拍（每音多 2 字节 effectsFlags）；[1,2) 只标 1 拍。
+    CHECK(hammer_bytes.size() == plain_bytes.size() + 6);
+    CHECK(pull_bytes.size() == plain_bytes.size() + 2);
+    // 位落在起点：标 beat 0 与标 beat 1 的字节不同。
+    CHECK(leading_bytes != pull_bytes);
+}
+
+TEST_CASE("writers: pair slide 起点在 slur 区间内不标 hammer 位（旧 origin_note.slur=false）",
+          "[writers][gp5][slur][slide]") {
+    // slur [0,2) 覆盖 beat 0、1；beat 0 是 legato pair slide 起点（同弦目标在 beat 1）。
+    // 旧实现清起点音的 slur → 等价于只对 beat 1 标位的 span [1,2)。
+    assemble::ScoreDocument covered = quarter_document();
+    covered.measures[0].beats[0].notes[0].slides.push_back(assemble::SlideKind::kLegatoSlideTo);
+    covered.measures[0].slurs = {assemble::SlurSpan{0, 2, assemble::SlurKind::kSlur}};
+    assemble::ScoreDocument expected = covered;
+    expected.measures[0].slurs = {assemble::SlurSpan{1, 2, assemble::SlurKind::kSlur}};
+    CHECK(gp5_bytes(covered, "writers_slur_pair_a.gp5") ==
+          gp5_bytes(expected, "writers_slur_pair_b.gp5"));
 }
 
 TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writers][json][error]") {
@@ -281,6 +377,31 @@ TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writ
         json["schema_version"] = 2;
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
+    }
+    SECTION("未知谱号") {
+        common::Json json = assemble::to_json(minimal_document());
+        json["measures"][0]["clef"] = "treble";
+        const auto parsed = assemble::from_json(json);
+        REQUIRE_FALSE(parsed.ok());
+        CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
+    }
+    SECTION("未知 slur 类型") {
+        assemble::ScoreDocument document = quarter_document();
+        document.measures[0].slurs = {assemble::SlurSpan{0, 1, assemble::SlurKind::kSlur}};
+        common::Json json = assemble::to_json(document);
+        json["measures"][0]["slurs"][0]["kind"] = "tap";
+        const auto parsed = assemble::from_json(json);
+        REQUIRE_FALSE(parsed.ok());
+        CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
+    }
+    SECTION("未知导航记号") {
+        assemble::ScoreDocument document = minimal_document();
+        document.navigations = {skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno}};
+        common::Json json = assemble::to_json(document);
+        json["navigations"][0]["kind"] = "d_c";
+        const auto parsed = assemble::from_json(json);
+        REQUIRE_FALSE(parsed.ok());
+        CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
     }
 }
 

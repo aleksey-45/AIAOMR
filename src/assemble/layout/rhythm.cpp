@@ -20,16 +20,6 @@
 namespace aiaomr::assemble::detail {
 namespace {
 
-skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
-    skeleton::Clef clef = meta.clef;
-    for (const skeleton::ClefChange& change : meta.clef_changes) {
-        if (change.measure > 0 && change.measure <= display_index) {
-            clef = change.clef;
-        }
-    }
-    return clef;
-}
-
 PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeader& header,
                                int display_index) {
     PitchContext context;
@@ -104,6 +94,26 @@ void finalize_cell_rhythm(CellRhythmState& state, RhythmBuild& build) {
         build.beats_by_display[state.crop.index] = std::move(beats);
         state.diagnostic.beats_ticks = beats_ticks;
     }
+    if (!state.slurs.empty()) {
+        // 事件下标 → 最终 beat 下标：placed 与 Measure.beats 同序同长，每个事件恰好落一拍。
+        std::vector<int> beat_of_event(state.events.size(), -1);
+        for (std::size_t beat_index = 0; beat_index < state.placed.size(); ++beat_index) {
+            const int event_index = state.placed[beat_index].event_index;
+            if (event_index >= 0) {
+                beat_of_event[static_cast<std::size_t>(event_index)] = static_cast<int>(beat_index);
+            }
+        }
+        std::vector<SlurSpan> spans;
+        spans.reserve(state.slurs.size());
+        for (const RhythmSlur& slur : state.slurs) {
+            SlurSpan span;
+            span.from_beat = beat_of_event[static_cast<std::size_t>(slur.from_event)];
+            span.to_beat = beat_of_event[static_cast<std::size_t>(slur.to_event)];
+            span.kind = slur.kind;
+            spans.push_back(span);
+        }
+        build.slurs_by_display[state.crop.index] = std::move(spans);
+    }
     build.alignment.push_back(std::move(state.diagnostic));
 }
 
@@ -137,10 +147,11 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     const measure::RestData* rests =
         cell != nullptr && cell->rests.has_value() ? &*cell->rests : nullptr;
     int slide_unmapped = 0;
+    std::vector<RhythmSlur> slurs;
     const std::vector<RhythmEvent> events =
-        symbols == nullptr
-            ? std::vector<RhythmEvent>{}
-            : collect_events(crop, *symbols, rests, pitch_context, bar_ticks, &slide_unmapped);
+        symbols == nullptr ? std::vector<RhythmEvent>{}
+                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks,
+                                            &slide_unmapped, &slurs);
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
     if (events.empty() && columns.empty()) {
@@ -161,6 +172,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
                           .columns = columns,
                           .column_x = aligned.x,
                           .events = events,
+                          .slurs = slurs,
                           .columns_of_event = aligned.columns_of_event,
                           .unmatched_columns = aligned.unmatched,
                           .pitch_context = pitch_context,

@@ -272,6 +272,7 @@ struct MeasureCropInfo {
     int beats{4};
     int beat_type{4};
     skeleton::KeySignature key;
+    skeleton::Clef clef{skeleton::Clef::kUnknown};
 };
 
 // 读取一个显示格的展开参数；warning/lossy 的 push 顺序与旧实现一致。
@@ -298,6 +299,7 @@ MeasureCropInfo prepare_crop(const skeleton::MeasureCrop& crop, const measure::M
         ++state.missing_time_measures;
     }
     info.key = detail::effective_key(meta, crop.index);
+    info.clef = detail::effective_clef(meta, crop.index);
     if (info.key.fifths < -7 || info.key.fifths > 7) {
         result.warnings.push_back("measure " + std::to_string(crop.index) + ": 调号 fifths=" +
                                   std::to_string(info.key.fifths) + " 超出 -7..7");
@@ -340,6 +342,7 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
         const auto alt_it = alternative.find(crop.index);
         const auto style_it = plan.barline_style.find(crop.index);
         const auto rhythm_it = rhythm.beats_by_display.find(crop.index);
+        const auto slurs_it = rhythm.slurs_by_display.find(crop.index);
 
         for (int offset = 0; offset < info.count; ++offset) {
             Measure measure;
@@ -349,6 +352,7 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
             measure.time_beat_type = info.beat_type;
             measure.key_fifths = info.key.fifths;
             measure.key_major = info.key.major;
+            measure.clef = info.clef;
             if (offset == 0 && open_it != plan.repeat_open.end()) {
                 measure.repeat_open = open_it->second;
             }
@@ -365,6 +369,9 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
             }
             if (rhythm_it != rhythm.beats_by_display.end()) {
                 measure.beats = rhythm_it->second;
+            }
+            if (slurs_it != rhythm.slurs_by_display.end()) {
+                measure.slurs = slurs_it->second;
             }
             result.document.measures.push_back(std::move(measure));
         }
@@ -422,6 +429,8 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     if (!header_result.ok()) {
         return header_result.error();
     }
+    // 导航记号保留在模型中（显示格 index 语义）；GP5 不写，由 GP5 writer 记 lossy。
+    result.document.navigations = meta.navigations;
 
     const Result<std::set<int>> order = validate_display_order(skeleton.measures);
     if (!order.ok()) {
@@ -446,11 +455,6 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
     const BarlinePlan plan = collect_barline_plan(meta, result);
     const std::map<int, int> alternative = collect_repeat_alternatives(meta, result);
-
-    if (!meta.navigations.empty()) {
-        add_lossy(result, "navigation_dropped",
-                  "导航记号未写出（" + std::to_string(meta.navigations.size()) + " 处）");
-    }
 
     MeasureLoopState state;
     append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state);

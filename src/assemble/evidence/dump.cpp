@@ -8,6 +8,7 @@
 
 #include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
 
 namespace aiaomr::assemble {
 namespace {
@@ -86,6 +87,46 @@ std::string_view slide_name(SlideKind slide) {
     return "outUpwards";
 }
 
+std::string_view clef_name(skeleton::Clef clef) {
+    switch (clef) {
+    case skeleton::Clef::kBass:
+        return "bass";
+    case skeleton::Clef::kUnknown:
+        return "unknown";
+    }
+    return "unknown";
+}
+
+std::string_view navigation_name(skeleton::NavigationKind kind) {
+    switch (kind) {
+    case skeleton::NavigationKind::kSegno:
+        return "segno";
+    case skeleton::NavigationKind::kCoda:
+        return "coda";
+    case skeleton::NavigationKind::kFine:
+        return "fine";
+    case skeleton::NavigationKind::kDc:
+        return "dc";
+    case skeleton::NavigationKind::kDs:
+        return "ds";
+    case skeleton::NavigationKind::kToCoda:
+        return "to_coda";
+    }
+    return "segno";
+}
+
+std::string_view slur_kind_name(SlurKind kind) {
+    switch (kind) {
+    case SlurKind::kSlur:
+        return "slur";
+    case SlurKind::kHammerOn:
+        return "hammerOn";
+    case SlurKind::kPullOff:
+        return "pullOff";
+    }
+    return "slur";
+}
+
 } // namespace
 
 common::Json to_json(const ScoreDocument& document) {
@@ -111,11 +152,19 @@ common::Json to_json(const ScoreDocument& document) {
             {"time",
              common::Json{{"beats", measure.time_beats}, {"beat_type", measure.time_beat_type}}},
             {"key", common::Json{{"fifths", measure.key_fifths}, {"major", measure.key_major}}},
+            {"clef", clef_name(measure.clef)},
             {"repeat_open", measure.repeat_open},
             {"repeat_close", measure.repeat_close},
             {"repeat_alternative", measure.repeat_alternative},
             {"barline", barline_name(measure.barline)},
         };
+        common::Json slurs = common::Json::array();
+        for (const SlurSpan& slur : measure.slurs) {
+            slurs.push_back(common::Json{{"from_beat", slur.from_beat},
+                                         {"to_beat", slur.to_beat},
+                                         {"kind", slur_kind_name(slur.kind)}});
+        }
+        measure_json["slurs"] = std::move(slurs);
         common::Json beats = common::Json::array();
         for (const Beat& beat : measure.beats) {
             common::Json beat_json{{"duration", duration_name(beat.duration)},
@@ -129,8 +178,7 @@ common::Json to_json(const ScoreDocument& document) {
                 common::Json note_json{{"string", note.string},
                                        {"fret", note.fret},
                                        {"type", note_kind_name(note.kind)},
-                                       {"ghost", note.ghost},
-                                       {"slur", note.slur}};
+                                       {"ghost", note.ghost}};
                 if (!note.slides.empty()) {
                     common::Json slides = common::Json::array();
                     for (const SlideKind slide : note.slides) {
@@ -147,6 +195,12 @@ common::Json to_json(const ScoreDocument& document) {
         measures.push_back(std::move(measure_json));
     }
     json["measures"] = std::move(measures);
+    common::Json navigations = common::Json::array();
+    for (const skeleton::NavigationMark& mark : document.navigations) {
+        navigations.push_back(
+            common::Json{{"measure", mark.measure}, {"kind", navigation_name(mark.kind)}});
+    }
+    json["navigations"] = std::move(navigations);
     return json;
 }
 
@@ -276,6 +330,35 @@ SlideKind slide_from_name(std::string_view name) {
     bad_json("未知滑音: " + std::string(name));
 }
 
+skeleton::Clef clef_from_name(std::string_view name) {
+    if (name == "bass")
+        return skeleton::Clef::kBass;
+    if (name == "unknown")
+        return skeleton::Clef::kUnknown;
+    bad_json("未知谱号: " + std::string(name));
+}
+
+skeleton::NavigationKind navigation_from_name(std::string_view name) {
+    for (const skeleton::NavigationKind kind :
+         {skeleton::NavigationKind::kSegno, skeleton::NavigationKind::kCoda,
+          skeleton::NavigationKind::kFine, skeleton::NavigationKind::kDc,
+          skeleton::NavigationKind::kDs, skeleton::NavigationKind::kToCoda}) {
+        if (navigation_name(kind) == name) {
+            return kind;
+        }
+    }
+    bad_json("未知导航记号: " + std::string(name));
+}
+
+SlurKind slur_kind_from_name(std::string_view name) {
+    for (const SlurKind kind : {SlurKind::kSlur, SlurKind::kHammerOn, SlurKind::kPullOff}) {
+        if (slur_kind_name(kind) == name) {
+            return kind;
+        }
+    }
+    bad_json("未知连音类型: " + std::string(name));
+}
+
 common::Result<ScoreDocument> from_json(const common::Json& json) {
     try {
         if (!json.is_object()) {
@@ -302,6 +385,20 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
         document.header.clef_transpose = optional_int(header, "clef_transpose", -12);
         document.header.tempo = optional_int(header, "tempo", 120);
 
+        if (json.contains("navigations")) {
+            const common::Json& navigations = required_array(json, "navigations");
+            document.navigations.reserve(navigations.size());
+            for (const common::Json& item : navigations) {
+                if (!item.is_object()) {
+                    bad_json("navigations 含非对象");
+                }
+                skeleton::NavigationMark mark;
+                mark.measure = required_int(item, "measure");
+                mark.kind = navigation_from_name(required_string(item, "kind"));
+                document.navigations.push_back(mark);
+            }
+        }
+
         const common::Json& measures = required_array(json, "measures");
         document.measures.reserve(measures.size());
         int position = 0;
@@ -324,6 +421,21 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
             measure.repeat_close = optional_int(item, "repeat_close", -1);
             measure.repeat_alternative = optional_int(item, "repeat_alternative", 0);
             measure.barline = barline_from_name(optional_string(item, "barline", "single"));
+            measure.clef = clef_from_name(optional_string(item, "clef", "unknown"));
+            if (item.contains("slurs")) {
+                const common::Json& slurs = required_array(item, "slurs");
+                measure.slurs.reserve(slurs.size());
+                for (const common::Json& slur_item : slurs) {
+                    if (!slur_item.is_object()) {
+                        bad_json("slurs 含非对象");
+                    }
+                    SlurSpan span;
+                    span.from_beat = required_int(slur_item, "from_beat");
+                    span.to_beat = required_int(slur_item, "to_beat");
+                    span.kind = slur_kind_from_name(required_string(slur_item, "kind"));
+                    measure.slurs.push_back(span);
+                }
+            }
 
             const common::Json& beats = required_array(item, "beats");
             measure.beats.reserve(beats.size());
@@ -343,7 +455,6 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
                         note.kind =
                             note_kind_from_name(optional_string(note_item, "type", "normal"));
                         note.ghost = optional_bool(note_item, "ghost", false);
-                        note.slur = optional_bool(note_item, "slur", false);
                         if (note_item.contains("slides")) {
                             const common::Json& slides = required_array(note_item, "slides");
                             note.slides.reserve(slides.size());

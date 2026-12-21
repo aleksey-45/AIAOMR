@@ -22,4 +22,14 @@ skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int displa
     return key;
 }
 
+skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
+    skeleton::Clef clef = meta.clef;
+    for (const skeleton::ClefChange& change : meta.clef_changes) {
+        if (change.measure > 0 && change.measure <= display_index) {
+            clef = change.clef;
+        }
+    }
+    return clef;
+}
+
 } // namespace aiaomr::assemble::detail

@@ -89,7 +89,8 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     assemble::LayoutResult layout;
     layout.document = complete_document();
     layout.warnings.push_back("装配 warning");
-    layout.lossy_reasons.push_back(assemble::LossyReason{"navigation_dropped", "导航记号未写出"});
+    layout.lossy_reasons.push_back(
+        assemble::LossyReason{"column_no_head", "TAB 数字没有符头时值证据"});
 
     const fs::path relaxed_out = dir / "relaxed.gp5";
     const auto relaxed = writers::write_score(layout, relaxed_out, {});
@@ -110,7 +111,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     REQUIRE_FALSE(strict.ok());
     CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
     CHECK(strict.error().message.find("装配有损") != std::string::npos);
-    CHECK(strict.error().message.find("navigation_dropped") != std::string::npos);
+    CHECK(strict.error().message.find("column_no_head") != std::string::npos);
     CHECK_FALSE(fs::exists(strict_out));
 
     // 装配无 lossy 时 strict 仍要拦住写层 lossy（空小节），不落盘。
@@ -133,7 +134,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     const auto merged = writers::write_score(both, both_out, {});
     REQUIRE(merged.ok());
     REQUIRE(merged.value().lossy_reasons.size() == 2);
-    CHECK(merged.value().lossy_reasons[0].code == "navigation_dropped");
+    CHECK(merged.value().lossy_reasons[0].code == "column_no_head");
     CHECK(merged.value().lossy_reasons[1].code == "empty_measure");
     CHECK_FALSE(merged.value().warnings.empty());
     CHECK(merged.value().warnings.front() == "装配 warning");

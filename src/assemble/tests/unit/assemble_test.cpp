@@ -60,8 +60,11 @@ common::Result<assemble::LayoutResult> assemble_for(const skeleton::SkeletonResu
 
 } // namespace
 
-TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦", "[writers][assemble]") {
+TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦 + 谱号按显示格传播", "[writers][assemble]") {
     skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2, 3)});
+    // measure<=0 的 clef_change 忽略；显示格 2 起为 unknown，展开出的 3 个物理小节同源。
+    skeleton.meta.clef_changes = {skeleton::ClefChange{0, skeleton::Clef::kUnknown},
+                                  skeleton::ClefChange{2, skeleton::Clef::kUnknown}};
     const auto layout = assemble_for(skeleton, {1, 2});
     REQUIRE(layout.ok());
     const assemble::ScoreDocument& document = layout.value().document;
@@ -70,19 +73,24 @@ TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦", "[writers][a
     CHECK(document.header.tuning == expected_tuning);
     REQUIRE(document.measures.size() == 4);
     CHECK(document.measures[0].source_index == 1);
+    CHECK(document.measures[0].clef == skeleton::Clef::kBass);
     CHECK(document.measures[1].source_index == 2);
+    CHECK(document.measures[1].clef == skeleton::Clef::kUnknown);
     CHECK(document.measures[2].source_index == 2);
+    CHECK(document.measures[2].clef == skeleton::Clef::kUnknown);
     CHECK(document.measures[3].source_index == 2);
+    CHECK(document.measures[3].clef == skeleton::Clef::kUnknown);
     CHECK(document.measures[3].index == 4);
     CHECK(has_warning(layout.value(), "标准贝斯调弦"));
 }
 
-TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning", "[writers][assemble]") {
+TEST_CASE("writers assemble: 拍号/调号/谱号变化 + 反复/结尾/导航保留", "[writers][assemble]") {
     skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2)}, 5);
     skeleton.meta.time_signatures = {skeleton::TimeSignature{1, 4, 4},
                                      skeleton::TimeSignature{2, 3, 4}};
     skeleton.meta.key = skeleton::KeySignature{1, -2, true};
     skeleton.meta.key_changes.push_back(skeleton::KeySignature{2, 3, false});
+    skeleton.meta.clef_changes.push_back(skeleton::ClefChange{2, skeleton::Clef::kUnknown});
     skeleton.meta.barlines.push_back(skeleton::BarlineMark{1, skeleton::BarlineKind::kRepeatStart,
                                                            skeleton::BarlineSide::kStart});
     skeleton.meta.barlines.push_back(
@@ -103,15 +111,20 @@ TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning"
     CHECK(document.measures[0].time_beat_type == 4);
     CHECK(document.measures[0].key_fifths == -2);
     CHECK(document.measures[0].key_major);
+    CHECK(document.measures[0].clef == skeleton::Clef::kBass);
     CHECK(document.measures[0].repeat_open);
     CHECK(document.measures[1].time_beats == 3);
     CHECK(document.measures[1].key_fifths == 3);
     CHECK_FALSE(document.measures[1].key_major);
+    CHECK(document.measures[1].clef == skeleton::Clef::kUnknown);
     CHECK(document.measures[1].repeat_close == 3);
     CHECK(document.measures[1].repeat_alternative == 2);
-    CHECK(has_warning(layout.value(), "导航记号未写出"));
-    // GP5 子集外结构不能只 warning：必须结构化标 lossy，strict 写层据此拒绝。
-    CHECK(has_lossy_code(layout.value(), "navigation_dropped"));
+    // 导航保留在模型中（显示格 index 语义）；GP5 不写导航，由 GP5 写层记 lossy。
+    REQUIRE(document.navigations.size() == 1);
+    CHECK(document.navigations[0].measure == 2);
+    CHECK(document.navigations[0].kind == skeleton::NavigationKind::kSegno);
+    CHECK_FALSE(has_lossy_code(layout.value(), "navigation_dropped"));
+    CHECK_FALSE(has_warning(layout.value(), "导航记号未写出"));
     CHECK_FALSE(has_lossy_code(layout.value(), "time_signature_defaulted"));
 }
 

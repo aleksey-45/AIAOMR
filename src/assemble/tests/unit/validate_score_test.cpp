@@ -32,6 +32,7 @@ assemble::ScoreDocument valid_model_document() {
     measure.time_beat_type = 4;
     measure.beats = {quarter_note(1, 0), quarter_note(1, 1), quarter_note(1, 2),
                      quarter_note(1, 3)};
+    measure.slurs = {assemble::SlurSpan{0, 1, assemble::SlurKind::kHammerOn}};
     document.measures.push_back(std::move(measure));
     return document;
 }
@@ -66,4 +67,18 @@ TEST_CASE("assemble validate: 模型不变量错误由 validate_score 报出", "
     CHECK(validation.errors[0] == "measure 1: index 应为 1（实际 2），小节顺序不可信");
     CHECK(validation.errors[1] == "measure 1: time_beat_type 非法");
     CHECK(validation.errors[2] == "measure 1: key_fifths 越界");
+}
+
+TEST_CASE("assemble validate: slur 端点越界/倒序/零长度由 validate_score 报出",
+          "[assemble][validate][slur]") {
+    assemble::ScoreDocument document = valid_model_document();
+    document.measures[0].slurs.push_back(assemble::SlurSpan{0, 4, assemble::SlurKind::kSlur});
+    document.measures[0].slurs.push_back(assemble::SlurSpan{2, 1, assemble::SlurKind::kSlur});
+    document.measures[0].slurs.push_back(assemble::SlurSpan{1, 1, assemble::SlurKind::kSlur});
+
+    const assemble::ScoreValidation validation = assemble::validate_score(document);
+    REQUIRE(validation.errors.size() == 3);
+    CHECK(validation.errors[0] == "measure 1: slur 范围非法（from_beat=0, to_beat=4，beats=4）");
+    CHECK(validation.errors[1] == "measure 1: slur 范围非法（from_beat=2, to_beat=1，beats=4）");
+    CHECK(validation.errors[2] == "measure 1: slur 范围非法（from_beat=1, to_beat=1，beats=4）");
 }

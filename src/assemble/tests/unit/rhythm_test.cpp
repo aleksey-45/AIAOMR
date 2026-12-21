@@ -93,6 +93,30 @@ measure::StaffSymbols make_symbols(int index, int head_count) {
     return symbols;
 }
 
+// 按五线 line_index（0 最上、4 最下）摆符头：用于 slur 端点音高方向（hammer-on/pull-off）。
+measure::StaffSymbols make_line_symbols(int index, std::vector<int> lines) {
+    measure::StaffSymbols symbols;
+    symbols.index = index;
+    for (std::size_t head = 0; head < lines.size(); ++head) {
+        measure::NoteHead notehead;
+        notehead.cx = 40.0f + static_cast<float>(head) * 200.0f;
+        notehead.cy = 86.0f;
+        notehead.box = common::Rect{static_cast<int>(notehead.cx) - 10, 80, 20, 12};
+        notehead.fill = measure::NoteHeadFill::kFilled;
+        notehead.line_index = lines[head];
+        notehead.space_index = -1;
+        notehead.position = measure::NoteHeadPosition::kOnLine;
+        symbols.noteheads.push_back(notehead);
+        measure::Stem stem;
+        stem.x = notehead.cx + 10.0f;
+        stem.beam_layers = 1; // 八分
+        stem.flag_hooks = 0;
+        stem.notehead_indices = {static_cast<int>(head)};
+        symbols.stems.push_back(std::move(stem));
+    }
+    return symbols;
+}
+
 assemble::WriterMetadata make_metadata() {
     assemble::WriterMetadata metadata;
     metadata.title = "Rhythm";
@@ -121,7 +145,7 @@ TEST_CASE("writers rhythm: staff 八分音符 + TAB 列装配 beats", "[writers]
     CHECK(measure.beats.front().notes.front().fret == 3);
 }
 
-TEST_CASE("writers rhythm: slur connector marks source beats, not the destination",
+TEST_CASE("writers rhythm: slur connector 产出起止 span（含中间拍、终点不标位）",
           "[writers][rhythm][slur]") {
     skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     const measure::MeasureResult measures =
@@ -137,9 +161,51 @@ TEST_CASE("writers rhythm: slur connector marks source beats, not the destinatio
     REQUIRE(layout.ok());
     const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 8);
-    for (std::size_t index = 0; index < measure.beats.size(); ++index) {
-        REQUIRE(measure.beats[index].notes.size() == 1);
-        CHECK(measure.beats[index].notes.front().slur == (index >= 1 && index < 4));
+    for (const assemble::Beat& beat : measure.beats) {
+        REQUIRE(beat.notes.size() == 1);
+    }
+    // 事件 1..4 → beat 1..4 为闭区间端点；GP5 只标 [from_beat, to_beat) = beat 1..3。
+    REQUIRE(measure.slurs.size() == 1);
+    CHECK(measure.slurs[0].from_beat == 1);
+    CHECK(measure.slurs[0].to_beat == 4);
+    // 本用例谱号未知 → 端点音高判不出 → 不猜方向，保留 generic slur。
+    CHECK(measure.slurs[0].kind == assemble::SlurKind::kSlur);
+}
+
+TEST_CASE("writers rhythm: slur kind 由端点发声音高决定（hammer-on/pull-off/相等不猜）",
+          "[writers][rhythm][slur]") {
+    const auto slurs_for = [](int from_line, int to_line) {
+        skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+        skeleton.meta.clef = skeleton::Clef::kBass;
+        measure::StaffSymbols symbols = make_line_symbols(1, {from_line, to_line});
+        measure::ConnectorMark slur;
+        slur.kind = "slur";
+        slur.from_head = 0;
+        slur.to_head = 1;
+        symbols.connectors.push_back(slur);
+        const measure::MeasureResult measures = make_measures(1, {});
+        const auto layout =
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+        REQUIRE(layout.ok());
+        return layout.value().document.measures.front().slurs;
+    };
+    // 低音谱号线 4=G2(31)、线 3=B2(35)：后音更高 → hammer-on，更低 → pull-off。
+    SECTION("后音更高 → kHammerOn") {
+        const std::vector<assemble::SlurSpan> slurs = slurs_for(4, 3);
+        REQUIRE(slurs.size() == 1);
+        CHECK(slurs[0].from_beat == 0);
+        CHECK(slurs[0].to_beat == 1);
+        CHECK(slurs[0].kind == assemble::SlurKind::kHammerOn);
+    }
+    SECTION("后音更低 → kPullOff") {
+        const std::vector<assemble::SlurSpan> slurs = slurs_for(3, 4);
+        REQUIRE(slurs.size() == 1);
+        CHECK(slurs[0].kind == assemble::SlurKind::kPullOff);
+    }
+    SECTION("两端同音高 → generic kSlur") {
+        const std::vector<assemble::SlurSpan> slurs = slurs_for(4, 4);
+        REQUIRE(slurs.size() == 1);
+        CHECK(slurs[0].kind == assemble::SlurKind::kSlur);
     }
 }
 

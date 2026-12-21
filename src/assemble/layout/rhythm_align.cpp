@@ -179,7 +179,6 @@ void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& be
     for (std::size_t slot = 0; slot < slots.size(); ++slot) {
         const measure::TabNote& note = *slots[slot].note;
         assemble::Note out = to_writer_note(note, false);
-        out.slur = event.slur;
         if (tie_targets[slot] != 0) {
             apply_tab_tie(out, note, state);
         }
@@ -450,10 +449,9 @@ void apply_pair_slides(CellRhythmState& state) {
             if (dest_pitch < 0 || pitch_of(dest_note) != dest_pitch) {
                 continue;
             }
-            // 通过：写起点 mask；legato/shift 都不写 hammer/legato 位（origin.slur=false）。
+            // 通过：写起点 mask；legato/shift 起点由 slides 表达，GP5 写层不标 hammer/legato 位。
             origin_note.slides.push_back(slide.legato ? assemble::SlideKind::kLegatoSlideTo
                                                       : assemble::SlideKind::kShiftSlideTo);
-            origin_note.slur = false;
             --state.slide_dropped;
         }
     }

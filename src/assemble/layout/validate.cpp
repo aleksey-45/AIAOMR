@@ -194,6 +194,16 @@ void validate_measure(const Measure& measure, int number, const ScoreHeader& hea
     if (measure.key_fifths < -7 || measure.key_fifths > 7) {
         errors.push_back("measure " + std::to_string(number) + ": key_fifths 越界");
     }
+    // slur 端点是本小节 beats 下标（闭区间）：起点必须先于终点且都在范围内。
+    for (const SlurSpan& slur : measure.slurs) {
+        if (slur.from_beat < 0 || slur.to_beat <= slur.from_beat ||
+            slur.to_beat >= static_cast<int>(measure.beats.size())) {
+            errors.push_back("measure " + std::to_string(number) +
+                             ": slur 范围非法（from_beat=" + std::to_string(slur.from_beat) +
+                             ", to_beat=" + std::to_string(slur.to_beat) +
+                             "，beats=" + std::to_string(measure.beats.size()) + "）");
+        }
+    }
     if (measure.beats.empty()) {
         // GP5 允许空小节（truth 里有），但不能静默：warning + lossy code 让人/下游看见。
         ++state.empty_measures;

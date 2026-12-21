@@ -177,7 +177,7 @@ TEST_CASE("writers rhythm: legato pair slide 只写起点 legatoSlideTo，不写
     REQUIRE(origin != nullptr);
     CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
     CHECK(origin->slides.size() == 1);
-    CHECK_FALSE(origin->slur); // 不写 effectsFlags1=0x02
+    CHECK(out[0].slurs.empty()); // pair slide 不产出 slur span（写层也不标 hammer 位）
     const assemble::Note* dest = find_note(out[0].beats[1], 1);
     REQUIRE(dest != nullptr);
     CHECK(dest->slides.empty()); // destination 不加 in/out 位
@@ -201,7 +201,7 @@ TEST_CASE("writers rhythm: shift pair slide 只写起点 shiftSlideTo", "[writer
     REQUIRE(origin != nullptr);
     CHECK(has_slide(*origin, assemble::SlideKind::kShiftSlideTo));
     CHECK(origin->slides.size() == 1);
-    CHECK_FALSE(origin->slur);
+    CHECK(layout.value().document.measures[0].slurs.empty());
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
 }
 
@@ -356,7 +356,7 @@ TEST_CASE("writers rhythm: 和弦里只给起点那个音加 pair slide", "[writ
     REQUIRE(origin_low != nullptr);
     REQUIRE(origin_high != nullptr);
     CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
-    CHECK_FALSE(origin_low->slur);
+    CHECK(layout.value().document.measures[0].slurs.empty());
     CHECK(origin_high->slides.empty());
     CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
@@ -431,7 +431,7 @@ TEST_CASE("writers rhythm: 无 TAB 列时 staff 音高路径同样写 legato pai
         REQUIRE(origin != nullptr);
         CHECK(origin->fret == 3);
         CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
-        CHECK_FALSE(origin->slur);
+        CHECK(layout.value().document.measures[0].slurs.empty());
         const assemble::Note* dest = find_note(beats[1], 1);
         REQUIRE(dest != nullptr);
         CHECK(dest->fret == 4);

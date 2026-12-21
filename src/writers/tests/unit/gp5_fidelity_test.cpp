@@ -8,14 +8,17 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "io.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace assemble = aiaomr::assemble;
+namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
 using aiaomr::test_support::has_lossy_code;
+using aiaomr::test_support::read_bytes;
 
 namespace {
 
@@ -222,4 +225,40 @@ TEST_CASE("writers: 模型错误在前、GP5 格式错误追加在后", "[writer
     CHECK(result.error().message ==
           "measure 1: index 应为 1（实际 7），小节顺序不可信; tempo 必须在 30..320");
     CHECK_FALSE(fs::exists(path));
+}
+
+TEST_CASE("writers: 导航记号由 GP5 写层记 navigation_dropped，不改变字节",
+          "[writers][gp5][navigation]") {
+    assemble::ScoreDocument document = valid_document();
+    document.navigations = {skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno},
+                            skeleton::NavigationMark{2, skeleton::NavigationKind::kCoda}};
+    const fs::path path = output_path("writers_navigation.gp5");
+    const auto result = writers::write_gp5(document, path);
+    REQUIRE(result.ok());
+    CHECK(result.value().lossy);
+    CHECK(has_lossy_code(result.value(), "navigation_dropped"));
+    REQUIRE(result.value().warnings.size() == 1);
+    CHECK(result.value().warnings.front() == "导航记号未写出（2 处）");
+    REQUIRE(result.value().lossy_reasons.size() == 1);
+    CHECK(result.value().lossy_reasons.front().code == "navigation_dropped");
+    CHECK(result.value().lossy_reasons.front().message == "导航记号未写出（2 处）");
+
+    // 导航不进 GP5：字节与无导航文档相同。
+    const assemble::ScoreDocument plain = valid_document();
+    const fs::path plain_path = output_path("writers_navigation_plain.gp5");
+    REQUIRE(writers::write_gp5(plain, plain_path).ok());
+    CHECK(read_bytes(path) == read_bytes(plain_path));
+
+    // strict：由写层按“文件有损”拒绝且不落盘。
+    std::error_code ignored;
+    fs::remove(path, ignored);
+    writers::WriteOptions options;
+    options.strict = true;
+    const auto strict = writers::write_gp5(document, path, options);
+    REQUIRE_FALSE(strict.ok());
+    CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
+    CHECK(strict.error().message.find("文件有损") != std::string::npos);
+    CHECK(strict.error().message.find("navigation_dropped") != std::string::npos);
+    CHECK_FALSE(fs::exists(path));
+    fs::remove(plain_path, ignored);
 }

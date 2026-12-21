@@ -55,7 +55,6 @@ struct Note {
     NoteKind kind{NoteKind::kNormal};
     bool ghost{false};             // 括号/幽灵音：不重新弹，但不是延音
     std::vector<SlideKind> slides; // 同侧可多枚，GP5 用位掩码
-    bool slur{false};              // GP5 hammer/legato 位（H/P）；连续到下一个无该位的音
 };
 
 // 一拍的性格：normal 有音符，rest 是明确休止，empty 是“没读出来”的占位。
@@ -82,6 +81,22 @@ enum class BarlineStyle {
     kFinal,
 };
 
+// 连音语义：hammer-on（后音更高）、pull-off（后音更低）、generic slur（方向不定/未知）。
+// 端点音高判不出或两端相等时保留 kSlur，不猜。
+enum class SlurKind {
+    kSlur,
+    kHammerOn,
+    kPullOff,
+};
+
+// 一段连音：from_beat/to_beat 是所在 Measure.beats 的下标（闭区间端点）；
+// GP5 只表达 hammer/legato 位：对 [from_beat, to_beat) 的拍标位、终点拍不加。
+struct SlurSpan {
+    int from_beat{0};
+    int to_beat{0};
+    SlurKind kind{SlurKind::kSlur};
+};
+
 // 展开后的物理小节（多小节休止在装配阶段展开，本层不处理显示格）。
 struct Measure {
     int index{0};        // 物理小节号 1..N
@@ -90,10 +105,13 @@ struct Measure {
     int time_beat_type{4};
     int key_fifths{0}; // -7..7
     bool key_major{true};
+    // 该显示格的有效谱号（ScoreMeta.clef/clef_changes 传播；多小节展开的物理小节同源）。
+    skeleton::Clef clef{skeleton::Clef::kUnknown};
     BarlineStyle barline{BarlineStyle::kSingle};
     bool repeat_open{false};
     int repeat_close{-1}; // -1 = 无；>=2 = 反复次数
     int repeat_alternative{0};
+    std::vector<SlurSpan> slurs; // 本节拍下标上的连音段（起止闭区间端点）
     std::vector<Beat> beats;
 };
 
@@ -148,6 +166,9 @@ struct MeasureAlignment {
 struct ScoreDocument {
     ScoreHeader header;
     std::vector<Measure> measures;
+    // 反复导航记号（segno/coda/fine/D.C./D.S./to-coda）：measure 沿用 skeleton 的显示格
+    // index 语义（多小节展开不改写）；GP5 不写导航，由 GP5 writer 记 navigation_dropped。
+    std::vector<skeleton::NavigationMark> navigations;
 };
 
 struct LayoutResult {
@@ -168,7 +189,8 @@ struct ScoreValidation {
     int incomplete_beats{0};
 };
 
-// 校验 ScoreDocument 的结构/范围/时值合计/空拍，只消费值对象；输出顺序与原写层校验一致。
+// 校验 ScoreDocument 的结构/范围/时值合计/空拍/连音范围等模型不变量，只消费值对象；
+// 输出顺序固定可复现（GP5 可表示范围由 writers/gp5 另行校验）。
 ScoreValidation validate_score(const ScoreDocument& document);
 
 // 中间导出：schema_version=1 的 score_doc.json（不含路径/时间，逐字节稳定）。
