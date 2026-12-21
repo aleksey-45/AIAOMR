@@ -10,10 +10,10 @@
 #include <opencv2/core.hpp>
 
 #include "../internal.hpp"
+#include "../internal/image.hpp"
 #include "staff_common.hpp"
 #include "marks/connector_scan.hpp"
 #include "marks/mark_ink.hpp"
-#include "symbols/internal.hpp"
 
 // 跨小节 tie/slur：逐格读图看不到边界另一侧的符头。这里把同一系统内左右相邻两格的
 // staff 图横向拼回一张，补跑一次 connector scan；只保留左右两端分属两格的弧，并挂到
@@ -222,11 +222,11 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
         }
         temp.tab_lines.clear();
 
-        StaffSymbols scratch;
-        const detail::staff::StaffInk ink =
-            detail::staff::prepare_staff_ink(temp, combined, deg, options, scratch);
+        // 跨格补检只消费 Otsu 墨图，不读 float/rich/临时记号/白环；直接造同一张 ink_full。
+        const cv::Mat gray = detail::to_gray(combined);
+        const cv::Mat ink_full = detail::ink_mask(gray, detail::otsu_threshold(gray));
         cv::Mat clean =
-            detail::staff::clean_staff_marks(ink.ink_full, temp.staff_lines, stems, beams, flags);
+            detail::staff::clean_staff_marks(ink_full, temp.staff_lines, stems, beams, flags);
         detail::staff::bridge_stem_gaps(clean, stems, deg);
         std::vector<ConnectorMark> found;
         detail::staff::detect_connectors(clean, deg, heads, options.connectors, found);

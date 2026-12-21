@@ -147,3 +147,14 @@ staff 输出、aligned truth、现有测试不回退；candidates 累计耗时�
 - 因 `scan.cpp` 常量行号移动，按提示用 `.venv\Scripts\python.exe tools/calibration_registry.py --build`
   重建 `tools/calibration_registry.json` / `docs/spec/calibration_registry.md`；无新增阈值。
 - 重新验证：C++ 250 cases / 14,237 assertions、pytest 77 passed、health 7/7 全过。
+
+### S3 后续：cross_measure 只造 ink_full（2026-12-22）
+
+- `complete_cross_measure_connectors` 对每对相邻格原本重跑 `prepare_staff_ink`（float、ink_rich
+  hysteresis、accidental glyphs、ring_exemption），但后续只消费 `ink_full`（且
+  `temp.glyph_exclusions` 已清空）。改为 `to_gray` + `ink_mask(gray, otsu_threshold(gray))`
+  直接造同一 `ink_full`，检测逻辑/阈值未改；`src/measure/staff/cross_measure.cpp` 净 0 行
+  （+5/−5，271 行）。
+- 11/11 `staff.json` 与 `head_decision_trace.json` SHA-256 与 f32acc1 基线一致；11 单元
+  `--until staff` 的 staff 墙钟合计约 5,573 → 4,148 ms（单次前后测，含负载噪声，需继续复测）。
+  measure 83 cases/11,823 assertions、CLI 27 cases/494 assertions 通过。
