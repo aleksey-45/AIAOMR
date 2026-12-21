@@ -514,7 +514,7 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
     `ink_float` 非空时，在避开 stem 的列上取灰度剖面，峰数 > band 层数则用
     `min(剖面层数,max_layers)` 补粘连双梁；灰度空则只按二值带数。
   - 2026-12-21 重写删掉：页面自适应阈值（厚度/斜率/成对间距/最小宽度改为固定 `option×deg`）、
-    逐级 staffline edge-trim retry、合并后重建链、15 个诊断计数与调试日志。10 单元 A/B core JSON
+    逐级 staffline edge-trim retry、15 个诊断计数与调试日志；保留并简化了 x/y 合并。10 单元 A/B core JSON
     10/10 与重写前逐字节一致，5 truth counts 全过（见 `docs/plan/20261221_beam_redesign.md`）。
     风险：未见的极厚梁/强斜率/谱线粘连不再有旧自适应兜底；若出现新难例，应补更小的最小自适应，
     不回退旧 1,050 行实现。旧 `kStaffLineEdgeTolPx` px 豁免随 retry 删除；px legacy 59→58、

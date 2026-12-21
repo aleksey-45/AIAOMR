@@ -55,13 +55,17 @@
   **743 行**（其中 `.cpp` 628）；旧 8 个文件 1,220 行（其中 `.cpp` 1,050）→ **总 −477（−39.1%），
   `.cpp` −422（−40.2%）**。`scan.cpp` 曾压到 676 行，但 health `MAX_LINES=500` 要求拆模块；
   拆成 scan（几何/合并/认领）与 layers（灰度补层/计数/BeamMark）两个职责清楚的 TU。
-- 删除：`adaptive.cpp`、`band.cpp`、`beam_geometry.cpp/.hpp`、`pair.cpp`、`internal.hpp`；
-  实现只剩一个 TU。页面自适应阈值、`staffline_retry + EdgeTrim`、15 个诊断计数、9 处 debug
-  `getenv`/日志全部删除；阈值均来自 `StaffSymbolOptions::Beams`（deg 归一化），固定判定。
-  保留：成对扫描、补中点、梁带拟合、x/y 合并、stem 认领、按 stem 层计数、灰度剖面补粘连双梁。
+- 删除旧实现文件：`adaptive.cpp`、`band.cpp`、`beam_geometry.cpp/.hpp`、`pair.cpp`；旧
+  `internal.hpp`/`scan.cpp` 重写后仅保留类型/层计数拆分。页面自适应阈值、
+  `staffline_retry + EdgeTrim`、15 个诊断计数、9 处 debug `getenv`/日志全部删除；阈值均来自
+  `StaffSymbolOptions::Beams`（deg 归一化），固定判定。保留并简化了成对扫描、补中点、梁带拟合、
+  x/y 合并、stem 认领、按 stem 层计数、灰度剖面补粘连双梁。
 - 关键迭代：
   1. **v1**：新模型放在 `scan.cpp`，旧文件暂留对比；`build/tmp/beam_rewrite/v1`。
   2. **v2**：删除 6 个旧源文件后只留新实现；`build/tmp/beam_rewrite/v2`。
+  3. **split**：health `MAX_LINES=500` 要求按职责拆分 `scan.cpp`/`layers.cpp`/`internal.hpp`；
+     最终仍是 stem 对锚定 + 简化合并（不是 Hough/形态学全新候选器）；与最初“完全去掉逐对扫描”
+     的假设不同，保留 pair 是为了在真实数据上守住输出与厚度/partial beam 难例。
 - 评估（真实命令/结果）：
   - `build_all.bat` 通过（GLOB 重配）；measure tests **223 cases / 13,947 assertions** 全过
     （含厚梁、单厚梁、灰度谷双梁、max_layers 4 个既有回归）；
