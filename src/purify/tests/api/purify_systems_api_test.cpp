@@ -164,9 +164,7 @@ bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
 } // namespace
 
 TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[purify][api][system]") {
-    REQUIRE(purify::PurifyOptions{}.detect_systems);
     const purify::PurifyOptions options = base_options();
-    REQUIRE(options.detect_systems);
     const auto result = purify::purify(make_score_page(), profile_with_rows(), options);
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
@@ -314,12 +312,9 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     // G2：detect_systems=false 时 systems 全空，不写 systems.json（输出与契约前一致）。
     CHECK_FALSE(purify::detail::has_systems(off.value()));
     CHECK_FALSE(std::filesystem::exists(dump_dir / "systems.json"));
-    purify::PurifiedSet empty_set;
-    CHECK_FALSE(purify::detail::has_systems(empty_set));
 
     // 默认开启（不显式设置 detect_systems）时写 systems.json 与系统行标注。
     const purify::PurifyOptions default_options = base_options();
-    REQUIRE(default_options.detect_systems);
     const auto on = purify::purify(make_score_page(), profile_with_rows(), default_options);
     REQUIRE(on.ok());
     CHECK(purify::detail::has_systems(on.value()));

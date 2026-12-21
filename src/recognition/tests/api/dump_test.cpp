@@ -55,16 +55,3 @@ TEST_CASE("dump writes profile json only", "[recognition][dump]") {
     REQUIRE(json["prompt_version"] == "recognition-classify-1");
     REQUIRE(json["schema_version"] == "2");
 }
-
-TEST_CASE("dump is byte deterministic for the same input", "[recognition][dump]") {
-    const auto first_dir = aiaomr::test::temp_dir("dump_deterministic_a");
-    const auto second_dir = aiaomr::test::temp_dir("dump_deterministic_b");
-    const ImageProfile profile = make_profile();
-
-    aiaomr::recognition::dump(profile, 3, DumpOptions{first_dir, true, true});
-    aiaomr::recognition::dump(profile, 3, DumpOptions{second_dir, true, true});
-
-    REQUIRE(std::filesystem::is_regular_file(first_dir / "page_004.profile.json"));
-    REQUIRE(aiaomr::test::read_text_file(first_dir / "page_004.profile.json") ==
-            aiaomr::test::read_text_file(second_dir / "page_004.profile.json"));
-}

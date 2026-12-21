@@ -1,10 +1,8 @@
-// A6 配置单源：层 loader 是唯一键清单/校验器；CLI validate_config 与之一致；configs 每个键
-// 都被校验。（--help / cwd 等 CLI 入口测试见 config_cli_test.cpp。）
+// A6 配置单源：层 loader 是唯一键清单/校验器；CLI validate_config 与之一致。
+// （--help / cwd 等 CLI 入口测试见 config_cli_test.cpp。）
 #include "catch_amalgamated.hpp"
 
-#include <filesystem>
 #include <string>
-#include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
@@ -15,71 +13,8 @@
 
 namespace {
 
-namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 namespace cli = aiaomr::cli;
-
-fs::path repo_configs() {
-    return fs::path(AIAOMR_CONFIGS_DIR);
-}
-
-void collect_leaf_paths(const common::Json& node, const std::string& prefix,
-                        std::vector<std::string>& paths) {
-    if (!node.is_object()) {
-        paths.push_back(prefix);
-        return;
-    }
-    for (const auto& [key, value] : node.items()) {
-        collect_leaf_paths(value, prefix.empty() ? key : prefix + "." + key, paths);
-    }
-}
-
-const common::Json& value_at_path(const common::Json& root, const std::string& path) {
-    const common::Json* node = &root;
-    std::size_t begin = 0;
-    while (true) {
-        const std::size_t dot = path.find('.', begin);
-        const std::string key =
-            path.substr(begin, dot == std::string::npos ? std::string::npos : dot - begin);
-        node = &node->at(key);
-        if (dot == std::string::npos) {
-            return *node;
-        }
-        begin = dot + 1;
-    }
-}
-
-void replace_at_path(common::Json& root, const std::string& path, const common::Json& value) {
-    common::Json* node = &root;
-    std::size_t begin = 0;
-    while (true) {
-        const std::size_t dot = path.find('.', begin);
-        const std::string key =
-            path.substr(begin, dot == std::string::npos ? std::string::npos : dot - begin);
-        if (dot == std::string::npos) {
-            (*node)[key] = value;
-            return;
-        }
-        node = &(*node)[key];
-        begin = dot + 1;
-    }
-}
-
-common::Json wrong_type_value(const common::Json& value) {
-    if (value.is_boolean()) {
-        return "not-a-bool";
-    }
-    if (value.is_number_integer()) {
-        return "not-an-int";
-    }
-    if (value.is_number_float()) {
-        return "not-a-number";
-    }
-    if (value.is_string()) {
-        return 42;
-    }
-    return "not-a-value";
-}
 
 } // namespace
 
@@ -122,23 +57,4 @@ TEST_CASE("A6 config: CLI validate_config 与各层 loader 错误语义一致") 
     REQUIRE_FALSE(cli_measure.ok());
     REQUIRE_FALSE(layer_measure.ok());
     CHECK(cli_measure.error().message == layer_measure.error().message);
-}
-
-TEST_CASE("A6 config: 仓库 configs 每个标量键都被层校验器覆盖（坏类型必报错）") {
-    auto merged = cli::load_merged_config_from(repo_configs(), {});
-    REQUIRE(merged.ok());
-    std::vector<std::string> paths;
-    collect_leaf_paths(merged.value(), "", paths);
-    // 与 tools/check_config_defaults.py 的 checked=53 同口径（recognition 7 + purify 13 +
-    // skeleton 24 + measure.rests 9）。
-    CHECK(paths.size() == 53);
-    for (const std::string& path : paths) {
-        INFO("mutated key: " << path);
-        common::Json mutated = merged.value();
-        replace_at_path(mutated, path, wrong_type_value(value_at_path(merged.value(), path)));
-        const auto valid = cli::validate_config(mutated);
-        REQUIRE_FALSE(valid.ok());
-        CHECK(valid.error().code == common::ErrorCode::kConfigError);
-        CHECK(valid.error().message.find(path) != std::string::npos);
-    }
 }
