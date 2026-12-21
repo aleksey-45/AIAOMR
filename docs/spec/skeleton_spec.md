@@ -47,7 +47,7 @@
   契约字段（`box/image/.../rows/glyph_exclusions/time_*/multi_rest_count`，不含页面视图）；
   `measure_neighbor(left, right)` 给相邻对几何（同 page/system、gap、纵向重叠、较小高度），
   measure 跨小节补检不读 `crop.page/system/box`；`staff_frame_offset/staff_page_x` 与
-  `tab_page_frame/tab_page_x` 是 writers 事件 x 与 review 标注的单源（多 staff 行=裁片帧，
+  `tab_page_frame/tab_page_x` 是 assemble 事件 x 与 review 标注的单源（多 staff 行=裁片帧，
   单行=staff 子图帧；TAB 宽按 tab_image→tab_local_box→crop.image）。多 staff 行判定为
   kind=staff、lines≥2 且 `local_box` 或 `image` 非空（`keep_crop_sub_images=false` 时
   `row.image` 为空、仅 `local_box`，仍按多行）。
@@ -332,7 +332,7 @@ measure_XXX.crop.png          # 每个显示格裁片
   staff_lines/tab_lines/deg/index/staff_local_box/tab_local_box/glyph_exclusions）不进 JSON；
   `staff_box` 已删除，`tab_box` 只供 review 标注。A4：`box` 是裁片框（= image 原点，页面坐标），
   `multi_rest_count`/`time_*` 是 measure 的真实契约（经 `MeasureCellInput`/`MeasureInput`
-  显式传入；writers 经 `MeasureData.time`/`ScoreMeta` 取得）；`page/system` 只经 skeleton 的
+  显式传入；assemble 经 `MeasureData.time`/`ScoreMeta` 取得）；`page/system` 只经 skeleton 的
   `measure_neighbor`/页面 x helper 消费，measure 层不直接读 `MeasureCrop.page/system/box`。
 
 `review_dump` 已删除：人工审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。

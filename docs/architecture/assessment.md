@@ -5,7 +5,7 @@
 
 ## 0. 目标
 
-- 用**固定语料 + truth + 冻结 expected**验证五层流水线的行为，防止回归。
+- 用**固定语料 + truth + 冻结 expected**验证六层流水线的行为，防止回归。
 - 支持逐层评分：recognition、purify、skeleton、measure、writers 都能单独看结果。
 - 支持人工审核：每个阶段都能导出中间图/JSON，人能快速判断“哪一层错了”。
 - 所有路径/文件名用 ASCII；中文曲名只放 `manifest.json` 的显示名字段。
@@ -109,7 +109,7 @@ assessment/<P|V|S>/<song_ascii>/
 ## 2. 脚本与文件
 
 ```
-python/aiaomr_assess/                # assessment 编排/评分 Python 包（业务在 C++ 五层）
+python/aiaomr_assess/                # assessment 编排/评分 Python 包（业务在 C++ 六层）
   __init__.py / __main__.py          # python -m aiaomr_assess -> cli.cli.main
   cli/                               # 运行器入口与 CLI 编排
     cli.py                           # 运行器主入口：发现 ready 单元 -> 调 CLI -> 评分 -> report
@@ -132,7 +132,7 @@ tools/assessment/
   make_expected.py                   # expected 校验/冻结（--check / --freeze-measure）
   benchmark.py                       # 性能基准（--exe/--runs/--compare）
   build_staff_fixtures.py            # 由 P 单元 + V/hanabi 生成 staff fixture
-  truth_to_score_doc.py              # GP5 truth -> writers ScoreDocument JSON（dev 工具）
+  truth_to_score_doc.py              # GP5 truth -> assemble ScoreDocument JSON（dev 工具）
 schemas/assessment/manifest.schema.json   # 单元 manifest schema（手维护）
 assessment/thresholds.toml                # 指标默认门
 ```
@@ -143,7 +143,7 @@ assessment/thresholds.toml                # 指标默认门
   **225 cases / 13,968 assertions**（休止/符干清理后 223/13,947；slur writer 装配+JSON
   回归 +2 cases / +21 assertions；pytest 67 passed，staff slur_arcs +3 cases）。
   C4 当前计数另见下方“阈值校准 registry”计数注。
-- Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
+- Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 六层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
 - 运行器参数以 `run_assessment.py --help` 为准；默认不写 expected，只有

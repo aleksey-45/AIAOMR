@@ -18,7 +18,7 @@ AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 5 文件：图片先分�
 | 项目 | 说明 |
 |---|---|
 | 版本 | v0.2.0（`aiaomr --version`） |
-| 实现 | C++20，五层单向依赖流水线 |
+| 实现 | C++20，六层单向依赖流水线 |
 | 平台 | Windows 10/11 + MSVC 2022（主力）；Linux GCC/Clang 可构建 |
 | 输出 | 单轨 `.gp5`，native C++ 子集编码器，运行时无 Python |
 | 许可 | [Apache License 2.0](LICENSE) |
@@ -213,7 +213,7 @@ node tools\webui\server.mjs
 ## 架构
 
 ```text
-recognition → purify → skeleton → measure → writers
+recognition → purify → skeleton → measure → assemble → writers
 ```
 
 | 层 | 职责 |
@@ -222,7 +222,8 @@ recognition → purify → skeleton → measure → writers
 | `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接；系统行检测（band/rows/deg，默认开启：`systems.json`） |
 | `skeleton` | 消费 purify 系统行；小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
 | `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
-| `writers` | `assemble_layout` 装配真实时值与全局信息，native GP5 编码，lossy/strict 契约 |
+| `assemble` | canonical 乐谱模型（`ScoreDocument`/`LayoutResult`）；`assemble_layout` 拼装真实时值/对齐/音高与全局信息，`validate_score` 模型校验，模型 JSON/alignment 导出 |
+| `writers` | GP5 writer：native GP5 编码与写出（`write_score`/`write_gp5`），合并装配/校验 lossy+warnings，lossy/strict 契约 |
 
 设计约束：
 
@@ -238,13 +239,14 @@ recognition → purify → skeleton → measure → writers
 ## 目录结构
 
 ```text
-include/aiaomr/            各层 public API（common/recognition/purify/skeleton/measure/writers）
+include/aiaomr/            各层 public API（common/recognition/purify/skeleton/measure/assemble/writers）
 src/common/                值类型、Result<T>、Error、Image、Rect、JSON 与审核绘图工具
 src/recognition/           classify / layout / prompts / evidence
 src/purify/                normalize / crop / deskew / mask / stitch / system / video / evidence
 src/skeleton/              api / system（lines/marks/printed）/ meta / internal
 src/measure/               api / staff（beam/head/marks/rest/symbols）/ tab / audit / evidence
-src/writers/               gp5（native 编码器）/ score_doc（装配）/ evidence
+src/assemble/              layout（canonical 模型与拼装）/ evidence（模型 JSON/alignment 导出）
+src/writers/               api.cpp + gp5（native GP5 编码器）
 src/cli/                   core / pipeline / review；命令行编排与审核图渲染
 python/aiaomr_assess/      cli / core / truth / staff / measure / skeleton / report / harness
                            （评估与 truth/expected 工具）
@@ -286,9 +288,9 @@ $env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
 ctest --test-dir build/ninja --output-on-failure
 ```
 
-`ctest` 覆盖 7 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
-`aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_writers_tests`、
-`aiaomr_cli_tests`，以及 6 个 `health` 门禁测试（`health_layers`/`health_format`/
+`ctest` 覆盖 8 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
+`aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_assemble_tests`、
+`aiaomr_writers_tests`、`aiaomr_cli_tests`，以及 6 个 `health` 门禁测试（`health_layers`/`health_format`/
 `health_config_defaults`/`health_spec_counts`/`health_units`/`health_calibration_registry`）。
 日常只构建并运行相关目标（如 `ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
 全量 `ctest` 前需先构建全部测试，属发布前检查。staff 真实 fixture 需先生成并显式设置
