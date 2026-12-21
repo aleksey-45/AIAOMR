@@ -130,9 +130,10 @@ std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& pag
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
                        SkeletonResult& result);
 
-// 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。
+// 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。header 提供首格
+// 谱号+调号右缘，供多小节粗条把 header 区从格宽分母里去掉（缺省=不去头）。
 void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                         SkeletonResult& result);
+                         SkeletonResult& result, const SystemHeader* header = nullptr);
 
 // 处理一个 system 行：layout/detection/cells/记号映射/header 回填。顺序与旧单页循环一致；
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。

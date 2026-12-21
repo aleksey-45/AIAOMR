@@ -137,12 +137,18 @@ void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const Skeleton
 
 // 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。
 void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                         SkeletonResult& result) {
+                         SkeletonResult& result, const detail::SystemHeader* header) {
     if (plan.printed_ready) {
         return;
     }
+    int first_box_content_left = 0;
+    if (header != nullptr) {
+        for (const detail::RowHeader& row : header->rows) {
+            first_box_content_left = std::max(first_box_content_left, row.clef_key_right);
+        }
+    }
     plan.printed = detail::detect_printed_chain(page.gray, plan.consumed.core, plan.boxes, page.cut,
-                                                options.thresholds);
+                                                options.thresholds, first_box_content_left);
     plan.printed_ready = true;
     for (const detail::BoxPrinted& box : plan.printed.boxes) {
         if (box.printed > 0) {
@@ -220,7 +226,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
         detail::detect_system_header(gray, system, page.cut, thresholds);
     detail::StructureMarks marks =
         detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
-    ensure_plan_printed(plan, page, options, result);
+    ensure_plan_printed(plan, page, options, result, &header);
     for (const SkeletonWarning& warning : header.warnings) {
         result.warnings.push_back(warning);
     }

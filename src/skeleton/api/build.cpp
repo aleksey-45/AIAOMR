@@ -123,7 +123,9 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             const detail::PageRuntime& page =
                 page_runtime[static_cast<std::size_t>(plan.page_index)];
             detail::ensure_plan_boxes(plan, page, options, result);
-            detail::ensure_plan_printed(plan, page, options, result);
+            const detail::SystemHeader header = detail::detect_system_header(
+                page.gray, plan.consumed.core, page.cut, options.thresholds);
+            detail::ensure_plan_printed(plan, page, options, result, &header);
             detail::SystemPlanKey key;
             key.first_printed = plan.first_printed;
             key.original_index = plan.original_index;

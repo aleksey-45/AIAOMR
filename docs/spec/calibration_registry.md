@@ -718,11 +718,11 @@
 | `cal.ce.skeleton.crop.kLedgerMaxThicknessDeg` | 0.2 | deg | src/skeleton/crop.cpp:132 | none |
 | `cal.ce.skeleton.meta.measure_signatures.kSignatureWindowDeg` | 6.0 | deg | src/skeleton/meta/measure_signatures.cpp:23 | none |
 | `cal.ce.skeleton.system.preprocess.kLineMinRunFraction` | 0.5 | ratio | src/skeleton/system/preprocess.cpp:178 | none |
-| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` | 3.0 | ratio | src/skeleton/system/printed/count_bar.cpp:85 | comment_only |
-| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessFloorDeg` | 0.15 | deg | src/skeleton/system/printed/count_bar.cpp:86 | none |
-| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessCapDeg` | 0.5 | deg | src/skeleton/system/printed/count_bar.cpp:87 | none |
-| `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` | 0.35 | ratio | src/skeleton/system/printed/count_bar.cpp:92 | comment_only: da_shi |
-| `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` | 0.6 | deg | src/skeleton/system/printed/count_bar.cpp:187 | comment_only |
+| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` | 3.0 | ratio | src/skeleton/system/printed/count_bar.cpp:87 | comment_only |
+| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessFloorDeg` | 0.15 | deg | src/skeleton/system/printed/count_bar.cpp:88 | none |
+| `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessCapDeg` | 0.5 | deg | src/skeleton/system/printed/count_bar.cpp:89 | none |
+| `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` | 0.45 | ratio | src/skeleton/system/printed/count_bar.cpp:94 | comment_only: hanabi |
+| `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` | 0.6 | deg | src/skeleton/system/printed/count_bar.cpp:189 | comment_only |
 
 ### 6.2 豁免（104 条）
 
@@ -990,11 +990,11 @@
 | sr-123 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
 | sr-124 | src/skeleton/system/printed/count_bar.cpp:14 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-125 | src/skeleton/system/printed/count_bar.cpp:63 | da_shi | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-126 | src/skeleton/system/printed/count_bar.cpp:83 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
-| sr-127 | src/skeleton/system/printed/count_bar.cpp:90 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
-| sr-128 | src/skeleton/system/printed/count_bar.cpp:91 | da_shi | sample_name | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
-| sr-129 | src/skeleton/system/printed/count_bar.cpp:141 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-130 | src/skeleton/system/printed/count_bar.cpp:185 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
+| sr-126 | src/skeleton/system/printed/count_bar.cpp:85 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
+| sr-127 | src/skeleton/system/printed/count_bar.cpp:92 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
+| sr-128 | src/skeleton/system/printed/count_bar.cpp:93 | hanabi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
+| sr-129 | src/skeleton/system/printed/count_bar.cpp:143 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-130 | src/skeleton/system/printed/count_bar.cpp:187 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
 | sr-131 | src/skeleton/system/printed/internal.hpp:8 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-132 | src/skeleton/system/printed/number.cpp:112 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-133 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |

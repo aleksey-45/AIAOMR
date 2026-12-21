@@ -125,7 +125,8 @@ std::vector<Token> read_printed_numbers(const Gray& gray, const SystemCore& syst
 
 // 多小节休止格：五线带内有一条连续粗横条（覆盖率/连续长度/厚度三闸）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box, const SkeletonThresholds& thresholds);
+                       const common::Rect& box, const SkeletonThresholds& thresholds,
+                       int content_left = 0);
 CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& system,
                               const common::Rect& box, const SkeletonThresholds& thresholds);
 

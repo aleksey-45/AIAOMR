@@ -1523,9 +1523,10 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
    不建议把当前 4 个合成单元当正式门槛指标（可后续降级 record-only/dev-only，本次未改，保留诊断价值）。
 
 **2026-12-21 后续修复（skeleton 多小节休止）：** 长横条判据由 `3.5deg` 绝对长度改为
-`0.35 × 本格宽`（`src/skeleton/system/printed/count_bar.cpp::kLongBarMinRatio`；854 格真实 crop
-实测：真条 run_ratio 0.653–0.958、负例最大 0.290、V 首格约 0.42；derivation/owner 见
-`tools/calibration_registry.json`）。复测（当前 exe，`build/tmp/mr_fix_verify/`）：
+`0.45 × 去除谱号+调号后的格宽`（`src/skeleton/system/printed/count_bar.cpp::kLongBarMinRatio`；
+首格 content_left=`RowHeader.clef_key_right`，其余格=box.x；854 格真实 crop 实测：真条
+run_ratio 0.653–0.958、负例最大 0.290、V 首格去头后约 0.497；derivation/owner 见
+`tools/calibration_registry.json`）。复测（当前 exe，`build/tmp/mr_fix_trim45/`）：
 `moujiki` bar62 `multi_rest_count` 3→1、恢复读出 `3 0 3 5 5 5`，note_f1 0.9947→**1.0**、
 column order 156/156、仅余 rest_fabrication=5；`black_shout` 3/4、`night_dancer` 5/5、
 `old_man_and_sea` 12/12、`hanabi` 4/4、`da_shi` 1/1 真多小节条保持不变；`yuushinron`

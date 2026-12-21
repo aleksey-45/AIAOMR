@@ -19,8 +19,8 @@ using aiaomr::skeleton::test_support::plot;
 // 两个内部入口；签名与 src/skeleton/system/printed/chain.hpp 保持一致。
 namespace aiaomr::skeleton::detail::printed {
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box,
-                       const SkeletonThresholds& thresholds);
+                       const common::Rect& box, const SkeletonThresholds& thresholds,
+                       int content_left = 0);
 void validate_printed_chain(PrintedChain& chain, const std::vector<uint8_t>& has_bar,
                             const std::vector<common::Rect>& boxes, const SystemCore& system);
 }  // namespace aiaomr::skeleton::detail::printed
@@ -152,7 +152,7 @@ TEST_CASE("multirest: 号差本身不能补 count_digit，只有强粗条证据�
 
 TEST_CASE("multirest: 宽格上的斜 beam 长 run 不再按绝对长度冒充粗条", "[skeleton][multirest]") {
     // moujiki M62：beam 斜跨 12 行（0.6deg），每行连续 run≈150px（占 700px 格宽 21%），
-    // 旧的 3.5deg=70px 绝对长度会把它当候选行；按格宽比例 0.35 应直接拒绝。
+    // 旧的 3.5deg=70px 绝对长度会把它当候选行；按格宽比例 0.45 应直接拒绝。
     detail::Gray gray = blank_page(900, 260, kPaper);
     draw_thick_staff(gray, /*thickness=*/3);
     for (int row = 0; row < 12; ++row) {
@@ -164,13 +164,15 @@ TEST_CASE("multirest: 宽格上的斜 beam 长 run 不再按绝对长度冒充�
     CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds()));
 }
 
-TEST_CASE("multirest: 首格被谱号/调号稀释到 42% 格宽的真粗条仍通过", "[skeleton][multirest]") {
-    // V 首格真多小节条（da_shi M93 约 42% box 宽）：run_ratio=0.44 ≥ 0.35；
-    // 不能因为去掉 3.5deg 绝对下限而整类漏检。
+TEST_CASE("multirest: 首格按去除谱号/调号后的内容宽 ratio 判定", "[skeleton][multirest]") {
+    // 首格 header（谱号+调号）占左 200px；粗条 280px：占整 box 700px 的 41%（<45%），
+    // 但占去头后内容宽 490px 的 57%（≥45%）。传入 content_left 才应通过。
     detail::Gray gray = blank_page(900, 260, kPaper);
     draw_thick_staff(gray, /*thickness=*/3);
-    fill(gray, 250, 146, 559, 157); // 310px / 700px = 0.443, 12px = 0.6deg
+    fill(gray, 280, 146, 559, 157);
     const detail::SystemCore system = make_system();
     const common::Rect wide_box{70, 90, 700, 110};
-    CHECK(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds()));
+    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds()));
+    CHECK(printed::has_multirest_bar(gray, 190.0, system, wide_box, thresholds(),
+                                     /*content_left=*/70 + 200));
 }

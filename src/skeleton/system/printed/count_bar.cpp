@@ -64,8 +64,8 @@ double measured_staff_line_thickness_deg(const Gray& gray, double cut, const Sys
 // ③ 位置/跨度：粗条实心覆盖的列范围内；
 // ④ 跨度内除谱线行/粗条行外几乎没有其他墨迹（音符/符干/beam 会落在跨度里）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box,
-                       const SkeletonThresholds& thresholds) {
+                       const common::Rect& box, const SkeletonThresholds& thresholds,
+                       int content_left) {
     if (system.staff_lines.size() < 2 || system.deg <= 0.0) {
         return false;
     }
@@ -73,7 +73,9 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     const double deg = system.deg;
     const int top = static_cast<int>(std::lround(system.staff_lines.front()));
     const int bottom = static_cast<int>(std::lround(system.staff_lines.back()));
-    const int x0 = static_cast<int>(std::lround(box.x + 0.25 * deg));
+    // 首格把谱号/调号区域从宽度分母里去掉（content_left = clef+key 右缘）；其余格 content_left=0。
+    const int content_x0 = content_left > box.x && content_left < box.x1() ? content_left : box.x;
+    const int x0 = static_cast<int>(std::lround(content_x0 + 0.25 * deg));
     const int x1 = static_cast<int>(std::lround(box.x1() - 0.25 * deg));
     if (x1 - x0 < 4 || bottom - top < 4) {
         return false;
@@ -85,11 +87,11 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     constexpr double kBarMinThicknessLineMultiple = 3.0;
     constexpr double kBarMinThicknessFloorDeg = 0.15;
     constexpr double kBarMinThicknessCapDeg = 0.50;
-    // 长横条按“最长连续墨迹 / 本格宽”的比例判定；不再用 3.5deg 绝对长度（绝对长度在宽格上
-    // 会把斜 beam 的逐行长 run 当成粗条，moujiki M62：beam 0.066×格宽、厚 0.644deg 曾靠
-    // 3.5deg 放行）。实测真多小节条 run_ratio 0.653–0.958、假候选行最大 0.290；V 首格真条
-    // 约 0.42（da_shi M93）→ 取 0.35，上下均留余量。
-    constexpr double kLongBarMinRatio = 0.35;
+    // 长横条按“最长连续墨迹 / 去掉谱号+调号后的格宽”的比例判定；不再用 3.5deg 绝对长度
+    // （绝对长度在宽格上会把斜 beam 的逐行长 run 当成粗条，moujiki M62：beam 0.066×格宽、
+    // 厚 0.644deg 曾靠 3.5deg 放行）。去头后实测真多小节条 run_ratio 0.653–0.958、假候选行
+    // 最大 0.290；V 首格去头后约 0.497（hanabi cell1）→ 取 0.45，上下均留余量。
+    constexpr double kLongBarMinRatio = 0.45;
     const double line_thickness_deg = measured_staff_line_thickness_deg(gray, cut, system, box);
     const double min_thickness = line_thickness_deg > 0.0
                                      ? std::clamp(kBarMinThicknessLineMultiple * line_thickness_deg,

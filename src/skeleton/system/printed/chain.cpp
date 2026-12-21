@@ -20,7 +20,7 @@ namespace {
 
 PrintedChain analyze_system(const Gray& gray, const SystemCore& system,
                             const std::vector<common::Rect>& boxes, double cut,
-                            const SkeletonThresholds& thresholds) {
+                            const SkeletonThresholds& thresholds, int first_box_content_left) {
     PrintedChain chain;
     chain.boxes.resize(boxes.size());
     if (gray.empty() || boxes.empty() || system.staff_lines.empty() || system.deg <= 0.0) {
@@ -34,7 +34,8 @@ PrintedChain analyze_system(const Gray& gray, const SystemCore& system,
     std::vector<uint8_t> has_bar(boxes.size(), false);
     for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
         has_bar[box_index] =
-            printed::has_multirest_bar(gray, cut, system, boxes[box_index], thresholds);
+            printed::has_multirest_bar(gray, cut, system, boxes[box_index], thresholds,
+                                       box_index == 0 ? first_box_content_left : 0);
         if (!has_bar[box_index]) {
             continue;
         }
@@ -57,8 +58,9 @@ PrintedChain analyze_system(const Gray& gray, const SystemCore& system,
 
 PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
                                   const std::vector<common::Rect>& boxes, double cut,
-                                  const SkeletonThresholds& thresholds) {
-    return analyze_system(gray, system, boxes, cut, thresholds);
+                                  const SkeletonThresholds& thresholds,
+                                  int first_box_content_left) {
+    return analyze_system(gray, system, boxes, cut, thresholds, first_box_content_left);
 }
 
 }  // namespace aiaomr::skeleton::detail
