@@ -10,6 +10,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "../../staff/marks/connector_scan.hpp"
+#include "../../staff/marks/mark_ink.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
@@ -76,10 +77,9 @@ measure::NoteHead make_head(float cx, float cy, int line_index, int space_index)
 std::vector<measure::ConnectorMark> detect(const Canvas& canvas,
                                            const std::vector<measure::NoteHead>& heads) {
     std::vector<measure::ConnectorMark> out;
-    detail::detect_connectors(canvas.ink, kWidth, kHeight, kDeg, kStaffLines, heads,
-                              std::vector<measure::Stem>{}, std::vector<measure::BeamMark>{},
-                              std::vector<measure::FlagMark>{},
-                              measure::StaffSymbolOptions::Connectors{}, out);
+    cv::Mat ink(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data()));
+    cv::Mat clean = detail::clean_staff_marks(ink, kStaffLines, {}, {}, {});
+    detail::detect_connectors(clean, kDeg, heads, measure::StaffSymbolOptions::Connectors{}, out);
     return out;
 }
 
@@ -200,4 +200,36 @@ TEST_CASE("connector: 同一弧墨迹穿过多符头只输出端点最匹配的�
     CHECK(connectors[0].to_head == 2);
     // 端点同音高但中间还有符头：整条是多音弧，不能当相邻 tie。
     CHECK(connectors[0].kind == "slur");
+}
+
+// 三连音括线：顶部横线 + 两端竖钩。中心线高度集中在两端竖钩撑出的框高里，
+// 不是平滑连音弧；bow/平滑闸可被真实括线几何绕过，由中心线高度覆盖门单独拒绝。
+TEST_CASE("connector: 三连音括线（两端竖钩撑高）不当作连音弧", "[measure][staff][connector]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    for (int x = 52; x <= 128; ++x) {
+        canvas.thick_pixel(x, 128);
+    }
+    for (int x : {52, 53, 127, 128}) {
+        for (int y = 130; y <= 134; ++y) {
+            canvas.set(x, y);
+        }
+    }
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
+    CHECK(detect(canvas, heads).empty());
+}
+
+// 颤音/波浪线：幅值 4px、周期 18px，bow/平滑/中心线覆盖都可过，但纵向往返总行程
+// 远大于纵向范围（≈10×），单拱连音弧不会。
+TEST_CASE("connector: 波浪线（多次纵向往返）不当作连音弧", "[measure][staff][connector]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    for (int x = 52; x <= 128; ++x) {
+        const double phase = 2.0 * 3.14159265358979323846 * static_cast<double>(x - 52) / 18.0;
+        canvas.thick_pixel(x, static_cast<int>(std::lround(100.0 + 4.0 * std::sin(phase))));
+    }
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
+    CHECK(detect(canvas, heads).empty());
 }

@@ -1390,7 +1390,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "linear-residual gate (p90 <= max_residual_deg), not by a larger angle floor. "
             "Unit boundary tests pin 10.6deg accepted, 9.2deg/76deg rejected; real slashes "
             "in v4/tenshi are steeper, so 10deg is a lower bound not a measured median. "
-            "Risk: 10–20deg adds shallow straw candidates; pair ROI/residual gates reject "
+            "Risk: 10–20deg adds shallow straw candidates; residual gates reject "
             "arc caps (v4 bar25 p90=3.6px > 2.88px)."
         ),
     },
@@ -1444,25 +1444,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "(gap<=0.5deg) are exempt; single-sided slides keep min_length_deg=0.45."
         ),
     },
-    "cal.ce.measure.staff.marks.slide_pair_scan.kPairRoiPadXDeg": {
-        "owner": "measure.staff.marks",
-        "selection_method": "measured_v_tenshi_slide_extent",
-        "derivation": (
-            "V/tenshi cell98 sl. ink starts ~0.7deg left of the left head cx (x=403 vs "
-            "cx=416 at deg19); 1.5deg ROI horizontal pad keeps the whole slide inside the "
-            "pair ROI so the 'touching ROI edge = clipped arc piece' gate does not reject it."
-        ),
-    },
-    "cal.ce.measure.staff.marks.slide_pair_scan.kPairRoiPadYDeg": {
-        "owner": "measure.staff.marks",
-        "selection_method": "measured_v_tenshi_slide_vertical_extent",
-        "derivation": (
-            "V/tenshi cell15/98 sl. endpoints extend ~1.4deg beyond the head center "
-            "vertically; 2.5deg ROI vertical pad covers the whole diagonal while the head-"
-            "box blanking + residual/angle gates keep arcs and noteheads out."
-        ),
-    },
-    "cal.ce.measure.staff.marks.slide_pair_scan.kPairFaceGapDeg": {
+    "cal.ce.measure.staff.marks.slide_scan.kPairFaceGapDeg": {
         "owner": "measure.staff.marks",
         "selection_method": "measured_pair_endpoint_gap_v4_night",
         "derivation": (
@@ -1471,7 +1453,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "false fragments touching only one head have >=2.7deg gaps. 2.0deg separates."
         ),
     },
-    "cal.ce.measure.staff.marks.slide_pair_scan.kAccidentalGapDeg": {
+    "cal.ce.measure.staff.marks.slide_scan.kAccidentalGapDeg": {
         "owner": "measure.staff.marks",
         "selection_method": "measured_bar23_truncated_slash_gap",
         "derivation": (
@@ -1480,7 +1462,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "exempts only accidental-truncated short fragments from pair_min_length_deg."
         ),
     },
-    "cal.ce.measure.staff.marks.slide_scan.kSlideResidualPercentileRatio": {
+    "cal.ce.measure.staff.marks.slide_lines.kSlideResidualPercentileRatio": {
         "owner": "measure.staff.marks",
         "selection_method": "measured_residual_percentile_separation_v4",
         "derivation": (
@@ -1526,7 +1508,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "scaled by deg so it is not a fixed px threshold."
         ),
     },
-    "cal.ce.measure.staff.marks.connector_scan.kStemBridgeDeg": {
+    "cal.ce.measure.staff.marks.mark_ink.kStemBridgeDeg": {
         "owner": "measure.staff.marks",
         "selection_method": "relative_bridge_radius_from_stem_gap",
         "derivation": (
@@ -1545,7 +1527,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "rounding reorder; scaled by deg, not fixed px."
         ),
     },
-    "cal.ce.measure.staff.marks.slide_pair_scan.kPairDuplicateOverlapRatio": {
+    "cal.ce.measure.staff.marks.slide_scan.kPairDuplicateOverlapRatio": {
         "owner": "measure.staff.marks",
         "selection_method": "measured_slide_box_overlap_dedup",
         "derivation": (
@@ -1553,6 +1535,26 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "head pair (chords/neighbouring heads); candidates whose boxes overlap this "
             "ratio (0.6 of min area) are the same ink and only the lowest endpoint-cost one "
             "is kept; distinct parallel slides in v4 are side-by-side with zero box overlap."
+        ),
+    },
+    "cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_centerline_range_vs_triplet_bracket",
+        "derivation": (
+            "候选优先后整格连通域把三连音括线也收进来：moujiki 实测 23 个假 tie 的 "
+            "中心线 y 范围 / 墨迹框高为 0.34–0.44（高度来自两端竖钩，内部 y 恒定）；"
+            "night/tenshi/hanabi/kletka/staff_gallery/eternal/old_man 已接受 connector "
+            "为 0.56–0.97。0.5 分界；连音弧的 sag 分布在整条轨迹上，括线则集中在端部。"
+        ),
+    },
+    "cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_trajectory_variation_vs_wavy_vibrato",
+        "derivation": (
+            "候选优先后整格连通域把颤音波浪线也收进来：doukoukai cell54 的 23 段起伏"
+            "中心线总纵向行程/纵向范围=10.1；night/tenshi/hanabi/kletka/old_man/"
+            "eternal/doukoukai/black_shout/tenkyuu/seiza/go_go 已接受 connector 最大 3.0；"
+            "5.0 分界。单拱弧总行程≈范围×2；多次往返的波浪线显著更高。"
         ),
     },
     "cal.ce.measure.tab.digits.candidates.kParenMinHeightDeg": {

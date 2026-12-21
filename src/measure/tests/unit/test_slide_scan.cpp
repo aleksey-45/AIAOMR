@@ -9,6 +9,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
+#include "../../staff/marks/mark_ink.hpp"
 #include "../../staff/marks/slide_scan.hpp"
 
 namespace common = aiaomr::common;
@@ -80,10 +81,9 @@ std::vector<measure::StaffSlide> detect(const Canvas& canvas,
                                         const std::vector<measure::NoteHead>& heads) {
     std::vector<measure::StaffSlide> out;
     measure::StaffSymbolOptions::Slides options;
-    detail::detect_staff_slides(
-        cv::Mat(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data())), kDeg, kStaffLines,
-        heads, std::vector<measure::Stem>{}, std::vector<measure::BeamMark>{},
-        std::vector<measure::FlagMark>{}, options, out);
+    cv::Mat ink(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data()));
+    cv::Mat clean = detail::clean_staff_marks(ink, kStaffLines, {}, {}, {});
+    detail::detect_staff_slides(ink, clean, kDeg, heads, options, out);
     return out;
 }
 

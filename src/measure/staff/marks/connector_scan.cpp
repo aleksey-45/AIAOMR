@@ -4,9 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
-#include <map>
-#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -16,43 +13,46 @@
 #include "../staff_common.hpp"
 
 // 连音弧检测：tie/slur 是细弧（厚度约 1–3px @deg=17），被谱线/符干/横梁/符尾包围。
-// 步骤与判据（参数见 StaffSymbolOptions::Connectors，单位 deg=五线间距）：
-//   1) clean ink = 二值墨 - 纯谱线像素 - stems/beams/flags 框（外扩 1px）；
-//   2) 按 cx 排序符头两两配对：跨度 0.8–6deg、非同和弦（dx>0.2deg）；
-//   3) 在两头之间 ROI（y 覆盖两头 cy ±2.5deg）找连通块，几何闸：
-//      宽 >= min_span、高 <= max_height、逐列墨迹数中位（=弧厚度）在 [min_thickness,
-//      max_thickness]、fill=area/(w*h) <= fill_max、弧顶偏离两端连线 >= min_bow（排直线/谱线）；
-//   4) 端点关联：弧折线首/末点的 y 距对应符头 cy <= head_y_tol，x 距符头中心 <= head_x_tol
-//      或距符头框边缘 <= edge_tol；触裁片边缘（可能被切断的跨小节弧）整块丢弃；
-//   5) 同一连通墨迹可能被多个符头对裁剪命中：按全局连通域 ink id 归组，每组只留端点
-//      匹配最好的一条（歧义不输出），消除 1 弧多 connector 的重复；
-//   6) 相邻且同音高 tie / 其余（含端点同音高但中间还有符头的多音弧）slur。
-// 说明：连通块可能把符头墨迹连进来（弧端常贴符头），所以厚度用“逐列墨迹数的中位”而不是
-// area/width，符头只占少数列，不会把弧判成粗块。
+// 候选优先，不再按符头对切 ROI：
+//   1) 输入 arc_ink 已经去掉谱线、符干/梁/尾框与 pair 滑线/临时记号；本函数再把符头框抹掉，
+//      让贴符头的弧变成独立连通块；
+//   2) 整格只做一次 8 连通域，每个连通块只 profile 一次：宽度/高度/厚度/fill/bow/逐列平滑性；
+//   3) 弧的左/右端点分别用 x 索引找附近符头（y 距、x 距中心或框边与原判据一致）；
+//      在小候选集合里选端点代价最小的 (from,to)，并列判歧义丢弃；
+//   4) 按 cx 是否还有别的符头分 tie / slur；触整格左右边界视为跨格弧，留给跨小节补检。
+// 参数单位 deg=五线间距；判据阈值见 StaffSymbolOptions::Connectors。
 namespace aiaomr::measure::detail::staff {
 namespace {
 
 constexpr double kMaxCenterDyDeg = 0.3; // 同音高：|cy 差| 上限
 constexpr double kMinChordDxDeg = 0.2;  // 同和弦：cx 差 <= 该值不算一对
-constexpr double kRoiPadYDeg = 5.0;     // ROI 纵向余量（含低音弧底）
-// 同一弧墨迹归组时端点代价“并列”的容差：0.01deg≈0.24px@deg24，并列且面积相同才判歧义。
+// 弧中心线的纵向覆盖范围 / 墨迹框高：连音弧的高度应分布在整条轨迹上；三连音括线
+// （moujiki 实测 23 个假 tie）高度主要来自两端竖钩，中心线只在顶部少量起伏。实测
+// 已接受 connector 为 0.56–0.97，括线为 0.34–0.44；0.5 为分界。
+constexpr double kMinCenterlineHeightRatio = 0.5;
+// 轨迹总纵向行程 / 纵向范围：平滑单拱弧的总行程接近范围（实测已接受 connector
+// ≤3.0）；doukoukai 的颤音波浪线（23 段起伏）为 10.1；5.0 为分界。
+constexpr double kMaxTrajectoryVariationRatio = 5.0;
+// 一个弧候选可能同时贴到多个符头组合（和弦/邻近头）：端点总代价并列时按歧义处理。
+// 0.01deg≈0.24px@deg24，只拦对称并列，不是固定 px 阈值。
 constexpr double kEndpointCostTieRatio = 0.01;
 
-// 一个候选连通块（裁片坐标）。
 struct Component {
     common::Rect box;
-    int area{0};
-    double median_thickness{0.0};
+    double thickness{0.0};
     double fill{0.0};
     double bow{0.0};
     std::vector<common::PointF> points; // 逐列墨迹均值，x 升序
 };
 
-// 把 label 的像素统计工作成 Component；宽/高/厚度/填充率/bow 不合格返回 false。
-bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, int roi_x, int roi_y,
-                       const cv::Mat& global_labels, double deg,
-                       const StaffSymbolOptions::Connectors& options, Component& component,
-                       int& ink_id) {
+struct EndpointHead {
+    int index{-1};
+    double cost{0.0};
+};
+
+// 把 label 的像素统计工作成 Component；宽/高/厚度/填充率/bow/轨迹平滑性不合格返回 false。
+bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, double deg,
+                       const StaffSymbolOptions::Connectors& options, Component& component) {
     const int x = stats.at<int>(label, cv::CC_STAT_LEFT);
     const int y = stats.at<int>(label, cv::CC_STAT_TOP);
     const int width = stats.at<int>(label, cv::CC_STAT_WIDTH);
@@ -71,25 +71,14 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
     }
     std::vector<int> column_count(static_cast<std::size_t>(width), 0);
     std::vector<double> column_sum(static_cast<std::size_t>(width), 0.0);
-    std::map<int, int> ink_counts;
     for (int row = 0; row < height; ++row) {
         const int* label_row = labels.ptr<int>(y + row);
-        const int* global_row = global_labels.ptr<int>(roi_y + y + row);
         for (int column = 0; column < width; ++column) {
             if (label_row[x + column] != label) {
                 continue;
             }
             column_count[static_cast<std::size_t>(column)] += 1;
             column_sum[static_cast<std::size_t>(column)] += static_cast<double>(y + row);
-            ink_counts[global_row[roi_x + x + column]] += 1;
-        }
-    }
-    ink_id = -1;
-    int ink_best = 0;
-    for (const auto& entry : ink_counts) {
-        if (entry.first > 0 && entry.second > ink_best) {
-            ink_best = entry.second;
-            ink_id = entry.first;
         }
     }
     std::vector<int> sorted_counts = column_count;
@@ -107,9 +96,8 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
             continue;
         }
         points.push_back(common::PointF{
-            static_cast<float>(roi_x + x + column),
-            static_cast<float>(roi_y) +
-                static_cast<float>(column_sum[static_cast<std::size_t>(column)] / count)});
+            static_cast<float>(x + column),
+            static_cast<float>(column_sum[static_cast<std::size_t>(column)] / count)});
     }
     if (points.size() < 2) {
         return false;
@@ -129,6 +117,25 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
     if (bow < options.min_bow_deg * deg) {
         return false;
     }
+    // 高度不能只由两端竖钩撑起：括线的 bow 会被钩子伪造，但中心线高度覆盖不了框高。
+    double min_point_y = points.front().y;
+    double max_point_y = points.front().y;
+    for (const common::PointF& point : points) {
+        min_point_y = std::min(min_point_y, static_cast<double>(point.y));
+        max_point_y = std::max(max_point_y, static_cast<double>(point.y));
+    }
+    if (max_point_y - min_point_y < kMinCenterlineHeightRatio * height) {
+        return false;
+    }
+    // 波浪线/颤音线：逐列均值上下多次往返，总纵向行程远大于纵向范围；单拱弧不会。
+    double variation = 0.0;
+    for (std::size_t index = 1; index < points.size(); ++index) {
+        variation += std::abs(static_cast<double>(points[index].y) -
+                              static_cast<double>(points[index - 1].y));
+    }
+    if (variation > kMaxTrajectoryVariationRatio * (max_point_y - min_point_y)) {
+        return false;
+    }
     // 轨迹平滑性：连音弧是平滑弧线，逐列墨迹均值不应有跳变。把符头/横梁残迹串起来的折线
     // （端点恰好落在符头中心、中间竖直跳 10px 级）bow 也够大，只有这条闸能拒掉。
     const double max_step = options.max_point_step_deg * deg;
@@ -138,9 +145,8 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
             return false;
         }
     }
-    component.box = common::Rect{roi_x + x, roi_y + y, width, height};
-    component.area = area;
-    component.median_thickness = median_thickness;
+    component.box = common::Rect{x, y, width, height};
+    component.thickness = median_thickness;
     component.fill = fill;
     component.bow = bow;
     component.points = std::move(points);
@@ -167,37 +173,21 @@ double endpoint_cost(const NoteHead& head, const common::PointF& point) {
     return std::hypot(dx, dy);
 }
 
-// 符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与
-// 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。只补
-// “两侧都有墨”的行，不凭空造线；横梁/符头已另行抹除/保留，不受影响。
-// 半径按 deg 取 0.15deg（deg≈23.5 时≈3.5px），不是固定 px 门限。
-constexpr double kStemBridgeDeg = 0.15;
-void bridge_stem_gaps(cv::Mat& clean, const std::vector<Stem>& stems, double deg) {
-    const int bridge_px = std::max(1, static_cast<int>(std::lround(kStemBridgeDeg * deg)));
-    for (const Stem& stem : stems) {
-        const common::Rect box = expanded(stem.box, clean.cols, clean.rows);
-        for (int y = box.y; y < box.y1(); ++y) {
-            int left = -1;
-            for (int x = box.x - 1, step = 0; x >= 0 && step <= bridge_px; --x, ++step) {
-                if (clean.at<unsigned char>(y, x) != 0) {
-                    left = x;
-                    break;
-                }
-            }
-            int right = -1;
-            for (int x = box.x1(), step = 0; x < clean.cols && step <= bridge_px; ++x, ++step) {
-                if (clean.at<unsigned char>(y, x) != 0) {
-                    right = x;
-                    break;
-                }
-            }
-            if (left >= 0 && right >= 0) {
-                for (int x = left; x <= right; ++x) {
-                    clean.at<unsigned char>(y, x) = 1;
-                }
-            }
+// 某端点附近所有满足“贴头”判据的符头；半径由贴头容差与最大头半宽推出。
+std::vector<EndpointHead> endpoint_heads(double deg, const std::vector<NoteHead>& heads,
+                                         const HeadIndex& index, const common::PointF& point,
+                                         const StaffSymbolOptions::Connectors& options) {
+    const double x_radius =
+        std::max(options.head_x_tol_deg * deg, index.max_half_width() + options.edge_tol_deg * deg);
+    std::vector<EndpointHead> out;
+    for (const int head_index : index.near_x(point.x, x_radius)) {
+        const NoteHead& head = heads[static_cast<std::size_t>(head_index)];
+        if (!endpoint_touches(head, point, deg, options)) {
+            continue;
         }
+        out.push_back(EndpointHead{head_index, endpoint_cost(head, point)});
     }
+    return out;
 }
 
 } // namespace
@@ -213,188 +203,89 @@ const char* connector_kind(const NoteHead& left, const NoteHead& right, double d
     return (same_line || same_space || same_y) ? "tie" : "slur";
 }
 
-void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, double deg,
-                       const std::vector<float>& staff_lines, const std::vector<NoteHead>& heads,
-                       const std::vector<Stem>& stems, const std::vector<BeamMark>& beams,
-                       const std::vector<FlagMark>& flags,
+void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<NoteHead>& heads,
                        const StaffSymbolOptions::Connectors& options,
                        std::vector<ConnectorMark>& out) {
-    if (width <= 2 || height <= 2 || !(deg > 0.0) || heads.size() < 2 ||
-        ink.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) {
+    if (arc_ink.empty() || arc_ink.type() != CV_8UC1 || !(deg > 0.0) || heads.size() < 2) {
         return;
     }
-    cv::Mat binary(height, width, CV_8UC1);
-    std::memcpy(binary.data, ink.data(), ink.size());
-    // clean：去纯谱线像素（符干/符头穿过线时竖 run 更厚，不会被误删）；再抹 stem/beam/flag 框。
-    cv::Mat clean = glyph_ink_without_staff_lines(binary, staff_lines);
-    for (const Stem& stem : stems) {
-        blank_rect(clean, expanded(stem.box, width, height));
+    cv::Mat clean = arc_ink.clone();
+    for (const NoteHead& head : heads) {
+        blank_rect(clean, expanded(head.box, clean.cols, clean.rows));
     }
-    for (const BeamMark& beam : beams) {
-        blank_rect(clean, beam_box(beam, width, height));
+    if (clean.cols <= 2 || clean.rows <= 2) {
+        return;
     }
-    for (const FlagMark& flag : flags) {
-        blank_rect(clean, expanded(flag.box, width, height));
+    cv::Mat labels;
+    cv::Mat stats;
+    cv::Mat centroids;
+    const int count = cv::connectedComponentsWithStats(clean, labels, stats, centroids, 8, CV_32S);
+    if (count <= 1) {
+        return;
     }
-    bridge_stem_gaps(clean, stems, deg);
-
-    // 全局连通域 id：同一弧墨迹在不同符头对 ROI 里会被裁成不同片段，归组后只留一条。
-    cv::Mat global_labels;
-    cv::Mat global_stats;
-    cv::Mat global_centroids;
-    cv::connectedComponentsWithStats(clean, global_labels, global_stats, global_centroids, 8,
-                                     CV_32S);
-
-    std::vector<int> order(heads.size());
-    std::iota(order.begin(), order.end(), 0);
-    std::sort(order.begin(), order.end(), [&heads](int left, int right) {
-        if (heads[left].cx != heads[right].cx) {
-            return heads[left].cx < heads[right].cx;
-        }
-        if (heads[left].cy != heads[right].cy) {
-            return heads[left].cy < heads[right].cy;
-        }
-        return left < right;
-    });
-
+    const HeadIndex index(heads);
+    const double min_chord = kMinChordDxDeg * deg;
     const double min_span = options.min_span_deg * deg;
     const double max_span = options.max_span_deg * deg;
-    const double min_chord = kMinChordDxDeg * deg;
-    const double roi_pad = kRoiPadYDeg * deg;
-    struct Candidate {
-        ConnectorMark mark;
-        int ink_id{-1};
-        double endpoint_cost{0.0};
-        int area{0};
-        bool complete{false};
-    };
-    std::vector<Candidate> candidates;
-    for (std::size_t i = 0; i < order.size(); ++i) {
-        for (std::size_t j = i + 1; j < order.size(); ++j) {
-            const NoteHead& left = heads[static_cast<std::size_t>(order[i])];
-            const NoteHead& right = heads[static_cast<std::size_t>(order[j])];
-            const double dx = static_cast<double>(right.cx) - left.cx;
-            if (dx <= min_chord || dx < min_span || dx > max_span) {
-                continue;
-            }
-            const int roi_x = std::clamp(static_cast<int>(std::floor(left.cx)), 0, width - 1);
-            const int roi_x1 =
-                std::clamp(static_cast<int>(std::ceil(right.cx)) + 1, roi_x + 1, width);
-            const double min_cy = std::min(left.cy, right.cy);
-            const double max_cy = std::max(left.cy, right.cy);
-            const int roi_y =
-                std::clamp(static_cast<int>(std::floor(min_cy - roi_pad)), 0, height - 1);
-            const int roi_y1 =
-                std::clamp(static_cast<int>(std::ceil(max_cy + roi_pad)) + 1, roi_y + 1, height);
-            const cv::Mat roi =
-                clean(cv::Rect(roi_x, roi_y, roi_x1 - roi_x, roi_y1 - roi_y)).clone();
-            cv::Mat labels;
-            cv::Mat stats;
-            cv::Mat centroids;
-            const int count =
-                cv::connectedComponentsWithStats(roi, labels, stats, centroids, 8, CV_32S);
-            bool found = false;
-            Component best;
-            int best_ink_id = -1;
-            for (int label = 1; label < count; ++label) {
-                Component component;
-                int ink_id = -1;
-                if (!profile_component(labels, stats, label, roi_x, roi_y, global_labels, deg,
-                                       options, component, ink_id)) {
-                    continue;
-                }
-                // 触左右裁片边缘才是可能被跨小节切断的弧；上下边缘只是五线/裁片留白，
-                // 弧底贴下缘（M67 的 sl.）不能因此整条丢弃。
-                if (component.box.x <= 0 || component.box.x1() >= width) {
-                    continue;
-                }
-                if (!endpoint_touches(left, component.points.front(), deg, options) ||
-                    !endpoint_touches(right, component.points.back(), deg, options)) {
-                    continue;
-                }
-                if (!found || component.box.area() < best.box.area()) {
-                    best = std::move(component);
-                    best_ink_id = ink_id;
-                    found = true;
-                }
-            }
-            if (!found) {
-                continue;
-            }
-            // 两端之间是否还有别的符头（严格在 cx 之间）：决定 tie 只看相邻同音高。
-            bool adjacent = true;
-            for (std::size_t k = 0; k < heads.size(); ++k) {
-                if (static_cast<int>(k) == order[i] || static_cast<int>(k) == order[j]) {
-                    continue;
-                }
-                if (heads[k].cx > left.cx + min_chord && heads[k].cx < right.cx - min_chord) {
-                    adjacent = false;
-                    break;
-                }
-            }
-            Candidate candidate;
-            ConnectorMark& mark = candidate.mark;
-            mark.kind = connector_kind(left, right, deg, adjacent);
-            mark.from_head = order[i];
-            mark.to_head = order[j];
-            mark.box = best.box;
-            mark.points = std::move(best.points);
-            candidate.ink_id = best_ink_id;
-            candidate.endpoint_cost =
-                endpoint_cost(left, mark.points.front()) + endpoint_cost(right, mark.points.back());
-            candidate.area = best.box.area();
-            if (best_ink_id > 0) {
-                candidate.complete =
-                    global_stats.at<int>(best_ink_id, cv::CC_STAT_LEFT) == best.box.x &&
-                    global_stats.at<int>(best_ink_id, cv::CC_STAT_TOP) == best.box.y &&
-                    global_stats.at<int>(best_ink_id, cv::CC_STAT_WIDTH) == best.box.width &&
-                    global_stats.at<int>(best_ink_id, cv::CC_STAT_HEIGHT) == best.box.height;
-            }
-            candidates.push_back(std::move(candidate));
-        }
-    }
-    // 同一连通墨迹只留一条：先选未被 ROI 裁断的完整墨迹（否则长弧会被裁成多个端点恰在
-    // 符头中心的片段，按端点代价反而不如完整弧），再比端点代价、面积；并列视为歧义。
-    std::map<int, std::vector<Candidate>> groups;
-    for (std::size_t index = 0; index < candidates.size(); ++index) {
-        const int key =
-            candidates[index].ink_id > 0 ? candidates[index].ink_id : -1 - static_cast<int>(index);
-        groups[key].push_back(std::move(candidates[index]));
-    }
-    for (auto& entry : groups) {
-        std::vector<Candidate>& group = entry.second;
-        std::sort(group.begin(), group.end(), [](const Candidate& a, const Candidate& b) {
-            if (a.complete != b.complete) {
-                return a.complete;
-            }
-            if (a.endpoint_cost != b.endpoint_cost) {
-                return a.endpoint_cost < b.endpoint_cost;
-            }
-            if (a.area != b.area) {
-                return a.area > b.area;
-            }
-            if (a.mark.from_head != b.mark.from_head) {
-                return a.mark.from_head < b.mark.from_head;
-            }
-            return a.mark.to_head < b.mark.to_head;
-        });
-        const Candidate& best = group.front();
-        bool ambiguous = false;
-        const double tie_tolerance = kEndpointCostTieRatio * deg;
-        for (std::size_t index = 1; index < group.size(); ++index) {
-            if (group[index].complete == best.complete &&
-                std::abs(group[index].endpoint_cost - best.endpoint_cost) <= tie_tolerance &&
-                group[index].area == best.area &&
-                (group[index].mark.from_head != best.mark.from_head ||
-                 group[index].mark.to_head != best.mark.to_head)) {
-                ambiguous = true;
-                break;
-            }
-        }
-        if (ambiguous) {
+    const double tie_tolerance = kEndpointCostTieRatio * deg;
+    for (int label = 1; label < count; ++label) {
+        Component component;
+        if (!profile_component(labels, stats, label, deg, options, component)) {
             continue;
         }
-        out.push_back(best.mark);
+        // 触左右裁片边缘才是可能被裁断的跨格弧；上下边缘只是留白。
+        if (component.box.x <= 0 || component.box.x1() >= clean.cols) {
+            continue;
+        }
+        const std::vector<EndpointHead> left_heads =
+            endpoint_heads(deg, heads, index, component.points.front(), options);
+        const std::vector<EndpointHead> right_heads =
+            endpoint_heads(deg, heads, index, component.points.back(), options);
+        if (left_heads.empty() || right_heads.empty()) {
+            continue;
+        }
+        bool found = false;
+        bool ambiguous = false;
+        double best_cost = 0.0;
+        int best_from = -1;
+        int best_to = -1;
+        for (const EndpointHead& left : left_heads) {
+            for (const EndpointHead& right : right_heads) {
+                if (left.index == right.index) {
+                    continue;
+                }
+                const double dx =
+                    static_cast<double>(heads[static_cast<std::size_t>(right.index)].cx) -
+                    heads[static_cast<std::size_t>(left.index)].cx;
+                if (dx <= min_chord || dx < min_span || dx > max_span) {
+                    continue;
+                }
+                const double cost = left.cost + right.cost;
+                if (!found || cost < best_cost - tie_tolerance) {
+                    found = true;
+                    ambiguous = false;
+                    best_cost = cost;
+                    best_from = left.index;
+                    best_to = right.index;
+                } else if (std::abs(cost - best_cost) <= tie_tolerance &&
+                           (left.index != best_from || right.index != best_to)) {
+                    ambiguous = true;
+                }
+            }
+        }
+        if (!found || ambiguous) {
+            continue;
+        }
+        const NoteHead& left = heads[static_cast<std::size_t>(best_from)];
+        const NoteHead& right = heads[static_cast<std::size_t>(best_to)];
+        const bool adjacent = !index.has_between(left.cx, right.cx, min_chord);
+        ConnectorMark mark;
+        mark.kind = connector_kind(left, right, deg, adjacent);
+        mark.from_head = best_from;
+        mark.to_head = best_to;
+        mark.box = component.box;
+        mark.points = std::move(component.points);
+        out.push_back(std::move(mark));
     }
     std::sort(out.begin(), out.end(), [](const ConnectorMark& left, const ConnectorMark& right) {
         if (left.from_head != right.from_head) {

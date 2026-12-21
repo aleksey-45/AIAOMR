@@ -334,20 +334,27 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    assemble 的唯一附点来源**（assemble 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
    1.2–1.3deg 的真附点也保留）。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
    排除。见 `docs/archive/plan/20261124accidental_dot_plan.md`。
-   staff 侧滑音斜线（2026-12-21）：两条路径检测，`cells[].slides` 保留原始证据，再由
-   `slide_fusion.cpp` 融合成 `cells[].slide_pairs`：①符头对引导（`slide_pair_scan.cpp`）——
-   在每对符头 ROI 内先抹谱线/符干/梁/尾/符头框/临时记号框，连通域拟合直线（角度 10–75°、
-   90 分位残差 ≤ `max_residual_deg`、厚度/填充率），合并共线残段；要求两端贴该对符头、
-   不触 ROI 边、跨度 ≥ `pair_min_length_deg`（被已检出临时记号截断的短残段例外）、端点伸到
-   相对面 2deg 内，按端点距离去重；②单侧斜线——保留整格连通域路径（不抹符头），延长只补
-   1deg 内缺口，两端贴不同符头的交给①。滑线只擦中心线窄带（半宽 0.5deg），不再整框擦
-   （同框内的 legato 弧保留）；临时记号框也从连音弧输入里抹掉；连音弧扫描后跨符干断口按
-   `kStemBridgeDeg` 补墨。融合：只把同一 `(from_head,to_head)` 或连续 slide 链完整覆盖的
-   slur 弧升级为 `legato_slide`（弧移出 connectors）、有 slide 无弧为 `shift_slide`；tie 优先；
-   slide 与弧同墨视作误检（`slide_on_arc_ink`）；重复/歧义记 warning；单侧不融合。
-   连音弧：`max_span_deg` 40（覆盖 legato 长弧/整小节 slur）、`max_height_deg` 6、
-   `head_y_tol_deg` 6；同一连通墨迹按全局 id 归组只留一条（完整 > 端点代价 > 面积；并列歧义
-   不输出多条）；同音高但中间还有符头的多音弧归类 `slur`，`tie` 只连相邻同音高音。
+   staff 侧滑音斜线（2026-12-21 候选优先重构）：整格一次检测，`cells[].slides` 保留原始
+   证据，再由 `slide_fusion.cpp` 融合成 `cells[].slide_pairs`：与连音弧共用 `mark_ink` 的
+   clean（去谱线、抹 stem/beam/flag 框）；滑线再抹符头框与临时记号框，整格一次连通域与直线
+   拟合（角度 10–75°、90 分位残差 ≤ `max_residual_deg`、厚度/填充率），整格合并共线残段
+   （`slide_lines.cpp`）。每条线用 x 索引查两端局部符头：两端不同、左→右、相对面缺口
+   ≤ `kPairFaceGapDeg`、跨度 ≥ `pair_min_length_deg`（被已检出临时记号截断的短残段例外）
+   → pair；只有一端或同一端贴头 → 单侧（端点沿原墨迹只补 1deg 内缺口，仍做符头重叠门）。
+   **不再按符头对切 ROI，也没有 pair/single 两条扫描路径**；同一 pair 多条同墨候选按残差/
+   cost 去重。滑线只擦中心线窄带（半宽 0.5deg），不再整框擦（同框内的 legato 弧保留）；
+   临时记号框也从连音弧输入里抹掉；连音弧扫描前跨符干断口按 `kStemBridgeDeg` 补墨。
+   融合：只把同一 `(from_head,to_head)` 或连续 slide 链完整覆盖的 slur 弧升级为
+   `legato_slide`（弧移出 connectors）、有 slide 无弧为 `shift_slide`；tie 优先；slide 与弧
+   同墨视作误检（`slide_on_arc_ink`）；重复/歧义记 warning；单侧不融合。
+   连音弧：候选优先（`connector_scan.cpp`）。在共用 clean 上桥接 stem 断口、擦 pair slide
+   中心线窄带与临时记号框，再抹符头框；整格一次连通域，每个细弧候选只 profile 一次
+   （跨度/高度/厚度/填充率/bow/逐列平滑/中心线高度覆盖）。两侧端点用 x 索引局部查符头，
+   取端点总代价最小的 `(from,to)`（并列歧义不输出）；**不再按头对枚举，也不再用全局
+   `ink_id` 归组去重**。`max_span_deg` 40（覆盖 legato 长弧/整小节 slur）、`max_height_deg` 6、
+   `head_y_tol_deg` 6；三连音括线的高度集中在两端竖钩，实测中心线 y 范围/框高 0.34–0.44，
+   已接受 connector 0.56–0.97，由 `kMinCenterlineHeightRatio=0.5` 剔除；同音高但中间还有
+   符头的多音弧归类 `slur`，`tie` 只连相邻同音高音。
    跨小节 tie/slur：同系统相邻小节的 staff 图横向拼接，`max_span_deg` 按 `kCrossSpanFactorRatio`
    （2× 单格上限 = 80deg）放宽后补跑 connector scan，只保留 box 真正跨过两格边界的弧，挂到
    右格（tie_in 所在小节）；跨小节 `slide_pairs` 本版不做。相邻判据按
@@ -636,8 +643,8 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
 `connectors` 是融合后的**独立** tie/slur 连音弧：本格内两端都关联到符头；同音高**且两端之间
 没有其他符头** 时才判 tie，否则 slur（多音弧端点同音高也不当 tie）；同音高判据为“两端同谱线
 （合法 `line_index` 0..4 且相等）、同间（`space_index` 0..3 且相等）或 `|cy 差| ≤ 0.3deg`”，
-上半/下半谱表同规则（`-1` 是线上/间内哨兵，不参与比较）；同一连通墨迹只输出一条（完整优先，
-再端点代价、面积；并列歧义不输出）；
+上半/下半谱表同规则（`-1` 是线上/间内哨兵，不参与比较）；每个连通弧候选按端点局部符头
+组合取端点代价最小者，并列歧义不输出；
 跨小节弧由 staff 阶段在两格 staff 图拼接后补检，挂到右格，跨越端 `from_head` 或
   `to_head` 为 -1；`points` 为弧墨迹折线（左→右）。`slides` 是五线谱侧滑线**原始证据**，与
   TAB slide 分开；斜线端点贴住至少一个符头才输出，单侧滑线另一端为 -1 或与近端同 head
@@ -650,9 +657,12 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   tie TP）逐列跳变 ≤0.07deg，而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的两条
   黄色 FP：端点恰落在符头中心、中间竖直跳 12px）。span/端点参数按实测未收紧：真弧 span
   1.20–3.57deg（短的也能检出）、端点到符头框边缘 0.13–0.67deg、端点到符头中心 y 差
-  0.28–0.58deg。对谱表下方低音长 slur（M67）ROI 纵向余量放宽到 5deg；2026-12-21 按 v4
-  stress 长弧把 `max_span_deg` 放到 40、`max_height_deg` 放到 6、`head_y_tol_deg` 放到 6；
-  保留 `height*1.2 <= width` 的横扁弧闸与逐列轨迹平滑闸，避免把短斜线/梁残片当 slur。
+  0.28–0.58deg。2026-12-21 按 v4 stress 长弧把 `max_span_deg` 放到 40、`max_height_deg`
+  放到 6、`head_y_tol_deg` 放到 6；保留 `height*1.2 <= width` 的横扁弧闸与逐列轨迹平滑闸，
+  并新增中心线 y 范围/框高 ≥ `kMinCenterlineHeightRatio=0.5` 的覆盖闸，剔除高度只来自两端
+  竖钩的三连音括线（moujiki 23 个假 tie）；中心线总纵向行程/纵向范围 ≤
+  `kMaxTrajectoryVariationRatio=5.0` 剔除多次往复的颤音波浪线（doukoukai cell54）。两者
+  避免把短斜线/梁残片/括线/波浪线当 slur。
   `kind ∈ {sharp, flat, natural}`；临时记号只在符头左侧窗口产出，`notehead_index` 必有值；
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
@@ -960,11 +970,13 @@ constexpr。
   （最大 `kSlideContinuationMaxDeg` 弦距），再重新做数字关联/两侧块检查：两侧都有数字的
   连线不产出单侧 `into/out`（`tab_slide_notes` night 2→0），真单侧斜线（old_man 2/2、
   kletka 0/0）不变。`test_tab_slides.cpp` 锁边界/续接。
-- **staff slide 检测**：符头对引导（去头/去临时记号框 + ROI 直线/共线残段合并/端点贴合/
-  残差 90 分位/去重）与单侧整格连通域两路；只擦滑线中心线窄带（0.5deg 半宽），弧扫描后再融合。
-  `slides` 保留原始证据，`slide_pairs` 为融合结果（schema v6 见上）。
-- **tie/slur 分类**：相邻同音高 → tie（弧端点中夹着其他符头时是多音弧 → slur）；同墨去重按
-  全局连通域 id 归组，只留端点最匹配的一条；长弧参数按 v4 实测放开（见上）。
+- **staff slide 检测**：候选优先：整格一次直线/共线残段提取 + 两端局部符头锚定，pair 与
+  单侧共用同一条路径；去掉按符头对切 ROI 与 pair/single 两套扫描；只擦滑线中心线窄带
+  （0.5deg 半宽），弧扫描后再融合。`slides` 保留原始证据，`slide_pairs` 为融合结果
+  （schema v6 见上）。
+- **tie/slur 分类**：候选优先：整格一次连通域 + 每候选一次 profile + 端点局部符头锚定；
+  去掉按符头对枚举、ROI 重复 CC 与全局 ink id 去重；相邻同音高 → tie（弧端点中夹着其他
+  符头时是多音弧 → slur）；长弧参数按 v4 实测放开（见上）；三连音括线由中心线高度覆盖闸剔除。
 - **truth/评分**（`assessment.md` §3.2/§3.3）：truth `slide_pairs` dict
   `{bar,from_beat,to_beat,from_string,from_fret,to_string,to_fret,kind:"legato_slide"|"shift_slide"}`
   与 legacy `[[bar,beat],[bar,beat],"legato"]` 归一化；`slur_ranges` 的 `legato_slide`/`shift_slide`

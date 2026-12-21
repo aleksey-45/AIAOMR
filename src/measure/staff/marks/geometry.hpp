@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <utility>
+#include <vector>
 
 #include <opencv2/core.hpp>
 
@@ -69,5 +71,74 @@ inline common::Rect beam_box(const BeamMark& beam, int width, int height) {
     return clamp_rect(left - kExpandPx, top - kExpandPx, right + kExpandPx + 1,
                       bottom + kExpandPx + 1, width, height);
 }
+
+// 符头 x 索引：按 cx 排一次，连音弧/滑线只查端点附近的局部符头。
+// 只做范围查询，不包含任何判定阈值；所有长度单位随调用方（px）。
+class HeadIndex {
+  public:
+    explicit HeadIndex(const std::vector<NoteHead>& heads) : heads_(heads) {
+        order_.resize(heads.size());
+        for (std::size_t index = 0; index < heads.size(); ++index) {
+            order_[index] = static_cast<int>(index);
+            max_half_width_ =
+                std::max(max_half_width_,
+                         std::abs(static_cast<double>(heads[index].cx) - heads[index].box.x));
+            max_half_width_ =
+                std::max(max_half_width_,
+                         std::abs(static_cast<double>(heads[index].box.x1()) - heads[index].cx));
+        }
+        std::sort(order_.begin(), order_.end(), [this](int left, int right) {
+            const NoteHead& a = heads_[static_cast<std::size_t>(left)];
+            const NoteHead& b = heads_[static_cast<std::size_t>(right)];
+            if (a.cx != b.cx) {
+                return a.cx < b.cx;
+            }
+            if (a.cy != b.cy) {
+                return a.cy < b.cy;
+            }
+            return left < right;
+        });
+    }
+
+    // heads 下标，满足 |cx - x| <= radius，按 (cx, cy, 下标) 排序。
+    std::vector<int> near_x(double x, double radius) const {
+        const double low = x - radius;
+        const double high = x + radius;
+        const auto first =
+            std::lower_bound(order_.begin(), order_.end(), low, [this](int index, double value) {
+                return static_cast<double>(heads_[static_cast<std::size_t>(index)].cx) < value;
+            });
+        const auto last =
+            std::upper_bound(first, order_.end(), high, [this](double value, int index) {
+                return value < static_cast<double>(heads_[static_cast<std::size_t>(index)].cx);
+            });
+        return std::vector<int>(first, last);
+    }
+
+    // 是否有符头中心严格落在 (left_cx + margin, right_cx - margin)。
+    bool has_between(double left_cx, double right_cx, double margin) const {
+        const double low = left_cx + margin;
+        const double high = right_cx - margin;
+        if (!(low < high)) {
+            return false;
+        }
+        const auto it =
+            std::upper_bound(order_.begin(), order_.end(), low, [this](double value, int index) {
+                return value < static_cast<double>(heads_[static_cast<std::size_t>(index)].cx);
+            });
+        return it != order_.end() &&
+               static_cast<double>(heads_[static_cast<std::size_t>(*it)].cx) < high;
+    }
+
+    // 所有符头框相对 cx 的最大半宽（px）；调用方用它把“贴框边”容差换算成中心 x 窗口。
+    double max_half_width() const {
+        return max_half_width_;
+    }
+
+  private:
+    const std::vector<NoteHead>& heads_;
+    std::vector<int> order_;
+    double max_half_width_{0.0};
+};
 
 } // namespace aiaomr::measure::detail::staff

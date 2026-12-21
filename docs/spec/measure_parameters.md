@@ -290,23 +290,22 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kStemBridgeDeg` | double | 0.15 | deg | — | src/measure/staff/marks/connector_scan.cpp:174 | 符干Bridge角度；符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。 |
-| `kMaxCenterDyDeg` | double | 0.3 | deg | — | src/measure/staff/marks/connector_scan.cpp:35 | 同音高：\|cy 差\| 上限 |
-| `kMinChordDxDeg` | double | 0.2 | deg | — | src/measure/staff/marks/connector_scan.cpp:36 | 同和弦：cx 差 <= 该值不算一对 |
-| `kRoiPadYDeg` | double | 5.0 | deg | — | src/measure/staff/marks/connector_scan.cpp:37 | ROI 纵向余量（含低音弧底） |
-| `kEndpointCostTieRatio` | double | 0.01 | ratio | — | src/measure/staff/marks/connector_scan.cpp:39 | EndpointCostTie比例；同一弧墨迹归组时端点代价“并列”的容差：0.01deg≈0.24px@deg24，并列且面积相同才判歧义。 |
+| `kMaxCenterDyDeg` | double | 0.3 | deg | — | src/measure/staff/marks/connector_scan.cpp:27 | 同音高：\|cy 差\| 上限 |
+| `kMinChordDxDeg` | double | 0.2 | deg | — | src/measure/staff/marks/connector_scan.cpp:28 | 同和弦：cx 差 <= 该值不算一对 |
+| `kMinCenterlineHeightRatio` | double | 0.5 | ratio | — | src/measure/staff/marks/connector_scan.cpp:32 | 连音弧中心线 y 范围/墨迹框高下限；三连音括线高度集中在两端竖钩（moujiki 23 个假 tie 0.34–0.44），已接受 connector 0.56–0.97，取 0.5 分界。 |
+| `kMaxTrajectoryVariationRatio` | double | 5.0 | ratio | — | src/measure/staff/marks/connector_scan.cpp:35 | 中心线总纵向行程/纵向范围上限；单拱弧接近范围（已接受 connector ≤3.0），doukoukai 颤音波浪线 10.1，取 5.0 分界。 |
+| `kEndpointCostTieRatio` | double | 0.01 | ratio | — | src/measure/staff/marks/connector_scan.cpp:38 | 端点总代价并列容差：0.01deg≈0.24px@deg24；局部符头组合并列时按歧义不输出。 |
 | `kMinFillRatio` | double | 0.45 | ratio | — | src/measure/staff/marks/dot_scan.cpp:21 | 最小填充率比例；圆点填充率下限：实心点（含抗锯齿）墨面积约占 bbox 的 0.55–0.80；空心小环/标点 只有轮廓，fill 明显低于 0.45。 |
 | `kMinDotHeadSizeRatio` | double | 0.25 | ratio | — | src/measure/staff/marks/dot_scan.cpp:57 | 最小附点Head尺寸比例；附点相对符头的尺寸下限（自 writers 二次判定下沉）：真附点宽约 0.29–0.45 倍符头宽、 高约 0.35–0.50 倍；梁边碎屑 3×4/3×5px 只有约 0.14–0.19 倍宽，绝对 deg 尺寸带挡不住。 |
 | `kSameInkOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_fusion.cpp:23 | Same墨迹重叠比例；slide 框/弧框重合比下限：≥该比例视为同一墨迹（防止把弧片段当 slide 融合）。 |
 | `kSameInkToleranceDeg` | double | 0.25 | deg | — | src/measure/staff/marks/slide_fusion.cpp:25 | Same墨迹Tolerance角度；slide 端点/中点到弧折线的距离容差：实测弧端残片 3.6–5.0px（0.25deg≈6px@deg24）。 |
 | `kChainXEpsilonDeg` | double | 0.05 | deg | — | src/measure/staff/marks/slide_fusion.cpp:28 | Chain横向Epsilon角度；链上“下一符头在右侧”的坐标 epsilon：0.05deg（deg24≈1.2px），只是 x 顺序比较； 用 deg 比例而非固定 px。 |
-| `kPairRoiPadYDeg` | double | 2.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:20 | 成对Roi外扩纵向角度；符头对 ROI 的纵向余量：v4/tenshi 滑线端点可越过符头中心约 1.4deg；2.5deg 覆盖且不把 谱表下方的大弧整段收进来。 |
-| `kPairRoiPadXDeg` | double | 1.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:23 | 成对Roi外扩横向角度；符头对 ROI 的横向余量：V/tenshi 的 sl. 框左缘比左符头 cx 还靠左约 0.7deg；1.5deg 让整条 滑线落在 ROI 内，才不会被“贴 ROI 边”的弧片段闸误杀。 |
-| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:26 | 成对Face间隙角度；pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
-| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_pair_scan.cpp:28 | 临时记号间隙角度；距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
-| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_pair_scan.cpp:30 | 成对Duplicate重叠比例；同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
-| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:21 | Single延伸角度；单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
-| `kSlideResidualPercentileRatio` | double | 0.9 | ratio | — | src/measure/staff/marks/slide_scan.hpp:16 | 滑音残差Percentile比例；滑线直线性用 90 分位垂距（抗笔画端部 1–2px 毛刺/临时记号残边）；pair/单侧两条路径共用。 |
+| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:35 | pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
+| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_scan.cpp:37 | 距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
+| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_scan.cpp:39 | 同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
+| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:32 | 单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
+| `kSlideResidualPercentileRatio` | double | 0.9 | ratio | — | src/measure/staff/marks/slide_lines.hpp:16 | 滑线直线性用 90 分位垂距（抗笔画端部 1–2px 毛刺/临时记号残边）；整格候选共用。 |
+| `kStemBridgeDeg` | double | 0.15 | deg | — | src/measure/staff/marks/mark_ink.cpp:16 | 符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。 |
 
 ## 20. 符号装配（constexpr）
 
