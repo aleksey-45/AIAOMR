@@ -418,7 +418,7 @@ aiaomr --version
 | 输出 | **C++ native GP5 子集编码器**；PyGuitarPro 仅 dev 测试 oracle（不进运行链） |
 | 约束 | 不用 GPU；测试默认离线（`--provider stub --stub-path ...`，assessment 用 `AIAOMR_ASSESS_STUB_DIR` 的 auto+stub）；Python 只用于 assessment/测试工具 |
 
-- 构建：`cmake --preset dev`，测试 `ctest`；Python 侧 `pytest`。
+- 构建：`cmake --preset dev-ninja`，测试 `ctest`；Python 侧 `pytest`。
 - 性能初值：单页 P 类 ≤2s（不含 AI），V/S 按帧数线性；内存 ≤1GB。
 - 成本：AI 只在 recognition（及预留审核）调用；按图 sha 缓存，重复运行不计费。
 

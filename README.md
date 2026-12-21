@@ -290,8 +290,9 @@ ctest --test-dir build/ninja --output-on-failure
 
 `ctest` 覆盖 8 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
 `aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_assemble_tests`、
-`aiaomr_writers_tests`、`aiaomr_cli_tests`，以及 6 个 `health` 门禁测试（`health_layers`/`health_format`/
-`health_config_defaults`/`health_spec_counts`/`health_units`/`health_calibration_registry`）。
+`aiaomr_writers_tests`、`aiaomr_cli_tests`，以及 7 个 `health` 门禁测试（`health_layers`/`health_format`/
+`health_config_defaults`/`health_spec_counts`/`health_units`/`health_calibration_registry`/
+`health_px_thresholds`）。
 日常只构建并运行相关目标（如 `ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
 全量 `ctest` 前需先构建全部测试，属发布前检查。staff 真实 fixture 需先生成并显式设置
 `AIAOMR_STAFF_FIXTURE_DIR`。静态检查可用 `ctest --test-dir build/ninja -L health`（任一违规非 0）。

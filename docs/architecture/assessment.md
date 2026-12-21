@@ -139,10 +139,10 @@ assessment/thresholds.toml                # 指标默认门
 
 说明：
 
-- 计数注（2026-12-21 slur 回归后）：§2 的 TEST-DELETE 历史段保留当时快照；当前为
-  **225 cases / 13,968 assertions**（休止/符干清理后 223/13,947；slur writer 装配+JSON
-  回归 +2 cases / +21 assertions；pytest 67 passed，staff slur_arcs +3 cases）。
-  C4 当前计数另见下方“阈值校准 registry”计数注。
+- 计数注（2026-12-21 最新）：§2 的 TEST-DELETE 历史段保留当时快照；当前为
+  **250 cases / 14,237 assertions**（assemble 44/442 + writers 21/212；measure 83/11,823），
+  pytest 77 passed、health 7/7（含 fixtures env；多小节休止、staff 弧/滑线候选优先、assemble
+  P0–P3、slide/slur/tie 后的口径）。C4 当前计数另见下方“阈值校准 registry”计数注。
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 六层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
@@ -989,10 +989,10 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
-> 计数注（2026-12-20 休止/符干清理后）：当前 registry **435** 条（skeleton 114 + measure 136 +
-> constexpr 185）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
-> derived 33；raw uncalibrated 414 / comment 19 / calibrated 2，admission 预算 uncalibrated 381、
-> unmeasured 400、owner/selection 399、px 规则 0 + 豁免 18、px legacy 58。`RestThresholds`
+> 计数注（2026-12-21 最新）：当前 registry **449** 条（skeleton 114 + measure 137 +
+> constexpr 198）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
+> derived 60；raw uncalibrated 416 / comment 31 / calibrated 2，admission 预算 uncalibrated 368、
+> unmeasured 387、owner/selection 386、px 规则 0 + 豁免 18、px legacy 58。`RestThresholds`
 > 只剩 global 9 键，`types` 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门
 > 与模板门为 18 个 derived constexpr。悬空符干合成救援与 `Stems::rescue_*` 2 字段已删除
 > （2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套 Stems 门。

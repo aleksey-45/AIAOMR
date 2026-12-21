@@ -1,6 +1,12 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-20（rest 槽位清理后；exe sha256 见构建记录）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-21（最新口径见下方补记；旧条目保留当时快照）。
+
+> **2026-12-21 最新口径（覆盖下文旧数字）**
+> - C4：**449** 条（decision 387 / pipeline_support 62；calibrated 2 / comment_only 31 / uncalibrated 416，其中 derived 60；admission 预算 uncalibrated 368、comment_only 19；px 规则 0 + 豁免 18、px legacy 58）。
+> - 测试：**C++ 250 cases / 14,237 assertions、pytest 77 passed**（HEAD；health 7/7）。当前工作树若有未提交性能插桩，health 以 `ctest -L health` 实测为准。
+> - C1：`bass谱.zip` 归档新增 **11 个 ready P** + 3 个 PDF-only dev-only；11 个 ready P 基线全部 **FAIL**（详见 [assessment.md §8](../architecture/assessment.md)）；S 仍缺。
+> - 2026-12-21 新完成：assemble 提取 P0–P3（六层、模型校验/GP5 范围拆分、`Measure.clef`/`navigations`/`slurs`）；slide/slur/tie；多小节休止长横条按格宽比例；staff 弧/滑线候选优先（connectors 75,700→7,419ms）。下文 C4/C1/测试数字均为 12-20 及更早快照。
 
 ## 已完成（2026-12-17 起，含后续清理）
 
