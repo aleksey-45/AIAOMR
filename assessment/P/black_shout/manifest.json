@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "black_shout",
+  "display_name": "BLACK SHOUT (Live ver.)",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "BLACK SHOUT (Live ver.)",
+    "license": "internal-only",
+    "notes": "原文件：原 PDF=[BASS TAB] Roselia_BLACK SHOUT_Live ver.pdf (sha256=1911508fd069cd27a208143455bbd92f3609b24452a2a723a60c3be441bb2827)；原 GP（含内嵌音频）=[BASS TAB] Roselia_BLACK SHOUT_Live ver.gp (sha256=0f22b5c64d2e13fa60d109515bc93c4d99a9791a6129aaed6d5e480a5a7323bc)。 source/ 副本：source/black_shout.pdf（原 PDF 副本，sha256=1911508fd069cd27a208143455bbd92f3609b24452a2a723a60c3be441bb2827）、source/black_shout.gp（去音频 score-only GP 副本，sha256=b8dd56f8ecab5825e16d3341c04db02d6220a724e4e52cf2150f0bc7be83c798）。 原 GP 的内嵌音频（如有）已剥离；truth/black_shout.json 由 alphaTab 读取 bass 轨 转写；truth/black_shout.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 打印 1..189；GP 190 master bars，bar1 为 anacrusis/pickup；truth 转写按 bar_offset=1 丢弃原 bar1，得到 189 小节（与印刷 1..189 对齐）；bass 轨 'Electric Bass'，tempo 185。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/black_shout.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（832 音 / 189 小节 / 42 tie-in / 13 slide / 3 hammer；bar_mismatch 0）；truth/black_shout.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=explicit、truth_scope=full 1..189（display_cells=162，sum_multi_rest=189）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 truth JSON 按 bar_offset=1 丢弃 GP anacrusis 小节 [1]（gp_bars=190 → 189 小节）。 Anacrusis/pickup bar dropped by truth extraction (bar_offset=1): 189 truth cells = printed bars 1..189."
+}

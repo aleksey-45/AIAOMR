@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "parade_yorushika",
+  "display_name": "パレード",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "パレード",
+    "license": "internal-only",
+    "notes": "原文件：原 PDF=パレード.pdf (sha256=8e60cd9265f7c5abdf49d60958e6d849addc24cf9f963da4e31a05529dae90e6)；原 GP（含内嵌音频）=パレード.gp (sha256=6feaf5ad4e830396d5982dd9dda4fd6d3d044d435e78100968bcb2df80f5eee0)。 source/ 副本：source/parade_yorushika.pdf（原 PDF 副本，sha256=8e60cd9265f7c5abdf49d60958e6d849addc24cf9f963da4e31a05529dae90e6）、source/parade_yorushika.gp（去音频 score-only GP 副本，sha256=61eac93ee1897c705736af5b4372902f7560326d6354aaf906c0d752b6ba1ebd）。 原 GP 的内嵌音频（如有）已剥离；truth/parade_yorushika.json 由 alphaTab 读取 bass 轨 转写；truth/parade_yorushika.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 打印 1..138；GP 138 小节；bass 轨 'Electric Bass'；调号 2 sharps（D major，fifths=2）；tempo 110。与既有 assessment/P/parade（钢琴 dev-only）不是同一单元。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/parade_yorushika.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（551 音 / 138 小节 / 2 tie-in / 24 slide / 2 hammer；bar_mismatch 0）；truth/parade_yorushika.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..138（display_cells=138，sum_multi_rest=138）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-exported PDF + alphaTab truth JSON; not a scan."
+}

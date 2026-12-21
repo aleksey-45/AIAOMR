@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "parade_yorushika",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-12-21",
+  "layout_pending": true,
+  "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 138 格（display_model=none，无多小节压缩）。",
+  "truth": {
+    "path": "truth/parade_yorushika.gp5",
+    "gp5_measures": 138,
+    "tempo": 110,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 138,
+        "count": 138
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": 2,
+        "major": true
+      }
+    ]
+  },
+  "truth_scope": {
+    "kind": "full",
+    "printed_from": 1,
+    "printed_to": 138,
+    "display_cells": 138,
+    "sum_multi_rest": 138,
+    "note_count": 0,
+    "note": "structure GP5 138 小节与 display_model=none 一一对应 → 138 格；sum(multi_rest_count)=138；无多小节休止压缩。"
+  },
+  "display_model": {
+    "kind": "none",
+    "reason": "No multirest cells: printed bar numbers are exactly 1..138 (138 cells, 0 covered bars); every rest-only bar is drawn individually.",
+    "explicit_runs": [],
+    "evidence": "pdftotext -bbox bar-number rows (46 systems, bar-number font height 4.5-5.2 pt) give printed sequence 1..138 minus 0 covered bar(s); evidence crops: layout/_evidence/parade_yorushika_none_rests.png"
+  },
+  "pages": null,
+  "systems": null,
+  "p0_marks": {
+    "barlines": null,
+    "repeat_counts": null,
+    "endings": null,
+    "multi_rests": [],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": 2,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": 2,
+        "major": true
+      }
+    ],
+    "string_count": 4
+  },
+  "pending": [
+    "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
+  ],
+  "notes": "truth 逐音来自 alphaTab JSON（138 小节 / 551 音）；structure truth/parade_yorushika.gp5 为仅结构 GP5 stub；display_model=none → 138 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-exported PDF + alphaTab truth JSON; not a scan."
+}

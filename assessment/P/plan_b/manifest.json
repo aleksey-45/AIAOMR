@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "plan_b",
+  "display_name": "Plan_B",
+  "class": "P",
+  "instrument": "guitar",
+  "strings": 6,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "Plan_B",
+    "license": "internal-only",
+    "notes": "原文件：原 GP（含内嵌音频）=Plan_B.gp (sha256=2dcb4e78dc58632c72eb9d0fd38fe4ea7a322df467264665f50858686e6a2e7a)。 source/ 副本：source/plan_b.gp（去音频 score-only GP 副本，sha256=c3cab7e08a3f2cbbdce645a59725d90e39651676241843c37e493c00ca1d741f）。 原 GP 的内嵌音频（如有）已剥离；truth/plan_b.json 由 alphaTab 读取 guitar 轨 转写；truth/plan_b.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 GP-only synthetic：无原始 PDF；输入图由 gp_score/Plan_B.gp 经 alphaTab 渲染（16 页，4958x7016）；源 GP 仅有 Distortion Guitar 轨（无 bass 轨），故 instrument=guitar、strings=6、meta.clef=treble；tuning 最低→最高 [40,45,50,55,59,64]；tempo 142；拍号 1/4@m1 → 4/4@m2；232 小节 / 2226 音。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png",
+    "images/page_008.png",
+    "images/page_009.png",
+    "images/page_010.png",
+    "images/page_011.png",
+    "images/page_012.png",
+    "images/page_013.png",
+    "images/page_014.png",
+    "images/page_015.png",
+    "images/page_016.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/plan_b.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（2226 音 / 232 小节 / 105 tie-in / 92 slide / 22 hammer；bar_mismatch 0）；truth/plan_b.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..232（display_cells=232，sum_multi_rest=232）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-only synthetic GUITAR unit (no bass track): 6 strings [40,45,50,55,59,64], treble clef, 1/4 bar1 -> 4/4 bar2."
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "go_go_maniac",
+  "display_name": "GO! GO! MANIAC",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "GO! GO! MANIAC",
+    "license": "internal-only",
+    "notes": "原文件：原 GP5=Go！Go！Maniac .gp5 (sha256=870d75266310d831cdece4a1d06ccad166ffb1ed29fabb0b4f9de89c1b25c559)。 source/ 副本：source/go_go_maniac.gp5（去音频 score-only GP 副本，sha256=870d75266310d831cdece4a1d06ccad166ffb1ed29fabb0b4f9de89c1b25c559）。 原 GP 的内嵌音频（如有）已剥离；truth/go_go_maniac.json 由 alphaTab 读取 bass 轨 转写；truth/go_go_maniac.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 GP-only synthetic：无原始 PDF；输入图由 gp_score/Go！Go！Maniac .gp5 经 alphaTab 渲染（10 页，4958x7016），取轨 'Bass (Akiyama Mio)'；254 小节；tempo 240；4 弦标准调弦；9 次调号变化（fifths -4→2→-4→2→-4→0→2→-4→2 @m1/33/69/92/129/178/180/191/218）。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png",
+    "images/page_008.png",
+    "images/page_009.png",
+    "images/page_010.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/go_go_maniac.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（1230 音 / 254 小节 / 66 tie-in / 106 slide / 45 hammer；bar_mismatch 0）；truth/go_go_maniac.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..254（display_cells=254，sum_multi_rest=254）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-only synthetic unit; images rendered from GP (not a PDF)."
+}

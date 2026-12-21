@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "expected_version": 1,
+  "files": {
+    "skeleton.json": "09a2cea133fe2212a26c323cffa013d46c05c1d63fe5c0637b6482029e9c0076",
+    "measure.json": "9223e4b453c6dcd757b490d94f4a91287565b956f6603c414fd3378b6cc80893"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "moujiki_natsu",
+  "display_name": "もうじき夏が終わるから",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "もうじき夏が終わるから",
+    "license": "internal-only",
+    "notes": "原文件：原 PDF=もうじき夏が終わるから_n-buna.pdf (sha256=09a45d3170aaa8baf5c6b32ce533a2defac7e116a48948d2d23706e4e625b06b)；原 GP（含内嵌音频）=もうじき夏が終わるから_n-buna.gp (sha256=b2c4ad690ea3d6a04e65a887e67e60fee112e3476548c448d891bf9efeeebe59)。 source/ 副本：source/moujiki_natsu.pdf（原 PDF 副本，sha256=09a45d3170aaa8baf5c6b32ce533a2defac7e116a48948d2d23706e4e625b06b）、source/moujiki_natsu.gp（去音频 score-only GP 副本，sha256=28484e8ba3be6557bc122b9efe6320eba6d2f21e42d353b65237a8f55d3033ca）。 原 GP 的内嵌音频（如有）已剥离；truth/moujiki_natsu.json 由 alphaTab 读取 bass 轨 转写；truth/moujiki_natsu.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 标题/artist 为 もうじき夏が終わるから / n-buna，Dropped D，tempo 120，打印 1..156；采用 もうじき夏が終わるから_n-buna.gp 的转写（truth_moujiki_natsu.json / structure_moujiki_natsu.gp5；574 notes，fret 0..6，A minor，与 PDF bar8=0 0 0 0 0 3 0、bar11=0 0 0 5 3 的 TAB 一致）。因为夏日将终.gp（truth_moujiki_natsu_alt.json / structure_moujiki_natsu_alt.gp5）是另一份转写（579 notes、C major、bar49 1:-1 与 bar128 1:-2 共 4 个负 fret），与 PDF 不符，未采用。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/moujiki_natsu.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（574 音 / 156 小节 / 0 tie-in / 0 slide / 0 hammer；bar_mismatch 0）；truth/moujiki_natsu.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..156（display_cells=156，sum_multi_rest=156）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 Uses もうじき夏が終わるから_n-buna.gp (truth_moujiki_natsu); 因为夏日将终.gp (truth_moujiki_natsu_alt) rejected after PDF TAB comparison."
+}

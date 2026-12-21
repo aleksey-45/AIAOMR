@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "ishizue_no_kakan",
+  "display_name": "礎の花冠 〜Stille Nacht, Rosen Nacht〜",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "礎の花冠",
+    "license": "internal-only",
+    "notes": "bass谱.zip 中仅 PDF、无对应 GP truth；艺人/标题：Roselia。原 PDF 5 页 600dpi 渲染；仅 dev-only（truth:null），不进准确率门。PDF multi-rest 压缩：1–3×3、30–40×11、82–87×6、106–109×4、122–128×7。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png"
+  ],
+  "truth": null,
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。原 PDF 文件名 【Bass Tab】礎の花冠_Stille Nacht, Rosen Nacht.pdf（sha256 43f38090bdc629b49f3da3b7a002859167187528bce02a024639d863dc7c36f6）；artist=Roselia；multirest: 1–3×3、30–40×11、82–87×6、106–109×4、122–128×7。"
+}

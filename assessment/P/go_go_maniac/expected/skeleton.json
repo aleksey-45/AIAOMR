@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "go_go_maniac",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-12-21",
+  "layout_pending": true,
+  "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 254 格（display_model=none，无多小节压缩）。",
+  "truth": {
+    "path": "truth/go_go_maniac.gp5",
+    "gp5_measures": 254,
+    "tempo": 240,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 254,
+        "count": 254
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 33,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 69,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 92,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 129,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 178,
+        "fifths": 0,
+        "major": true
+      },
+      {
+        "measure": 180,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 191,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 218,
+        "fifths": 2,
+        "major": true
+      }
+    ]
+  },
+  "truth_scope": {
+    "kind": "full",
+    "printed_from": 1,
+    "printed_to": 254,
+    "display_cells": 254,
+    "sum_multi_rest": 254,
+    "note_count": 0,
+    "note": "structure GP5 254 小节与 display_model=none 一一对应 → 254 格；sum(multi_rest_count)=254；无多小节休止压缩。"
+  },
+  "display_model": {
+    "kind": "none",
+    "reason": "No multirest cells: printed bar numbers are exactly 1..254 (254 cells, 0 covered bars); every rest-only bar is drawn individually.",
+    "explicit_runs": [],
+    "evidence": "pdftotext -bbox bar-number rows (79 systems, bar-number font height 7.2-7.8 pt) give printed sequence 1..254 minus 0 covered bar(s); evidence crops: layout/_evidence/go_go_maniac_none_rests.png"
+  },
+  "pages": null,
+  "systems": null,
+  "p0_marks": {
+    "barlines": null,
+    "repeat_counts": null,
+    "endings": null,
+    "multi_rests": [],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": -4,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 33,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 69,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 92,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 129,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 178,
+        "fifths": 0,
+        "major": true
+      },
+      {
+        "measure": 180,
+        "fifths": 2,
+        "major": true
+      },
+      {
+        "measure": 191,
+        "fifths": -4,
+        "major": true
+      },
+      {
+        "measure": 218,
+        "fifths": 2,
+        "major": true
+      }
+    ],
+    "string_count": 4
+  },
+  "pending": [
+    "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
+  ],
+  "notes": "truth 逐音来自 alphaTab JSON（254 小节 / 1230 音）；structure truth/go_go_maniac.gp5 为仅结构 GP5 stub；display_model=none → 254 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic unit; images rendered from GP (not a PDF)."
+}

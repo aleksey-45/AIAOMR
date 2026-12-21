@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "sore_de_boku_wa_ongaku_o_yameta",
+  "display_name": "だから僕は音楽を辞めた",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "だから僕は音楽を辞めた",
+    "license": "internal-only",
+    "notes": "bass谱.zip 中仅 PDF、无对应 GP truth；艺人/标题：ヨルシカ。原 PDF 5 页 600dpi 渲染；仅 dev-only（truth:null），不进准确率门。PDF multi-rest 压缩：1–8×8、17–20×4、48–54×7、80–83×4、88–95×8。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png"
+  ],
+  "truth": null,
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。原 PDF 文件名 所以我放弃了音乐.pdf（sha256 584a9250fdd61b00fd2c977901fe1986c79419aa7af70a5e555d578a900a406a）；artist=ヨルシカ；multirest: 1–8×8、17–20×4、48–54×7、80–83×4、88–95×8。"
+}

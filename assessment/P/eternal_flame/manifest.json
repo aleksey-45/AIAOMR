@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "eternal_flame",
+  "display_name": "ETERNAL FLAME 〜空の箱",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "ETERNAL FLAME 〜空の箱",
+    "license": "internal-only",
+    "notes": "原文件：原 PDF=ETERNAL FLAME 空之箱.pdf (sha256=7f24a6bae199080dee09712677f31240e702d4a6a7a5003f48c1a26e9d007b94)；原 GP（含内嵌音频）=ETERNAL FLAME 空之箱.gp (sha256=2574423c7ec8254bcd025604975cea64f5c9c2f935d1c85156f28ca79fe563f0)。 source/ 副本：source/eternal_flame.pdf（原 PDF 副本，sha256=7f24a6bae199080dee09712677f31240e702d4a6a7a5003f48c1a26e9d007b94）、source/eternal_flame.gp（去音频 score-only GP 副本，sha256=6bae44ce7b476f119759bcb590c77db51c4c5ed65ce8ffbfcc287fee5e9df11a）。 原 GP 的内嵌音频（如有）已剥离；truth/eternal_flame.json 由 alphaTab 读取 bass 轨 转写；truth/eternal_flame.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 打印 1..129；GP 129 小节；bass 轨 'Electric Bass'（其余 Lead/Rhythm/Bonus Guitar 轨未取）；tuning 标准 [43,38,33,28]。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/eternal_flame.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（727 音 / 129 小节 / 23 tie-in / 34 slide / 0 hammer；bar_mismatch 0）；truth/eternal_flame.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..129（display_cells=129，sum_multi_rest=129）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-exported PDF + alphaTab truth JSON; not a scan."
+}

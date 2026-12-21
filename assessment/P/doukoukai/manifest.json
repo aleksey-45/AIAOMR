@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "doukoukai",
+  "display_name": "同好会",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "同好会",
+    "license": "internal-only",
+    "notes": "原文件：原 PDF=同好会.pdf (sha256=5d8868ffd1c7a2598acf38b9fdd1a77a7ac7d21afd600a64c1f313d571089e67)；原 GP（含内嵌音频）=同好会.gp (sha256=42b48e1846f7138f1e0f414f560d6f51a6a54d73830a4f1b9ab6b2de1594281b)。 source/ 副本：source/doukoukai.pdf（原 PDF 副本，sha256=5d8868ffd1c7a2598acf38b9fdd1a77a7ac7d21afd600a64c1f313d571089e67）、source/doukoukai.gp（去音频 score-only GP 副本，sha256=759f1de48ecf2a5d4e6f2265428fa8c215891364d1ca837a6f507ed6a7b2d4a5）。 原 GP 的内嵌音频（如有）已剥离；truth/doukoukai.json 由 alphaTab 读取 bass 轨 转写；truth/doukoukai.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 无标题/artist；Acoustic Bass、Standard tuning、tempo 131、打印 1..136；采用 同好会.gp（Acoustic Bass 轨，136 小节）。あいつら全員同窓会.gp（7 轨全乐队、有标题、136 小节/tempo 131）是另一首/另一版，未采用。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/doukoukai.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（906 音 / 136 小节 / 18 tie-in / 93 slide / 43 hammer；bar_mismatch 0）；truth/doukoukai.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..136（display_cells=136，sum_multi_rest=136）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-exported PDF + alphaTab truth JSON; not a scan."
+}

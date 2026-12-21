@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "fire_bird",
+  "display_name": "FIRE BIRD (Sonnenschein Live ver.)",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "FIRE BIRD",
+    "license": "internal-only",
+    "notes": "bass谱.zip 中仅 PDF、无对应 GP truth；艺人/标题：Roselia。原 PDF 5 页 600dpi 渲染；仅 dev-only（truth:null），不进准确率门。PDF multi-rest 压缩：1–25×25、80–85×6、138–152×15、164–165×2。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png"
+  ],
+  "truth": null,
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。原 PDF 文件名 【BASS TAB 貝斯譜】FIRE BIRD_Sonnenschein_Live ver..pdf（sha256 74a90ba2cc586a02f7b1558d7e909a3f87ec84b68b3834aa89e4af009760dcde）；artist=Roselia；multirest: 1–25×25、80–85×6、138–152×15、164–165×2。"
+}

@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "yuushinron",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-12-21",
+  "layout_pending": true,
+  "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 102 格（display_model=explicit：146 小节 → 102 格，多小节休止 4 段；sum(multi_rest_count)=146）。",
+  "truth": {
+    "path": "truth/yuushinron.gp5",
+    "gp5_measures": 146,
+    "tempo": 143,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 146,
+        "count": 146
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": 0,
+        "major": true
+      }
+    ]
+  },
+  "truth_scope": {
+    "kind": "full",
+    "printed_from": 1,
+    "printed_to": 146,
+    "display_cells": 102,
+    "sum_multi_rest": 146,
+    "note_count": 0,
+    "note": "display_model=explicit：146 小节 → 102 显示格（4 段多小节休止；sum(multi_rest_count)=146）；truth_scope=full 1..146。"
+  },
+  "display_model": {
+    "kind": "explicit",
+    "reason": "alphaTab render (yuushinron GP enables per-track multi-bar rests) prints multirest cells for all rest-only runs: bars 1-23 count 23; bars 41-44 count 4; bars 101-108 count 8; bars 113-125 count 13; covered bars have no printed bar number.",
+    "explicit_runs": [
+      {
+        "first": 1,
+        "last": 23,
+        "chunks": [
+          23
+        ]
+      },
+      {
+        "first": 41,
+        "last": 44,
+        "chunks": [
+          4
+        ]
+      },
+      {
+        "first": 101,
+        "last": 108,
+        "chunks": [
+          8
+        ]
+      },
+      {
+        "first": 113,
+        "last": 125,
+        "chunks": [
+          13
+        ]
+      }
+    ],
+    "evidence": "pdftotext -bbox bar-number rows (37 systems, bar-number font height 7.2-7.8 pt) give printed sequence 1..146 minus 44 covered bar(s); evidence crops: layout/_evidence/yuushinron_multirests_1.png, layout/_evidence/yuushinron_multirests_2.png"
+  },
+  "pages": null,
+  "systems": null,
+  "p0_marks": {
+    "barlines": null,
+    "repeat_counts": null,
+    "endings": null,
+    "multi_rests": [
+      {
+        "display_index": 1,
+        "printed": 1,
+        "count": 23,
+        "source_measures": [
+          1,
+          23
+        ]
+      },
+      {
+        "display_index": 19,
+        "printed": 41,
+        "count": 4,
+        "source_measures": [
+          41,
+          44
+        ]
+      },
+      {
+        "display_index": 76,
+        "printed": 101,
+        "count": 8,
+        "source_measures": [
+          101,
+          108
+        ]
+      },
+      {
+        "display_index": 81,
+        "printed": 113,
+        "count": 13,
+        "source_measures": [
+          113,
+          125
+        ]
+      }
+    ],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": 0,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": 0,
+        "major": true
+      }
+    ],
+    "string_count": 4
+  },
+  "pending": [
+    "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）",
+    "display_model=explicit：truth 146 小节 → 102 显示格（多小节休止 4 段；sum(multi_rest_count)=146）；多小节休止的图面依据见 spec display_model / layout 文件，pages/systems 仍待人工冻结"
+  ],
+  "notes": "truth 逐音来自 alphaTab JSON（146 小节 / 651 音）；structure truth/yuushinron.gp5 为仅结构 GP5 stub；display_model=explicit → 102 显示格（146 小节，多小节休止 4 段，sum_multi_rest=146）；pages/systems 布局待人工冻结。 GP-only synthetic bass unit; rendered pages contain multi-rests (layout file governs display_model)."
+}

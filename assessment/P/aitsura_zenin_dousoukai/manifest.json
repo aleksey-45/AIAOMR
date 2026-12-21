@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "aitsura_zenin_dousoukai",
+  "display_name": "あいつら全員同窓会",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "あいつら全員同窓会",
+    "license": "internal-only",
+    "notes": "原文件：原 GP（含内嵌音频）=あいつら全員同窓会.gp (sha256=7587a69916b5ac4febda86b8582757e82b7b600e2f5f16d1100aee344e308b49)。 source/ 副本：source/aitsura_zenin_dousoukai.gp（去音频 score-only GP 副本，sha256=464966a6a02b162eeeefc0ed0c94fc2fa495668d5ab470a1acd5c23841b228a6）。 原 GP 的内嵌音频（如有）已剥离；truth/aitsura_zenin_dousoukai.json 由 alphaTab 读取 bass 轨 转写；truth/aitsura_zenin_dousoukai.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 GP-only synthetic：无原始 PDF；输入图由 gp_score/あいつら全員同窓会.gp 经 alphaTab 渲染（7 页，4958x7016；源 staff 仅 TAB，渲染时强制 staff+TAB），取轨 'Bass'（track 2）；136 小节；tempo 131；4 弦标准调弦。与 P/doukoukai（同好会.gp，Acoustic Bass）是不同编配（73/136 小节逐音一致），未混用。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png"
+  ],
+  "truth": {
+    "type": "json",
+    "path": "truth/aitsura_zenin_dousoukai.json"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "truth 来自 alphaTab JSON（874 音 / 136 小节 / 3 tie-in / 87 slide / 42 hammer；bar_mismatch 0）；truth/aitsura_zenin_dousoukai.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..136（display_cells=136，sum_multi_rest=136）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-only synthetic bass unit; different arrangement from P/doukoukai (同好会.gp)."
+}
