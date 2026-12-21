@@ -5,8 +5,9 @@
 > [20261214_architecture_algorithm_plan.md](../plan/20261214_architecture_algorithm_plan.md) 附录 T。
 > 本文只定边界、数据流与坐标/证据归属，不改算法/阈值/JSON；实现细节以各层 spec 为准。
 > 强制检查：`tools/check_layers.py`（ctest health）；一律严格模式、无 legacy 放行（见 §4）。
-> 2026-12-21：P0 提取 `assemble` 层（canonical 模型与拼装归 assemble，writers 缩为 GP5 writer），
-> 见 [20261221_assemble_layer_extraction.md](../plan/20261221_assemble_layer_extraction.md)。
+> 2026-12-21：提取 `assemble` 层并完成 P0–P3（canonical 模型/拼装归 assemble，writers 缩为
+> GP5 writer；模型校验与 GP5 可表示范围校验拆分；`clef`/导航/slur span 入模型），见
+> [20261221_assemble_layer_extraction.md](../plan/20261221_assemble_layer_extraction.md)。
 
 ## 1. 总则
 
@@ -94,45 +95,65 @@
 
 `assemble` 是终点前的模型层：canonical 乐谱模型 `ScoreDocument`/`LayoutResult` 与拼装归本层；
 只消费 `skeleton`/`measure` 的 public 值类型，不 include `writers`。public 头
-`include/aiaomr/assemble/api.hpp` 声明模型类型（`DurationValue`/`Note`/`Beat`/`Measure`/
-`ScoreHeader`/`WriterMetadata`/`LossyReason`/`MeasureAlignment`/`ScoreDocument`/`LayoutResult` 等）
-与下表入口。
+`include/aiaomr/assemble/api.hpp` 声明模型类型（`DurationValue`/`Note`/`Beat`/`SlurSpan`/`Measure`/
+`ScoreHeader`/`WriterMetadata`/`LossyReason`/`MeasureAlignment`/`ScoreDocument`/`LayoutResult` 等；
+`Measure` 含每小节 `clef`/`slurs`，`ScoreDocument` 含 `navigations`）与下表入口。
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `layout` | canonical 模型与拼装：`assemble_layout`（全局信息/多小节展开/拍号/调号/反复/结尾）、rhythm（时值/对齐/事件/tie）、staff_pitch（谱面音高→弦/品）、ticks、`validate_score`（模型不变量与当前全部写出前校验）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、目标格式表示范围限制（P1 拆出后归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`validate.*`） |
-| `evidence` | 模型 JSON/alignment 导出，只读 sink：`to_json(ScoreDocument)`、`from_json`、`dump`、`dump_alignment` | `to_json`、`from_json`、`dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON/文件 | 自身（只读 sink）；模型值类型 | 判定/改结果；不 include 生产者内部头 | `src/assemble/evidence/dump.cpp` |
+| `layout` | canonical 模型与拼装：`assemble_layout`（全局信息/多小节展开/每小节谱号/拍号/调号/反复/结尾/导航保留）、rhythm（时值/对齐/事件/tie/slur span 与端点音高判定）、staff_pitch（谱面音高→弦/品）、ticks、`validate_score`（只做模型不变量校验）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、GP5 可表示范围校验（归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`validate.*`） |
+| `evidence` | 模型 JSON/alignment 导出，只读 sink：`to_json(ScoreDocument)`（含 `clef`/`navigations`/`slurs` additive 字段）、`from_json`、`dump`、`dump_alignment` | `to_json`、`from_json`、`dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON/文件 | 自身（只读 sink）；模型值类型 | 判定/改结果；不 include 生产者内部头 | `src/assemble/evidence/dump.cpp` |
 
-- **校验/格式归属（P0）**：模型不变量（小节 index 连续、`source_index` 单调、beat/note 结构、
-  tie 前驱链、同拍同弦唯一、时值合计、空小节/空拍/不完整拍、调号/拍号/时值枚举合法）与
-  **当前全部写出前校验**（含 `string_count 4..7`、`tuning`、`fret_count`、`clef_transpose`、
-  `tempo`、`repeat_*` 等 GP5 可表示范围约束）都在 `src/assemble/layout/validate.cpp` 的
-  `validate_score`（返回 `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`）；
-  `write_gp5` 调用它并保持错误/输出顺序不变。把 GP5 可表示范围的约束拆到 `writers/gp5` 是
-  **后续 P1 计划**，P0 不拆。
-- **dump/JSON（P0 不变）**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读
-  sink）；`--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；P0 不改
-  `ScoreDocument` JSON schema（`schema_version=1`、`layer:"writers"` 暂不改）。
-- **P3 计划（尚未完成）**：每小节谱号、反复导航列表、slur 语义区分（hammer-on/pull-off/generic）
-  仍是模型缺口，列在计划 P3；当前模型没有 `Measure.clef`、导航列表或 slur 语义枚举。
+- **校验/格式归属**：`assemble::validate_score`（`src/assemble/layout/validate.cpp`，返回
+  `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`）**只做模型不变量/合法性**：
+  measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
+  `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
+  空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
+  **GP5 可表示范围**由 `src/writers/gp5/validate_format.{hpp,cpp}` 的
+  `writers::detail::validate_gp5_format` 检查：`string_count` 4..7、`tuning` 长度=弦数/严格递增/
+  MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24、`tempo` 30..320、`repeat_close` -1 或
+  2..126、`repeat_alternative` 0..255。`write_gp5` 先跑 `validate_score` 的模型 errors，再追加 GP5
+  格式 errors（多故障时模型错误在前、格式错误在后，相对拆分前有一处预期顺序变更；单故障文案不变）。
+- **模型新增（P3，JSON additive，`schema_version` 仍 1）**：`Measure.clef`（`skeleton::Clef`，
+  `bass`/`unknown`，从 `ScoreMeta.clef`/`clef_changes` 按显示格传播，多小节展开的物理小节同源）；
+  `Measure.slurs`（`SlurSpan{from_beat,to_beat}` 为本小节 `beats` 闭区间下标，`kind` 为
+  `kSlur`/`kHammerOn`/`kPullOff`；端点发声音高后高=hammer-on、后低=pull-off，相等/未知=generic
+  slur）；`ScoreDocument.navigations`（`skeleton::NavigationMark`，沿用显示格 index 语义）。
+  `Note.slur` bool 已删除；JSON 为 `measure.slurs: [{from_beat,to_beat,kind:"slur"|"hammerOn"|
+  "pullOff"}]`、`measure.clef: "bass"|"unknown"`、`navigations: [{measure,kind}]`（`kind` =
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）。旧 JSON 的 `note.slur` 被忽略；缺新键按
+  unknown/空/缺省读回。
+- **dump/JSON**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读 sink）；
+  `--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；`layer:"writers"`
+  暂不改。
+- **导航 lossy**：`assemble` 保留 `navigations`，不再产出 `navigation_dropped`；GP5 写不出导航，
+  由 GP5 writer 在 `write_gp5` 追加等价 warning + `navigation_dropped` lossy（排在 `validate_score`
+  lossy 之前、`write_score` 的装配 lossy 之后），strict 以“文件有损”拒绝；GP5 字节不变。
+- **仍延后（未做）**：tuplet/连音、弱起/pickup、速度变化、bend/harmonic/vibrato/palm mute/slap/
+  pop/accent/staccato/let ring 等技巧记号、歌词/和弦符号/力度/指法/排版/回放、多声部。
 
 ### 2.7 writers（GP5 writer）
 
-`writers` 只做目标格式写出（当前 GP5）：不负责拼装/对齐/时值推导/模型校验；public 头
+`writers` 只做目标格式写出（当前 GP5）：不负责拼装/对齐/时值推导/模型不变量校验，负责 GP5
+可表示范围校验与编码；public 头
 `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`、`WriteResult`、`ScoreWriteResult`、
 `write_gp5` 与两个 `write_score` 重载，并 `#include "aiaomr/assemble/api.hpp"`（模型类型来自
 assemble）。
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/校验两侧 lossy+warnings 与 strict；`write_gp5` 纯编码契约（写出前调 `assemble::validate_score`）；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp` |
-| `gp5` | native GP5 子集编码器/文本编码；不判定。**后续 P1 计划**：承接 GP5 可表示范围校验（当前 P0 仍在 `assemble::validate_score`） | `encode_gp5`、`encode_text`（内部） | `ScoreDocument`（assemble 模型）→ 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/lossy 判定、模型校验（P0） | `src/writers/gp5/*` |
+| `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/写层 lossy+warnings 与 strict；`write_gp5` 写出前调 `assemble::validate_score` + `writers::detail::validate_gp5_format`，并对 `navigations` 记 warning+`navigation_dropped` lossy；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp`、`src/writers/gp5/validate_format.*` |
+| `gp5` | native GP5 子集编码器/文本编码；`validate_format.*` 做 GP5 可表示范围校验；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）→ 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`text.*`、`validate_format.*`） |
 
 - 旧的 `score_doc`（装配）与 `dump`（模型 JSON/alignment）已迁至 `src/assemble/layout/` 与
   `src/assemble/evidence/dump.cpp`；writers 不再直接 include `skeleton`/`measure`（经
   `aiaomr/assemble/api.hpp` 传递）；`aiaomr_writers` 不再直接 PUBLIC 链接 skeleton/measure。
-- 校验归属（P0）：模型不变量 + 当前全部 GP5 可表示范围校验在 `assemble::validate_score`；
-  后续 P1 计划才把 GP5 范围约束拆到 `writers/gp5`；P0 是机械搬运，GP5 字节/行为不变。
+- 校验归属：模型不变量在 `assemble::validate_score`；GP5 可表示范围在
+  `writers/gp5/validate_format.cpp::validate_gp5_format`；`write_gp5` 的 errors 顺序为模型在前、
+  格式在后（单故障文案不变）。
+- P2/P3 语义投影：`SlideKind` 为语义枚举（非 GP5 位值）、`DurationValue` 1..64 为乐理量，GP5
+  编码值只在 `writers/gp5` 映射；`Measure.slurs` 的 kind（generic/hammer-on/pull-off）不改 GP5
+  字节；导航由写层记 `navigation_dropped`（不在 `LayoutResult.lossy_reasons`）。
 
 ### 2.8 cli（编排 / 审阅发布）
 

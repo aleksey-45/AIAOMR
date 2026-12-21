@@ -1,6 +1,6 @@
 # 提取 assemble（拼装）层计划（2026-12-21）
 
-> 基线：writers 重构（`9346777`）之后，含 2026-12-21 slide/slur/tie 改动（当前 HEAD `fcf7b4f`）。
+> 基线：writers 重构（`9346777`）之后；开工前 HEAD `4218fad`（含 2026-12-21 slide/slur/tie 与文件档位合并）。
 > 触发条件已成立：拼装结果
 > （`ScoreDocument`/`LayoutResult`）将由 GP5 之外的常见消费者复用。
 > 目标：在 measure 与 writers 之间新增 `assemble` 层，拥有 canonical 乐谱模型与拼装逻辑；
@@ -43,7 +43,7 @@ recognition → purify → skeleton → measure → assemble → writers（gp5�
 
 | 子域 | 文件 | 来源 |
 |---|---|---|
-| `layout/` | `assemble.cpp`, `score_meta.*`, `rhythm*`（含 `rhythm_marks.cpp`）, `staff_pitch.*`, `ticks.hpp`, `validate.*` | 原 `src/writers/score_doc/` 原样搬（**15 个源文件，正好到平铺上限**；新增文件须另起子域） |
+| `layout/` | `assemble.cpp`, `score_meta.*`, `rhythm*`, `staff_pitch.*`, `ticks.hpp`, `validate.*` | 原 `src/writers/score_doc/` 原样搬（开工时 **14 个源文件**；平铺上限 15，新增文件须另起子域） |
 | `evidence/` | `dump.cpp` | 原 `src/writers/dump.cpp`（模型 JSON + alignment JSON，只读 sink） |
 | `tests/` | `assemble_test`, `assemble_rhythm_order_test`, `rhythm_test`, `rhythm_tie_test`, `rhythm_slide_pair_test`, `staff_pitch_test` + `test_main.cpp` | 原 writers 测试 |
 
@@ -187,10 +187,35 @@ CLI `write`/`--dump` 输出路径与内容不变；`check_layers --strict-submod
 - **错误顺序**：P1 拆分后多错误拼接顺序可能变化，提交说明列明；单故障文案/golden 不变。
 - **规模**：约 2.5k 生产行 + 约 1.3k 测试行是 rename/move，diff 大但逻辑零改；P1/P2 另计。
   不做“顺手重构/阈值调整”，避免把层迁移与行为变化混在一个 diff。
-- **平铺上限**：`src/writers/score_doc/` 现有 15 个源文件，正好到 `check_layers` 的
-  `MAX_FLAT_SOURCES=15`；搬成 `src/assemble/layout/` 后也不能再平铺增文件，P3 新增内容需
-  放进现有文件或另起子域。
+- **平铺上限**：开工时 `src/writers/score_doc/` 实际 14 个源文件（`rhythm_marks.cpp` 已在前序
+  提交合并），搬成 `src/assemble/layout/` 后仍 14 个；上限 15，再新增文件需放进现有文件或
+  另起子域。
 
-## 5. 结果（完成后回填）
+## 5. 结果（2026-12-21，已完成）
 
-- P0/P1/P2 状态、生产净行数、测试 case/assertion、门禁命令结果：待填。
+- P0 `9f200e1`：assemble 层建成（`include/aiaomr/assemble/api.hpp`、`src/assemble/layout` 14
+  源文件、`src/assemble/evidence/dump.cpp`、`aiaomr_assemble_tests`），writers 只剩 GP5
+  writer；新增公开 `ScoreValidation`/`validate_score`；六层工具/文档/校准 registry 同步。
+  P1 `f4b63d8`：GP5 可表示范围拆到 `writers/gp5/validate_format.*`（`write_gp5` 模型 errors
+  在前、格式 errors 在后）。P2 `46dd737`：`SlideKind` 语义枚举 + `slide_mask` switch。
+  P3 `f4d1639`：`Measure.clef`、`ScoreDocument.navigations`、`Measure.slurs`/`SlurKind`/
+  `SlurSpan`（`Note.slur` bool 删除；`[from_beat,to_beat)` 投影为 GP5 hammer 位），JSON
+  additive；导航 lossy 移到 GP5 writer。docs 随后同步。
+- 实现补充：P0 把 `validate_score` 设为公开模型校验入口（原计划写内部 validate）；P3 加了
+  slur span 范围校验（防 JSON 造越界 span 让 encode 越界索引），端点音高决定
+  hammer-on/pull-off/generic slur（相等/未知→generic）。
+- 生产净行数（`src+include` 非测试）：开工基线 50,207 → 50,581 **+374 行**（其中
+  writers+assemble 范围 +369）；测试 +434 行。未新增阈值/C4 规则（registry 因 3 条 constexpr
+  豁免 source 改路径而重建，计数不变：450 规则、114+137 阈值、303 constexpr、133 sample）。
+- writers+assemble 测试：开工前 writers 57 cases/548 assertions；完成后 assemble
+  **44/442** + writers **21/212** = **65/654**（+8 cases/+106 assertions，均为
+  clef/navigation/slur/校验归属行为回归）；C++ 总数 246 cases；CTest **15/15**、pytest
+  **77 passed**、health **7/7**、`check_layers --strict-submodules`、`check_format`、
+  `check_config_defaults`、`check_spec_counts`、`health_units`、`health_calibration_registry`
+  （`--strict-evidence`）、`health_px_thresholds`（`--strict`）、`git diff --check` 全过。
+- 行为变更（有意）：模型校验不再含 GP5 范围；多故障错误顺序为模型 errors→GP5 errors；
+  JSON 增 `clef`/`navigations`/`slurs` 并删 note `slur`（旧 JSON 的 `note.slur` 被忽略）；
+  导航不再在装配阶段 lossy，GP5 仍产生同名 lossy/warning 且 strict 以“文件有损”拒绝；
+  GP5 字节 golden（c11f…/a4f1…）原样通过。
+- 未做：tuplet/pickup/速度变化/技巧/多声部（按决议延后）；C3/C4/多尺度与 10 单元 A/B、
+  Guitar Pro oracle 重跑未做（只跑现有 golden/单测）；`check_tidy` 未跑。

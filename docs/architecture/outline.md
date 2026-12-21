@@ -148,12 +148,15 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 ### 1.5b 拼装层（assemble）
 
 - `assemble` 是终点前的模型层：拥有 canonical 乐谱模型 `ScoreDocument`/`LayoutResult`，把
-  measure 的 TAB/staff 读数拼装成乐谱语义（时值/Beat/对齐/音高/结构）；只消费
+  measure 的 TAB/staff 读数拼装成乐谱语义（时值/Beat/对齐/音高/谱号/导航/连音/结构）；只消费
   `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata 等 public 值，**不读页面图**，不 include `writers`。
   public 头是 `include/aiaomr/assemble/api.hpp`，源码在 `src/assemble/layout/`（拼装/校验）与
   `src/assemble/evidence/dump.cpp`（只读 JSON/alignment 导出）。
-- 拼装：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并从 staff 符号推导
-  **真实时值**、按 x 对齐 TAB 列：
+- 拼装：`assemble_layout` 填全局信息/多小节展开/每小节谱号/拍号/调号/反复/结尾、保留导航记号
+  （`ScoreDocument.navigations`，沿用显示格 index 语义），并从 staff 符号推导 **真实时值**、按 x
+  对齐 TAB 列、产出语义 slur span（`Measure.slurs`：`from_beat`/`to_beat` 为本小节 `beats` 闭区间
+  下标，`kind` = `kSlur`/`kHammerOn`/`kPullOff`；端点发声音高后高=hammer-on、后低=pull-off，
+  相等/未知=generic slur）：
   - 时值/休止来自 staff：符头填充（全/二分）、符干 + 梁层/符尾钩（八/十六/三十二分）、
     附点（符头/休止）、tie 延续、`RestData` 休止；多小节休止展开为整小节休止。
     时值读不出（实心无符干/双附点）时按四分音符兜底并记 `duration_defaulted`。
@@ -167,22 +170,32 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
     不做非网格外推、不拿剩余 tick 反推）。`--dump` 输出 `writers/alignment.json`（逐列归属与丢弃原因）。
   - 不猜：符头时值读不出（如实心符头无符干）、双附点等直接不产 beat；合计缺口/超出分别记
     `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
+- 每小节谱号：`Measure.clef`（`skeleton::Clef`：`bass`/`unknown`）从 `ScoreMeta.clef`/`clef_changes`
+  按显示格传播（多小节展开的物理小节同源）；GP5 不消费（字节不变），供后续 MusicXML/打印等消费者。
 - 模型校验：`validate_score`（`src/assemble/layout/validate.cpp`）只消费 `ScoreDocument`，返回
-  `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`。模型不变量（小节 index 连续、
-  `source_index` 单调、beat/note 结构、tie 前驱链、同拍同弦唯一、时值合计、空小节/空拍/不完整拍、
-  调号/拍号/时值枚举合法）归它；**P0 时原写出前校验全部在此**（含弦数/调弦/品位/`clef_transpose`/
-  `tempo`/`repeat_*` 等 GP5 可表示范围约束，行为不变）。GP5 可表示范围约束拆到 `writers/gp5`
-  是**后续 P1 计划**。判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，
-  计入 `incomplete_beats`。
+  `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`，**只做模型不变量/合法性**：
+  measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
+  `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
+  空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
+  GP5 可表示范围（弦数 4..7、调弦长度/严格递增/MIDI 0..127、品位 0..36、`clef_transpose` ±24、
+  `tempo` 30..320、`repeat_close` -1 或 2..126、`repeat_alternative` 0..255）已归
+  `writers/gp5/validate_format.cpp::validate_gp5_format`。判不准的 beat 用 `kEmpty` 占位（空 beat +
+  text 标记），不补音/补休止，计入 `incomplete_beats`。
 - tie 状态机（P0-2）：tie 只能接**紧邻前一拍**同弦同品且非 dead 的音；休止/空拍清链，跨小节允许；
   和弦按音逐条判定；不满足时降普通音并记 `tie_dropped`，非法 tie 由 `validate_score` 报错
   （`write_gp5` 据此 `E_WRITE`）。
 - 模型 JSON/alignment 导出（只读 sink）：`to_json(ScoreDocument)`/`from_json`/`dump`/`dump_alignment`
-  在 `src/assemble/evidence/dump.cpp`。P0 是机械搬运，GP5 字节/JSON/CLI 产物路径不变：`--dump`
-  仍写 `writers/score_doc.json`、`writers/alignment.json`（暂不改名），`ScoreDocument` JSON schema
-  不变（`schema_version=1`、`layer:"writers"` 暂不改）。
-- **P3 计划（尚未完成）**：模型缺口（每小节谱号 `Measure.clef`、反复导航列表、slur 区分
-  hammer-on/pull-off/generic）留待计划 P3；当前模型/JSON 不含这些字段。
+  在 `src/assemble/evidence/dump.cpp`；`--dump` 仍写 `writers/score_doc.json`、
+  `writers/alignment.json`（路径/文件名不变）。JSON `schema_version` 仍为 1（新字段 additive）：
+  `measure.clef`（`bass`/`unknown`）、`measure.slurs`（`[{from_beat,to_beat,kind:"slur"|"hammerOn"|
+  "pullOff"}]`）、`navigations`（`[{measure,kind}]`，`kind` =
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
+  忽略、缺新键按 unknown/空/缺省读回；`layer:"writers"` 暂不改。
+- 导航 lossy 归 writer：`assemble` 保留导航、不再产 `navigation_dropped`；GP5 写不出导航，由 GP5
+  writer 在 `write_gp5` 产出等价 warning + `navigation_dropped` lossy（排在 validation lossy 前；
+  `write_score` 再把装配 lossy 放在最前），strict 以“文件有损”拒绝；GP5 字节不变。
+- 仍延后（未做）：tuplet/连音、弱起/pickup、速度变化、bend/harmonic/vibrato/palm mute/slap/pop/
+  accent/staccato/let ring 等技巧记号、歌词/和弦符号/力度/指法/排版/回放、多声部。
 
 ### 1.6 输出层（writers，GP5 writer）
 
@@ -193,29 +206,38 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   `write_gp5` 与两个 `write_score` 重载；模型类型与 `assemble_layout`/`validate_score`/
   `to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
 - 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；GP5 表达不了的内容在 assemble 拼装阶段标记为 **lossy**（结构化 code）并继续写出，
+  滑音、拍号/调号、反复；GP5 表达不了的内容由 assemble 拼装阶段标记为 **lossy**（结构化 code）并
+  继续写出，目标格式特有的缺口（导航记号）由 GP5 writer 追加 `navigation_dropped`；
   `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
+- 语义→GP5 投影（P2/P3）：`SlideKind` 是语义枚举（shift/legato/out/in…），不带 GP5 位值；位掩码在
+  `src/writers/gp5/encode.cpp` 的 `slide_mask` 显式映射。`DurationValue`（1..64）是乐理量。GP5 writer
+  把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影回 hammer/legato 位（`kind` 不改位、终点拍不加），
+  带 shift/legato `slideTo` 的起点音不标 hammer/legato 位（既有语义）；GP5 字节不变。
 - PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
   不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
 - `.venv`/Python 只服务 assessment 与开发工具；产品构建与运行不需要 Python、venv 或 PyGuitarPro。
-- 写出前校验与编码：`write_gp5` 先调 `assemble::validate_score`（模型不变量 + P0 仍包含的 GP5
-  可表示范围约束；P1 计划才拆到 `writers/gp5`），校验错误返回 `E_WRITE`、不产出半成品；文本编码
-  中文按 cp936。`validate_score` 的 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch`/
+- 写出前校验与编码：`write_gp5` 先调 `assemble::validate_score`（模型不变量），再调
+  `writers::detail::validate_gp5_format`（GP5 可表示范围：弦数 4..7、调弦长度/严格递增/MIDI 0..127、
+  品位 0..36、`clef_transpose` ±24、`tempo` 30..320、`repeat_close`/`repeat_alternative` 范围）；
+  多故障时模型错误在前、格式错误在后（单故障文案不变）。校验错误返回 `E_WRITE`、不产出半成品；
+  文本编码中文按 cp936。`validate_score` 的 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch`/
   `duration_gap`/`duration_overflow` 等经 `WriteResult.lossy_reasons` 报出。
-- 保真契约：`assemble_layout` 的 `lossy_reasons` 与写出前 `validate_score` 检出的空小节/未读出
-  beat/时值合计不符统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 与 `run.finished` 的
-  `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与
-  `write.done` 由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
+- 保真契约：`assemble_layout` 的 `lossy_reasons`、写层追加的 `navigation_dropped` 与写出前校验检出
+  的空小节/未读出 beat/时值合计不符统一进 `WriteResult.lossy`/`lossy_reasons`（顺序：装配 →
+  `navigation_dropped` → `validate_score` lossy）；`write.done` 与 `run.finished` 的 `lossy_reasons`
+  同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与 `write.done`
+  由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
   时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
-  （`tie_dropped`）。
+  （`tie_dropped`）、GP5 写不出的导航（`navigation_dropped`）。
 - 入口边界（A5）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={})` 是产品
   唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）：先调 `assemble_layout`，再把
-  装配的 `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（装配在前、写出前校验在后），`lossy`
-  由合并后的列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有 `LayoutResult` 的调用方用
+  装配的 `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（`assemble_layout` 在前；写层的
+  `navigation_dropped` 与 `validate_score` 检出项在后，导航在模型校验 lossy 前），`lossy` 由合并后的
+  列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有 `LayoutResult` 的调用方用
   `write_score(layout, out, options)` 复用同一合并/strict 逻辑。`write_gp5(ScoreDocument, out, options)`
-  只校验/编码已装配文档（经 `assemble::validate_score`；只报模型校验可写出 lossy，不感知装配 lossy），
-  供 `write` 子命令与编码器测试使用。
+  只校验/编码已装配文档（模型不变量 + GP5 格式校验；可写出 lossy 含 `navigation_dropped` 与
+  `validate_score` 的 `empty_measure` 等，不感知装配 lossy），供 `write` 子命令与编码器测试使用。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
   `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
@@ -266,8 +288,10 @@ struct MeasureData { int index; int time_beats{0}; int time_beat_type{0};
                      // TAB 事实，不含 Beat/时值；Beat 由 assemble 的 assemble_layout 从 staff 符号推导
 
 // assemble（include/aiaomr/assemble/api.hpp）：canonical 乐谱模型与拼装
-struct ScoreDocument { ScoreHeader header; std::vector<Measure> measures; };
-                                   // Measure=展开后的物理小节（Beat 列表），assemble 拼装阶段产出
+struct ScoreDocument { ScoreHeader header; std::vector<Measure> measures;
+                       std::vector<skeleton::NavigationMark> navigations; };
+                                   // Measure=展开后的物理小节（Beat 列表 + clef + slurs），assemble 拼装阶段产出；
+                                   // navigations 沿用显示格 index 语义（P3 additive，JSON schema 仍 1）
 struct ScoreValidation { std::vector<std::string> errors; std::vector<std::string> warnings;
                          std::vector<LossyReason> lossy_reasons; int incomplete_beats{0}; };
 
@@ -287,9 +311,9 @@ Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&
 Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
                                      const WriterMetadata&,
                                      const std::vector<StaffSymbols>& staff_symbols = {});
-                                     // 推导 Beat/时值/对齐；子集外内容进 lossy_reasons
+                                     // 推导 Beat/时值/对齐/谱号/导航/slur span；子集外内容进 lossy_reasons
 ScoreValidation validate_score(const ScoreDocument&);
-                                     // 模型不变量/写出前校验；write_gp5 调用
+                                     // 模型不变量校验；GP5 可表示范围由 writers/gp5 另查
 ```
 
 约定：

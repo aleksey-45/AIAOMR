@@ -222,8 +222,8 @@ recognition → purify → skeleton → measure → assemble → writers
 | `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接；系统行检测（band/rows/deg，默认开启：`systems.json`） |
 | `skeleton` | 消费 purify 系统行；小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
 | `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
-| `assemble` | canonical 乐谱模型（`ScoreDocument`/`LayoutResult`）；`assemble_layout` 拼装真实时值/对齐/音高与全局信息，`validate_score` 模型校验，模型 JSON/alignment 导出 |
-| `writers` | GP5 writer：native GP5 编码与写出（`write_score`/`write_gp5`），合并装配/校验 lossy+warnings，lossy/strict 契约 |
+| `assemble` | canonical 乐谱模型（`ScoreDocument`/`LayoutResult`，含每小节 `clef`、导航列表与带 kind 的 slur span）；`assemble_layout` 拼装真实时值/对齐/音高/谱号/导航/连音，`validate_score` 模型不变量校验，模型 JSON/alignment 导出 |
+| `writers` | GP5 writer：`validate_gp5_format` 校验 GP5 可表示范围，native GP5 编码与写出（`write_score`/`write_gp5`），合并装配/写层 lossy+warnings（导航记 `navigation_dropped`），lossy/strict 契约 |
 
 设计约束：
 
@@ -389,7 +389,11 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
   正式模式按最终 `.gp5` 交付判定，具体缺口见报告的 `gate_status` 与 `degraded[]`。
 - **节奏推导只依赖 staff 符号**：简谱不支持，不含 TAB 的纯五线谱不在本期范围。
 - **S 类（滚动长图）**尚无评估单元，仅有实现路径。
-- **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy。
+- **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy（如导航记号
+  `navigation_dropped`）。
+- **模型已纳入、GP5 只部分写的语义**：每小节谱号、反复导航（不写，记 `navigation_dropped`）、
+  带 kind 的 slur span（GP5 只投影 hammer/legato 位，不保留 generic/H/P 区分）；tuplet/连音、
+  弱起、速度变化、技巧记号、多声部仍延后。
 - **残差审计（audit）**：只把 accepted evidence 当已解释墨迹，拒绝/诊断 evidence 不进 symbol mask；
   谱表外加线（ledger lines）的 mask 尚未接入（TODO），加线墨迹仍会留在 residual。
 - 不做音频扒谱、多轨编曲、GPU 加速与实时处理；桌面 GUI 见[开发目标](#接下来的开发目标)，
