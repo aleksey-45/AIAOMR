@@ -168,3 +168,52 @@ fuse(raw slides, raw arcs) -> connectors(独立 tie/slur) + slide_pairs(legato/s
 - 不做 `sl.` 文本 OCR/模板；不把 night 的标签直接当 legato。
 - 不重写整个 staff 符号框架；只做 slide/connector 的独立证据、融合、输出和评分所需最小改动。
 - 不把跨小节 SlideTo、全量 `shiftSlideTo` 新图像集塞进第一版；它们作为明确的后续任务，不静默计 0 或装作支持。
+
+## 9. 执行记录（2026-12-21，本轮已执行）
+
+### 9.1 P0 基线（`build/tmp/slide_slur_tie/baseline/`，旧 exe，staff schema 5）
+
+| 单元 | cells | noteheads | tie | slur | raw slides | slide_pairs |
+|---|---|---|---|---|---|---|
+| P/slur_tie_slide_stress (v4) | 47（缺 bar48，既有 skeleton 分段缺陷） | 376 | 67 | 115 | 58 | 0（字段不存在） |
+| P/night_dancer | 81 | 352 | 5 | 1（bar51 假 slur） | 0 | 0 |
+| V/tenshi_ni_fureta_yo | 131 | 825 | 36 | 0 | 32 | 0 |
+| V/yuai | 83 | 468 | 69 | 2（cell67 slur+slide 双计） | 15 | 0 |
+| V/stay_with_me | 120 | 687 | 28 | 4（cell93 1 弧 4 connector） | 6 | 0 |
+| V/da_shi_sui_xiong_kou | 旧 exe 无 staff dump | — | — | — | — | — |
+
+基线 caveat：抓取于 writers 重构提交之前、旧 skeleton/旧 writer；与当前 cells 数、slide 原始数只作方向对比，不作严格等值回归。
+v4 truth 目标：tie 60 个 origin（56 intra-bar + 4 跨小节；`staff_tie_arcs` 口径只算 intra）、独立 slur 28、legatoSlideTo 80、单侧 8。
+
+### 9.2 落地内容
+
+- 检测（P1/P2）：`include/aiaomr/measure/api.hpp`（`Slides.min_angle_deg/TabSlides.min_angle_deg=10`、`Slides.pair_min_length_deg=1.5`、`StaffSlidePair`/`slide_pairs`、`connectors` 长弧参数 40/6/6）；`src/measure/staff/marks/{slide_scan,slide_pair_scan,slide_fusion}.cpp`（pair ROI 直线 + 单侧路径 + 中心线擦除 + 临时记号框抹除 + 弧墨迹去重/同墨融合 + tie 优先/链式覆盖/歧义 warning）；`connector_scan.cpp`（`adjacent` 才 tie、全局 ink id 归组去重、跨符干断口相对半径补墨）；`symbols/{stems_marks,merge}.cpp`（只擦中心线窄带、多行平移重绑）；`cross_measure.cpp`（跨格补检上限 = 2×单格 `max_span_deg` = 80deg，避免单格放宽到 40 后跨格反而收紧）；`evidence/staff_dump.cpp`（schema 6：`cell.slide_pairs` + summary `slide_pairs/legato_slide_to/shift_slide_to`）。
+- TAB：`tab_slides.cpp` + `tab_slide_tracking.cpp`（角度 10–75°；沿斜率窄带续接截断斜线后再做两侧数字判定；night 3—6 不再产出单侧假滑音）。
+- writer（P3）：`rhythm_internal.hpp`/`rhythm_events.cpp`/`rhythm_align.cpp`/`rhythm.cpp`/`validate.cpp`（`RhythmSlide` + `apply_pair_slides`：head→event→同弦同品目标校验；legato 写 origin `legatoSlideTo` 且清 `slur`；shift 写 `shiftSlideTo`；tie 优先；失败记 `slide_dropped` lossy；`validate_note` 校验 SlideTo 目标弦/品/跨拍/结尾）；`staff.json.slide_pairs` → score_doc/GP5（用现有 slide mask，不改 GP5 编码格式）。
+- 评分（P4，assess）：`python/aiaomr_assess/staff/staff.py`（truth `slide_pairs` dict/legacy 归一化、`slur_ranges` 别名去重、`legato_slide_to`/`shift_slide_to` 硬门、`single_slides` record、`gp5_marks` 不双计、`relation_only` 仅 dev v4 用）；`cli.py`/`report_sections.py` 报告列；`assessment/P/night_dancer/truth/staff_symbols_truth.json`（bar11/bar51 两条 shift）；`assessment/V/tenshi_ni_fureta_yo` 本地 truth/manifest（V 语料不入库）；pytest `test_staff_slide_pairs.py` + route 测试。
+- 测试：新增 `test_slide_fusion.cpp`、`test_slide_scan` 10.6°/9.2°/76° 边界、`test_connector_scan` 一弧多符头去重、`test_multi_row_keep` slide_pairs 平移/重绑、`rhythm_slide_pair_test.cpp`（8 cases）；`staff_dump_test`/`test_decision_trace` 更新 schema 6。measure 81 cases/11821 assertions、writers 57 cases/548 assertions。
+- 删除：临时调试环境变量/打印/dump（`AIAOMR_DEBUG_SLIDE*`、`AIAOMR_DEBUG_CONNECTOR*`、writer debug print）；为满足 500 行上限拆出 `slide_pair_scan.*`/`tab_slide_tracking.*`/`rhythm_marks.cpp` 并删除 `<opencv2/imgcodecs.hpp>` 调试依赖。最终验证全部走 dump/单测，无需这些调试代码。
+
+### 9.3 实测结果（最终 exe `build/tmp/slide_slur_tie/exe_final/aiaomr.exe` sha256 `FDE6F5C9…3254B`）
+
+- **v4 stress**（47 格；`iter/v4`）：legato 77/80（仅 bar23 3/6）、shift 2/0（bar23 2 条）、独立 slur 28/28（bar25–32、41–47 全对；bar23 多 1 条 0→3、bar48 缺 1 条因该格不存在）、tie intra 56/56、单侧 8/8（bars 9/12/13/16/17/20/21/24）。
+  - bar23 根因：`4→5` 的 ♯ 未检出 → `1→2` 滑线漏检、链 `0→1→2→3` 断 → 0→1 与 2→3 变 shift、残留 0→3 弧成 slur；writer 校验同步 drop 1 条（lossy `slide_dropped` measure 23）。未改 truth/未放宽门。
+  - writer GP5 读回（PyGuitarPro）：47 measures；`legatoSlideTo 77`、`shiftSlideTo 1`、`outUpwards 4`、`outDownwards 4`；`NoteType.tie` 60/60（含 4 条跨小节 tie 输出，输出层达到 60）；独立 slur 的 hammer 位 95 个音，legato pair origin 上 hammer=0。bar23 与上面同一残差。
+- **night_dancer**：`--until measure` **PASS**（exit 0，staff+measure+deterministic；heads 352/352、hollow 5/5、counts 0；legato 0/0、shift 2/2（bars 11、51）、slur 0/0）。bar11 与 bar51 同为 `sl.`+直斜线无第二弧、TAB 3→6 同弦 → truth 补 bar11 `shift_slide`（原 truth 只标 bar51；属 truth 补齐，不是按检测器输出改）。GP5 读回：2 条 `shiftSlideTo`（bars 11/51，S1 3→6），匹配。
+- **tenshi_ni_fureta_yo**：`--until measure` **FAIL**（exit 1；measure pass）。滑门全过：legato 4/4（bars 15/51/59/98）、shift 0/0、slur 0/0；GP5 读回 4 条 `legatoSlideTo` 且 origin→dest 全匹配（S2 3→5/5/5/6）；检测到单侧 13 条全部写出（TAB `tab_slide_notes` 13 vs 23 record 缺口）。失败仅来自新增 staff truth 暴露的既有检出缺口：heads 791/829（missing 38 extra 34）、hollow 7/9、counts bars 8/13/53/57/65（5 bars/14 keys）、tie record 36/37（bar49）；`gp5_marks` record-only。未用 relation_only 绕过、未改 truth。
+- **旧单元回归**（当前 exe 读数；V 无 slide truth 仅记录）：yuai cell67 `slur+slide` → 1 条 `legato_slide`（0→1，弧移出 connectors；slur 2→1，slides 15→26；cell13 `from_head=-1` 跨小节弧不融合、只新增 raw slide）；stay cell93 4 connector → 1 tie（tie 28→27、slur 4→3、slides 6→12、pairs 0，无 legato）；da_shi shift 2（cells 51/72）、legato 0（H/P 未变成 legato；无 truth 不判真伪）；hanabi tie 53/slur 0/slides 0/pairs 0。P 单元确定性 `--until measure`：kletka/night/old_man/parade/staff_gallery pass；`P/slur_tie_slide_stress` 仍 fail 于既有 purify `mask_size_matches`（与本轮无关；v4 用 CLI+verify 脚本验证）。tenshi/hanabi 等 V 无 truth 单元不作为硬门。
+- **测试/门禁**：C++ 全量 7 套 238 cases / 14,119 assertions 全过（common 4/25、cli 28/648、skeleton 19/256、purify 31/686、recognition 18/135、measure 81/11821、writers 57/548）；pytest 78 passed、ruff clean；ctest health 7/7；`check_layers --strict-submodules`、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`（candidates=73/entries=73/legacy=58/58）、`check_calibration_registry --strict-evidence`（violations=0）、`check_units --strict`、`git diff --check` 全过。C3 语料本轮不在工作区、未重跑（不声称 C3 结果）。
+
+### 9.4 阈值 / C4 / px（全部 deg/ratio，本轮新增 px=0）
+
+- 改默认（measure threshold keys）：`cal.mt.staff_symbols.slides.min_angle_deg` 20→**10**；`cal.mt.measure_thresholds.tab_slides.min_angle_deg` 20→**10**；`connectors.max_span_deg` 8→**40**；`connectors.max_height_deg` 2.2→**6.0**；`connectors.head_y_tol_deg` 3→**6.0**；新增 `slides.pair_min_length_deg=1.5`。证据/推导：plan 硬约束 + v4/tenshi 实测弧跨度 13.8/28deg、弧高 4.4–6deg、端点 y 5.7deg、真 pair 滑线 1.9–2.8deg；均 registration `derivation`+owner+selection_method，C4 `uncalibrated(derived)`（非 measured，不冒充已标定）。
+- 新增 constexpr（同 owner `measure.staff.marks` / `measure.tab.slides` / `measure.staff.symbols` / `cross_measure`）：`slide_pair_scan` kPairRoiPadXDeg 1.5、kPairRoiPadYDeg 2.5、kPairFaceGapDeg 2.0、kAccidentalGapDeg 0.5、kPairDuplicateOverlapRatio 0.6；`slide_scan` kSlideResidualPercentileRatio 0.90、kSingleExtendDeg 1.0；`slide_fusion` kSameInkOverlapRatio 0.6、kSameInkToleranceDeg 0.25、kChainXEpsilonDeg 0.05；`connector_scan` kEndpointCostTieRatio 0.01、kStemBridgeDeg 0.15；`tab_slide_tracking` kInkTrackHalfWidthDeg 0.18（原 TAB 常量迁移保持）、kSlideContinuationMaxDeg 2.5；`stems_marks` kSlideEraseHalfWidthDeg 0.5；`cross_measure` kCrossSpanFactorRatio 2.0。全部有 derivation/owner/selection；C4 derived。
+- px：原草稿的 `kStemBridgePx`、`kChainXEpsilonPx` 在 registry 准入时改为 `kStemBridgeDeg`/`kChainXEpsilonDeg`，**新增 px 规则 0、新增豁免 0**；px candidates 73、legacy 58/58 不变。删除 `kCrossMaxSpanDeg` 固定 20（被 `kCrossSpanFactorRatio` 取代）。C4 现状：450 条（calibrated 2 / comment 19 / uncalibrated 419，derived 55；admission `uncalibrated 374/374`、`comment_only 19/19`、`owner_unassigned 392/392`、`selection_unrecorded 392/392`、`px_rules 0/0`、`px_manifest_legacy 58/58`）；`--build`→`--strict-evidence`→`--freeze` 完成。
+
+### 9.5 未验证 / 风险 / 后续
+
+- 10–20° 浅斜线新增检出仅验证 v4 clean、tenshi/night 样本与合成边界；未跑 scale 0.7/1.4/2.0、DPI/JPEG/noise、旋转跨条件网格（C3 不在本地）。10° 附近梁/谱线/短弧风险以 ROI 残差+去重+融合兜底，未做分布标定。
+- v4 bar23（未检出 ♯ 导致 legato 77/80、shift 2、bar23 slur 1）与 bar48（skeleton 缺格）为已知残差；tenshi 结构门（头/空心/计数）与 tie bar49 是既有检出缺口，新增 truth 把它暴露出来，未修。
+- `sl.`/H/P 文本识别未做；跨小节 SlideTo 未做（`from_head=-1` 不融合、不计 0）；跨小节 slur 仍只在 writer 端按原 tie/独立 slur 路径（本轮只调整上限 2×，未做跨格 slide_pairs）；TAB 只产出单侧 in/out，pair SlideTo 全由 staff `slide_pairs` 驱动。
+- da_shi/yuai/stay 的 shift/legato 读数无对应 truth，仅作回归观测；`da_shi` 新出现 2 条 shift 可能为误检，待真值。
+- 生产净行数（src+include 非测试）：**+1494**（新增 926 + 改动净 +568；删除 157）；测试净 +826（新单测 + 新增断言）。`docs/spec/measure_parameters.md`/`calibration_registry.md`、`measure_spec.md`、`assessment.md`、`AGENTS.md` 已同步；`README.md` 为既有用户改动，未触碰。
