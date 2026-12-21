@@ -181,7 +181,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
 )
 MECHANICAL_PIXEL_NAMES = frozenset(
     {
-        "kStaffLineEdgeTolPx", "kAdjacencyTolPx", "kExpandPx", "kEdgeBandPx",
+        "kAdjacencyTolPx", "kExpandPx", "kEdgeBandPx",
         "kEdgeTouchPx", "kRowDupClippedPhasePx", "kRowNoiseSmoothHalfSpanPx", "kEdgeIgnorePx",
     }
 )
@@ -275,7 +275,6 @@ EXEMPT_DETAILS = {
     "kMinMeasurableStaffSpacingPx": "可测性 guard：线距过小直接 abort，非音符判定",
     "kMinLineThicknessPx": "缩放后可检测性 warning 下限（仅 degraded 告警，不改判定）",
     "kMinStaffSpacingPx": "最小可处理/告警线距 guard（防串行/标 degraded，不改音符判定）",
-    "kStaffLineEdgeTolPx": "谱线行边缘 ±1px 抗锯齿/取整容差（机械边界）",
     "kAdjacencyTolPx": "相邻格边界 ±2px 坐标重叠/间隙容差（机械边界）",
     "kExpandPx": "几何检查 ROI 外扩 1px 抗锯齿 padding（机械量）",
     "kEdgeBandPx": "TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差）",
@@ -300,7 +299,6 @@ PIPELINE_SUPPORT_MODULE_PREFIXES = {
 # 个别非判定 px 常量按名字收进 support（不按名字豁免：只影响 classification，不改登记/预算）。
 PIPELINE_SUPPORT_CONSTEXPR_NAMES = {
     "kSoftLineBandPx": "audit 软带半径 2px（仅残差审计降权，不参与判定）",
-    "kStaffLineEdgeTolPx": "谱线行边缘 ±1px 抗锯齿/取整容差（机械边界）",
     "kAdjacencyTolPx": "相邻格边界 ±2px 坐标重叠/间隙容差（机械边界）",
     "kExpandPx": "几何检查 ROI 外扩 1px 抗锯齿 padding（机械量）",
     "kEdgeBandPx": "TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差）",

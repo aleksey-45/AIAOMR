@@ -96,6 +96,10 @@
   thresholds/diagnostics/context、收拢 build+retry 与层计数（−26 行）；stem 和弦分组改线性扫描、
   抽 attachment/column helper（−25 行）；dot 候选接受/按头匹配 helper + x 索引（−6 行）。
   C++ 223/13,947、pytest 64、health 7/7；按用户要求未跑 A/B。
+- 2026-12-21：横梁模型重写（见 `20261221_beam_redesign.md`）：单文件 stem 自由端锚定暗带模型，
+  删除自适应阈值、staffline retry、merge 重建链、诊断计数；beam 1,220→743 行（−39.1%），
+  拆成 scan/layers 两个职责清楚的 TU。
+  5 truth beam/flags/hooks counts 全过；10 单元核心 JSON 与基线逐字节一致；测试全过。
 
 ## P0 残余
 

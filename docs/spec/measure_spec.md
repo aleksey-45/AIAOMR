@@ -491,37 +491,34 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   在 `attach_gap_deg=0.45` 的 7.65px 内）。符头组共 5,030 个，Otsu 漏掉 25 组；重试只在
   hanabi cell44 与 V/tenshi cell65 2 组得到真干（其余 23 组仍无 stem），相对基线净新增
   V/tenshi cell65 的 x=273 真符干；8/10 单元输出逐字节不变，5 个 staff truth 门全过。
-- **横梁（`Beams`，20 项）**：
-  - 扫描/配对：`scan_max_deg` 是自由端向符头方向的最大扫描距离，`lead_in_deg` 是预测 y 到
-    首个暗 run 的允许偏移，`max_stack_gap_deg` 是同一 stem 柱相邻层的最大间隙；
-    `min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距上下限；后者在 ≥2 个间距样本时被 adaptive
-    按 `max(option×deg, 1.5×中位 stem 间距)`（px）放大；`attach_tol_deg` 是非源 stem 的
-    x 认领容差；`attach_band_deg` 只约束非源 stem 自由端到梁中心线的 y 差。`orphan_tol_deg`
-    （Wave 4，0.25deg）是源 stem x 容差下限与孤儿带救援半径：源 stem 用
-    `max(attach_tol_deg, orphan_tol_deg)` 且跳过 y 门，无 stem 的孤立带按源 stem
-    `orphan_tol_deg` 救援；对应梁墨 x0 相对 stem 中心右移约 3–4px（deg17≈0.18–0.24deg，
-    0.25deg≈4.25px），默认与旧隐藏常量一致。
-  - 尺寸/厚度：`min_width_deg` 只卡第一层（逐 stem 首层计数）宽度；`min_layer_width_deg` 同时是
-    `build_band` 默认最小宽度、后续层（layer>0）宽度下限；≥2 个间距样本时 adaptive 可按
-    0.5×中位 stem 间距缩小（至少 2px），并参与 `merge_bands` 重新成带；`max_column_gap_deg` 是 pair 分列与 merge 的
-    最大列间隙。`thickness_min_deg`/`thickness_max_deg` 是初始厚度门：pair 预筛按
-    `0.5×/1.6×` 放宽，终审在 `build_band` 的 adaptive 厚度门（≥4 个梁厚样本时 min 取
-    `min(初始, 0.5×实测)`、max 取 `max(初始, 1.1×实测)`）；`thickness_min_ratio` 只卡
-    梁厚/符干宽的下限，上限交给厚度门；`slope_tol` 卡上下边斜率差，≥4 个梁厚样本时 adaptive
-    按实测梁厚放大。Wave 3 已删除 `thickness_cv_max`：过滤后列厚仅保留在 `[0.6, 1.6]×median`
-    内，CV（标准差/均值）数学上界约 0.5103，原阈值 0.50 只在 `(0.50, 0.5103]` 极窄窗口可触发；
-    10 个 dev 单元 A/B 输出一致后删除。
-  - 层数与符干宽：`max_layers` 用于 pair 扫描建层、逐 stem 层计数与灰度补层（Wave 1 起
-    pair 也按 `options.max_layers` 动态建层，≤0 关闭 pair 建层（负值按 0）；默认 3 行为不变）；
-    `thickness_layer_tolerance` 决定已认领带是否计入该 stem 层数。
-    `stem_width_min_deg`/`stem_width_max_deg` 对 pair/adaptive/merge 统一夹取：pair 用两端
-    stem 框宽/deg，adaptive/merge 用全格框宽中位/deg，统一 clamp 到 `[min, max]`；`stem_px≥1`
-    自带 1px AA 下限（Wave 2-B；10 个 dev 单元 A/B 输出一致）。
-  - 覆盖率：`min_ink_coverage` 是唯一 coverage 门（`build_band` 的 polygon 整体覆盖率下限）；
-    `polygon_ink_coverage(binary, quad)` 只算整体覆盖率，不再逐列计算。Wave 4-B A/B 已删除
-    `min_column_coverage`/`min_column_fraction`：10 个 dev 单元 3583 个 band 中 only-column=0、
-    both=31、only-overall=12，`cov-no-columns` 变体 10/10 五个 JSON 逐字节一致。
-    `thickness_min_ratio` 与 pair 厚度预筛/adaptive 双源保留。
+- **横梁（`Beams`，20 项）**（2026-12-21 重写：beam 4 文件 743 行，其中 `.cpp` 628 行
+  = `scan.cpp` 479 + `layers.cpp` 149；旧 5 文件 1,050 行 `.cpp`）：
+  - 模型：横梁是“相邻同向 stem 自由端锚定的、近似平行的粗墨带族”；不擦谱线、不擦 stem。
+    `scan_max_deg` 是自由端向符头方向最大扫描距离，`lead_in_deg` 是预测 y 到首个暗 run 的偏移，
+    `max_stack_gap_deg` 是同列相邻层最大间隙，`min_pair_gap_deg`/`max_pair_gap_deg` 是成对间距
+    上下限。`attach_tol_deg`/`attach_band_deg` 是非源 stem 的 x/y 认领门；`orphan_tol_deg` 是源
+    stem x 容差下限与孤立带救援半径：源 stem 用 `max(attach_tol_deg, orphan_tol_deg)` 且跳过 y 门，
+    无 stem 的孤立带按源 stem `orphan_tol_deg` 救援。
+  - 扫描：相邻同向、非同一 x 的 stem 连线，逐列从自由端向符头方向取 y 暗 run，按自由端向内编号
+    0..`max_layers`-1（≤0 关闭；默认 3）；同层列按 `max_column_gap_deg` 切成候选段；两列时补中点
+    （不造墨，只为拟合），≥3 列进入拟合。
+  - 拟合/判定：最小二乘拟合中心线；列厚只保留 `[0.6,1.6]×`中位厚；上下边斜率差 ≤ `slope_tol`；
+    `thickness_min_deg`/`thickness_max_deg` 是终审厚度带（pair 预筛按 0.5×/1.6× 放宽）；
+    `thickness_min_ratio` 只卡梁厚/符干宽下限；`min_layer_width_deg`（≥2px）是 `build_band`
+    最小带宽；`min_ink_coverage` 是唯一 polygon 整体覆盖率门；`min_width_deg` 只用于逐 stem 首层
+    宽度门。`stem_width_min_deg`/`stem_width_max_deg` 夹取全格 stem 框宽中位/deg，pair/merge 共用。
+  - 合并/归层：同层候选段按 x 重叠/间隙 ≤ `max_column_gap_deg` 且 y 差 ≤
+    `min(0.75×vertical_thickness, 0.35×deg)` 合并，合并后重跑拟合/闸；band 按 x 覆盖与 free-end y
+    认领 stem。每个 stem 的已认领 band 按自由端距离排序，用中位厚 ±`thickness_layer_tolerance`、
+    首层/后续层宽度门计数；`beam_layers` 为层数（首层过窄/超 `max_layers` 为未知 -1，无 band 为 0）。
+    `ink_float` 非空时，在避开 stem 的列上取灰度剖面，峰数 > band 层数则用
+    `min(剖面层数,max_layers)` 补粘连双梁；灰度空则只按二值带数。
+  - 2026-12-21 重写删掉：页面自适应阈值（厚度/斜率/成对间距/最小宽度改为固定 `option×deg`）、
+    逐级 staffline edge-trim retry、合并后重建链、15 个诊断计数与调试日志。10 单元 A/B core JSON
+    10/10 与重写前逐字节一致，5 truth counts 全过（见 `docs/plan/20261221_beam_redesign.md`）。
+    风险：未见的极厚梁/强斜率/谱线粘连不再有旧自适应兜底；若出现新难例，应补更小的最小自适应，
+    不回退旧 1,050 行实现。旧 `kStaffLineEdgeTolPx` px 豁免随 retry 删除；px legacy 59→58、
+    px 豁免 19→18。
 - **符尾（`Flags`，16 项）**：2 项 ROI（`max_len_deg`/`max_width_deg`，从 stem 自由端向符头
   方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px）+ 14 项接受阈值；`Flags`
   不再只是 ROI。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：`beam_layers > 0`

@@ -39,7 +39,7 @@ MANIFEST = ROOT / "tools" / "px_threshold_manifest.json"
 CALIBRATION_REGISTRY = ROOT / "tools" / "calibration_registry.json"
 
 # 只减不增：迁移 legacy 项后必须同步下调，不得为新增项上调（strict health 会检查）。
-LEGACY_BUDGET = 59
+LEGACY_BUDGET = 58
 
 ALLOWED_CATEGORIES = (
     "legacy_threshold",

@@ -1,13 +1,13 @@
 # AGENTS.md
 
-AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recognition → purify → skeleton → measure → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-20。
+AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recognition → purify → skeleton → measure → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-21。
 
 必读：[outline.md](docs/architecture/outline.md)、[module_contracts.md](docs/architecture/module_contracts.md)、[coding_style.md](docs/architecture/coding_style.md)、[threshold_policy.md](docs/architecture/threshold_policy.md)、[assessment.md](docs/architecture/assessment.md)、[build.md](docs/build.md)；待办见 [20261217_remaining_items.md](docs/plan/20261217_remaining_items.md)。
 
 ## 1. 现状
 
 - 默认：`detect_systems` 开启，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删；`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 用单一 decision table；P/V/S 画像在 purify；CLI 只传 class/配置。
-- C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：435 条（calibrated 2 / comment 19 / uncalibrated 414，其中 derived 33；admission 预算 uncalibrated 381；px 规则 0 + 豁免 19；px legacy 59；2026-12-19 Wave 2–4 + 2026-12-20 休止槽位清理、悬空符干救援删除后）。**C3/网格仅作 dev 回归，不是泛化证明。**
+- C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：435 条（calibrated 2 / comment 19 / uncalibrated 414，其中 derived 33；admission 预算 uncalibrated 381；px 规则 0 + 豁免 18；px legacy 58；2026-12-19 Wave 2–4 + 2026-12-20 休止槽位清理、悬空符干救援删除、2026-12-21 横梁重写删除 `kStaffLineEdgeTolPx` 后）。**C3/网格仅作 dev 回归，不是泛化证明。**
 - 测试：2026-12-19 三轮 TEST-DELETE、小范围收尾及符干/横梁/符尾/休止参数/死代码整理后 **C++ 223 cases / 13,947 assertions、pytest 64 passed / 0 skipped、health 7/7**（Wave 1 增 `max_layers` 1 例；Wave 4 扩负值/4 层 +4 assertions；2026-12-20 删 rest types 配置断言并补 1 条已移除 types 拒绝回归 −16；死代码清理再删写后不读字段的 17 条断言；悬空符干删除后新增 1 条真实 hanabi 低对比符干/拍号排除区回归 +16 assertions）。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
 
 ## 2. 工作纪律
@@ -26,7 +26,7 @@ AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recogniti
 - 决策阈值禁用绝对 px/luma/chroma：用 deg、页宽高比例、线距、模板尺度、相对对比、噪声底等；px 只限坐标/索引/连通/抗锯齿等机械量，命名 `*Px` 并注释为什么不是判定。
 - 不取失败样本中值/常数；新/改阈值须有 measured 分布或可复核 derivation + owner + selection_method；不伪造分布。C4 `unit` 必须记录。
 - `check_calibration_registry --strict-evidence` 是准入门；registry 由 `tools/calibration_registry.py --build` 生成，不手改；变更后 `tools/calibration_evidence.py --freeze` 只允许下调预算。带 `calibrated`/measured 证据的规则不得随意删除。
-- px legacy 59 只减不增；新增/修改须在报告列出 rule_id、值、单位、推导/分布、C4 状态、px 例外、验证覆盖与未验证项、生产净行数（`src+include` 非测试）。完整规则见 threshold_policy.md。
+- px legacy 58 只减不增；新增/修改须在报告列出 rule_id、值、单位、推导/分布、C4 状态、px 例外、验证覆盖与未验证项、生产净行数（`src+include` 非测试）。完整规则见 threshold_policy.md。
 
 ### 2.7 反 AI 过度防御（强制）
 

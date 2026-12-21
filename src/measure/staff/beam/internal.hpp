@@ -1,11 +1,8 @@
 #pragma once
 
-// measure/staff/beam：横梁检测分段实现共享的类型与内部符号。只在 beam/ 内使用，
-// 只允许 src/measure/staff/ 内 include。
+// measure/staff 横梁内部共享类型：带/列/参数与层计数入口。只允许 beam/ 内 include。
 
 #include <array>
-#include <cstdio>
-#include <cstdlib>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -14,14 +11,8 @@
 #include "aiaomr/measure/api.hpp"
 
 namespace aiaomr::measure::detail::staff {
-namespace beam {
 
-struct YRun {
-    int top{0};
-    int bottom{0};
-};
-
-struct LayerColumn {
+struct Column {
     int x{0};
     int top{0};
     int bottom{0};
@@ -31,93 +22,66 @@ struct LayerColumn {
 struct Band {
     int x0{0};
     int x1{0};
-    int width{0};
     double a{0.0};
     double b{0.0};
     double vertical_thickness{0.0};
-    double thickness{0.0}; // 垂直于梁的厚度
+    double thickness{0.0};
     double coverage{0.0};
-    std::vector<LayerColumn> columns;
+    std::vector<Column> columns;
     std::vector<int> sources;
     std::vector<int> stems;
+
+    int width() const {
+        return x1 - x0 + 1;
+    }
 };
 
-// M-79：按本页/本行实测 stem 宽与梁厚自适应阈值（不按 unit/文件名分支）；每个阈值仍保留
-// 1px AA 下限，P 清晰谱接近旧标定。由 measure_beam_adaptive 产出后只读，不再承载诊断计数。
-struct BeamThresholds {
+struct Params {
+    double deg{0.0};
+    int max_layers{0};
+    int max_runs{6};
+    int max_scan_px{0};
+    int lead_px{0};
+    double max_layer_gap_px{0.0};
+    int max_column_gap_px{2};
+    double min_pair_gap_px{1.0};
+    double max_pair_gap_px{0.0};
+    double min_thickness_deg{0.0};
+    double max_thickness_deg{0.0};
+    int min_width_px{2};
+    int first_layer_width_px{0};
+    int min_layer_width_px{0};
+    double slope_tol{0.0};
     double thickness_min_px{0.0};
     double thickness_max_px{0.0};
+    double thickness_min_ratio{0.0};
+    double thickness_layer_tolerance{0.0};
+    double attach_tol_px{0.0};
+    double attach_band_px{0.0};
+    double orphan_tol_px{0.0};
+    double min_ink_coverage{0.0};
     double stem_width_deg{0.0};
-    double slope_tol{0.0};
-    int min_width_px{2};
-    double max_pair_gap_px{0.0};
 };
 
-// M-79：env 开关下统计被拒阶段（只诊断，不改阈值、不参与判定）。
-struct BeamDiagnostics {
-    int pairs_seen{0};
-    int rej_pair_up{0};
-    int rej_pair_gap{0};
-    int rej_columns{0};
-    int rej_width{0};
-    int rej_thickness{0};
-    // 过厚拒收的子计数：只有这类拒收可能是梁与谱线竖直相邻、谱线并入 run 所致。
-    int rej_thickness_over{0};
-    int rej_slope{0};
-    int rej_ratio{0};
-    int rej_assign_single{0};
-    int rej_assign_multi{0};
-    int layer_skipped_width{0};
-    int layer_max_break{0};
-    int stems_layers_sum{0};
-    int band_layers_sum{0};
-};
-
-// 一次检测共享的只读输入、实测阈值与可变诊断计数；各阶段传它，避免 6–8 个参数。
-struct BeamContext {
-    const cv::Mat& binary;
-    const cv::Mat& ink_float;
-    double deg{0.0};
-    const std::vector<float>& staff_lines;
-    std::vector<Stem>& stems;
-    const StaffSymbolOptions::Beams& options;
-    BeamThresholds thresholds;
-    BeamDiagnostics diag;
-};
-
-// 所有 AIAOMR_DEBUG_BEAM 输出集中经这里（唯一 getenv 点）；未开启时直接返回。
-inline bool debug_enabled() {
-    return std::getenv("AIAOMR_DEBUG_BEAM") != nullptr;
+inline std::array<common::PointF, 4> band_quad(const Band& band) {
+    const double half = 0.5 * band.vertical_thickness;
+    const double y0 = band.a * static_cast<double>(band.x0) + band.b;
+    const double y1 = band.a * static_cast<double>(band.x1) + band.b;
+    return {
+        common::PointF{static_cast<float>(band.x0), static_cast<float>(y0 - half)},
+        common::PointF{static_cast<float>(band.x1), static_cast<float>(y1 - half)},
+        common::PointF{static_cast<float>(band.x1), static_cast<float>(y1 + half)},
+        common::PointF{static_cast<float>(band.x0), static_cast<float>(y0 + half)},
+    };
 }
 
-template <typename... Args> inline void debug_log(const char* format, Args... args) {
-    if (debug_enabled()) {
-        std::fprintf(stderr, format, args...);
-    }
-}
+// scan.cpp: 灰度剖面数单列墨峰；layers.cpp: 按 x/y 认领 stem。
+int profile_at(const cv::Mat& ink, const Band& band, double x);
+void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems, const Params& p);
 
-// 梁带四角点（平行四边形的上下边按 half 竖直厚度展开）。
-std::array<common::PointF, 4> band_quad(const Band& band);
+// 由 layers.cpp 实现：按 stem 认领的带计算层数，写回 stems.beam_layers，并产出 BeamMark。
+void assign_layers_and_collect(std::vector<Band>& bands, std::vector<Stem>& stems,
+                               const cv::Mat& ink_float, const Params& p,
+                               std::vector<BeamMark>& beams);
 
-// 按本页实测 stem 宽/梁厚/间距推导自适应阈值（不含诊断计数）。
-BeamThresholds measure_beam_adaptive(const cv::Mat& binary, double deg,
-                                     const std::vector<Stem>& stems,
-                                     const StaffSymbolOptions::Beams& options);
-
-// 成对候选完整放行路径：两音只有 2 个真实列时补中点、走无副作用 build_band 的全部闸；
-// 仅“过厚”被拒且谱线可测时剥掉谱线行重试一次。拒因计数在此累计；成功返回 true 并写 out。
-bool build_pair_band(std::vector<LayerColumn> columns, BeamContext& ctx, double stem_width_deg,
-                     Band& out);
-
-// 相邻同向 stem 自由端连线：沿斜线取各层列并切成梁带候选。
-void scan_pair(BeamContext& ctx, int left, int right, std::vector<Band>& bands);
-
-// 合并同一条梁的多段候选：按 x 排序后只与 x 相邻的已合并带从右往左试；某次 build 被拒
-// 继续试更左的相邻带，合并后重跑同一套闸，拒因计数保留。
-void merge_bands(std::vector<Band>& bands, BeamContext& ctx);
-
-// 给每条梁带关联覆盖的 stem，并丢弃无 stem 的带。
-void assign_stems(std::vector<Band>& bands, BeamContext& ctx);
-
-} // namespace beam
 } // namespace aiaomr::measure::detail::staff

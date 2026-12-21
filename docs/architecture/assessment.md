@@ -959,7 +959,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 > 计数注（2026-12-20 休止/符干清理后）：当前 registry **435** 条（skeleton 114 + measure 136 +
 > constexpr 185）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
 > derived 33；raw uncalibrated 414 / comment 19 / calibrated 2，admission 预算 uncalibrated 381、
-> unmeasured 400、owner/selection 399、px 规则 0 + 豁免 19、px legacy 59。`RestThresholds`
+> unmeasured 400、owner/selection 399、px 规则 0 + 豁免 18、px legacy 58。`RestThresholds`
 > 只剩 global 9 键，`types` 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门
 > 与模板门为 18 个 derived constexpr。悬空符干合成救援与 `Stems::rescue_*` 2 字段已删除
 > （2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套 Stems 门。
