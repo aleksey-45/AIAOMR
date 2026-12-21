@@ -133,3 +133,17 @@ staff 输出、aligned truth、现有测试不回退；candidates 累计耗时�
   **35,031 → 29,968 ms（−14.5%）**，staff 墙钟 **6,462 → 5,447 ms（−15.7%）**；GP5 大小不变。
 - 验证：C++ 250 cases / 14,237 assertions 全过、pytest 77 passed、health 7/7；`scan.cpp`
   因新增排序代码 511 行，已在 `tools/file_size_tiers.py` 由 M 改登记为 L。
+
+### 后续 refine 预筛（同日）
+
+- `collect_coarse_candidates` 的 full-res 小 ROI 细化是 candidate 时间的大头。细化前用整格
+  `context.ink` 的积分图检查：search 内所有可能的候选 patch 若都不满足后续 `ink_fraction`
+  门 `[0.30, 0.88]`，则必然被后续过滤拒绝，直接跳过 `cv::matchTemplate`。阈值不变，
+  积分图边界仅留 `1e-9` 浮点余量（宁可多 refine）。未改模板匹配逻辑/分数。
+- 11 单元 verified 仍为 **7,249（1.33×）**，**11/11 `staff.json` SHA-256 完全一致**。
+  全 10 个成功单元 `--until write`：total **35,031 → 29,785 ms（−15.0%）**，staff 墙钟
+  **6,462 → 5,039 ms（−22.0%）**，candidates 累计 **11,667 → 5,292 ms（−54.6%）**
+  （含 stay 的 11 单元 candidates 12,519 → 5,873 ms，−53.1%）。
+- 因 `scan.cpp` 常量行号移动，按提示用 `.venv\Scripts\python.exe tools/calibration_registry.py --build`
+  重建 `tools/calibration_registry.json` / `docs/spec/calibration_registry.md`；无新增阈值。
+- 重新验证：C++ 250 cases / 14,237 assertions、pytest 77 passed、health 7/7 全过。

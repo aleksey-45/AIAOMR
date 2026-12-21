@@ -549,8 +549,8 @@
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinHoleRatio` | 0.18 | ratio | src/measure/staff/head/internal.hpp:62 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCircularity` | 0.65 | ratio | src/measure/staff/head/internal.hpp:63 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMaxCentroidFraction` | 0.1 | ratio | src/measure/staff/head/internal.hpp:65 | none |
-| `cal.ce.measure.staff.head.scan.kCoarseNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:112 | none |
-| `cal.ce.measure.staff.head.scan.kNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:193 | none |
+| `cal.ce.measure.staff.head.scan.kCoarseNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:122 | none |
+| `cal.ce.measure.staff.head.scan.kNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:224 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMaxCenterDyDeg` | 0.3 | deg | src/measure/staff/marks/connector_scan.cpp:27 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMinChordDxDeg` | 0.2 | deg | src/measure/staff/marks/connector_scan.cpp:28 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` | 0.5 | ratio | src/measure/staff/marks/connector_scan.cpp:32 | comment_only |
@@ -780,7 +780,7 @@
 | `cal.ex.cli.review.review_internal.kReviewPageHeightRatio` | `1.5` | src/cli/review/review_internal.hpp:44 | review 输出页高比例（输出布局，不参与判定） |
 | `cal.ex.common.review.canvas.kAabbPad` | `2` | src/common/review/canvas.cpp:14 | review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定） |
 | `cal.ex.measure.audit.internal.kSoftLineBandPx` | `2.0` | src/measure/audit/internal.hpp:23 | audit 软带半径 2px（仅残差审计降权，非判定阈值） |
-| `cal.ex.measure.staff.head.scan.kMaxCoarsePeaks` | `64` | src/measure/staff/head/scan.cpp:113 | 符头粗筛候选峰值上限（性能限制） |
+| `cal.ex.measure.staff.head.scan.kMaxCoarsePeaks` | `64` | src/measure/staff/head/scan.cpp:123 | 符头粗筛候选峰值上限（性能限制） |
 | `cal.ex.measure.staff.head.verify.kShift` | `2` | src/measure/staff/head/verify.cpp:86 | WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗） |
 | `cal.ex.purify.config.kPBudgetPx` | `8192` | src/purify/config.cpp:17 | P 页输入尺寸预算（降采样/内存保护） |
 | `cal.ex.purify.config.kVSBudgetPx` | `5120` | src/purify/config.cpp:18 | V/S 页输入尺寸预算（降采样/内存保护） |

@@ -15,6 +15,16 @@
 namespace aiaomr::measure::detail::headscan {
 namespace {
 
+bool candidate_ink_fraction_ok(double ink_fraction) {
+    return ink_fraction >= 0.30 && ink_fraction <= 0.88;
+}
+
+// 积分图与 cv::mean 的浮点求和次序可能差 ULP；边界留余量，宁可多 refine 一次，
+// 也不因舍入跳过原本能过门的候选。
+bool candidate_ink_fraction_possible(double mean) {
+    return mean >= 0.30 - 1e-9 && mean <= 0.88 + 1e-9;
+}
+
 // 候选复核的复用缓冲：按最大模板一次分配，模板循环内只取 ROI 视图。
 struct ScanBuffers {
     int window{3};
@@ -106,8 +116,8 @@ struct CoarseCandidates {
 
 CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
                                            const HeadTemplate& head_template,
-                                           const cv::Mat& ink_half, const cv::Rect& content,
-                                           int window, double* match_ms) {
+                                           const cv::Mat& ink_half, const cv::Mat& ink_sum,
+                                           const cv::Rect& content, int window, double* match_ms) {
     CoarseCandidates collected;
     constexpr double kCoarseNccMin = 0.45;
     constexpr int kMaxCoarsePeaks = 64;
@@ -165,6 +175,27 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
         if (sw < w || sh < h) {
             continue;
         }
+        // 细化只会在 search 内跑一个小型 matchTemplate；结果 patch 的 top-left 只可能是
+        // 其中 (sw-w+1)*(sh-h+1) 个位置之一。先用积分图检查是否有任一位置可能通过后续
+        // ink_fraction 门；全部必然被拒时无需付 full-res matchTemplate 的代价。
+        bool ink_window_possible = false;
+        for (int dy = 0; dy + h <= sh && !ink_window_possible; ++dy) {
+            for (int dx = 0; dx + w <= sw; ++dx) {
+                const int px = sx + dx;
+                const int py = sy + dy;
+                const double sum = ink_sum.at<double>(py + h, px + w) -
+                                   ink_sum.at<double>(py, px + w) - ink_sum.at<double>(py + h, px) +
+                                   ink_sum.at<double>(py, px);
+                const double mean = sum / static_cast<double>(w * h);
+                if (candidate_ink_fraction_possible(mean)) {
+                    ink_window_possible = true;
+                    break;
+                }
+            }
+        }
+        if (!ink_window_possible) {
+            continue;
+        }
         const cv::Mat search = context.ink(cv::Rect(sx, sy, sw, sh));
         cv::Mat refined;
         cv::matchTemplate(search, head_template.image, refined, cv::TM_CCOEFF_NORMED);
@@ -193,10 +224,12 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     constexpr double kNccMin = 0.45;
     const bool use_coarse = ink_roi.cols >= 64 && ink_roi.rows >= 48;
     cv::Mat ink_half;
+    cv::Mat ink_sum;
     if (use_coarse) {
         cv::resize(ink_roi, ink_half,
                    cv::Size(std::max(1, ink_roi.cols / 2), std::max(1, ink_roi.rows / 2)), 0.0, 0.0,
                    cv::INTER_AREA);
+        cv::integral(context.ink, ink_sum, CV_64F);
     }
     struct PendingCandidate {
         std::size_t template_index{0};
@@ -212,8 +245,8 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         std::vector<HeadCandidate> candidates;
         if (use_coarse) {
             double match_ms = 0.0;
-            CoarseCandidates coarse = collect_coarse_candidates(context, head_template, ink_half,
-                                                                content, buffers.window, &match_ms);
+            CoarseCandidates coarse = collect_coarse_candidates(
+                context, head_template, ink_half, ink_sum, content, buffers.window, &match_ms);
             candidates = std::move(coarse.primary);
             for (HeadCandidate& candidate : coarse.overflow) {
                 overflow_candidates.emplace_back(template_index, std::move(candidate));
@@ -312,7 +345,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         const float score = candidate.ncc;
         const cv::Mat patch = context.ink(patch_rect);
         const double ink_fraction = cv::mean(patch)[0];
-        if (ink_fraction < 0.30 || ink_fraction > 0.88) {
+        if (!candidate_ink_fraction_ok(ink_fraction)) {
             continue;
         }
         // family gate 以下必被拒（实心只有 raw>=0.58 才可能走 interior 救回）；这类候选
@@ -373,7 +406,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             continue;
         }
         const double ink_fraction = cv::mean(context.ink(patch_rect))[0];
-        if (ink_fraction < 0.30 || ink_fraction > 0.88) {
+        if (!candidate_ink_fraction_ok(ink_fraction)) {
             continue;
         }
         const double dedup = 0.5 * context.deg;
