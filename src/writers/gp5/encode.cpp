@@ -128,10 +128,30 @@ std::uint8_t note_type_code(assemble::NoteKind kind) {
     return 1;
 }
 
+// assemble::SlideKind 是语义枚举；这里显式投影回 GP5 note effect 的 slide 位掩码。
 std::uint8_t slide_mask(const std::vector<assemble::SlideKind>& slides) {
     std::uint8_t mask = 0;
     for (const assemble::SlideKind slide : slides) {
-        mask = static_cast<std::uint8_t>(mask | static_cast<std::uint8_t>(slide));
+        switch (slide) {
+        case assemble::SlideKind::kShiftSlideTo:
+            mask |= 0x01;
+            break;
+        case assemble::SlideKind::kLegatoSlideTo:
+            mask |= 0x02;
+            break;
+        case assemble::SlideKind::kOutDownwards:
+            mask |= 0x04;
+            break;
+        case assemble::SlideKind::kOutUpwards:
+            mask |= 0x08;
+            break;
+        case assemble::SlideKind::kIntoFromBelow:
+            mask |= 0x10;
+            break;
+        case assemble::SlideKind::kIntoFromAbove:
+            mask |= 0x20;
+            break;
+        }
     }
     return mask;
 }

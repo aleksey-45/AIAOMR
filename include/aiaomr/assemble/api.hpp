@@ -19,7 +19,7 @@ namespace aiaomr::assemble {
 
 using common::Result;
 
-// 时值：值与 GP5 Duration 的代码一致（每全音符的等分数）。
+// 时值：每全音符的等分数（乐理量，不是目标格式的编码值）。
 enum class DurationValue : int {
     kWhole = 1,
     kHalf = 2,
@@ -30,14 +30,15 @@ enum class DurationValue : int {
     kSixtyFourth = 64,
 };
 
-// 滑音记号：值即 GP5 note effect 的 slide 位掩码。
-enum class SlideKind : int {
-    kShiftSlideTo = 0x01,
-    kLegatoSlideTo = 0x02,
-    kOutDownwards = 0x04,
-    kOutUpwards = 0x08,
-    kIntoFromBelow = 0x10,
-    kIntoFromAbove = 0x20,
+// 滑音记号：语义枚举（记号本身，不携带任何目标格式的位值）；
+// GP5 的 slide 位掩码由 writers/gp5 映射（见 encode.cpp 的 slide_mask）。
+enum class SlideKind {
+    kShiftSlideTo,
+    kLegatoSlideTo,
+    kOutDownwards,
+    kOutUpwards,
+    kIntoFromBelow,
+    kIntoFromAbove,
 };
 
 // 音符类型：tie 表示"延续同弦前一个音"（GP5 只给延续音记 tie）。
