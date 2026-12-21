@@ -15,7 +15,10 @@
     "images/page_001.png",
     "images/page_002.png"
   ],
-  "truth": null,
+  "truth": {
+    "type": "json",
+    "path": "truth/truth.json"
+  },
   "eval_scope": {
     "layers": [
       "recognition",
@@ -28,5 +31,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "Manual stress fixture for staff tie/slur/slide review. 80 legato sl. (line+arc), 8 isolated single out slashes, 60 tie pairs, 28 slur ranges. Kept dev-only because the current staff slide/slur scoring has no hard truth gate; see notes.md and fixture/README.md."
+  "notes": "Manual stress fixture for staff tie/slur/slide review. 384 notes, 60 tie origins, 88 slide notes (80 legato sl. + 8 single out slashes), 28 slur ranges. truth/truth.json is derived from the GP8 GPIF and includes slur_ranges; no staff_symbols_truth or expected yet. This is not a scan and still uses smoke metrics until staff/expected are frozen."
 }

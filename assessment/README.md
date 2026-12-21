@@ -20,7 +20,7 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V �
 | P | `old_man_and_sea` | 1 页 | `truth/old_man_and_sea.gp5` | ready |
 | P | `kletka` | 3 页 | `truth/kletka.gp5` | ready |
 | P | `staff_gallery` | 3 页 | `truth/staff_gallery.gp5` | ready（GP8 合成必测；非扫描） |
-| P | `slur_tie_slide_stress` | 2 页 | — | dev-only（人工 tie/slur/slide 压力谱；待 truth） |
+| P | `slur_tie_slide_stress` | 2 页 | `truth/truth.json` | ready（measure truth；无 staff truth/expected） |
 | P | `parade` | 1 页 | — | dev-only（钢琴谱、无 TAB；P 类泛化 smoke） |
 
 V 类共 4 个单元（1 个 truth 硬门单元 + 3 个 dev-only smoke），**只在本机评估、不入库**：
@@ -33,7 +33,8 @@ P 类与 V 类的判定口径见 [docs/architecture/assessment.md](../docs/archi
   暂不建单元；补齐 7 张图后可建 `assessment/P/rokunen/`。
 - 无 truth 的 V 单元：只能做 smoke/人工抽查，不进入准确率门。
 - `P/slur_tie_slide_stress`：GP8 合成的 48 小节压力谱（80 对 legato `sl.` + 8 条单音 out 斜线 +
-  60 组 tie + 28 条 slur），当前只有 GP8 源与 PNG，尚无 GP5 truth / staff truth，先做人工 review。
+  60 组 tie + 28 条 slur）；`truth/truth.json` 已由 GP8 GPIF 直接导出（含 slur_ranges），
+  但无 staff_symbols_truth / expected，当前只做 smoke 与人工 review。
 
 ## 校验
 

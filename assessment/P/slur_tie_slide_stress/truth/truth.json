@@ -1,0 +1,7201 @@
+{
+  "available": true,
+  "title": "SLUR TIE SLIDE CLEAN V4 48",
+  "tempo": 100,
+  "tuning": [
+    28,
+    33,
+    38,
+    43
+  ],
+  "technique_manifest": "../fixture/slur_tie_slide_clean_v4_48_manifest.json",
+  "measures": [
+    {
+      "index": 1,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outUpwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outDownwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outUpwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outDownwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outUpwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outDownwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outUpwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "legatoSlideTo"
+              ]
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false,
+              "slides": [
+                "outDownwards"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": true,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 41,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 43,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 44,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 45,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 2,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 4,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 46,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 47,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 48,
+      "timeSignature": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "keySignature": 0,
+      "beats": [
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 7,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 3,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 4,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        },
+        {
+          "ticks": 480,
+          "duration": 8,
+          "dots": 0,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 5,
+              "tie": false,
+              "tieFromPrevious": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "slur_ranges": [
+    {
+      "bar": 25,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 25,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 26,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 26,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 27,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 27,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 28,
+      "from_beat": 1,
+      "to_beat": 8
+    },
+    {
+      "bar": 29,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 29,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 30,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 30,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 31,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 31,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 32,
+      "from_beat": 1,
+      "to_beat": 8
+    },
+    {
+      "bar": 41,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 41,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 42,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 42,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 43,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 43,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 44,
+      "from_beat": 1,
+      "to_beat": 8
+    },
+    {
+      "bar": 45,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 45,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 46,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 46,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 47,
+      "from_beat": 1,
+      "to_beat": 4
+    },
+    {
+      "bar": 47,
+      "from_beat": 5,
+      "to_beat": 8
+    },
+    {
+      "bar": 48,
+      "from_beat": 1,
+      "to_beat": 8
+    }
+  ],
+  "single_slides": [
+    {
+      "bar": 9,
+      "beat": 8,
+      "flag": 8
+    },
+    {
+      "bar": 12,
+      "beat": 8,
+      "flag": 4
+    },
+    {
+      "bar": 13,
+      "beat": 8,
+      "flag": 8
+    },
+    {
+      "bar": 16,
+      "beat": 8,
+      "flag": 4
+    },
+    {
+      "bar": 17,
+      "beat": 8,
+      "flag": 8
+    },
+    {
+      "bar": 20,
+      "beat": 8,
+      "flag": 4
+    },
+    {
+      "bar": 21,
+      "beat": 8,
+      "flag": 8
+    },
+    {
+      "bar": 24,
+      "beat": 8,
+      "flag": 4
+    }
+  ],
+  "slide_pairs": [
+    [
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        9,
+        2
+      ],
+      [
+        9,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        9,
+        4
+      ],
+      [
+        9,
+        5
+      ],
+      "legato"
+    ],
+    [
+      [
+        9,
+        5
+      ],
+      [
+        9,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        1
+      ],
+      [
+        10,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        2
+      ],
+      [
+        10,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        3
+      ],
+      [
+        10,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        5
+      ],
+      [
+        10,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        6
+      ],
+      [
+        10,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        10,
+        7
+      ],
+      [
+        10,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        1
+      ],
+      [
+        11,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        2
+      ],
+      [
+        11,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        3
+      ],
+      [
+        11,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        5
+      ],
+      [
+        11,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        6
+      ],
+      [
+        11,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        11,
+        7
+      ],
+      [
+        11,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        12,
+        1
+      ],
+      [
+        12,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        12,
+        3
+      ],
+      [
+        12,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        12,
+        5
+      ],
+      [
+        12,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        12,
+        6
+      ],
+      [
+        12,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        13,
+        1
+      ],
+      [
+        13,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        13,
+        2
+      ],
+      [
+        13,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        13,
+        4
+      ],
+      [
+        13,
+        5
+      ],
+      "legato"
+    ],
+    [
+      [
+        13,
+        5
+      ],
+      [
+        13,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        1
+      ],
+      [
+        14,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        2
+      ],
+      [
+        14,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        3
+      ],
+      [
+        14,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        5
+      ],
+      [
+        14,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        6
+      ],
+      [
+        14,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        14,
+        7
+      ],
+      [
+        14,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        1
+      ],
+      [
+        15,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        2
+      ],
+      [
+        15,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        3
+      ],
+      [
+        15,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        5
+      ],
+      [
+        15,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        6
+      ],
+      [
+        15,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        15,
+        7
+      ],
+      [
+        15,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        16,
+        1
+      ],
+      [
+        16,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        16,
+        3
+      ],
+      [
+        16,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        16,
+        5
+      ],
+      [
+        16,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        16,
+        6
+      ],
+      [
+        16,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        17,
+        1
+      ],
+      [
+        17,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        17,
+        2
+      ],
+      [
+        17,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        17,
+        4
+      ],
+      [
+        17,
+        5
+      ],
+      "legato"
+    ],
+    [
+      [
+        17,
+        5
+      ],
+      [
+        17,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        1
+      ],
+      [
+        18,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        2
+      ],
+      [
+        18,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        3
+      ],
+      [
+        18,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        5
+      ],
+      [
+        18,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        6
+      ],
+      [
+        18,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        18,
+        7
+      ],
+      [
+        18,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        1
+      ],
+      [
+        19,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        2
+      ],
+      [
+        19,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        3
+      ],
+      [
+        19,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        5
+      ],
+      [
+        19,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        6
+      ],
+      [
+        19,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        19,
+        7
+      ],
+      [
+        19,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        20,
+        1
+      ],
+      [
+        20,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        20,
+        3
+      ],
+      [
+        20,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        20,
+        5
+      ],
+      [
+        20,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        20,
+        6
+      ],
+      [
+        20,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        21,
+        1
+      ],
+      [
+        21,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        21,
+        2
+      ],
+      [
+        21,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        21,
+        4
+      ],
+      [
+        21,
+        5
+      ],
+      "legato"
+    ],
+    [
+      [
+        21,
+        5
+      ],
+      [
+        21,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        1
+      ],
+      [
+        22,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        2
+      ],
+      [
+        22,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        3
+      ],
+      [
+        22,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        5
+      ],
+      [
+        22,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        6
+      ],
+      [
+        22,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        22,
+        7
+      ],
+      [
+        22,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        1
+      ],
+      [
+        23,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        2
+      ],
+      [
+        23,
+        3
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        3
+      ],
+      [
+        23,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        5
+      ],
+      [
+        23,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        6
+      ],
+      [
+        23,
+        7
+      ],
+      "legato"
+    ],
+    [
+      [
+        23,
+        7
+      ],
+      [
+        23,
+        8
+      ],
+      "legato"
+    ],
+    [
+      [
+        24,
+        1
+      ],
+      [
+        24,
+        2
+      ],
+      "legato"
+    ],
+    [
+      [
+        24,
+        3
+      ],
+      [
+        24,
+        4
+      ],
+      "legato"
+    ],
+    [
+      [
+        24,
+        5
+      ],
+      [
+        24,
+        6
+      ],
+      "legato"
+    ],
+    [
+      [
+        24,
+        6
+      ],
+      [
+        24,
+        7
+      ],
+      "legato"
+    ]
+  ],
+  "truth_note": "measure truth derived directly from GP8 GPIF (fixture/slur_tie_slide_clean_v4_48.gp); slur ranges are supplementary (not consumed by current measure truth loader). GP5 format has NOTE_SLUR, but current writers/PyGuitarPro do not encode it."
+}
