@@ -1419,3 +1419,120 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
   C4 registry wave 3 后 `--strict-evidence` 通过（414 条：decision 352 / pipeline_support 62；
   calibrated 2/comment 21/uncalibrated 391；unrecorded 0；px 规则 0 + 豁免 19；px legacy 59）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。
+
+## 8. 2026-12-21 bass谱.zip 归档（新 P 语料）
+
+来源：`C:\Users\aleksey_RoFtaCD\Downloads\bass谱.zip`（sha256 `F468DDFDB640B27FECDFBD2D55B51CBC5FF33E325A351A2113292E9203A1AA16`，
+269,004,252 bytes；13 GP + 10 PDF）。归档在 `assessment/P/` 与 `assessment/_unpaired_gp/`，
+不改 truth/门/阈值；本次只加数据与文档。
+
+### 8.1 单元与映射（14 个新 P + 2 个 unpaired）
+
+| 新单元 | 材料 | truth | 说明 |
+|---|---|---|---|
+| `eternal_flame` | GP+PDF，6p | 129 小节/727 音 | 4 弦标准；PDF 逐小节显示 |
+| `black_shout` | GP+PDF，5p | 189 小节/832 音 | GP 190 bars，bar1 是空 anacrusis；truth 按 `bar_offset=1` 丢掉空 pickup 小节（=PDF 印刷 1..189）；PDF 另有 1 个未编号 pickup 格（见 §8.4） |
+| `moujiki_natsu` | GP+PDF，5p | 156 小节/574 音 | Dropped D；选 `もうじき夏…_n-buna.gp`；**bars 132–135 按 PDF 修正 truth**（见 §8.2） |
+| `parade_yorushika` | GP+PDF，6p | 138 小节/551 音 | 与旧 dev-only `P/parade`（钢琴截图）不同材料 |
+| `doukoukai` | GP+PDF，7p | 136 小节/906 音 | Acoustic Bass；PDF 无标题/艺人；与 `aitsura` 同曲不同编配 |
+| `tenkyuu` | GP+PDF，9p | 215 小节/1158 音 | bass 轨无 tuplet；tempo 92→98@8→196@9→190@85→196@137；PDF 不压缩 multi-rest |
+| `seiza_ni_naretara` | GP+PDF，5p | 131 小节/953 音 | 半音降调弦；bar108 2/4、bar109 4/4 |
+| `go_go_maniac` | GP5 only，10p | 254 小节/1230 音 | **synthetic**：alphaTab 渲染 Bass 轨；9 调号变化 |
+| `aitsura_zenin_dousoukai` | GP only，7p | 136 小节/874 音 | **synthetic**：源 staff 仅 TAB，渲染时强制 staff+TAB |
+| `yuushinron` | GP only，5p | 146 小节/651 音 | **synthetic**；alphaTab 渲染含 multi-rest |
+| `plan_b` | GP only，16p | 232 小节/2226 音 | **synthetic guitar**（6 弦 Distortion Guitar，无 bass 轨；1/4@1→4/4@2；跨小节 grace 已归一 ticks） |
+| `fire_bird` | PDF only，5p | `null` | **dev-only**；multirest 1–25×25、80–85×6、138–152×15、164–165×2 |
+| `ishizue_no_kakan` | PDF only，5p | `null` | **dev-only**；multirest 5 段 |
+| `sore_de_boku_wa_ongaku_o_yameta` | PDF only，5p | `null` | **dev-only**；含 1 个未编号 pickup 格；multirest 5 段 |
+
+`assessment/_unpaired_gp/`（不是单元，`check_units` 不扫描）：
+
+- `moujiki_natsu_alt/`：`因为夏日将终.gp` 的 truth/structure/score-only GP。与 `もうじき夏` 同曲 156 小节、
+  Dropped D，但为指法变体：579 vs 574 音、相同 pitch+ticks 123/156、string/fret 99/156，含 4 个负品位
+  （bar49 `1:-1`、bar128 `1:-2`）、标题/艺人空、C major；PDF 不匹配，仅比对证据。
+- `kimi_wa_bara/`：`君は薔薇より美しい.gp` 的 GPIF 为加密二进制，alphaTab 报
+  `No compatible importer found for file`；无 truth/无图，只归档去音频副本，不伪造。
+
+### 8.2 truth / expected 格式（hybrid）与转换
+
+- `truth/<id>.json`：alphaTab 1.8.4 读原 GP（`gp_score/` 去内嵌音频）的 **bass 轨**（Plan_B 为 track0
+  guitar），格式同 `load_measure_truth_json`（`tuning` 最低→最高、`note.string` 1=最低弦、`ticks` 960/quarter；
+  `tie`=origin、`tieFromPrevious`=dest；`slides` 六种、`hammer`=isHammerPullOrigin；`dead:true` 保留但 loader 不消费）。
+  所有 bass truth `bar_mismatches=[]`、无 multi-voice；空小节归一为整小节休止。
+- `truth/<id>.gp5`：PyGuitarPro 生成的**仅结构 stub**（小节数/拍号/调号/tempo/调弦，全部空小节）；只供
+  `truth.load_gp5` 与 `expected/skeleton.json` 使用；`truth.empty_runs` 因此为 `[1..N]`，不表示真实空小节。
+- `display_model`：`build_display_cells` 用 `explicit_runs` 表示 PDF/渲染中的 multi-rest（不依赖 stub 的
+  `empty_runs`）；`truth_scope=full`。ready 中 2 个显式：
+  `black_shout` `[1–22]×22,[29–30]×2,[135–137]×3,[155–158]×4`（189→162 格）；
+  `yuushinron` `[1–23]×23,[41–44]×4,[101–108]×8,[113–125]×13`（146→102 格）。
+  PDF-only `fire_bird`/`ishizue`/`sore` 仅 dev-only 记录 multi-rest（无 expected）。
+  其余 PDF 单元经 bar-number 证据核对为逐小节显示（`none`）：`eternal_flame`、`moujiki_natsu`、
+  `parade_yorushika`、`doukoukai`、`tenkyuu`（GP stylesheet 允许 multirest，但 PDF 实际不压缩）、
+  `seiza_ni_naretara`；GP-only synthetic 中 `go_go_maniac`/`aitsura`/`plan_b` 也逐小节显示。
+- `moujiki_natsu` PDF 校正：主 GP truth 在 bars 132–135 每个音比 PDF **高 1 品**（PDF p4：
+  132 `3 3 3 0 3`、133 `5 5 5 5 5 0 5`、134 `2 2 0 1 0`、135 A 弦 `0 0 0 0 0 3 0`）；
+  alt GP 在 132–134 与 PDF 一致、135 为低弦 `7 7 7 5 5 9 7` 仍不符。按输入 PDF 修正 truth 的
+  bars 132–135（132–134 取 alt 音符；135 设 A 弦 [0,0,0,0,0,3,0]；ticks/duration/rest 不变，音数仍 574），
+  详见 `truth_moujiki_natsu.json` 的 `pdf_corrections`。
+- `source/` 存原 PDF 副本与去音频 score-only GP；`originals`/`notes.md` 记原文件名、sha256、映射与限制。
+  GP-only synthetic 的 `images/` 由 alphaTab 1.8.4（本地 browser bundle + headless Chrome printToPDF →
+  pdftoppm 600dpi）从同一 GP 渲染，**与 truth 同源、非独立泛化证据**。
+
+### 8.3 校验与基线（2026-12-21，exe `build/ninja/src/cli/aiaomr.exe` mtime 19:43:38）
+
+- `check_units.py --strict`：exit 0，`ready=18, dev-only=7`（P：ready 16、dev-only 4；V 不变）。
+- `make_expected.py --check`：exit 0，`skeleton=16, measure=16, failed=0`。
+- pytest 77 passed；新单元无 `staff_truth`，未跑 staff 符号门；runner 无 `measure_exact`/`pitch_exact` 指标，
+  准确率由 `tab_note_f1`（(cell,string,fret) 多重集）承载。
+- 全量 P no-deterministic（`--jobs 3`，20 单元）：error/timeout=0，`pass=5, fail=12, pending=3`；
+  pending 3 个只是旧 staff 单元 deterministic 被跳过。
+- 新 ready 11 个的 **deterministic 默认跑全部 PASS**（两跑 hash 一致），终判仍全 **FAIL**；
+  3 个 PDF-only dev-only smoke **3/3 PASS**；旧 P 无回归（kletka/night_dancer/old_man_and_sea/
+  staff_gallery/parade PASS；`slur_tie_slide_stress` 仍是既有 purify `mask_size_matches=false` 失败）。
+
+| 新 ready | note_f1 | fab | coverage | slide a/e | rest f1 | 失败门（diagnostic，未改门/truth 迁就） |
+|---|---|---|---|---|---|---|
+| `eternal_flame` | 0.9986 | 0 | 129/129 | 12/36 | 0.9245 | slide、rest_glyph、rest_cell_exact（whole rest 漏 8） |
+| `black_shout` | 0.3213 | 516 | 153/162 | 4/13 | 0.4058 | pickup 偏移+末页尺度：note/slide/fab/coverage/rest/crop |
+| `moujiki_natsu`（修正后） | 0.9947 | 0 | 156/156 | 0/0 | 0.9512 | **仅 rest_fabrication=5**；bar62 被 skeleton 误判 multirest（FN 6，F1 仍过） |
+| `parade_yorushika` | 0.9917 | 0 | 138/138 | 14/24 (F1 .42) | 1.0 | **仅 slide** |
+| `doukoukai` | 0.5445 | 395 | 134/136 | 58/108 | 0.8125 | note/slide/fab/coverage/rest/crop/whole_half |
+| `tenkyuu` | 1.0 | 0 | 213/215 | 8/15 | 0.8 | slide、coverage/crop（skeleton 少 2 格）、rest |
+| `seiza_ni_naretara` | 0.9844 | 2 | 131/131 | 20/59 | 0.9847 | slide、fabrication=2、rest_fab=1、rest_tab_clear=11 |
+| `go_go_maniac`（synth） | 0.8519 | 107 | 247/254 | 65/108 | 0.843 | note/slide/fab/coverage/crop/rest |
+| `aitsura_zenin_dousoukai`（synth） | 0.2271 | 628 | 127/136 | 47/87 | 0.2222 | 合成图 barline/印号/rest 崩：note/slide/fab/coverage/crop |
+| `yuushinron`（synth） | 0.191 | 455 | 94/102 | 11/33 | 0.4 | 合成图 barline/multirest/印号：note/slide/fab/coverage/crop |
+| `plan_b`（synth guitar） | 0.6055 | 601 | 228/232 | 70/93 | 0.5045 | 6 弦 clef/印号/dead/grace + 全部门 |
+
+失败归因（证据：`build/tmp/bass_import/eval_report.md`、`eval/final_table.md`、`eval/diag.json`）：
+
+1. **slide 是最大单门**：10/11 单元 `tab_slide_notes` 失败（仅无 slide 的 `moujiki` 过）；corpus micro
+   P=44.0%、R=23.6%。`parade_yorushika` 只差 slide；`eternal_flame`/`tenkyuu` 在 slide 之外只差 rest/coverage。
+   单侧 `outDownwards/outUpwards/intoFromBelow` 与 legato/shift 召回、方向（`seiza` cell130 反向）是主要缺口。
+2. **cell/bar 对齐与分段**：`black_shout`（PDF 未编号 pickup 被 skeleton 当 cell1 + p5 尺度误估）note_f1
+   被整体偏移拖到 0.32；忽略 cell 的 aggregate 内容 F1 为 0.92–1.00（aitsura 0.956、yuushinron 0.943、
+   plan_b 0.863）。`doukoukai` bars70–71 未切 barline；skeleton 对 multirest/印号/tuplet 误判（`moujiki` bar62、
+   `aitsura` 46/51、`yuushinron` 多位、`black_shout` 155–158）与尾部截断（tenkyuu/plan_b/go_go）。
+3. **rest**：whole-rest 连续空小节漏检（eternal 8、tenkyuu、go_go、plan_b）；`rest_fabrication`（短休止 32nd/16th
+   归一化、extra 16th/8th）；`rest_tab_clear`（seiza 11、plan_b 6）是真实 rest 压 TAB evidence。
+4. **多检硬门**：`fabrication=0` 要求严格；`moujiki` 修复后 0；`seiza` 2；其它 noise 与 dead/grace 相关。
+5. **dead note（X）/grace**：truth 保留 dead 为普通 (string,fret)、grace 为普通 beat，读谱端 X/grace 漏检会
+   计入 FN/fabrication（go_go 75/117、plan_b 225/335、seiza 11/50、doukoukai 11/30）；需明确评分口径或补读谱。
+6. **合成 GP-render 仅适合作 baseline**：aitsura/yuushinron/plan_b/go_go 的 skeleton 印号/barline/clef 远差；
+   不建议把当前 4 个合成单元当正式门槛指标（可后续降级 record-only/dev-only，本次未改，保留诊断价值）。
+
+### 8.4 已知限制 / 后续
+
+- `expected/skeleton.json` 新单元均 `layout_pending=true`（pages/systems=null）；未冻结图面布局。
+- `black_shout`：truth/expected 不含 PDF p1 未编号 pickup（GP anacrusis bar1，空、无 rest glyph），skeleton
+  却把它当 measure cell1，造成 +1 偏移、skeleton 157 measures < expected cells 162（crop_ok fail）。需在
+  “expected 收录 pickup / skeleton 排除 pickup”之间选一；模型化 pickup 或修复 p5 尺度后再评。
+- `tenkyuu`：tempo 变化只进 structure（beat-level MixTableChange），`load_gp5` 只暴露初始 92，expected 未硬门；
+  `seiza` 2/4@108 同理只记录在 truth。
+- 无 `staff_truth` / writers 回写评分；`expected/measure.json` 的 `frozen_at` 沿用 `build_measure_expected`
+  固定值 2026-11-17（非生成日）。
+- 证据/生成脚本（未入库，均在 `build/tmp/bass_import/`）：`tools/build_assess_units.py`、
+  `gp_extract_truth.mjs`、`gp_build_structure.py`、`pdf_render.py`、`pdf_layout_scan.py`、`render_gp.mjs`、
+  `lead_fix_moujiki_pdf.py`；报告 `gp_truth_report.md`、`layout_report.md`、`gp_render_report.md`、
+  `unit_builder_report.md`、`eval_report.md`（含 moujiki 修正后的 `eval/det_moujiki_fix/report.json`：
+  note_f1 0.9947、fab 0，仅 rest_fabrication=5 fail）。
