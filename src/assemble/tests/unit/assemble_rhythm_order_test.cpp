@@ -6,14 +6,14 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace writers = aiaomr::writers;
+namespace assemble = aiaomr::assemble;
 
 using aiaomr::test_support::make_crop;
 using aiaomr::test_support::make_metadata;
@@ -21,16 +21,16 @@ using aiaomr::test_support::make_skeleton;
 
 namespace {
 
-std::vector<std::string> lossy_codes(const writers::LayoutResult& layout) {
+std::vector<std::string> lossy_codes(const assemble::LayoutResult& layout) {
     std::vector<std::string> codes;
-    for (const writers::LossyReason& reason : layout.lossy_reasons) {
+    for (const assemble::LossyReason& reason : layout.lossy_reasons) {
         codes.push_back(reason.code);
     }
     return codes;
 }
 
-writers::WriterMetadata metadata_with_tempo(std::string title) {
-    writers::WriterMetadata metadata = make_metadata(std::move(title));
+assemble::WriterMetadata metadata_with_tempo(std::string title) {
+    assemble::WriterMetadata metadata = make_metadata(std::move(title));
     metadata.tempo = 120;
     return metadata;
 }
@@ -97,28 +97,28 @@ TEST_CASE("writers rhythm: 孤儿列按 x 交错落拍，休止上数字丢弃�
     measures.cells.push_back(std::move(cell));
 
     const auto layout =
-        writers::assemble_layout(skeleton, measures, metadata_with_tempo("Order"), {symbols});
+        assemble::assemble_layout(skeleton, measures, metadata_with_tempo("Order"), {symbols});
     REQUIRE(layout.ok());
-    const writers::LayoutResult& value = layout.value();
-    const writers::Measure& measure = value.document.measures.front();
+    const assemble::LayoutResult& value = layout.value();
+    const assemble::Measure& measure = value.document.measures.front();
     REQUIRE(measure.beats.size() == 5);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
     REQUIRE(measure.beats[0].notes.size() == 1);
     CHECK(measure.beats[0].notes.front().fret == 3);
-    CHECK(measure.beats[1].duration == writers::DurationValue::kQuarter);
+    CHECK(measure.beats[1].duration == assemble::DurationValue::kQuarter);
     REQUIRE(measure.beats[1].notes.size() == 1);
     CHECK(measure.beats[1].notes.front().fret == 4);
-    CHECK(measure.beats[2].kind == writers::BeatKind::kRest);
-    CHECK(measure.beats[3].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[2].kind == assemble::BeatKind::kRest);
+    CHECK(measure.beats[3].duration == assemble::DurationValue::kEighth);
     REQUIRE(measure.beats[3].notes.size() == 1);
     CHECK(measure.beats[3].notes.front().fret == 6);
-    CHECK(measure.beats[4].duration == writers::DurationValue::kQuarter);
+    CHECK(measure.beats[4].duration == assemble::DurationValue::kQuarter);
     REQUIRE(measure.beats[4].notes.size() == 1);
     CHECK(measure.beats[4].notes.front().fret == 7);
     CHECK(lossy_codes(value) == std::vector<std::string>{"column_over_rest", "column_no_head"});
 
     REQUIRE(value.alignment.size() == 1);
-    const writers::MeasureAlignment& alignment = value.alignment.front();
+    const assemble::MeasureAlignment& alignment = value.alignment.front();
     CHECK(alignment.measure_index == 1);
     CHECK(alignment.bar_ticks == 3840);
     CHECK(alignment.beats_ticks == 3840);

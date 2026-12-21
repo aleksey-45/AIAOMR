@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 
@@ -40,7 +41,7 @@ int fail_bad_arguments(const std::string& message, bool json_mode);
 
 // write.done 与 run.finished 共用的 lossy_reasons 口径：始终输出 [{code,message}]
 // 数组（空也输出）。
-common::Json lossy_reasons_json(const std::vector<writers::LossyReason>& reasons);
+common::Json lossy_reasons_json(const std::vector<assemble::LossyReason>& reasons);
 
 // write.done 与 run.finished(until=write) 共用的写出摘要（同源字段）：
 // out/bytes/measures/incomplete_beats/lossy/lossy_reasons（数组，空也输出）；

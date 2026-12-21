@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
@@ -18,6 +19,7 @@
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
+namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -47,7 +49,7 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     ScratchDir dir("cli_a5_write_score_both_sides");
     const skeleton::SkeletonResult skeleton = navigation_skeleton();
     const measure::MeasureResult measures = make_measures({1, 2});
-    const writers::WriterMetadata metadata = make_metadata("stub");
+    const assemble::WriterMetadata metadata = make_metadata("stub");
     const fs::path cli_out = dir / "cli.gp5";
     const fs::path api_out = dir / "api.gp5";
 
@@ -70,8 +72,8 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     REQUIRE(cli_written.lossy_reasons.size() >= 2);
     CHECK(cli_written.lossy_reasons.front().code == "navigation_dropped");
     CHECK(has_lossy_code(cli_written.lossy_reasons, "empty_measure"));
-    CHECK(common::write_json_string(writers::to_json(cli_staged.value().layout.document), true) ==
-          common::write_json_string(writers::to_json(direct.value().layout.document), true));
+    CHECK(common::write_json_string(assemble::to_json(cli_staged.value().layout.document), true) ==
+          common::write_json_string(assemble::to_json(direct.value().layout.document), true));
 
     // strict：两侧都在落盘前以同一错误码/消息拒绝，产物不存在。
     fs::remove(cli_out);
@@ -99,7 +101,7 @@ TEST_CASE("A5: CLI 与直接 API 的写层 lossy/strict 一致（abstain 空小�
     measure::MeasureResult measures = make_measures({1});
     // TAB 弃权 → 不猜拍/休止；装配无 lossy，写层按空小节记 lossy。
     measures.cells[0].measure->abstain = measure::Abstain{"unreadable"};
-    const writers::WriterMetadata metadata = make_metadata("stub");
+    const assemble::WriterMetadata metadata = make_metadata("stub");
     const fs::path cli_out = dir / "cli.gp5";
     const fs::path api_out = dir / "api.gp5";
 

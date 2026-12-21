@@ -1,6 +1,6 @@
 #pragma once
 
-// 跨层测试：writers 装配所需的最小 skeleton/measure 文档构造器。
+// 跨层测试：assemble 装配与 writers 写出所需的最小 skeleton/measure 文档构造器。
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -10,6 +10,7 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/writers/api.hpp"
 
 namespace aiaomr::test_support {
@@ -47,9 +48,9 @@ inline measure::MeasureResult make_measures(std::vector<int> indices) {
     return result;
 }
 
-inline writers::WriterMetadata make_metadata(std::string title, std::string artist = "",
-                                             int string_count = 4) {
-    writers::WriterMetadata value;
+inline assemble::WriterMetadata make_metadata(std::string title, std::string artist = "",
+                                              int string_count = 4) {
+    assemble::WriterMetadata value;
     value.title = std::move(title);
     value.artist = std::move(artist);
     if (string_count != 4) {
@@ -59,13 +60,13 @@ inline writers::WriterMetadata make_metadata(std::string title, std::string arti
 }
 
 // lossy/warning 断言小工具：LayoutResult 与 WriteResult 各自有同名容器字段。
-inline bool has_lossy_code(const std::vector<writers::LossyReason>& reasons,
+inline bool has_lossy_code(const std::vector<assemble::LossyReason>& reasons,
                            std::string_view code) {
     return std::any_of(reasons.begin(), reasons.end(),
-                       [code](const writers::LossyReason& reason) { return reason.code == code; });
+                       [code](const assemble::LossyReason& reason) { return reason.code == code; });
 }
 
-inline bool has_lossy_code(const writers::LayoutResult& layout, std::string_view code) {
+inline bool has_lossy_code(const assemble::LayoutResult& layout, std::string_view code) {
     return has_lossy_code(layout.lossy_reasons, code);
 }
 
@@ -73,14 +74,14 @@ inline bool has_lossy_code(const writers::WriteResult& result, std::string_view 
     return has_lossy_code(result.lossy_reasons, code);
 }
 
-inline bool has_warning(const writers::LayoutResult& layout, std::string_view needle) {
+inline bool has_warning(const assemble::LayoutResult& layout, std::string_view needle) {
     return std::any_of(
         layout.warnings.begin(), layout.warnings.end(),
         [needle](const std::string& warning) { return warning.find(needle) != std::string::npos; });
 }
 
-inline bool same_lossy_reasons(const std::vector<writers::LossyReason>& left,
-                               const std::vector<writers::LossyReason>& right) {
+inline bool same_lossy_reasons(const std::vector<assemble::LossyReason>& left,
+                               const std::vector<assemble::LossyReason>& right) {
     if (left.size() != right.size()) {
         return false;
     }
@@ -93,21 +94,21 @@ inline bool same_lossy_reasons(const std::vector<writers::LossyReason>& left,
 }
 
 // 4 个四分音符填满 4/4：严格写出不应有 warning/lossy 的完整文档。
-inline writers::ScoreDocument complete_document(std::string title = "stub") {
-    writers::ScoreDocument document;
+inline assemble::ScoreDocument complete_document(std::string title = "stub") {
+    assemble::ScoreDocument document;
     document.header.title = std::move(title);
     document.header.string_count = 4;
     document.header.tuning = {28, 33, 38, 43};
     document.header.tempo = 120;
-    writers::Measure measure;
+    assemble::Measure measure;
     measure.index = 1;
     measure.time_beats = 4;
     measure.time_beat_type = 4;
     for (int beat = 0; beat < 4; ++beat) {
-        writers::Beat note;
-        note.duration = writers::DurationValue::kQuarter;
+        assemble::Beat note;
+        note.duration = assemble::DurationValue::kQuarter;
         note.notes.push_back(
-            writers::Note{1, static_cast<int>(beat), writers::NoteKind::kNormal, false, {}});
+            assemble::Note{1, static_cast<int>(beat), assemble::NoteKind::kNormal, false, {}});
         measure.beats.push_back(std::move(note));
     }
     document.measures.push_back(std::move(measure));

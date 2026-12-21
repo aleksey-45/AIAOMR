@@ -1,6 +1,6 @@
 #pragma once
 
-// writers/score_doc 内部：staff 节奏事件（时值/休止/tie/音高）的中间表示与推导。
+// assemble/layout 内部：staff 节奏事件（时值/休止/tie/音高）的中间表示与推导。
 // 只在 score_doc 内使用。
 
 #include <cstddef>
@@ -10,11 +10,11 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "staff_pitch.hpp"
 #include "ticks.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 
 // 有效拍号：measure 层拍号（MeasureData.time）优先，其次 skeleton meta 传播，缺省 4/4 并标
 // defaulted。assemble 写小节拍号与 rhythm 算 bar_ticks/整小节休止共用同一结果，禁止再读
@@ -81,7 +81,7 @@ struct CellRhythmState {
     const std::vector<std::vector<int>>& columns_of_event;
     const std::vector<int>& unmatched_columns;
     const PitchContext& pitch_context;
-    std::vector<writers::Note>& previous_notes;
+    std::vector<assemble::Note>& previous_notes;
     MeasureAlignment& diagnostic;
     std::vector<PlacedBeat>& placed;
     std::vector<uint8_t>& orphan_written;
@@ -99,7 +99,7 @@ ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
                                         const std::vector<RhythmEvent>& events, double tolerance);
 // 无 TAB 列的事件：按谱面音高换算弦品；tie 前驱不足时降普通音并计数。
 void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
-                           const std::vector<writers::Note>& previous_notes, Beat& beat,
+                           const std::vector<assemble::Note>& previous_notes, Beat& beat,
                            int& staff_pitch_notes, int& tie_dropped);
 // 有 TAB 列的事件：逐音判定 tie，并写 matched 对齐诊断。
 void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& beat,
@@ -116,7 +116,7 @@ void apply_pair_slides(CellRhythmState& state);
 
 // tie 状态机辅助（rhythm_events.cpp）：上一事件里同弦的合法前驱；dead 不作前驱，
 // 休止/空拍/跳过格之后状态已被清空。
-std::optional<int> predecessor_fret(const std::vector<writers::Note>& previous_notes, int string);
+std::optional<int> predecessor_fret(const std::vector<assemble::Note>& previous_notes, int string);
 
 // 发声音高 = 调弦 + 品；调弦/弦号不可用时返回 -1（不猜）。
 int sounding_pitch(const std::vector<int>& tuning, int string, int fret);
@@ -131,10 +131,10 @@ struct TabNoteSlot {
 // 同弦同品消歧，无法可靠对应时回退事件级规则（由调用方逐音校验同弦同品）。
 std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
                                      const std::vector<TabNoteSlot>& slots,
-                                     const std::vector<writers::Note>& previous_notes);
+                                     const std::vector<assemble::Note>& previous_notes);
 
 // 无 TAB 列的事件：给延续符头找上一事件的前驱（同发声音高优先，唯一可用前驱兜底）。
-int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_notes,
+int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous_notes,
                           const std::vector<uint8_t>& used, const std::vector<int>& tuning);
 
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
@@ -146,4 +146,4 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

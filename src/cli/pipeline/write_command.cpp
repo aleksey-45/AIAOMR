@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "../core/events.hpp"
@@ -14,14 +15,14 @@ using common::Json;
 
 int write_command(const std::string& score_doc_path, const fs::path& out, const fs::path& dump_dir,
                   int repeat, bool json_mode, bool strict) {
-    writers::ScoreDocument document;
+    assemble::ScoreDocument document;
     {
         // JSON DOM 与 ScoreDocument 都活着会推高峰值内存；转完立刻释放 DOM。
         auto parsed = common::parse_json_file(score_doc_path);
         if (!parsed) {
             return fail(parsed.error(), json_mode);
         }
-        auto converted = writers::from_json(parsed.value());
+        auto converted = assemble::from_json(parsed.value());
         if (!converted) {
             return fail(converted.error(), json_mode);
         }
@@ -32,7 +33,7 @@ int write_command(const std::string& score_doc_path, const fs::path& out, const 
                Json{{"score_doc", score_doc_path}, {"out", out.string()}, {"strict", strict}});
     if (!dump_dir.empty()) {
         if (auto dumped =
-                writers::dump(document, common::DumpOptions{dump_dir / "writers", false, true});
+                assemble::dump(document, common::DumpOptions{dump_dir / "writers", false, true});
             !dumped) {
             return fail(dumped.error(), json_mode);
         }
@@ -68,7 +69,7 @@ int write_command(const std::string& score_doc_path, const fs::path& out, const 
     for (const std::string& warning : last.warnings) {
         std::cerr << "aiaomr: warning: " << warning << "\n";
     }
-    for (const writers::LossyReason& reason : last.lossy_reasons) {
+    for (const assemble::LossyReason& reason : last.lossy_reasons) {
         std::cerr << "aiaomr: lossy: " << reason.code << ": " << reason.message << "\n";
     }
     return 0;

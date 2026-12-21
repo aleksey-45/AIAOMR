@@ -16,14 +16,15 @@
    file_size_tiers.FILE_TIERS 的 S/M/L/X 档之一（上限 300/500/1000/无上限）；
    未登记、重复、失效登记均失败。对应 cpp 的 .hpp（同目录 X.hpp 或 X_internal.hpp
    存在 X.cpp）不单独登记、不单独计行。
-5) 目录结构：非 tests 目录平铺源文件 ≤15、禁止单文件空壳子域；Python 根目录模块 ≤15。
+5) 目录结构：非 tests 目录平铺源文件 ≤15、禁止单文件空壳子域（READ_ONLY_SINKS 登记的
+   只读 sink 目录除外：sink 是语义边界，目录存在本身即归属声明）；Python 根目录模块 ≤15。
 6) 二级模块边界（A12，measure 试点；契约见 docs/architecture/module_contracts.md）：
    - measure 内部 include 按二级模块白名单（MEASURE_SUBMODULE_ALLOWED，目标 DAG）检查；
      白名单外一律报错（无 legacy allowlist/放行分支）。共享核心实现 TU 因 C4 registry 的
      源码行引用保留原路径，归属由 MEASURE_SHARED_SOURCES 显式映射为 shared。
    - 全层只读方向：`<layer>/evidence/` 与 measure 的 `audit/` 是只读 sink，只有其自身、
      同层 api 入口（与 measure 的 evidence→audit）可以 include；生产者反向 include 即失败。
-     （recognition/purify/measure 有 evidence 目录；writers 的 dump 在根目录，暂不纳入。）
+     （recognition/purify/measure/assemble 有 evidence 目录。）
    - 未登记子模块目录/未登记目标报错（fail-closed）。
 
 已知取舍：不做作用域/遮蔽、多声明符、容器迭代（span/vector、auto range-for）与 typedef
@@ -55,8 +56,9 @@ ALLOWED_LAYER_INCLUDES: dict[str, set[str]] = {
     "purify": {"common", "recognition", "purify"},
     "skeleton": {"common", "purify", "skeleton"},
     "measure": {"common", "skeleton", "measure"},
-    "writers": {"common", "measure", "skeleton", "writers"},
-    "cli": {"common", "recognition", "purify", "skeleton", "measure", "writers"},
+    "assemble": {"common", "skeleton", "measure", "assemble"},
+    "writers": {"common", "assemble", "writers"},
+    "cli": {"common", "recognition", "purify", "skeleton", "measure", "assemble", "writers"},
 }
 
 # measure 允许读取的 MeasureCrop 字段（见 include/aiaomr/skeleton/api.hpp 契约注释）。
@@ -74,15 +76,17 @@ MEASURE_ROW_ALLOWED_FIELDS = frozenset({"kind", "box", "local_box", "image", "li
 CONTRACT_EXEMPTIONS: dict[tuple[str, str], str] = {}
 
 # 公共头非空行预算：基线为 2026-12-15 非空行数（common 231 / recognition 59 / purify 200 /
-# skeleton 395 / measure 670 / writers 185），+约 15% 余量并向上取整到 10。
+# skeleton 395 / measure 670）；2026-12-21 提取 assemble 后，writers 基线降为 68（原 185，
+# 只剩 GP5 writer API），新增 assemble 基线 167。均 +约 15% 余量并向上取整到 10。
 # D3 决定不拆公共头；调整预算属评审事项（先把新增类型迁出或说明必要性）。
 PUBLIC_HEADER_BUDGETS: dict[str, int] = {
+    "include/aiaomr/assemble/api.hpp": 200,
     "include/aiaomr/common/api.hpp": 270,
     "include/aiaomr/measure/api.hpp": 780,
     "include/aiaomr/purify/api.hpp": 230,
     "include/aiaomr/recognition/api.hpp": 70,
     "include/aiaomr/skeleton/api.hpp": 460,
-    "include/aiaomr/writers/api.hpp": 220,
+    "include/aiaomr/writers/api.hpp": 80,
 }
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*(?:<([^>]+)>|"([^"]+)")', re.MULTILINE)
@@ -234,6 +238,7 @@ READ_ONLY_SINKS: dict[str, tuple[str, ...]] = {
     "recognition": ("evidence",),
     "purify": ("evidence",),
     "measure": ("audit", "evidence"),
+    "assemble": ("evidence",),
 }
 
 
@@ -682,6 +687,12 @@ def check_directory_layout(root: Path = ROOT) -> list[str]:
     src_root = root / "src"
     if not src_root.is_dir():
         return errors
+    # 只读 sink 目录（evidence/audit）是语义边界，单文件也不算空壳子域。
+    sink_dirs = {
+        f"src/{layer}/{sink}"
+        for layer, sinks in READ_ONLY_SINKS.items()
+        for sink in sinks
+    }
     for directory in sorted(src_root.rglob("*")):
         if not directory.is_dir() or _in_tests(directory, root):
             continue
@@ -698,7 +709,7 @@ def check_directory_layout(root: Path = ROOT) -> list[str]:
         subdirs = [
             item for item in directory.iterdir() if item.is_dir() and item.name != "tests"
         ]
-        if len(sources) == 1 and not subdirs:
+        if len(sources) == 1 and not subdirs and _rel(directory, root) not in sink_dirs:
             errors.append(
                 f"{_rel(directory, root)}: 只有 1 个源文件且没有子目录；请并回父目录（避免空壳子域）"
             )

@@ -6,65 +6,87 @@
 #include <system_error>
 #include <utility>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
-#include "aiaomr/writers/api.hpp"
 
-namespace aiaomr::writers {
+namespace aiaomr::assemble {
 namespace {
 
 std::string_view duration_name(DurationValue value) {
     switch (value) {
-        case DurationValue::kWhole: return "whole";
-        case DurationValue::kHalf: return "half";
-        case DurationValue::kQuarter: return "quarter";
-        case DurationValue::kEighth: return "eighth";
-        case DurationValue::kSixteenth: return "sixteenth";
-        case DurationValue::kThirtySecond: return "thirty_second";
-        case DurationValue::kSixtyFourth: return "sixty_fourth";
+    case DurationValue::kWhole:
+        return "whole";
+    case DurationValue::kHalf:
+        return "half";
+    case DurationValue::kQuarter:
+        return "quarter";
+    case DurationValue::kEighth:
+        return "eighth";
+    case DurationValue::kSixteenth:
+        return "sixteenth";
+    case DurationValue::kThirtySecond:
+        return "thirty_second";
+    case DurationValue::kSixtyFourth:
+        return "sixty_fourth";
     }
     return "quarter";
 }
 
 std::string_view beat_kind_name(BeatKind kind) {
     switch (kind) {
-        case BeatKind::kNormal: return "normal";
-        case BeatKind::kRest: return "rest";
-        case BeatKind::kEmpty: return "empty";
+    case BeatKind::kNormal:
+        return "normal";
+    case BeatKind::kRest:
+        return "rest";
+    case BeatKind::kEmpty:
+        return "empty";
     }
     return "normal";
 }
 
 std::string_view barline_name(BarlineStyle style) {
     switch (style) {
-        case BarlineStyle::kSingle: return "single";
-        case BarlineStyle::kDouble: return "double";
-        case BarlineStyle::kFinal: return "final";
+    case BarlineStyle::kSingle:
+        return "single";
+    case BarlineStyle::kDouble:
+        return "double";
+    case BarlineStyle::kFinal:
+        return "final";
     }
     return "single";
 }
 
 std::string_view note_kind_name(NoteKind kind) {
     switch (kind) {
-        case NoteKind::kNormal: return "normal";
-        case NoteKind::kTie: return "tie";
-        case NoteKind::kDead: return "dead";
+    case NoteKind::kNormal:
+        return "normal";
+    case NoteKind::kTie:
+        return "tie";
+    case NoteKind::kDead:
+        return "dead";
     }
     return "normal";
 }
 
 std::string_view slide_name(SlideKind slide) {
     switch (slide) {
-        case SlideKind::kShiftSlideTo: return "shiftSlideTo";
-        case SlideKind::kLegatoSlideTo: return "legatoSlideTo";
-        case SlideKind::kOutDownwards: return "outDownwards";
-        case SlideKind::kOutUpwards: return "outUpwards";
-        case SlideKind::kIntoFromBelow: return "intoFromBelow";
-        case SlideKind::kIntoFromAbove: return "intoFromAbove";
+    case SlideKind::kShiftSlideTo:
+        return "shiftSlideTo";
+    case SlideKind::kLegatoSlideTo:
+        return "legatoSlideTo";
+    case SlideKind::kOutDownwards:
+        return "outDownwards";
+    case SlideKind::kOutUpwards:
+        return "outUpwards";
+    case SlideKind::kIntoFromBelow:
+        return "intoFromBelow";
+    case SlideKind::kIntoFromAbove:
+        return "intoFromAbove";
     }
     return "outUpwards";
 }
 
-}  // namespace
+} // namespace
 
 common::Json to_json(const ScoreDocument& document) {
     common::Json json;
@@ -86,10 +108,9 @@ common::Json to_json(const ScoreDocument& document) {
         common::Json measure_json{
             {"index", measure.index},
             {"source_index", measure.source_index},
-            {"time", common::Json{{"beats", measure.time_beats},
-                                  {"beat_type", measure.time_beat_type}}},
-            {"key", common::Json{{"fifths", measure.key_fifths},
-                                 {"major", measure.key_major}}},
+            {"time",
+             common::Json{{"beats", measure.time_beats}, {"beat_type", measure.time_beat_type}}},
+            {"key", common::Json{{"fifths", measure.key_fifths}, {"major", measure.key_major}}},
             {"repeat_open", measure.repeat_open},
             {"repeat_close", measure.repeat_close},
             {"repeat_alternative", measure.repeat_alternative},
@@ -174,8 +195,7 @@ bool optional_bool(const common::Json& json, const char* key, bool fallback) {
     return json.at(key).get<bool>();
 }
 
-std::string optional_string(const common::Json& json, const char* key,
-                            std::string fallback = {}) {
+std::string optional_string(const common::Json& json, const char* key, std::string fallback = {}) {
     if (!json.contains(key)) {
         return fallback;
     }
@@ -193,44 +213,66 @@ std::string required_string(const common::Json& json, const char* key) {
 }
 
 DurationValue duration_from_name(std::string_view name) {
-    if (name == "whole") return DurationValue::kWhole;
-    if (name == "half") return DurationValue::kHalf;
-    if (name == "quarter") return DurationValue::kQuarter;
-    if (name == "eighth") return DurationValue::kEighth;
-    if (name == "sixteenth") return DurationValue::kSixteenth;
-    if (name == "thirty_second") return DurationValue::kThirtySecond;
-    if (name == "sixty_fourth") return DurationValue::kSixtyFourth;
+    if (name == "whole")
+        return DurationValue::kWhole;
+    if (name == "half")
+        return DurationValue::kHalf;
+    if (name == "quarter")
+        return DurationValue::kQuarter;
+    if (name == "eighth")
+        return DurationValue::kEighth;
+    if (name == "sixteenth")
+        return DurationValue::kSixteenth;
+    if (name == "thirty_second")
+        return DurationValue::kThirtySecond;
+    if (name == "sixty_fourth")
+        return DurationValue::kSixtyFourth;
     bad_json("未知时值: " + std::string(name));
 }
 
 NoteKind note_kind_from_name(std::string_view name) {
-    if (name == "normal") return NoteKind::kNormal;
-    if (name == "tie") return NoteKind::kTie;
-    if (name == "dead") return NoteKind::kDead;
+    if (name == "normal")
+        return NoteKind::kNormal;
+    if (name == "tie")
+        return NoteKind::kTie;
+    if (name == "dead")
+        return NoteKind::kDead;
     bad_json("未知音符类型: " + std::string(name));
 }
 
 BeatKind beat_kind_from_name(std::string_view name) {
-    if (name == "normal") return BeatKind::kNormal;
-    if (name == "rest") return BeatKind::kRest;
-    if (name == "empty") return BeatKind::kEmpty;
+    if (name == "normal")
+        return BeatKind::kNormal;
+    if (name == "rest")
+        return BeatKind::kRest;
+    if (name == "empty")
+        return BeatKind::kEmpty;
     bad_json("未知 beat 类型: " + std::string(name));
 }
 
 BarlineStyle barline_from_name(std::string_view name) {
-    if (name == "single") return BarlineStyle::kSingle;
-    if (name == "double") return BarlineStyle::kDouble;
-    if (name == "final") return BarlineStyle::kFinal;
+    if (name == "single")
+        return BarlineStyle::kSingle;
+    if (name == "double")
+        return BarlineStyle::kDouble;
+    if (name == "final")
+        return BarlineStyle::kFinal;
     bad_json("未知小节线类型: " + std::string(name));
 }
 
 SlideKind slide_from_name(std::string_view name) {
-    if (name == "shiftSlideTo") return SlideKind::kShiftSlideTo;
-    if (name == "legatoSlideTo") return SlideKind::kLegatoSlideTo;
-    if (name == "outDownwards") return SlideKind::kOutDownwards;
-    if (name == "outUpwards") return SlideKind::kOutUpwards;
-    if (name == "intoFromBelow") return SlideKind::kIntoFromBelow;
-    if (name == "intoFromAbove") return SlideKind::kIntoFromAbove;
+    if (name == "shiftSlideTo")
+        return SlideKind::kShiftSlideTo;
+    if (name == "legatoSlideTo")
+        return SlideKind::kLegatoSlideTo;
+    if (name == "outDownwards")
+        return SlideKind::kOutDownwards;
+    if (name == "outUpwards")
+        return SlideKind::kOutUpwards;
+    if (name == "intoFromBelow")
+        return SlideKind::kIntoFromBelow;
+    if (name == "intoFromAbove")
+        return SlideKind::kIntoFromAbove;
     bad_json("未知滑音: " + std::string(name));
 }
 
@@ -298,7 +340,8 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
                         Note note;
                         note.string = required_int(note_item, "string");
                         note.fret = required_int(note_item, "fret");
-                        note.kind = note_kind_from_name(optional_string(note_item, "type", "normal"));
+                        note.kind =
+                            note_kind_from_name(optional_string(note_item, "type", "normal"));
                         note.ghost = optional_bool(note_item, "ghost", false);
                         note.slur = optional_bool(note_item, "slur", false);
                         if (note_item.contains("slides")) {
@@ -308,8 +351,7 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
                                 if (!slide.is_string()) {
                                     bad_json("slides 含非字符串");
                                 }
-                                note.slides.push_back(
-                                    slide_from_name(slide.get<std::string>()));
+                                note.slides.push_back(slide_from_name(slide.get<std::string>()));
                             }
                         }
                         beat.notes.push_back(std::move(note));
@@ -347,12 +389,13 @@ common::Result<void> dump_alignment(const LayoutResult& layout,
                                            {"tick", column.tick},
                                            {"status", column.status}});
         }
-        measures.push_back(common::Json{{"measure_index", alignment.measure_index},
-                                        {"bar_ticks", alignment.bar_ticks},
-                                        {"beats_ticks", alignment.beats_ticks},
-                                        {"events_without_columns", alignment.events_without_columns},
-                                        {"columns_dropped", alignment.columns_dropped},
-                                        {"columns", std::move(columns)}});
+        measures.push_back(
+            common::Json{{"measure_index", alignment.measure_index},
+                         {"bar_ticks", alignment.bar_ticks},
+                         {"beats_ticks", alignment.beats_ticks},
+                         {"events_without_columns", alignment.events_without_columns},
+                         {"columns_dropped", alignment.columns_dropped},
+                         {"columns", std::move(columns)}});
     }
     const common::Json root{{"schema_version", 1},
                             {"policy", "monotone_dp; orphan_column=default_quarter_lossy; "
@@ -361,4 +404,4 @@ common::Result<void> dump_alignment(const LayoutResult& layout,
     return common::write_json_file(options.dir / "alignment.json", root, true);
 }
 
-}  // namespace aiaomr::writers
+} // namespace aiaomr::assemble

@@ -3,8 +3,8 @@ file(GLOB_RECURSE AIAOMR_WRITERS_SOURCES CONFIGURE_DEPENDS
 list(FILTER AIAOMR_WRITERS_SOURCES EXCLUDE REGEX "/tests/")
 add_library(aiaomr_writers STATIC ${AIAOMR_WRITERS_SOURCES})
 target_include_directories(aiaomr_writers PUBLIC "${PROJECT_SOURCE_DIR}/include")
-# public 头直接包含 common/measure/skeleton 的 public API，依赖必须显式 PUBLIC（A5）。
-target_link_libraries(aiaomr_writers PUBLIC aiaomr_common aiaomr_measure aiaomr_skeleton)
+# public 头依赖 common + assemble 的 public API，依赖必须显式 PUBLIC（A5）；不再直接依赖 measure/skeleton。
+target_link_libraries(aiaomr_writers PUBLIC aiaomr_common aiaomr_assemble)
 aiaomr_enable_pch(aiaomr_writers)
 
 if(BUILD_TESTING)

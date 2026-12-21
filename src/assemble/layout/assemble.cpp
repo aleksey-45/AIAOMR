@@ -11,13 +11,13 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 
 #include "rhythm.hpp"
 #include "rhythm_internal.hpp"
 #include "score_meta.hpp"
 
-namespace aiaomr::writers {
+namespace aiaomr::assemble {
 namespace {
 
 using common::ErrorCode;
@@ -459,4 +459,4 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     return result;
 }
 
-} // namespace aiaomr::writers
+} // namespace aiaomr::assemble

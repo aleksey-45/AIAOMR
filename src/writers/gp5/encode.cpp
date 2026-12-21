@@ -102,7 +102,7 @@ int from_channel_short(int value) {
 }
 
 // GP5 的时值字节：quarter=0，每低八度 -1，每高八度 +1。
-int duration_code(DurationValue value) {
+int duration_code(assemble::DurationValue value) {
     int code = 0;
     int current = static_cast<int>(value);
     while (current < 4) {
@@ -116,31 +116,35 @@ int duration_code(DurationValue value) {
     return code;
 }
 
-std::uint8_t note_type_code(NoteKind kind) {
+std::uint8_t note_type_code(assemble::NoteKind kind) {
     switch (kind) {
-        case NoteKind::kNormal: return 1;
-        case NoteKind::kTie: return 2;
-        case NoteKind::kDead: return 3;
+    case assemble::NoteKind::kNormal:
+        return 1;
+    case assemble::NoteKind::kTie:
+        return 2;
+    case assemble::NoteKind::kDead:
+        return 3;
     }
     return 1;
 }
 
-std::uint8_t slide_mask(const std::vector<SlideKind>& slides) {
+std::uint8_t slide_mask(const std::vector<assemble::SlideKind>& slides) {
     std::uint8_t mask = 0;
-    for (const SlideKind slide : slides) {
+    for (const assemble::SlideKind slide : slides) {
         mask = static_cast<std::uint8_t>(mask | static_cast<std::uint8_t>(slide));
     }
     return mask;
 }
 
-// GP5 的弦号：1 = 最高音弦；ScoreDocument 的弦号 1 = 最低音弦。
+// GP5 的弦号：1 = 最高音弦；assemble::ScoreDocument 的弦号 1 = 最低音弦。
 int gp_string(int document_string, int string_count) {
     return string_count - document_string + 1;
 }
 
 // 小节头 flags：bit0 拍号分子、bit1 分母、bit2 反复起、bit3 反复止、bit4 结尾、bit6 调号、
 // bit7 小节线（非单线）。
-std::uint8_t measure_header_flags(const Measure& measure, const Measure* previous) {
+std::uint8_t measure_header_flags(const assemble::Measure& measure,
+                                  const assemble::Measure* previous) {
     std::uint8_t flags = 0;
     if (previous == nullptr) {
         flags |= 0x01; // 拍号分子
@@ -168,14 +172,14 @@ std::uint8_t measure_header_flags(const Measure& measure, const Measure* previou
         flags |= 0x10;
     }
     // GP5 header 只有 double 位；kFinal 在装配层按 double 写出并记 warning。
-    if (measure.barline != BarlineStyle::kSingle) {
+    if (measure.barline != assemble::BarlineStyle::kSingle) {
         flags |= 0x80;
     }
     return flags;
 }
 
 // 拍 flags：bit0 附点、bit2 beat text、bit6 非 normal 状态。
-std::uint8_t beat_flags(const Beat& beat) {
+std::uint8_t beat_flags(const assemble::Beat& beat) {
     std::uint8_t flags = 0;
     if (beat.dotted) {
         flags |= 0x01;
@@ -183,7 +187,7 @@ std::uint8_t beat_flags(const Beat& beat) {
     if (!beat.text.empty()) {
         flags |= 0x04; // GP5 beat text
     }
-    if (beat.kind != BeatKind::kNormal) {
+    if (beat.kind != assemble::BeatKind::kNormal) {
         flags |= 0x40; // status != normal
     }
     return flags;
@@ -197,7 +201,7 @@ struct EncodedText {
     std::string tabber;
 };
 
-common::Result<EncodedText> encode_text(const ScoreHeader& header) {
+common::Result<EncodedText> encode_text(const assemble::ScoreHeader& header) {
     EncodedText text;
     auto title = utf8_to_cp936(header.title, "title");
     if (!title) {
@@ -303,7 +307,8 @@ void write_directions(ByteWriter& writer) {
     }
 }
 
-void write_measure_header_fields(ByteWriter& writer, const Measure& measure, std::uint8_t flags) {
+void write_measure_header_fields(ByteWriter& writer, const assemble::Measure& measure,
+                                 std::uint8_t flags) {
     if (flags & 0x01) {
         writer.i8(measure.time_beats);
     }
@@ -332,9 +337,9 @@ void write_measure_header_fields(ByteWriter& writer, const Measure& measure, std
     writer.u8(0); // triplet feel
 }
 
-void write_measure_headers(ByteWriter& writer, const ScoreDocument& document) {
-    const Measure* previous = nullptr;
-    for (const Measure& measure : document.measures) {
+void write_measure_headers(ByteWriter& writer, const assemble::ScoreDocument& document) {
+    const assemble::Measure* previous = nullptr;
+    for (const assemble::Measure& measure : document.measures) {
         const std::uint8_t flags = measure_header_flags(measure, previous);
         if (previous != nullptr) {
             writer.zeros(1);  // GP5 每个非首小节在 flags 前留 1 字节
@@ -345,8 +350,8 @@ void write_measure_headers(ByteWriter& writer, const ScoreDocument& document) {
     }
 }
 
-void write_track(ByteWriter& writer, const ScoreDocument& document) {
-    const ScoreHeader& header = document.header;
+void write_track(ByteWriter& writer, const assemble::ScoreDocument& document) {
+    const assemble::ScoreHeader& header = document.header;
     const int count = header.string_count;
     writer.zeros(1);   // 首轨前的保留字节
     writer.u8(0x08);   // flags1：可见
@@ -386,7 +391,7 @@ void write_track(ByteWriter& writer, const ScoreDocument& document) {
     writer.zeros(1);                  // 轨道区结束保留字节
 }
 
-void write_note(ByteWriter& writer, const Note& note) {
+void write_note(ByteWriter& writer, const assemble::Note& note) {
     std::uint8_t flags = 0x20;  // 有 type + fret
     if (note.ghost) {
         flags |= 0x04;
@@ -396,7 +401,7 @@ void write_note(ByteWriter& writer, const Note& note) {
     }
     writer.u8(flags);
     writer.u8(note_type_code(note.kind));
-    writer.i8(note.kind == NoteKind::kTie ? 0 : note.fret);
+    writer.i8(note.kind == assemble::NoteKind::kTie ? 0 : note.fret);
     writer.u8(0);  // GP5 second flags（无 swap accidentals）
     if (note.slur || !note.slides.empty()) {
         writer.u8(note.slur ? 0x02 : 0);           // effectsFlags1: hammer/slur bit
@@ -407,7 +412,7 @@ void write_note(ByteWriter& writer, const Note& note) {
     }
 }
 
-common::Result<void> write_beat_text(ByteWriter& writer, const Beat& beat) {
+common::Result<void> write_beat_text(ByteWriter& writer, const assemble::Beat& beat) {
     if (beat.text.empty()) {
         return {};
     }
@@ -423,17 +428,18 @@ common::Result<void> write_beat_text(ByteWriter& writer, const Beat& beat) {
     return {};
 }
 
-common::Result<void> write_sorted_notes(ByteWriter& writer, const Beat& beat, int string_count) {
+common::Result<void> write_sorted_notes(ByteWriter& writer, const assemble::Beat& beat,
+                                        int string_count) {
     if (beat.notes.size() > 7) {
         return common::make_error(common::ErrorCode::kWriteFailed, "beat 音符数超过 7");
     }
-    std::array<const Note*, 7> sorted{};
+    std::array<const assemble::Note*, 7> sorted{};
     std::size_t count = 0;
-    for (const Note& note : beat.notes) {
+    for (const assemble::Note& note : beat.notes) {
         sorted[count++] = &note;
     }
     std::sort(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(count),
-              [string_count](const Note* left, const Note* right) {
+              [string_count](const assemble::Note* left, const assemble::Note* right) {
                   return gp_string(left->string, string_count) <
                          gp_string(right->string, string_count);
               });
@@ -443,16 +449,16 @@ common::Result<void> write_sorted_notes(ByteWriter& writer, const Beat& beat, in
     return {};
 }
 
-common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string_count) {
+common::Result<void> write_beat(ByteWriter& writer, const assemble::Beat& beat, int string_count) {
     const std::uint8_t flags = beat_flags(beat);
     std::uint8_t string_flags = 0;
-    for (const Note& note : beat.notes) {
+    for (const assemble::Note& note : beat.notes) {
         string_flags = static_cast<std::uint8_t>(
             string_flags | (1u << (7 - gp_string(note.string, string_count))));
     }
     writer.u8(flags);
-    if (beat.kind != BeatKind::kNormal) {
-        writer.u8(beat.kind == BeatKind::kRest ? 2 : 0);  // BeatStatus.rest / empty
+    if (beat.kind != assemble::BeatKind::kNormal) {
+        writer.u8(beat.kind == assemble::BeatKind::kRest ? 2 : 0); // BeatStatus.rest / empty
     }
     writer.i8(duration_code(beat.duration));
     if (auto encoded = write_beat_text(writer, beat); !encoded) {
@@ -466,11 +472,11 @@ common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string
     return {};
 }
 
-common::Result<void> write_measures(ByteWriter& writer, const ScoreDocument& document) {
+common::Result<void> write_measures(ByteWriter& writer, const assemble::ScoreDocument& document) {
     const int string_count = document.header.string_count;
-    for (const Measure& measure : document.measures) {
+    for (const assemble::Measure& measure : document.measures) {
         writer.i32(static_cast<std::int32_t>(measure.beats.size()));  // voice 1
-        for (const Beat& beat : measure.beats) {
+        for (const assemble::Beat& beat : measure.beats) {
             if (auto written = write_beat(writer, beat, string_count); !written) {
                 return written.error();
             }
@@ -483,7 +489,7 @@ common::Result<void> write_measures(ByteWriter& writer, const ScoreDocument& doc
 
 } // namespace
 
-common::Result<std::vector<std::uint8_t>> encode_gp5(const ScoreDocument& document) {
+common::Result<std::vector<std::uint8_t>> encode_gp5(const assemble::ScoreDocument& document) {
     auto text = encode_text(document.header);
     if (!text) {
         return text.error();
@@ -491,9 +497,9 @@ common::Result<std::vector<std::uint8_t>> encode_gp5(const ScoreDocument& docume
     ByteWriter writer;
     std::size_t beat_count = 0;
     std::size_t note_count = 0;
-    for (const Measure& measure : document.measures) {
+    for (const assemble::Measure& measure : document.measures) {
         beat_count += measure.beats.size();
-        for (const Beat& beat : measure.beats) {
+        for (const assemble::Beat& beat : measure.beats) {
             note_count += beat.notes.size();
         }
     }

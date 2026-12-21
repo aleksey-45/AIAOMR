@@ -5,9 +5,16 @@
 > [20261214_architecture_algorithm_plan.md](../plan/20261214_architecture_algorithm_plan.md) 附录 T。
 > 本文只定边界、数据流与坐标/证据归属，不改算法/阈值/JSON；实现细节以各层 spec 为准。
 > 强制检查：`tools/check_layers.py`（ctest health）；一律严格模式、无 legacy 放行（见 §4）。
+> 2026-12-21：P0 提取 `assemble` 层（canonical 模型与拼装归 assemble，writers 缩为 GP5 writer），
+> 见 [20261221_assemble_layer_extraction.md](../plan/20261221_assemble_layer_extraction.md)。
 
 ## 1. 总则
 
+- **层与依赖（六层单向）**：`recognition → purify → skeleton → measure → assemble → writers`
+  （`common` 为共享值类型/工具，`cli` 只编排）。`assemble` 拥有 canonical 乐谱模型
+  （`ScoreDocument`/`LayoutResult`）与拼装，允许依赖 `common`/`skeleton`/`measure`，不得 include
+  `writers`；`writers` 是目标格式写出器（当前 GP5），只依赖 `common`/`assemble`，不再直接
+  include `skeleton`/`measure`。`cli` 允许集合包含上述各层。
 - **二级模块 = 有独立职责/状态/决策的子域**，按目录归属（`src/<layer>/<module>/`）；归属与名称见各表。
   新增目录 = 新增模块：先改本文件 + 检查器白名单，再写代码；不得用“临时 helper 目录”绕过。
 - **只允许单向依赖**：模块间是 DAG；叶子不互相 include；下层不反向依赖上层。共享低层 helper 放
@@ -83,21 +90,56 @@
 
 见 §3 的详细表与白名单。
 
-### 2.6 writers（装配 / GP5 编码）
+### 2.6 assemble（canonical 乐谱模型 / 拼装）
+
+`assemble` 是终点前的模型层：canonical 乐谱模型 `ScoreDocument`/`LayoutResult` 与拼装归本层；
+只消费 `skeleton`/`measure` 的 public 值类型，不 include `writers`。public 头
+`include/aiaomr/assemble/api.hpp` 声明模型类型（`DurationValue`/`Note`/`Beat`/`Measure`/
+`ScoreHeader`/`WriterMetadata`/`LossyReason`/`MeasureAlignment`/`ScoreDocument`/`LayoutResult` 等）
+与下表入口。
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api` | 写出入口：`write_score` 合并装配/编码两侧 lossy+warnings 与 strict；`write_gp5` 纯编码契约；`assemble_layout`；`from_json` | `write_score`、`write_gp5`、`assemble_layout` | skeleton + measures + symbols + metadata → `LayoutResult`/`ScoreDocument`/GP5 | score_doc、gp5、dump、values | 读页面图、识别判定、写层外文件 | `src/writers/api.cpp` |
-| `score_doc` | `ScoreDocument` 装配：节奏/时值/对齐/事件/tie/staff 音高/ticks/validate；只消费值对象 | `assemble_layout`、`build_rhythm`、`validate`（内部） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + metadata → `LayoutResult` | values、measure/skeleton public 类型 | 读像素、GP5 字节、检测/阈值 | `src/writers/score_doc/*` |
-| `gp5` | native GP5 子集编码器/文本编码；不判定 | `encode_gp5`、`encode_text`（内部） | `ScoreDocument` → 字节/文件 | values | 装配/对齐/lossy 判定 | `src/writers/gp5/*` |
-| `dump` | JSON/alignment 导出，只读 sink（无独立 `evidence/` 目录） | `dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON | values | 判定/改结果 | `src/writers/dump.cpp` |
+| `layout` | canonical 模型与拼装：`assemble_layout`（全局信息/多小节展开/拍号/调号/反复/结尾）、rhythm（时值/对齐/事件/tie）、staff_pitch（谱面音高→弦/品）、ticks、`validate_score`（模型不变量与当前全部写出前校验）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、目标格式表示范围限制（P1 拆出后归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`validate.*`） |
+| `evidence` | 模型 JSON/alignment 导出，只读 sink：`to_json(ScoreDocument)`、`from_json`、`dump`、`dump_alignment` | `to_json`、`from_json`、`dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON/文件 | 自身（只读 sink）；模型值类型 | 判定/改结果；不 include 生产者内部头 | `src/assemble/evidence/dump.cpp` |
 
-### 2.7 cli（编排 / 审阅发布）
+- **校验/格式归属（P0）**：模型不变量（小节 index 连续、`source_index` 单调、beat/note 结构、
+  tie 前驱链、同拍同弦唯一、时值合计、空小节/空拍/不完整拍、调号/拍号/时值枚举合法）与
+  **当前全部写出前校验**（含 `string_count 4..7`、`tuning`、`fret_count`、`clef_transpose`、
+  `tempo`、`repeat_*` 等 GP5 可表示范围约束）都在 `src/assemble/layout/validate.cpp` 的
+  `validate_score`（返回 `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`）；
+  `write_gp5` 调用它并保持错误/输出顺序不变。把 GP5 可表示范围的约束拆到 `writers/gp5` 是
+  **后续 P1 计划**，P0 不拆。
+- **dump/JSON（P0 不变）**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读
+  sink）；`--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；P0 不改
+  `ScoreDocument` JSON schema（`schema_version=1`、`layer:"writers"` 暂不改）。
+- **P3 计划（尚未完成）**：每小节谱号、反复导航列表、slur 语义区分（hammer-on/pull-off/generic）
+  仍是模型缺口，列在计划 P3；当前模型没有 `Measure.clef`、导航列表或 slur 语义枚举。
+
+### 2.7 writers（GP5 writer）
+
+`writers` 只做目标格式写出（当前 GP5）：不负责拼装/对齐/时值推导/模型校验；public 头
+`include/aiaomr/writers/api.hpp` 保留 `WriteOptions`、`WriteResult`、`ScoreWriteResult`、
+`write_gp5` 与两个 `write_score` 重载，并 `#include "aiaomr/assemble/api.hpp"`（模型类型来自
+assemble）。
+
+| 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
+|---|---|---|---|---|---|---|
+| `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/校验两侧 lossy+warnings 与 strict；`write_gp5` 纯编码契约（写出前调 `assemble::validate_score`）；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp` |
+| `gp5` | native GP5 子集编码器/文本编码；不判定。**后续 P1 计划**：承接 GP5 可表示范围校验（当前 P0 仍在 `assemble::validate_score`） | `encode_gp5`、`encode_text`（内部） | `ScoreDocument`（assemble 模型）→ 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/lossy 判定、模型校验（P0） | `src/writers/gp5/*` |
+
+- 旧的 `score_doc`（装配）与 `dump`（模型 JSON/alignment）已迁至 `src/assemble/layout/` 与
+  `src/assemble/evidence/dump.cpp`；writers 不再直接 include `skeleton`/`measure`（经
+  `aiaomr/assemble/api.hpp` 传递）；`aiaomr_writers` 不再直接 PUBLIC 链接 skeleton/measure。
+- 校验归属（P0）：模型不变量 + 当前全部 GP5 可表示范围校验在 `assemble::validate_score`；
+  后续 P1 计划才把 GP5 范围约束拆到 `writers/gp5`；P0 是机械搬运，GP5 字节/行为不变。
+
+### 2.8 cli（编排 / 审阅发布）
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `core` | 参数/配置合并、事件信封、IO、路径安全、计时 | `RunOptions`、事件/路径/IO 工具（`core/*`） | argv/TOML → options/events | common | 业务判定、读像素、编码 | `src/cli/core/**` |
-| `pipeline` | `run`/`write` 编排：投影输入 → 调五层 public API → dump/review → 汇总事件；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
+| `pipeline` | `run`/`write` 编排：投影输入 → 调六层 public API → dump/review → 汇总事件；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
 | `review` | 审核图/annotations 的批量组装、重排与索引（渲染交 common::write_review） | `review_page*`、`review_items`、`review_index` | 值对象 + skeleton 坐标 helper → `ReviewDoc`/PNG | core、common、各层 public 值 | 独立重判/另算页面 x（用 skeleton 单源） | `src/cli/review/**` |
 | `main` | 子命令入口（run/write/--version） | `main` | argv → exit code | core、pipeline | 业务 | `src/cli/main.cpp` |
 
@@ -163,15 +205,15 @@ include 白名单（check_layers 强制；DAG）：
 
 | 帧 | 原点 | 谁产生/持有 | 谁消费与换算 |
 |---|---|---|---|
-| page | 净化后整页 `image` 左上角 | skeleton：`MeasureCrop.box`（= `crop.image` 左上角的页面坐标）、`MeasureRow.box`；`tab_box` 仅 review | writers/review 用 `crop.box.x/y + 局部坐标`；**measure 不读页面坐标** |
+| page | 净化后整页 `image` 左上角 | skeleton：`MeasureCrop.box`（= `crop.image` 左上角的页面坐标）、`MeasureRow.box`；`tab_box` 仅 review | assemble/review 用 `crop.box.x/y + 局部坐标`；**measure 不读页面坐标** |
 | crop.image | `MeasureInput.image` 左上角 | skeleton 裁片；measure 的 rests、多行合并后的 staff 符号、audit mask/metrics 都在此帧 | page = `crop.box + local`；audit 把各子帧偏移一次性换到本帧；review 只加 `crop.box`，不再加 `staff_local_box` |
 | row | 行裁片（`row.image` 或按 `row.local_box` 从 `crop.image` 现裁）左上角 | skeleton：`rows[].lines` 相对行图；`row.local_box` 相对 `crop.image` | 逐行读取器；多行合并按 `row.local_box.x/y` 平移回 crop.image；`keep=false` 不依赖 `row.image` |
 | staff_local | `staff_image` 或 `staff_local_box` 裁片（缺则 `crop.image`）左上角 | 单 staff 行符号（`StaffSymbols`）在此帧 | `skeleton::staff_frame_offset/staff_page_x` 重建页面 x；多行（>1 可读 staff 行）合并后已回 crop.image（offset=0）；`shift_symbols_to_crop` 只用于 rests 对齐，不外泄 |
-| TAB | `tab_image` 或 `tab_local_box` 裁片（缺则 `crop.image`）左上角 | TAB evidence `box`、TAB 读取图；`TabColumn.x_ratio` 以该读取图宽归一（0..1） | `skeleton::tab_page_frame/tab_page_x` 重建页面 x（writers/review）；**measure 不用页面宽/页高** |
+| TAB | `tab_image` 或 `tab_local_box` 裁片（缺则 `crop.image`）左上角 | TAB evidence `box`、TAB 读取图；`TabColumn.x_ratio` 以该读取图宽归一（0..1） | `skeleton::tab_page_frame/tab_page_x` 重建页面 x（assemble/review）；**measure 不用页面宽/页高** |
 
 - 单位：框/坐标 px；staff 几何阈值 `deg` = 五线谱相邻线间距 px；TAB 几何阈值 `tab_spacing`
   （= 相邻 TAB 弦线中位间距 px，`tab_spacing` 仅 `tab`/`shared` 计算）；角度 degree；`x_ratio` 0..1；
-  tick/时值只在 writers。新增阈值必须注明单位并进 options/默认值。
+  tick/时值只在 assemble。新增阈值必须注明单位并进 options/默认值。
 
 ### 3.5 证据/决策归属与只读约束
 
@@ -189,9 +231,9 @@ include 白名单（check_layers 强制；DAG）：
 
 - **TAB 读取不产 Beat/时值/小节自洽**：`read_measure` 只输出 `TabColumn`/`TabNote`（弦号/品位/
   tied/mute/slide）与 `Evidence`；`MeasureData.time_*` 只是 skeleton 拍号透传。时值/Beat/
-  TAB↔staff 对齐由 writers 的 `assemble_layout` 从 `StaffSymbols`/`RestData` 推导；休止读取和
+  TAB↔staff 对齐由 assemble 的 `assemble_layout` 从 `StaffSymbols`/`RestData` 推导；休止读取和
   TAB 读取是两路独立结果（`RestData` 单独产出，只在 `read_rests` 内消费 TAB 做 `tab_clear`）。
-- 不判时值/Beat/小节自洽、不做 TAB↔staff 对齐、不展开多小节休止、不写 `ScoreDocument`/GP5（writers）。
+- 不判时值/Beat/小节自洽、不做 TAB↔staff 对齐、不展开多小节休止、不写 `ScoreDocument`/GP5（assemble/writers）。
 - 不读整页图、不重算页面/系统/小节布局、不切小节、不读 header/printed；这些归 skeleton。
 - 不在检测中改阈值/加样本特判；阈值只来自 options/默认值（config 只读参数，不决定判定）。
 - 不补音/不猜：判不准走 `Abstain{reason}`/原因码 evidence/`Warning`；`Error` 只表示失败。
@@ -237,8 +279,9 @@ include 白名单（check_layers 强制；DAG）：
    共享核心实现 TU 由 `MEASURE_SHARED_SOURCES` 映射 shared；无 legacy allowlist、无豁免放行。
 2. **evidence/audit 只读方向（全层）**：`src/<layer>/evidence/` 与 `src/measure/audit/` 是只读 sink；
    允许入边 = 自身 + 同层 `api/`/`api.cpp` 入口（measure 的 `audit` 另允许 `evidence/`）；
-   其它同层模块 include 即失败。覆盖 recognition/purify/measure 的 evidence；writers 无独立 evidence
-   目录（dump 在根），skeleton 无 evidence 目录，暂不纳入。
+   其它同层模块 include 即失败。覆盖 recognition/purify/measure/assemble 的 evidence（assemble 的
+   模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`）；skeleton/writers 无独立 evidence
+   目录，暂不纳入。
 3. **单一严格模式**：默认与 `--strict-submodules`（兼容保留的 no-op 旗标）行为一致——任一越界/只读
    违规 exit 1，`ctest health`/`health_layers` 用默认模式。`MEASURE_SUBMODULE_LEGACY_ALLOWLIST`、
    legacy/stale 放行分支已删除；**不得重新引入绕过**。当前树 measure 内部 include 边 **141 条**，

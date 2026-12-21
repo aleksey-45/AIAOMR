@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
@@ -14,6 +15,7 @@
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
+namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -22,8 +24,8 @@ using aiaomr::test_support::read_bytes;
 
 namespace {
 
-writers::ScoreDocument minimal_document() {
-    writers::ScoreDocument document;
+assemble::ScoreDocument minimal_document() {
+    assemble::ScoreDocument document;
     document.header.title = "Test";
     document.header.artist = "AIAOMR";
     document.header.tabber = "aiaomr";
@@ -33,22 +35,22 @@ writers::ScoreDocument minimal_document() {
     document.header.clef_transpose = -12;
     document.header.tempo = 120;
 
-    writers::Measure first;
+    assemble::Measure first;
     first.index = 1;
     first.time_beats = 4;
     first.time_beat_type = 4;
-    writers::Beat note;
-    note.duration = writers::DurationValue::kQuarter;
-    note.notes.push_back(writers::Note{1, 3, writers::NoteKind::kNormal, false, {}});
+    assemble::Beat note;
+    note.duration = assemble::DurationValue::kQuarter;
+    note.notes.push_back(assemble::Note{1, 3, assemble::NoteKind::kNormal, false, {}});
     first.beats.push_back(note);
 
-    writers::Measure second;
+    assemble::Measure second;
     second.index = 2;
     second.time_beats = 4;
     second.time_beat_type = 4;
-    writers::Beat rest;
-    rest.duration = writers::DurationValue::kWhole;
-    rest.kind = writers::BeatKind::kRest;
+    assemble::Beat rest;
+    rest.duration = assemble::DurationValue::kWhole;
+    rest.kind = assemble::BeatKind::kRest;
     second.beats.push_back(rest);
 
     document.measures = {first, second};
@@ -56,8 +58,8 @@ writers::ScoreDocument minimal_document() {
 }
 
 // 覆盖子集里每个分支：附点、十六分、ghost、dead、tie、滑音、5 弦、换拍号、换调号、反复。
-writers::ScoreDocument features_document() {
-    writers::ScoreDocument document;
+assemble::ScoreDocument features_document() {
+    assemble::ScoreDocument document;
     document.header.title = "TestScore";
     document.header.artist = "AIAOMR";
     document.header.string_count = 5;
@@ -66,70 +68,73 @@ writers::ScoreDocument features_document() {
     document.header.clef_transpose = -12;
     document.header.tempo = 96;
 
-    writers::Measure first;
+    assemble::Measure first;
     first.index = 1;
     first.repeat_open = true;
-    writers::Beat dotted;
-    dotted.duration = writers::DurationValue::kEighth;
+    assemble::Beat dotted;
+    dotted.duration = assemble::DurationValue::kEighth;
     dotted.dotted = true;
-    dotted.notes.push_back(writers::Note{1, 3, writers::NoteKind::kNormal, false, {}});
-    writers::Beat sixteenth;
-    sixteenth.duration = writers::DurationValue::kSixteenth;
-    writers::Note slide{2, 5, writers::NoteKind::kNormal, false,
-                        {writers::SlideKind::kOutUpwards, writers::SlideKind::kIntoFromBelow}};
+    dotted.notes.push_back(assemble::Note{1, 3, assemble::NoteKind::kNormal, false, {}});
+    assemble::Beat sixteenth;
+    sixteenth.duration = assemble::DurationValue::kSixteenth;
+    assemble::Note slide{2,
+                         5,
+                         assemble::NoteKind::kNormal,
+                         false,
+                         {assemble::SlideKind::kOutUpwards, assemble::SlideKind::kIntoFromBelow}};
     sixteenth.notes.push_back(slide);
-    writers::Beat ghost;
-    ghost.duration = writers::DurationValue::kQuarter;
-    ghost.notes.push_back(writers::Note{3, 7, writers::NoteKind::kNormal, true, {}});
-    ghost.notes.push_back(writers::Note{4, 9, writers::NoteKind::kNormal, false, {}});
-    writers::Beat half_rest;
-    half_rest.duration = writers::DurationValue::kHalf;
-    half_rest.kind = writers::BeatKind::kRest;
+    assemble::Beat ghost;
+    ghost.duration = assemble::DurationValue::kQuarter;
+    ghost.notes.push_back(assemble::Note{3, 7, assemble::NoteKind::kNormal, true, {}});
+    ghost.notes.push_back(assemble::Note{4, 9, assemble::NoteKind::kNormal, false, {}});
+    assemble::Beat half_rest;
+    half_rest.duration = assemble::DurationValue::kHalf;
+    half_rest.kind = assemble::BeatKind::kRest;
     first.beats = {dotted, sixteenth, ghost, half_rest};
 
-    writers::Measure second;
+    assemble::Measure second;
     second.index = 2;
-    writers::Beat attack;
-    attack.duration = writers::DurationValue::kQuarter;
-    attack.notes.push_back(writers::Note{3, 9, writers::NoteKind::kNormal, false, {}});
-    writers::Beat tied;
-    tied.duration = writers::DurationValue::kQuarter;
-    tied.notes.push_back(writers::Note{3, 9, writers::NoteKind::kTie, false, {}});
-    writers::Beat dead;
-    dead.duration = writers::DurationValue::kQuarter;
-    dead.notes.push_back(writers::Note{4, 0, writers::NoteKind::kDead, false, {}});
-    writers::Beat quarter_rest;
-    quarter_rest.duration = writers::DurationValue::kQuarter;
-    quarter_rest.kind = writers::BeatKind::kRest;
+    assemble::Beat attack;
+    attack.duration = assemble::DurationValue::kQuarter;
+    attack.notes.push_back(assemble::Note{3, 9, assemble::NoteKind::kNormal, false, {}});
+    assemble::Beat tied;
+    tied.duration = assemble::DurationValue::kQuarter;
+    tied.notes.push_back(assemble::Note{3, 9, assemble::NoteKind::kTie, false, {}});
+    assemble::Beat dead;
+    dead.duration = assemble::DurationValue::kQuarter;
+    dead.notes.push_back(assemble::Note{4, 0, assemble::NoteKind::kDead, false, {}});
+    assemble::Beat quarter_rest;
+    quarter_rest.duration = assemble::DurationValue::kQuarter;
+    quarter_rest.kind = assemble::BeatKind::kRest;
     second.beats = {attack, tied, dead, quarter_rest};
 
-    writers::Measure third;
+    assemble::Measure third;
     third.index = 3;
     third.time_beats = 3;
     third.key_fifths = -2;   // Bb major
     third.repeat_close = 2;
     third.repeat_alternative = 1;
-    writers::Beat half;
-    half.duration = writers::DurationValue::kHalf;
-    half.notes.push_back(writers::Note{5, 12, writers::NoteKind::kNormal, false, {}});
-    writers::Beat rest3;
-    rest3.duration = writers::DurationValue::kQuarter;
-    rest3.kind = writers::BeatKind::kRest;
+    assemble::Beat half;
+    half.duration = assemble::DurationValue::kHalf;
+    half.notes.push_back(assemble::Note{5, 12, assemble::NoteKind::kNormal, false, {}});
+    assemble::Beat rest3;
+    rest3.duration = assemble::DurationValue::kQuarter;
+    rest3.kind = assemble::BeatKind::kRest;
     third.beats = {half, rest3};
 
-    writers::Measure fourth;
+    assemble::Measure fourth;
     fourth.index = 4;
     fourth.time_beats = 6;
     fourth.time_beat_type = 8;
     fourth.key_fifths = -2;
-    writers::Beat dotted_quarter;
-    dotted_quarter.duration = writers::DurationValue::kQuarter;
+    assemble::Beat dotted_quarter;
+    dotted_quarter.duration = assemble::DurationValue::kQuarter;
     dotted_quarter.dotted = true;
-    dotted_quarter.notes.push_back(writers::Note{1, 0, writers::NoteKind::kNormal, false, {}});
-    writers::Beat dotted_rest;
-    dotted_rest.duration = writers::DurationValue::kQuarter;
+    dotted_quarter.notes.push_back(assemble::Note{1, 0, assemble::NoteKind::kNormal, false, {}});
+    assemble::Beat dotted_rest;
+    dotted_rest.duration = assemble::DurationValue::kQuarter;
     dotted_rest.dotted = true;
-    dotted_rest.kind = writers::BeatKind::kRest;
+    dotted_rest.kind = assemble::BeatKind::kRest;
     fourth.beats = {dotted_quarter, dotted_rest};
 
     document.measures = {first, second, third, fourth};
@@ -143,7 +148,7 @@ fs::path output_path(const std::string& name) {
 }  // namespace
 
 TEST_CASE("writers: 最小两小节谱写出 GP5，带 GP5 文件头", "[writers][gp5]") {
-    const writers::ScoreDocument document = minimal_document();
+    const assemble::ScoreDocument document = minimal_document();
     const fs::path path = output_path("writers_minimal.gp5");
     const auto result = writers::write_gp5(document, path);
     REQUIRE(result.ok());
@@ -171,7 +176,7 @@ TEST_CASE("writers: 编码层拒绝超长标题/beat text 且不落盘", "[write
     fs::remove(path, ignored);
 
     SECTION("标题 256 字节") {
-        writers::ScoreDocument document = minimal_document();
+        assemble::ScoreDocument document = minimal_document();
         document.header.title = std::string(256, 'x');
         const auto result = writers::write_gp5(document, path);
         REQUIRE_FALSE(result.ok());
@@ -180,7 +185,7 @@ TEST_CASE("writers: 编码层拒绝超长标题/beat text 且不落盘", "[write
         CHECK_FALSE(fs::exists(path));
     }
     SECTION("beat text 256 字节") {
-        writers::ScoreDocument document = minimal_document();
+        assemble::ScoreDocument document = minimal_document();
         document.measures[0].beats[0].text = std::string(256, 'x');
         const auto result = writers::write_gp5(document, path);
         REQUIRE_FALSE(result.ok());
@@ -189,7 +194,7 @@ TEST_CASE("writers: 编码层拒绝超长标题/beat text 且不落盘", "[write
         CHECK_FALSE(fs::exists(path));
     }
     SECTION("255 字节上限本身允许写出") {
-        writers::ScoreDocument document = minimal_document();
+        assemble::ScoreDocument document = minimal_document();
         document.header.title = std::string(255, 'x');
         document.measures[0].beats[0].text = std::string(255, 'y');
         const auto result = writers::write_gp5(document, path);
@@ -201,7 +206,7 @@ TEST_CASE("writers: 编码层拒绝超长标题/beat text 且不落盘", "[write
 }
 
 TEST_CASE("writers: 子集特性覆盖", "[writers][gp5]") {
-    const writers::ScoreDocument document = features_document();
+    const assemble::ScoreDocument document = features_document();
     const fs::path path = output_path("writers_features.gp5");
     const auto result = writers::write_gp5(document, path);
     REQUIRE(result.ok());
@@ -218,7 +223,7 @@ TEST_CASE("writers: 子集特性覆盖", "[writers][gp5]") {
 
 #ifdef _WIN32
 TEST_CASE("writers: cp936 中文标题按 GBK 写出", "[writers][gp5][encoding]") {
-    writers::ScoreDocument document = minimal_document();
+    assemble::ScoreDocument document = minimal_document();
     document.header.title = "测试谱";
     const fs::path path = output_path("writers_cp936.gp5");
     const auto result = writers::write_gp5(document, path);
@@ -234,8 +239,8 @@ TEST_CASE("writers: cp936 中文标题按 GBK 写出", "[writers][gp5][encoding]
 #endif
 
 TEST_CASE("writers: score_doc JSON 往返后写出字节一致", "[writers][json]") {
-    const writers::ScoreDocument document = features_document();
-    const auto parsed = writers::from_json(writers::to_json(document));
+    const assemble::ScoreDocument document = features_document();
+    const auto parsed = assemble::from_json(assemble::to_json(document));
     REQUIRE(parsed.ok());
     const fs::path first = output_path("writers_roundtrip_a.gp5");
     const fs::path second = output_path("writers_roundtrip_b.gp5");
@@ -249,9 +254,9 @@ TEST_CASE("writers: score_doc JSON 往返后写出字节一致", "[writers][json
 }
 
 TEST_CASE("writers: score_doc JSON 往返保留 slur", "[writers][json][slur]") {
-    writers::ScoreDocument document = minimal_document();
+    assemble::ScoreDocument document = minimal_document();
     document.measures[0].beats[0].notes[0].slur = true;
-    const auto parsed = writers::from_json(writers::to_json(document));
+    const auto parsed = assemble::from_json(assemble::to_json(document));
     REQUIRE(parsed.ok());
     REQUIRE(parsed.value().measures.size() == document.measures.size());
     CHECK(parsed.value().measures[0].beats[0].notes[0].slur);
@@ -259,29 +264,29 @@ TEST_CASE("writers: score_doc JSON 往返保留 slur", "[writers][json][slur]") 
 
 TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writers][json][error]") {
     SECTION("未知时值") {
-        common::Json json = writers::to_json(minimal_document());
+        common::Json json = assemble::to_json(minimal_document());
         json["measures"][0]["beats"][0]["duration"] = "triplet";
-        const auto parsed = writers::from_json(json);
+        const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
         CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
     }
     SECTION("缺 header") {
-        common::Json json = writers::to_json(minimal_document());
+        common::Json json = assemble::to_json(minimal_document());
         json.erase("header");
-        const auto parsed = writers::from_json(json);
+        const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
     }
     SECTION("schema_version 不是 1") {
-        common::Json json = writers::to_json(minimal_document());
+        common::Json json = assemble::to_json(minimal_document());
         json["schema_version"] = 2;
-        const auto parsed = writers::from_json(json);
+        const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
     }
 }
 
 TEST_CASE("writers: 空小节允许写出并给 warning", "[writers][gp5]") {
-    writers::ScoreDocument document = minimal_document();
-    writers::Measure empty;
+    assemble::ScoreDocument document = minimal_document();
+    assemble::Measure empty;
     empty.index = 3;
     empty.time_beats = 4;
     empty.time_beat_type = 4;
@@ -308,14 +313,14 @@ TEST_CASE("writers: 空小节允许写出并给 warning", "[writers][gp5]") {
 }
 
 TEST_CASE("writers: 失败 beat 写空占位 + text 标记并计数", "[writers][gp5]") {
-    writers::ScoreDocument document = features_document();
-    writers::Measure measure;
+    assemble::ScoreDocument document = features_document();
+    assemble::Measure measure;
     measure.index = 5;
     measure.time_beats = 4;
     measure.time_beat_type = 4;
-    writers::Beat unknown;
-    unknown.duration = writers::DurationValue::kQuarter;
-    unknown.kind = writers::BeatKind::kEmpty;
+    assemble::Beat unknown;
+    unknown.duration = assemble::DurationValue::kQuarter;
+    unknown.kind = assemble::BeatKind::kEmpty;
     unknown.text = "UNREADABLE: glyph";
     measure.beats.push_back(unknown);
     document.measures.push_back(measure);

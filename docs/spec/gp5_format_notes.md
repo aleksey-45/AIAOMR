@@ -1,13 +1,14 @@
 # GP5 子集写出格式笔记
 
-> 状态：Draft（2026-11-27）。范围：`writers` 层只用纯 C++ 写出的 GP5 字节布局。
+> 状态：Draft（2026-11-27；2026-12-21 assemble 提取后归属校正）。范围：`writers`（GP5 writer）层
+> 只用纯 C++ 写出的 GP5 字节布局；canonical 模型与拼装在 `assemble` 层。
 > 目的：替代 PyGuitarPro sidecar；PyGuitarPro 只作开发期 oracle，不进产品运行链。
 
 ## 1. 来源与边界
 
 - 格式事实来自公开的 GP5 逆向资料与对 PyGuitarPro 0.11 输出文件的**黑盒字节观察**
   （同一份 `ScoreDocument` 先由 PyGuitarPro 写出，再逐字节比对），**没有复制其源码**。
-- 本文只覆盖 `writers::ScoreDocument` 需要的子集；不含多轨、多声部、和弦图、歌词、
+- 本文只覆盖 `assemble::ScoreDocument`（供 writers 的 GP5 writer 消费）需要的子集；不含多轨、多声部、和弦图、歌词、
   鼓谱、RSE 细节、效果器链、页面文本自定义。
 - 写入策略：**先写 `<out>.gp5.tmp`，再原子改名**；任何校验失败不产出文件。
 
@@ -106,9 +107,10 @@
 ## 7. 已知坑（来自 PyGuitarPro 0.11 实测，写实现时必须避开）
 
 1. `Note.type` 默认是 `rest(0)`；普通音必须显式写 1，否则文件在别的 reader 里可能被当成休止。
-2. tie 的 fret 在文件里写 0，读回时按同弦前一个音解析。写层校验要求 tie 必须接**紧邻前一拍**的
-   同弦同品非 dead 音（休止/空拍清链；跨小节允许），不满足即 `E_WRITE`；装配侧对不满足的 tie
-   降为普通音并记 `tie_dropped`（lossy，`--strict` 拒绝）。
+2. tie 的 fret 在文件里写 0，读回时按同弦前一个音解析。模型校验（`assemble::validate_score`，
+   `write_gp5` 写出前调用）要求 tie 必须接**紧邻前一拍**的同弦同品非 dead 音（休止/空拍清链；
+   跨小节允许），不满足即 `E_WRITE`；拼装时对不满足的 tie 降为普通音并记 `tie_dropped`
+   （lossy，`--strict` 拒绝）。
 3. 调号不能用 `hasattr` 猜（`F# minor` 与 `F minor` 都能命中），要用 `(fifths, major)`
    的拼写表；30 个组合在 0.11 里都存在。
 4. `clefTransposeSecondary` 缺省时 PyGuitarPro 会按最低弦音高算成 12，不是 0；保持一致才能字节对齐。
@@ -181,18 +183,18 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 
 ## 11. 数据保真：lossy / strict 契约
 
-产品路径 `aiaomr run --until write` = `writers::write_score`（`assemble_layout` -> 合并装配
-lossy -> native GP5 encode），写出 `<out>/<song>.gp5`。装配填布局 + beats：**时值/休止优先来自
-staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），
+产品路径 `aiaomr run --until write` = `writers::write_score`（`assemble::assemble_layout` -> 合并
+装配 lossy -> native GP5 encode），写出 `<out>/<song>.gp5`。assemble 填布局 + beats：**时值/休止优先来自
+staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestData` 休止；`src/assemble/layout/rhythm`），
 **音高优先来自 TAB**，TAB 列按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
 `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值
 写出并记 warning。
 
 附点计数以 measure 的 `notehead.dot_count`/`rest.dot_count` 为唯一来源（measure 在关联时按
-“点宽高 ≥ 0.25×符头 box”过滤梁边/噪声碎片）；writers 不再用 0.25/0.7deg 几何二次重算。
+“点宽高 ≥ 0.25×符头 box”过滤梁边/噪声碎片）；assemble 不再用 0.25/0.7deg 几何二次重算。
 
 有效拍号由统一 helper 解析（`MeasureData.time` 优先 → skeleton meta 拍号 → 4/4 defaulted），
-`assemble` 与 `rhythm` 共用同一结果；writers 不再读取 `crop.time_beats/time_beat_type`，
+`assemble_layout` 与 `rhythm` 共用同一结果；拼装不再读取 `crop.time_beats/time_beat_type`，
 默认 4/4 只作为显式声明后的 fallback。
 
 **只有一侧有证据也写出音符**（2026-12-05 起的装配策略）：
@@ -206,7 +208,7 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
 
 判不出音高、也没有 TAB 数字的拍保留 `kEmpty` 并进 lossy。
 
-- `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
+- `assemble::assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
   GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
   `barline_unmatched`、`navigation_dropped`、`ending_pass_invalid`、
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
@@ -220,31 +222,37 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
   `column_over_rest`（TAB 数字落在休止上→丢弃）、
   `multi_rest_beat_unsupported`。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
-- 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：
+- `assemble::validate_score`（`src/assemble/layout/validate.cpp`，`write_gp5` 写出前调用）的
+  “可写出但不完整”经 `write_gp5` 统一进 `WriteResult.lossy_reasons`：
   `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`、`duration_gap`、`duration_overflow`
-  （按 code 聚合计数）。`validate` 的结构/语义错误（tie 找不到紧邻前拍同弦同品音、rest/empty 带
-  音符、同拍同弦重复、时值/弦号/品位/小节顺序非法等）返回 `E_WRITE`，不落盘。
+  （按 code 聚合计数）。`validate_score` 的结构/语义错误（tie 找不到紧邻前拍同弦同品音、rest/empty 带
+  音符、同拍同弦重复、时值/弦号/品位/小节顺序非法等）使 `write_gp5` 返回 `E_WRITE`，不落盘。
+  P1 计划把 `string_count 4..7`、调弦、`fret_count`、`clef_transpose`、`tempo`、`repeat_*` 等
+  GP5 可表示范围约束拆到 `writers/gp5`；**P0 仍全部在 `validate_score`**（行为不变）。
 - `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` 与 `run.finished` 的 `lossy_reasons`
   同为 `[{code,message}]` 数组（空数组也输出），human 摘要暴露 `lossy` 与 `lossy_reasons`，
   stderr 逐条打印 `lossy: <code>: <message>`。
-- 入口边界（A5）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={})`
-  是产品唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）；它把装配的
-  `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（装配在前、写层校验在后），
-  `lossy` 由合并后的列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有
+- 入口边界（A5）：`writers::write_score(skeleton, measures, metadata, out, options, staff_symbols={})`
+  是产品唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）；它调用
+  `assemble::assemble_layout` 后再做 GP5 编码，并把装配的
+  `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（`assemble_layout` 在前、`validate_score`
+  在后），`lossy` 由合并后的列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有
   `LayoutResult` 的调用方用 `write_score(layout, out, options)` 复用同一合并/strict 逻辑。
   `write_gp5(ScoreDocument, out, options)` 保留旧签名，契约收窄为“只校验/编码已装配文档”
-  （只报 `empty_measure` 等写层 lossy，不感知装配 lossy），供 `write` 子命令与编码器测试使用。
+  （经 `assemble::validate_score`；只报 `empty_measure` 等模型校验可写出 lossy，不感知装配 lossy），
+  供 `write` 子命令与编码器测试使用。
   CLI `write_stage` 只把 `--strict` 映射为 `WriteOptions.strict` 并上报结果，不再自行合并。
   `staff_symbols` 省略或传空向量安全：没有 staff 节奏证据时按 TAB 列默认四分或空小节处理
   （逐条 lossy，不越界、不猜休止）；有 staff 证据时行为不变。
-- tick 数学单源：`src/writers/score_doc/ticks.hpp`（quarterTime=960、全音符=3840）。
-  写层 `validate` 与 `rhythm` 的时值/小节 tick 共用 `duration_ticks`/`measure_ticks`；
-  无法用整数 tick 表达的拍号在写层报错、在 rhythm 退回 4/4 默认。页面 x 换算仍由
-  `score_doc` 内部 helper 负责，与 review 的共用留待 A4，本阶段未改数值。
-- CMake 契约：`aiaomr_writers` 以 `PUBLIC aiaomr_common aiaomr_measure aiaomr_skeleton`
-  声明其 public 头直接包含的三层 public API 依赖。
-- `WriteOptions.strict=true`（CLI `--strict`）时：装配有损 -> 写出前 `E_WRITE`；写层有损 ->
-  `E_WRITE`；两者都不落盘，CLI 退出码 2（`fail` 对 `kWriteFailed` 返回 `kExitCodeWriteOrTool`）。
+- tick 数学单源：`src/assemble/layout/ticks.hpp`（quarterTime=960、全音符=3840）。
+  `validate_score` 与 `rhythm` 的时值/小节 tick 共用 `duration_ticks`/`measure_ticks`；
+  无法用整数 tick 表达的拍号在 `validate_score` 报错、在 rhythm 退回 4/4 默认。页面 x 换算仍由
+  `assemble/layout` 内部 helper 负责，与 review 的共用留待 A4，本阶段未改数值。
+- CMake 契约（2026-12-21 P0 提取 assemble 后）：`aiaomr_assemble` 以
+  `PUBLIC aiaomr_common aiaomr_measure aiaomr_skeleton` 声明依赖；`aiaomr_writers` 只依赖
+  `aiaomr_assemble`（+ common），不再直接链接/包含 skeleton/measure。
+- `WriteOptions.strict=true`（CLI `--strict`）时：`assemble_layout` 有损 -> 写出前 `E_WRITE`；
+  `validate_score` 检出的有损 -> `E_WRITE`；两者都不落盘，CLI 退出码 2（`fail` 对 `kWriteFailed` 返回 `kExitCodeWriteOrTool`）。
 - 缺省表现信息（缺 tempo 按 120、缺调弦按标准贝斯调弦）只记 warning/不计 lossy：
   它们不丢记谱内容，只影响回放默认值。
 - 顺序校验：`skeleton.measures` 的 `crop.index` 必须严格递增（否则 `E_WRITE`）；

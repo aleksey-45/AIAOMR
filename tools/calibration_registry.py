@@ -14,7 +14,7 @@ C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
   7×RestTypeSpec 84 槽位已删除，whole/half 改小矩形结构常量、模板接受门为 constexpr，
   全部进入本 registry。与 skeleton thresholds 分开计数，
   不改 `check_spec_counts.py` 的 114/8 口径。
-- constexpr：`src/{cli,common,measure,purify,recognition,skeleton,writers}` 非测试、非生成模板
+- constexpr：`src/{cli,common,measure,purify,recognition,skeleton,assemble,writers}` 非测试、非生成模板
   的 `.cpp/.hpp/.h`，加上 `include/aiaomr/*/api.hpp`；非 `//` 注释行匹配
   `constexpr (double|float|int|std::size_t|int64_t|auto[ type]) k*` 的声明行
   （沿用 2026-12-14 算法审计 metrics.md 定义，并扩展到公共 api 头）；`int kX[]{...}`
@@ -85,7 +85,9 @@ MEASURE_STRUCTURE_SPECS = (
     ("RestThresholds", "rest_thresholds", "thresholds"),
     ("MeasureThresholds", "measure_thresholds", "thresholds"),
 )
-SRC_LAYERS = ("cli", "common", "measure", "purify", "recognition", "skeleton", "writers")
+SRC_LAYERS = (
+    "cli", "common", "measure", "purify", "recognition", "skeleton", "assemble", "writers"
+)
 BASELINE_20261214 = {
     "date": "2026-12-14",
     "source": "docs/review/20261214_audit_evidence/metrics.md",
@@ -2116,7 +2118,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         "measure_thresholds": measure["caliber"],
         "constexpr": {
             "scope": (
-                "src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、"
+                "src/{cli,common,measure,purify,recognition,skeleton,assemble,writers} 非 tests、"
                 "非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行"
             ),
             "pattern": CONSTEXPR_RE.pattern,

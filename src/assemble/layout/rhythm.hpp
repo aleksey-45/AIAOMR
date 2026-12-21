@@ -1,7 +1,7 @@
 #pragma once
 
-// writers/score_doc：从 staff 符号（符头/符干/梁/符尾/附点/连音）与休止推导真实时值，
-// 再把 TAB 列按 x 对齐到节奏事件上。只在 writers/score_doc/ 内使用。
+// assemble/layout：从 staff 符号（符头/符干/梁/符尾/附点/连音）与休止推导真实时值，
+// 再把 TAB 列按 x 对齐到节奏事件上。只在 assemble/layout/ 内使用。
 
 #include <map>
 #include <string>
@@ -9,9 +9,9 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 
 struct RhythmBuild {
     // key = 显示格 index；value = 该格的小节内 beats（多小节休止只放整小节休止）。
@@ -31,4 +31,4 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
                          const std::vector<measure::StaffSymbols>& staff_symbols,
                          const ScoreHeader& header);
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

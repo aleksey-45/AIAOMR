@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
@@ -312,7 +313,7 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
 
     // skeleton 不读 BPM/调弦/作者（outline §1.4），metadata 由 CLI 显式提供；
     // 缺项由 assemble 记 warning，不在这里编造。
-    writers::WriterMetadata metadata;
+    assemble::WriterMetadata metadata;
     metadata.title = run.title.empty() ? context.song : run.title;
     metadata.artist = run.artist;
     metadata.tabber = run.tabber;
@@ -353,10 +354,10 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     }
     if (run.dump) {
         const DumpOptions writers_dump{context.dump_root / "writers", false, true};
-        if (auto dumped = writers::dump(staged.value().layout.document, writers_dump); !dumped) {
+        if (auto dumped = assemble::dump(staged.value().layout.document, writers_dump); !dumped) {
             return fail(dumped.error(), run.json);
         }
-        if (auto dumped = writers::dump_alignment(staged.value().layout, writers_dump); !dumped) {
+        if (auto dumped = assemble::dump_alignment(staged.value().layout, writers_dump); !dumped) {
             return fail(dumped.error(), run.json);
         }
     }
@@ -368,7 +369,7 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     for (const std::string& warning : written.warnings) {
         std::cerr << "aiaomr: warning: " << warning << "\n";
     }
-    for (const writers::LossyReason& reason : written.lossy_reasons) {
+    for (const assemble::LossyReason& reason : written.lossy_reasons) {
         std::cerr << "aiaomr: lossy: " << reason.code << ": " << reason.message << "\n";
     }
     if (!run.json) {

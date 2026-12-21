@@ -8,16 +8,16 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 namespace {
 
 // 缺时值证据时的统一默认：四分音符。只用于“有一方存在就必须能写出音符”的兜底，
 // 每次使用都记 lossy，绝不静默。
 constexpr DurationValue kDefaultDuration = DurationValue::kQuarter;
 
-writers::NoteKind note_kind(const measure::TabNote& note, bool tie_in) {
+assemble::NoteKind note_kind(const measure::TabNote& note, bool tie_in) {
     if (note.mute) {
         return NoteKind::kDead;
     }
@@ -27,26 +27,26 @@ writers::NoteKind note_kind(const measure::TabNote& note, bool tie_in) {
     return NoteKind::kNormal;
 }
 
-writers::SlideKind map_slide(measure::SlideKind kind) {
+assemble::SlideKind map_slide(measure::SlideKind kind) {
     switch (kind) {
     case measure::SlideKind::kShiftSlideTo:
-        return writers::SlideKind::kShiftSlideTo;
+        return assemble::SlideKind::kShiftSlideTo;
     case measure::SlideKind::kLegatoSlideTo:
-        return writers::SlideKind::kLegatoSlideTo;
+        return assemble::SlideKind::kLegatoSlideTo;
     case measure::SlideKind::kOutDownwards:
-        return writers::SlideKind::kOutDownwards;
+        return assemble::SlideKind::kOutDownwards;
     case measure::SlideKind::kOutUpwards:
-        return writers::SlideKind::kOutUpwards;
+        return assemble::SlideKind::kOutUpwards;
     case measure::SlideKind::kIntoFromBelow:
-        return writers::SlideKind::kIntoFromBelow;
+        return assemble::SlideKind::kIntoFromBelow;
     case measure::SlideKind::kIntoFromAbove:
-        return writers::SlideKind::kIntoFromAbove;
+        return assemble::SlideKind::kIntoFromAbove;
     }
-    return writers::SlideKind::kShiftSlideTo;
+    return assemble::SlideKind::kShiftSlideTo;
 }
 
-writers::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
-    writers::Note out;
+assemble::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
+    assemble::Note out;
     out.string = note.string;
     out.fret = note.fret;
     out.kind = note_kind(note, tie_in);
@@ -61,7 +61,7 @@ writers::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
 
 // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明连音弧配对/归属有误，
 // 宁可降成普通音并记 lossy，也不写出坏 tie。
-void apply_tab_tie(writers::Note& out, const measure::TabNote& note, CellRhythmState& state) {
+void apply_tab_tie(assemble::Note& out, const measure::TabNote& note, CellRhythmState& state) {
     const auto previous = predecessor_fret(state.previous_notes, note.string);
     if (!note.mute && previous.has_value() && *previous == note.fret) {
         out.kind = NoteKind::kTie;
@@ -178,7 +178,7 @@ void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& be
     const std::vector<uint8_t> tie_targets = tab_tie_targets(event, slots, state.previous_notes);
     for (std::size_t slot = 0; slot < slots.size(); ++slot) {
         const measure::TabNote& note = *slots[slot].note;
-        writers::Note out = to_writer_note(note, false);
+        assemble::Note out = to_writer_note(note, false);
         out.slur = event.slur;
         if (tie_targets[slot] != 0) {
             apply_tab_tie(out, note, state);
@@ -208,7 +208,7 @@ void emit_orphan_beat(int column_index, double x, CellRhythmState& state) {
     item.beat.duration = kDefaultDuration;
     item.beat.kind = BeatKind::kNormal;
     for (const measure::TabNote& note : column.notes) {
-        writers::Note out = to_writer_note(note, false);
+        assemble::Note out = to_writer_note(note, false);
         if (note.tied) {
             apply_tab_tie(out, note, state);
         }
@@ -322,7 +322,7 @@ void apply_pair_slides(CellRhythmState& state) {
             placed_of_event[static_cast<std::size_t>(event_index)] = static_cast<int>(placed_index);
         }
     }
-    const auto pitch_of = [&state](const writers::Note& note) {
+    const auto pitch_of = [&state](const assemble::Note& note) {
         return sounding_pitch(state.pitch_context.tuning, note.string, note.fret);
     };
     for (std::size_t event_index = 0; event_index < state.events.size(); ++event_index) {
@@ -376,7 +376,7 @@ void apply_pair_slides(CellRhythmState& state) {
             if (origin_note_index < 0) {
                 continue;
             }
-            writers::Note& origin_note =
+            assemble::Note& origin_note =
                 state.placed[static_cast<std::size_t>(origin_placed)]
                     .beat.notes[static_cast<std::size_t>(origin_note_index)];
             if (origin_note.kind != NoteKind::kNormal) {
@@ -398,7 +398,7 @@ void apply_pair_slides(CellRhythmState& state) {
                     dest_ok = false;
                     break;
                 }
-                for (const writers::Note& note : between.notes) {
+                for (const assemble::Note& note : between.notes) {
                     if (note.string == origin_note.string) {
                         dest_ok = false;
                         break;
@@ -429,7 +429,7 @@ void apply_pair_slides(CellRhythmState& state) {
             if (dest_note_index < 0) {
                 continue;
             }
-            const writers::Note& dest_note =
+            const assemble::Note& dest_note =
                 dest_beat.notes[static_cast<std::size_t>(dest_note_index)];
             if (dest_note.kind != NoteKind::kNormal) {
                 continue;
@@ -451,12 +451,12 @@ void apply_pair_slides(CellRhythmState& state) {
                 continue;
             }
             // 通过：写起点 mask；legato/shift 都不写 hammer/legato 位（origin.slur=false）。
-            origin_note.slides.push_back(slide.legato ? writers::SlideKind::kLegatoSlideTo
-                                                      : writers::SlideKind::kShiftSlideTo);
+            origin_note.slides.push_back(slide.legato ? assemble::SlideKind::kLegatoSlideTo
+                                                      : assemble::SlideKind::kShiftSlideTo);
             origin_note.slur = false;
             --state.slide_dropped;
         }
     }
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

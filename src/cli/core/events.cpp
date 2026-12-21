@@ -50,9 +50,9 @@ int fail_bad_arguments(const std::string& message, bool json_mode) {
     return kExitCodeBadArguments;
 }
 
-common::Json lossy_reasons_json(const std::vector<writers::LossyReason>& reasons) {
+common::Json lossy_reasons_json(const std::vector<assemble::LossyReason>& reasons) {
     common::Json array = common::Json::array();
-    for (const writers::LossyReason& reason : reasons) {
+    for (const assemble::LossyReason& reason : reasons) {
         array.push_back(common::Json{{"code", reason.code}, {"message", reason.message}});
     }
     return array;

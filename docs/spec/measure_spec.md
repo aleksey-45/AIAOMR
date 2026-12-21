@@ -1,7 +1,7 @@
 # measure 实现规范（measure spec，TAB-only 阶段）
 
 > 状态：TAB-only 已实现（初稿 2026-11-17；2026-12-19 文档校正）。**TAB 读取只输出机械列事实，
-> 不产出时值/Beat/小节自洽；时值/Beat/对齐由 writers 从 staff 符号推导。**
+> 不产出时值/Beat/小节自洽；时值/Beat/对齐由 assemble 从 staff 符号推导。**
 > 上级设计见 [outline.md §1.5](../architecture/outline.md)；本文是编码依据。
 
 ## 0. 范围
@@ -9,7 +9,7 @@
 - 输入：一个小节的显式投影 `skeleton::MeasureInput`（A4；A12-2 起四个 reader 只收它）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
 - 输出：该显示格的 TAB 事实——按 x 从左到右的列，每列是同时发声的音（弦号/品位/连音/闷音）。
   `MeasureData` 不含 Beat/时值字段；`time_beats/time_beat_type` 只透传 skeleton 拍号。
-- 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些归 writers 装配层）。
+- 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些归 assemble 拼装层）。
 - 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由成像域/模板和裁片
   尺度决定；V 不承诺准确率，只保证不崩、有可复核证据。
 
@@ -61,7 +61,7 @@ A2/A12-2 阶段编排（`read_measure_cells(skeleton, inputs, options, staff_sym
 
 A4/A12-2 坐标/投影契约：
 
-- 显式投影：skeleton 公共 `MeasureInput` + `measure_crop_input(crop)` 只复制 measure/writers
+- 显式投影：skeleton 公共 `MeasureInput` + `measure_crop_input(crop)` 只复制 measure/assemble
   契约字段（含 `box`、`time_beats/time_beat_type/time_source`、`multi_rest_count`；不含
   `page/system/printed/header_clipped/tab_box`）。A12-2 起四个单格 reader 已改收
   `MeasureInput`；`MeasureCrop` 只留在 skeleton 公共 API（`SkeletonResult`/dump/review）。
@@ -75,7 +75,7 @@ A4/A12-2 坐标/投影契约：
   keep=false 仅 local_box）时符号已在 `crop.image` 帧、偏移 0；单 staff 行相对 staff 子图，
   偏移 = `staff_local_box` 左上角（缺框=0）。TAB：`tab_page_frame` 的 x = box.x +
   tab_local_box.x，宽 = tab_image 宽 → tab_local_box 宽 → crop.image 宽（= `read_measure`
-  实际读取的 TAB 图宽，`x_ratio` 以它为分母）。writers 事件 x 与 review 标注共用这些 helper。
+  实际读取的 TAB 图宽，`x_ratio` 以它为分母）。assemble 事件 x 与 review 标注共用这些 helper。
   `crop.box` = 裁片框（页面坐标，= image 左上角），不是切分网格框。
 - 坐标帧（P0-14）：rests/hook/dot 的 box 在 `crop.image` 帧，review 只加 `crop.box` 偏移
   （不能再加 `staff_local_box`）；staff 符号单行加 staff 帧、多行按裁片帧；TAB evidence 加
@@ -100,7 +100,7 @@ struct MeasureContext { int strings; int time_beats{0}; int time_beat_type{0}; }
 - 拍号排除区：`read_rests`/`read_staff_symbols` 先按 `crop.glyph_exclusions` 把对应像素从二值/浮点
   墨图中抹掉（多 staff 行时换算到行裁片坐标）；休止候选框与排除区相交时记
   `rest_timesig_glyph` evidence 并跳过，避免系统内拍号数字被当休止/符头。
-- `time_*` 只透传（dump 出 `"time"`，供 writers 时值/写谱）；不参与 TAB 读数；
+- `time_*` 只透传（dump 出 `"time"`，供 assemble 拼装时值与写出）；不参与 TAB 读数；
   TAB 读取本身不产生 Beat/时值。
 
 - `columns` 按 `x_ratio` 升序；同列 `notes` 按弦号排序；空 `columns` = 该格没有 TAB 数字
@@ -331,7 +331,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    `CC_STAT_AREA / (w*h) ≥ 0.45`（不再用 bbox 面积比自身）；空心环/十字/细笔画被拒、实心点通过，
    尺寸/面积闸仍按 bbox 包络。关联到符头时还要求点的宽/高 ≥ 0.25×该符头 box（过滤 3×4/3×5px
    梁边/噪声碎片），并沿用 measure 既有 dx/dy 窗口；**`head.dot_count`/`rest.dot_count` 是
-   writers 的唯一附点来源**（writers 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
+   assemble 的唯一附点来源**（assemble 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
    1.2–1.3deg 的真附点也保留）。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
    排除。见 `docs/archive/plan/20261124accidental_dot_plan.md`。
    staff 侧滑音斜线（2026-12-21）：两条路径检测，`cells[].slides` 保留原始证据，再由
@@ -816,7 +816,7 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
    符头漏检（目前 ♭ 紧贴符头时符头模板外圈白环校验会失败），下游音高暂不能消费；
    附点休止、反复圆点（小节线两侧）不产出。
 
-1. 节奏（时值/Beat/拍号自洽/跨小节 tie）不在 measure 层：由 writers 装配从 staff 符号推导
+1. 节奏（时值/Beat/拍号自洽/跨小节 tie）不在 measure 层：由 assemble 拼装从 staff 符号推导
    （基础实现已接入，见 `docs/spec/gp5_format_notes.md` §11）；节奏域（复杂时值组合/拍号变化/
    连音等）待重新设计。TAB 侧只识别括号 tie，staff 弧由 staff 子阶段读。
 2. 闷音 `x` 已接入评分门控（§3.2/§4）；V 实测 16 个真实 X 全部判 mute，P 数字无误判；无 X 证据时
@@ -952,7 +952,7 @@ constexpr。
 
 ## staff slide / tie / slur / slide_pairs（2026-12-21）
 
-按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（writers 端见 assessment/gp5 文档）：
+按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（assemble/writers 端见 assessment/gp5 文档）：
 
 - **TAB slide 角度 10–75°**：`MeasureThresholds.tab_slides.min_angle_deg` 20→10（staff `Slides`
   同步）。night bar11/bar51 的 `3—6` 连音滑线实测 ~11°，Hough 只报靠近一端的一小段；

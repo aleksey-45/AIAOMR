@@ -6,10 +6,12 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 
 namespace common = aiaomr::common;
+namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
 
 namespace {
@@ -19,7 +21,7 @@ std::filesystem::path tie_probe_path(const std::string& name) {
     return std::filesystem::current_path() / ("writers_tie_" + name + ".gp5");
 }
 
-common::Result<writers::WriteResult> write_tie_probe(const writers::ScoreDocument& document,
+common::Result<writers::WriteResult> write_tie_probe(const assemble::ScoreDocument& document,
                                                      const std::string& name,
                                                      const writers::WriteOptions& options = {}) {
     const std::filesystem::path path = tie_probe_path(name);
@@ -33,31 +35,31 @@ void remove_tie_probe(const std::string& name) {
     std::filesystem::remove(tie_probe_path(name), error);
 }
 
-writers::Beat quarter_note(int string, int fret,
-                           writers::NoteKind kind = writers::NoteKind::kNormal) {
-    writers::Beat beat;
-    beat.duration = writers::DurationValue::kQuarter;
-    beat.notes.push_back(writers::Note{string, fret, kind, false, {}});
+assemble::Beat quarter_note(int string, int fret,
+                            assemble::NoteKind kind = assemble::NoteKind::kNormal) {
+    assemble::Beat beat;
+    beat.duration = assemble::DurationValue::kQuarter;
+    beat.notes.push_back(assemble::Note{string, fret, kind, false, {}});
     return beat;
 }
 
-writers::Beat quarter_rest() {
-    writers::Beat beat;
-    beat.duration = writers::DurationValue::kQuarter;
-    beat.kind = writers::BeatKind::kRest;
+assemble::Beat quarter_rest() {
+    assemble::Beat beat;
+    beat.duration = assemble::DurationValue::kQuarter;
+    beat.kind = assemble::BeatKind::kRest;
     return beat;
 }
 
-writers::Beat quarter_empty() {
-    writers::Beat beat;
-    beat.duration = writers::DurationValue::kQuarter;
-    beat.kind = writers::BeatKind::kEmpty;
+assemble::Beat quarter_empty() {
+    assemble::Beat beat;
+    beat.duration = assemble::DurationValue::kQuarter;
+    beat.kind = assemble::BeatKind::kEmpty;
     beat.text = "?";
     return beat;
 }
 
-writers::Measure score_measure(int index, std::vector<writers::Beat> beats) {
-    writers::Measure measure;
+assemble::Measure score_measure(int index, std::vector<assemble::Beat> beats) {
+    assemble::Measure measure;
     measure.index = index;
     measure.time_beats = 4;
     measure.time_beat_type = 4;
@@ -65,8 +67,8 @@ writers::Measure score_measure(int index, std::vector<writers::Beat> beats) {
     return measure;
 }
 
-writers::ScoreDocument score_document() {
-    writers::ScoreDocument document;
+assemble::ScoreDocument score_document() {
+    assemble::ScoreDocument document;
     document.header.title = "Tie";
     document.header.string_count = 4;
     document.header.tuning = {28, 33, 38, 43};
@@ -81,10 +83,10 @@ writers::ScoreDocument score_document() {
 TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝（E_WRITE）",
           "[writers][validate][tie]") {
     SECTION("write 探针 tie_after_rest：normal → rest → tie → rest") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
             score_measure(1, {quarter_note(1, 3), quarter_rest(),
-                              quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest()}));
+                              quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest()}));
         const std::string name = "after_rest";
         const auto result = write_tie_probe(document, name);
         REQUIRE_FALSE(result.ok());
@@ -93,10 +95,10 @@ TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝
         CHECK_FALSE(std::filesystem::exists(tie_probe_path(name)));
     }
     SECTION("write 探针 dead_tie：normal → dead → tie → rest") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
-            score_measure(1, {quarter_note(1, 3), quarter_note(1, 3, writers::NoteKind::kDead),
-                              quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest()}));
+            score_measure(1, {quarter_note(1, 3), quarter_note(1, 3, assemble::NoteKind::kDead),
+                              quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest()}));
         const std::string name = "dead_tie";
         const auto result = write_tie_probe(document, name);
         REQUIRE_FALSE(result.ok());
@@ -105,10 +107,10 @@ TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝
         CHECK_FALSE(std::filesystem::exists(tie_probe_path(name)));
     }
     SECTION("write 探针 empty_tie：normal → empty → tie → rest") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
             score_measure(1, {quarter_note(1, 3), quarter_empty(),
-                              quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest()}));
+                              quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest()}));
         const std::string name = "empty_tie";
         const auto result = write_tie_probe(document, name);
         REQUIRE_FALSE(result.ok());
@@ -117,9 +119,9 @@ TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝
         CHECK_FALSE(std::filesystem::exists(tie_probe_path(name)));
     }
     SECTION("tie 与前一同弦音不同品") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
-            score_measure(1, {quarter_note(1, 3), quarter_note(1, 5, writers::NoteKind::kTie),
+            score_measure(1, {quarter_note(1, 3), quarter_note(1, 5, assemble::NoteKind::kTie),
                               quarter_rest(), quarter_rest()}));
         const std::string name = "fret_mismatch";
         const auto result = write_tie_probe(document, name);
@@ -127,10 +129,10 @@ TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝
         CHECK(result.error().message.find("tie 的品与前一个音不一致") != std::string::npos);
     }
     SECTION("tie 不能跨过中间的拍（与 assembler 每拍替换状态一致）") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
             score_measure(1, {quarter_note(1, 3), quarter_note(2, 5),
-                              quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest()}));
+                              quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest()}));
         const std::string name = "skip_beat";
         const auto result = write_tie_probe(document, name);
         REQUIRE_FALSE(result.ok());
@@ -141,11 +143,11 @@ TEST_CASE("writers validate: 休止/空拍/dead/跨事件之后的 tie 被拒绝
 TEST_CASE("writers validate: 跨小节 tie、和弦局部 tie 与连续 tie 链允许写出",
           "[writers][validate][tie]") {
     SECTION("跨小节 tie（上一小节末拍 → 下一小节首拍）strict 通过") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
             score_measure(1, {quarter_rest(), quarter_rest(), quarter_rest(), quarter_note(1, 3)}));
         document.measures.push_back(
-            score_measure(2, {quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest(),
+            score_measure(2, {quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest(),
                               quarter_rest(), quarter_rest()}));
         const std::string name = "cross_measure_ok";
         const auto result = write_tie_probe(document, name, writers::WriteOptions{true});
@@ -154,15 +156,15 @@ TEST_CASE("writers validate: 跨小节 tie、和弦局部 tie 与连续 tie 链�
         remove_tie_probe(name);
     }
     SECTION("和弦里 dead 只断本弦：同拍另一根弦的 tie 仍成立") {
-        writers::Beat last;
-        last.duration = writers::DurationValue::kQuarter;
-        last.notes = {writers::Note{1, 3, writers::NoteKind::kNormal, false, {}},
-                      writers::Note{2, 5, writers::NoteKind::kNormal, false, {}}};
-        writers::Beat next;
-        next.duration = writers::DurationValue::kQuarter;
-        next.notes = {writers::Note{1, 3, writers::NoteKind::kTie, false, {}},
-                      writers::Note{2, 0, writers::NoteKind::kDead, false, {}}};
-        writers::ScoreDocument document = score_document();
+        assemble::Beat last;
+        last.duration = assemble::DurationValue::kQuarter;
+        last.notes = {assemble::Note{1, 3, assemble::NoteKind::kNormal, false, {}},
+                      assemble::Note{2, 5, assemble::NoteKind::kNormal, false, {}}};
+        assemble::Beat next;
+        next.duration = assemble::DurationValue::kQuarter;
+        next.notes = {assemble::Note{1, 3, assemble::NoteKind::kTie, false, {}},
+                      assemble::Note{2, 0, assemble::NoteKind::kDead, false, {}}};
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
             score_measure(1, {quarter_rest(), quarter_rest(), quarter_rest(), last}));
         document.measures.push_back(
@@ -174,10 +176,10 @@ TEST_CASE("writers validate: 跨小节 tie、和弦局部 tie 与连续 tie 链�
         remove_tie_probe(name);
     }
     SECTION("连续 tie 链 normal → tie → tie 允许") {
-        writers::ScoreDocument document = score_document();
+        assemble::ScoreDocument document = score_document();
         document.measures.push_back(
-            score_measure(1, {quarter_note(1, 3), quarter_note(1, 3, writers::NoteKind::kTie),
-                              quarter_note(1, 3, writers::NoteKind::kTie), quarter_rest()}));
+            score_measure(1, {quarter_note(1, 3), quarter_note(1, 3, assemble::NoteKind::kTie),
+                              quarter_note(1, 3, assemble::NoteKind::kTie), quarter_rest()}));
         const std::string name = "tie_chain_ok";
         const auto result = write_tie_probe(document, name, writers::WriteOptions{true});
         REQUIRE(result.ok());

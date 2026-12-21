@@ -1,14 +1,14 @@
 # AGENTS.md
 
-AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recognition → purify → skeleton → measure → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-21。
+AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。六层单向：`recognition → purify → skeleton → measure → assemble → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-21。
 
 必读：[outline.md](docs/architecture/outline.md)、[module_contracts.md](docs/architecture/module_contracts.md)、[coding_style.md](docs/architecture/coding_style.md)、[threshold_policy.md](docs/architecture/threshold_policy.md)、[assessment.md](docs/architecture/assessment.md)、[build.md](docs/build.md)；待办见 [20261217_remaining_items.md](docs/plan/20261217_remaining_items.md)。
 
 ## 1. 现状
 
-- 默认：`detect_systems` 开启，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删；`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 用单一 decision table；P/V/S 画像在 purify；CLI 只传 class/配置。
+- 默认：`detect_systems` 开启，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删；`assemble` 拥有 canonical 乐谱模型与拼装（public `include/aiaomr/assemble/api.hpp`；源码 `src/assemble/{layout,evidence}/`；`assemble_layout`/`validate_score`/模型 JSON+alignment dump）；`writers` 只剩 GP5 writer（`write_score`/`write_gp5`，源码 `src/writers/**`）；measure reader 只收 `MeasureInput`；head/rest 用单一 decision table；P/V/S 画像在 purify；CLI 只传 class/配置。
 - C3：109/109、`exit≠0=0`、崩溃/超时/门失败 0；dev measure F1 1.0、staff truth 45/45；多尺度 core 66/66、full 154/156（余 2 个低 DPI 格）。C4：450 条（calibrated 2 / comment 19 / uncalibrated 419，其中 derived 55；admission 预算 uncalibrated 374；px 规则 0 + 豁免 18；px legacy 58；2026-12-21 横梁重写 + slide/slur/tie 后）。**C3/网格仅作 dev 回归，不是泛化证明。** 2026-12-21 slide/slur/tie：`slide_pairs`/staff schema 6、writers SlideTo、assessment slide 硬门（night pass；v4 bar23 残留；tenshi 滑门 pass 结构门 fail）。
-- 测试：2026-12-19 三轮 TEST-DELETE、小范围收尾及符干/横梁/符尾/休止参数/死代码整理，2026-12-21 补 slur 装配/编码/评分回归 + slide/slur/tie 后 **C++ 238 cases / 14,119 assertions、pytest 77 passed / 0 skipped、health 7/7**（slide/slur/tie 新增 measure 8 cases/86 assertions、writers 8 cases/76 assertions、pytest 10；其余见历史段）。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
+- 测试：2026-12-19 三轮 TEST-DELETE、小范围收尾及符干/横梁/符尾/休止参数/死代码整理，2026-12-21 补 slur 装配/编码/评分回归 + slide/slur/tie 后 **C++ 238 cases / 14,119 assertions、pytest 77 passed / 0 skipped、health 7/7**（slide/slur/tie 新增 measure 8 cases/86 assertions、writers 8 cases/76 assertions、pytest 10；其余见历史段）。2026-12-21 P0 提取 `assemble`：拼装测试迁到 `aiaomr_assemble_tests`（`src/assemble/tests/**`），writers 测试只留 GP5/写出入口回归；P0 是机械搬运，GP5 字节/JSON/CLI 产物路径不变。`tools/tests` 与 `tools/assessment/protocols/tests` 已删除，不要重建；测试数量不是目标。**C1＝扩充测试集**，不是准入门。
 
 ## 2. 工作纪律
 
@@ -51,7 +51,7 @@ AIAOMR：贝斯谱图片 → Guitar Pro 5（C++20）。五层单向：`recogniti
 ## 4. 常用门禁
 
 - 构建：`cmake --preset dev-ninja`；重配/中文 VS 依赖用 `tools/configure_dev.ps1`；VerifyGlobs 卡住时用本地 `build/tmp/audit/scripts/{gen_noglob.py,build_p1_parallel.py}`；**不并发构建**；增删测试后必须重配。
-- C++ 测试：`build/ninja/src/{common,cli,measure,skeleton,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、PATH 含 `build/ninja/src/cli`。
+- C++ 测试：`build/ninja/src/{common,cli,measure,skeleton,assemble,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、PATH 含 `build/ninja/src/cli`。
 - Python：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests -q`
 - health 7 项：layers / format / config_defaults / spec_counts / units / calibration_registry / px_thresholds。
 - 评估：C3/C4 显式 stub，结果只写 `build/tmp/...`；C3 只作回归；C4 `--build`→`--strict-evidence`→`--freeze`；多尺度 `tools/assessment/protocols/multiscale_grid.py`。文档见 `docs/architecture/*`、`docs/spec/*_spec.md`、`docs/spec/{purify,skeleton,measure}_parameters.md`；待办 `docs/plan/20261217_remaining_items.md`。

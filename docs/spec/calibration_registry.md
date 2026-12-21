@@ -33,7 +33,7 @@
 
 ### 2.3 constexpr
 
-扫描范围：src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
+扫描范围：src/{cli,common,measure,purify,recognition,skeleton,assemble,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
 模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 303 条声明 / 294 个唯一名（其中 src-only 301 条 / 293 名，api-only 2 条 / 2 名；另有 68 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 199 条、`unrecorded` 0 条（不编造单位）。
 
@@ -496,13 +496,13 @@
 | layer | 声明数 | 登记阈值候选 | 豁免 |
 |---|---|---|---|
 | api | 2 | 0 | 2 |
+| assemble | 3 | 0 | 3 |
 | cli | 6 | 0 | 6 |
 | common | 1 | 0 | 1 |
 | measure | 122 | 102 | 20 |
 | purify | 124 | 74 | 50 |
 | recognition | 4 | 0 | 4 |
 | skeleton | 41 | 23 | 18 |
-| writers | 3 | 0 | 3 |
 
 > `api` = `include/aiaomr/*/api.hpp`（本阶段只纳入 2 条 constexpr，均为豁免项）。
 
@@ -733,11 +733,14 @@
 | rule_id | value | source | reason |
 |---|---|---|---|
 | `cal.ex.api.skeleton.kStaffLineCount` | `5` | include/aiaomr/skeleton/api.hpp:287 | 五线谱固定 5 条谱线（格式不变量） |
-| `cal.ex.cli.core.events.kExitCodeOk` | `0` | src/cli/core/events.hpp:14 | CLI 退出码契约 |
-| `cal.ex.cli.core.events.kExitCodeRuntime` | `1` | src/cli/core/events.hpp:15 | CLI 退出码契约 |
-| `cal.ex.cli.core.events.kExitCodeWriteOrTool` | `2` | src/cli/core/events.hpp:16 | CLI 退出码契约 |
-| `cal.ex.cli.core.events.kExitCodeBadArguments` | `3` | src/cli/core/events.hpp:17 | CLI 退出码契约 |
-| `cal.ex.cli.core.events.kEventSchemaVersion` | `1` | src/cli/core/events.hpp:25 | 事件 schema 版本契约 |
+| `cal.ex.assemble.layout.rhythm_events.kDefaultTimeBeats` | `4` | src/assemble/layout/rhythm_events.cpp:19 | 默认拍号 4/4 的分子（格式默认） |
+| `cal.ex.assemble.layout.rhythm_events.kDefaultTimeBeatType` | `4` | src/assemble/layout/rhythm_events.cpp:20 | 默认拍号 4/4 的分母（格式默认） |
+| `cal.ex.assemble.layout.ticks.kTicksPerQuarter` | `960` | src/assemble/layout/ticks.hpp:11 | GP5 四分音符 960 ticks（格式常量） |
+| `cal.ex.cli.core.events.kExitCodeOk` | `0` | src/cli/core/events.hpp:15 | CLI 退出码契约 |
+| `cal.ex.cli.core.events.kExitCodeRuntime` | `1` | src/cli/core/events.hpp:16 | CLI 退出码契约 |
+| `cal.ex.cli.core.events.kExitCodeWriteOrTool` | `2` | src/cli/core/events.hpp:17 | CLI 退出码契约 |
+| `cal.ex.cli.core.events.kExitCodeBadArguments` | `3` | src/cli/core/events.hpp:18 | CLI 退出码契约 |
+| `cal.ex.cli.core.events.kEventSchemaVersion` | `1` | src/cli/core/events.hpp:26 | 事件 schema 版本契约 |
 | `cal.ex.measure.internal.image.kNeighborX` | `{-1, 0, 1, -1, 1, -1, 0, 1}` | src/measure/internal/image.cpp:62 | 8 邻域 x 偏移表（算法定义） |
 | `cal.ex.measure.internal.image.kNeighborY` | `{-1, -1, -1, 0, 0, 1, 1, 1}` | src/measure/internal/image.cpp:63 | 8 邻域 y 偏移表（算法定义） |
 | `cal.ex.measure.staff.rest.rests.kStaffLineCount` | `5` | src/measure/staff/rest/rests.cpp:27 | 五线谱固定 5 条谱线（格式不变量） |
@@ -769,9 +772,6 @@
 | `cal.ex.skeleton.system.printed.chain.kPrintedMaxDigits` | `4` | src/skeleton/system/printed/chain.hpp:40 | 印刷小节号最多 4 位（格式限制） |
 | `cal.ex.skeleton.system.printed.chain.kCountMaxDigits` | `2` | src/skeleton/system/printed/chain.hpp:41 | 多小节休止计数最多 2 位（格式限制） |
 | `cal.ex.skeleton.system.printed.glyph.kTemplateBlurSigma` | `0.8` | src/skeleton/system/printed/glyph.cpp:28 | 字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定） |
-| `cal.ex.writers.score_doc.rhythm_events.kDefaultTimeBeats` | `4` | src/writers/score_doc/rhythm_events.cpp:19 | 默认拍号 4/4 的分子（格式默认） |
-| `cal.ex.writers.score_doc.rhythm_events.kDefaultTimeBeatType` | `4` | src/writers/score_doc/rhythm_events.cpp:20 | 默认拍号 4/4 的分母（格式默认） |
-| `cal.ex.writers.score_doc.ticks.kTicksPerQuarter` | `960` | src/writers/score_doc/ticks.hpp:11 | GP5 四分音符 960 ticks（格式常量） |
 
 #### 6.2.2 operational_limit（53 条）
 

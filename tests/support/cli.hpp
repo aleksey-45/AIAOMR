@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "io.hpp"
@@ -61,8 +62,8 @@ inline const common::Json* find_event(const std::vector<common::Json>& events,
 
 // 写盘 write 子命令的 score_doc.json 输入（测试侧重放的同一份完整文档）。
 inline bool write_score_document(const std::filesystem::path& path,
-                                 const writers::ScoreDocument& document) {
-    return write_text(path, common::write_json_string(writers::to_json(document), true) + "\n");
+                                 const assemble::ScoreDocument& document) {
+    return write_text(path, common::write_json_string(assemble::to_json(document), true) + "\n");
 }
 
 } // namespace aiaomr::test_support

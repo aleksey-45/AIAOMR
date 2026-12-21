@@ -9,9 +9,9 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 namespace {
 
 // 缺拍号时的声明默认（time_signature_defaulted）；只有 effective_time_signature 返回
@@ -335,8 +335,8 @@ std::optional<Beat> whole_bar_rest(int bar_ticks) {
     return std::nullopt;
 }
 
-std::optional<int> predecessor_fret(const std::vector<writers::Note>& previous_notes, int string) {
-    for (const writers::Note& prior : previous_notes) {
+std::optional<int> predecessor_fret(const std::vector<assemble::Note>& previous_notes, int string) {
+    for (const assemble::Note& prior : previous_notes) {
         if (prior.string != string) {
             continue;
         }
@@ -357,7 +357,7 @@ int sounding_pitch(const std::vector<int>& tuning, int string, int fret) {
 
 std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
                                      const std::vector<TabNoteSlot>& slots,
-                                     const std::vector<writers::Note>& previous_notes) {
+                                     const std::vector<assemble::Note>& previous_notes) {
     std::vector<uint8_t> targets(slots.size(), 0);
     for (std::size_t index = 0; index < slots.size(); ++index) {
         if (slots[index].note->tied) {
@@ -418,14 +418,14 @@ std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
     return targets;
 }
 
-int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_notes,
+int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous_notes,
                           const std::vector<uint8_t>& used, const std::vector<int>& tuning) {
     if (pitch >= 0) {
         for (std::size_t prior = 0; prior < previous_notes.size(); ++prior) {
             if (used[prior] != 0 || previous_notes[prior].kind == NoteKind::kDead) {
                 continue;
             }
-            const writers::Note& note = previous_notes[prior];
+            const assemble::Note& note = previous_notes[prior];
             if (sounding_pitch(tuning, note.string, note.fret) == pitch) {
                 return static_cast<int>(prior);
             }
@@ -444,7 +444,7 @@ int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_
 }
 
 void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
-                           const std::vector<writers::Note>& previous_notes, Beat& beat,
+                           const std::vector<assemble::Note>& previous_notes, Beat& beat,
                            int& staff_pitch_notes, int& tie_dropped) {
     // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
     std::vector<uint8_t> tied_positions(event.heads.size(), 0);
@@ -458,7 +458,7 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
         }
     }
     std::vector<uint8_t> used_previous(previous_notes.size(), 0);
-    std::vector<writers::Note> built;
+    std::vector<assemble::Note> built;
     int staff_pitch = 0;
     int dropped_ties = 0;
     bool complete = true;
@@ -468,7 +468,7 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
             const int prior =
                 match_tie_predecessor(pitch, previous_notes, used_previous, pitch_context.tuning);
             if (prior >= 0) {
-                writers::Note note = previous_notes[static_cast<std::size_t>(prior)];
+                assemble::Note note = previous_notes[static_cast<std::size_t>(prior)];
                 note.kind = NoteKind::kTie;
                 note.slides.clear();
                 used_previous[static_cast<std::size_t>(prior)] = 1;
@@ -487,14 +487,14 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
             complete = false;
             continue;
         }
-        writers::Note note;
+        assemble::Note note;
         note.string = position->first;
         note.fret = position->second;
         note.kind = NoteKind::kNormal;
         built.push_back(std::move(note));
         ++staff_pitch;
     }
-    for (writers::Note& note : built) {
+    for (assemble::Note& note : built) {
         note.slur = event.slur;
     }
     if (complete) {
@@ -513,4 +513,4 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
     }
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

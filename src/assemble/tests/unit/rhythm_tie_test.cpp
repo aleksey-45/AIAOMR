@@ -10,13 +10,13 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace writers = aiaomr::writers;
+namespace assemble = aiaomr::assemble;
 
 using aiaomr::test_support::has_lossy_code;
 
@@ -37,15 +37,15 @@ skeleton::MeasureCrop make_crop(int index, int multi_rest_count = 1) {
     return crop;
 }
 
-writers::WriterMetadata make_metadata() {
-    writers::WriterMetadata metadata;
+assemble::WriterMetadata make_metadata() {
+    assemble::WriterMetadata metadata;
     metadata.title = "Tie";
     metadata.tempo = 120;
     return metadata;
 }
 
-const writers::Note* find_note(const writers::Beat& beat, int string) {
-    for (const writers::Note& note : beat.notes) {
+const assemble::Note* find_note(const assemble::Beat& beat, int string) {
+    for (const assemble::Note& note : beat.notes) {
         if (note.string == string) {
             return &note;
         }
@@ -168,23 +168,23 @@ TEST_CASE("writers rhythm: 跨小节 tie 跨相邻格延续（night_dancer 风�
     };
 
     const auto layout =
-        writers::assemble_layout(skeleton, measures, make_metadata(), {first, second});
+        assemble::assemble_layout(skeleton, measures, make_metadata(), {first, second});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 2);
     REQUIRE(out[0].beats.size() == 2);
     REQUIRE(out[1].beats.size() == 2);
-    const writers::Note* before = find_note(out[0].beats[1], 1);
+    const assemble::Note* before = find_note(out[0].beats[1], 1);
     REQUIRE(before != nullptr);
-    CHECK(before->kind == writers::NoteKind::kNormal);
-    const writers::Note* tied = find_note(out[1].beats[0], 1);
+    CHECK(before->kind == assemble::NoteKind::kNormal);
+    const assemble::Note* tied = find_note(out[1].beats[0], 1);
     REQUIRE(tied != nullptr);
     // 第 2 格首拍接上一格末音：同弦同品 + tie，不再因每格清状态而丢链。
-    CHECK(tied->kind == writers::NoteKind::kTie);
+    CHECK(tied->kind == assemble::NoteKind::kTie);
     CHECK(tied->fret == 5);
-    const writers::Note* after = find_note(out[1].beats[1], 1);
+    const assemble::Note* after = find_note(out[1].beats[1], 1);
     REQUIRE(after != nullptr);
-    CHECK(after->kind == writers::NoteKind::kNormal);
+    CHECK(after->kind == assemble::NoteKind::kNormal);
     CHECK_FALSE(has_lossy_code(layout.value(), "tie_dropped"));
 }
 
@@ -202,26 +202,26 @@ TEST_CASE("writers rhythm: 和弦局部 tie 只延续被连的弦", "[writers][r
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 3), tab_note(2, 5)}),
                                     tab_column(0.60f, {tied, tab_note(2, 5)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 1);
     REQUIRE(out[0].beats.size() == 2);
-    const writers::Note* first_low = find_note(out[0].beats[0], 1);
-    const writers::Note* first_high = find_note(out[0].beats[0], 2);
+    const assemble::Note* first_low = find_note(out[0].beats[0], 1);
+    const assemble::Note* first_high = find_note(out[0].beats[0], 2);
     REQUIRE(first_low != nullptr);
     REQUIRE(first_high != nullptr);
-    CHECK(first_low->kind == writers::NoteKind::kNormal);
-    CHECK(first_high->kind == writers::NoteKind::kNormal);
-    const writers::Note* second_low = find_note(out[0].beats[1], 1);
-    const writers::Note* second_high = find_note(out[0].beats[1], 2);
+    CHECK(first_low->kind == assemble::NoteKind::kNormal);
+    CHECK(first_high->kind == assemble::NoteKind::kNormal);
+    const assemble::Note* second_low = find_note(out[0].beats[1], 1);
+    const assemble::Note* second_high = find_note(out[0].beats[1], 2);
     REQUIRE(second_low != nullptr);
     REQUIRE(second_high != nullptr);
     // 只有被弧连到的 s1 延续；同拍 s2 即使与前拍同弦同品也是重新弹响。
-    CHECK(second_low->kind == writers::NoteKind::kTie);
+    CHECK(second_low->kind == assemble::NoteKind::kTie);
     CHECK(second_low->fret == 3);
     CHECK(second_low->slides.empty());
-    CHECK(second_high->kind == writers::NoteKind::kNormal);
+    CHECK(second_high->kind == assemble::NoteKind::kNormal);
     CHECK(second_high->fret == 5);
     CHECK_FALSE(has_lossy_code(layout.value(), "tie_dropped"));
 }
@@ -237,17 +237,17 @@ TEST_CASE("writers rhythm: 休止后的 tie 不能接休止之前的音", "[writ
     measure::MeasureResult measures;
     measures.cells = {std::move(cell)};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 1);
     REQUIRE(out[0].beats.size() == 3);
-    CHECK(out[0].beats[0].kind == writers::BeatKind::kNormal);
-    CHECK(out[0].beats[1].kind == writers::BeatKind::kRest);
-    const writers::Note* after_rest = find_note(out[0].beats[2], 1);
+    CHECK(out[0].beats[0].kind == assemble::BeatKind::kNormal);
+    CHECK(out[0].beats[1].kind == assemble::BeatKind::kRest);
+    const assemble::Note* after_rest = find_note(out[0].beats[2], 1);
     REQUIRE(after_rest != nullptr);
     // 休止清空前驱状态：tie 降为普通音并记 lossy，不写成跨休止的坏 tie。
-    CHECK(after_rest->kind == writers::NoteKind::kNormal);
+    CHECK(after_rest->kind == assemble::NoteKind::kNormal);
     CHECK(after_rest->fret == 3);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }
@@ -263,16 +263,16 @@ TEST_CASE("writers rhythm: 上一格以休止结尾时跨小节 tie 断开", "[w
     measures.cells = {std::move(cell1), make_cell(2, {tab_column(0.10f, {tab_note(1, 3, true)})})};
 
     const auto layout =
-        writers::assemble_layout(skeleton, measures, make_metadata(), {first, second});
+        assemble::assemble_layout(skeleton, measures, make_metadata(), {first, second});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 2);
     REQUIRE(out[0].beats.size() == 2);
-    CHECK(out[0].beats[1].kind == writers::BeatKind::kRest);
+    CHECK(out[0].beats[1].kind == assemble::BeatKind::kRest);
     REQUIRE(out[1].beats.size() == 1);
-    const writers::Note* tied = find_note(out[1].beats[0], 1);
+    const assemble::Note* tied = find_note(out[1].beats[0], 1);
     REQUIRE(tied != nullptr);
-    CHECK(tied->kind == writers::NoteKind::kNormal);
+    CHECK(tied->kind == assemble::NoteKind::kNormal);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }
 
@@ -287,17 +287,17 @@ TEST_CASE("writers rhythm: dead 音不能作为 tie 前驱", "[writers][rhythm][
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 0, false, true)}),
                                     tab_column(0.60f, {tab_note(1, 0, true)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 1);
     REQUIRE(out[0].beats.size() == 2);
-    const writers::Note* dead = find_note(out[0].beats[0], 1);
-    const writers::Note* after_dead = find_note(out[0].beats[1], 1);
+    const assemble::Note* dead = find_note(out[0].beats[0], 1);
+    const assemble::Note* after_dead = find_note(out[0].beats[1], 1);
     REQUIRE(dead != nullptr);
     REQUIRE(after_dead != nullptr);
-    CHECK(dead->kind == writers::NoteKind::kDead);
-    CHECK(after_dead->kind == writers::NoteKind::kNormal);
+    CHECK(dead->kind == assemble::NoteKind::kDead);
+    CHECK(after_dead->kind == assemble::NoteKind::kNormal);
     CHECK(after_dead->fret == 0);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }
@@ -312,16 +312,16 @@ TEST_CASE("writers rhythm: 空拍之后的 tie 不能接空拍之前的音", "[w
     measures.cells = {make_cell(
         1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 3, true)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 1);
     REQUIRE(out[0].beats.size() == 3);
-    CHECK(out[0].beats[0].kind == writers::BeatKind::kNormal);
-    CHECK(out[0].beats[1].kind == writers::BeatKind::kEmpty);
-    const writers::Note* after_empty = find_note(out[0].beats[2], 1);
+    CHECK(out[0].beats[0].kind == assemble::BeatKind::kNormal);
+    CHECK(out[0].beats[1].kind == assemble::BeatKind::kEmpty);
+    const assemble::Note* after_empty = find_note(out[0].beats[2], 1);
     REQUIRE(after_empty != nullptr);
-    CHECK(after_empty->kind == writers::NoteKind::kNormal);
+    CHECK(after_empty->kind == assemble::NoteKind::kNormal);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }
 
@@ -342,17 +342,17 @@ TEST_CASE("writers rhythm: 下一格首个非休止事件之后不得再接上�
     };
 
     const auto layout =
-        writers::assemble_layout(skeleton, measures, make_metadata(), {first, second});
+        assemble::assemble_layout(skeleton, measures, make_metadata(), {first, second});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 2);
     REQUIRE(out[1].beats.size() == 2);
-    const writers::Note* first_beat = find_note(out[1].beats[0], 2);
+    const assemble::Note* first_beat = find_note(out[1].beats[0], 2);
     REQUIRE(first_beat != nullptr);
-    CHECK(first_beat->kind == writers::NoteKind::kNormal);
-    const writers::Note* late = find_note(out[1].beats[1], 1);
+    CHECK(first_beat->kind == assemble::NoteKind::kNormal);
+    const assemble::Note* late = find_note(out[1].beats[1], 1);
     REQUIRE(late != nullptr);
     // 上一格状态只留给下一格的首个非休止事件；首拍不是 tie，第二拍就不能再接上一格。
-    CHECK(late->kind == writers::NoteKind::kNormal);
+    CHECK(late->kind == assemble::NoteKind::kNormal);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }

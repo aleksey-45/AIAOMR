@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
@@ -17,6 +18,7 @@
 
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
+namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -33,9 +35,9 @@ using aiaomr::test_support::write_score_document;
 
 namespace {
 
-writers::ScoreDocument lossy_document() {
+assemble::ScoreDocument lossy_document() {
     // 空小节 + 时值不足：非严格可写，严格必须失败。
-    writers::ScoreDocument document = complete_document();
+    assemble::ScoreDocument document = complete_document();
     document.measures.front().beats.clear();
     return document;
 }

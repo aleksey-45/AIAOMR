@@ -1,11 +1,11 @@
 #pragma once
 
-// writers 内部 tick 数学单源：GP5 quarterTime=960，全音符=4*960=3840 tick。
+// assemble/layout 内部 tick 数学单源：GP5 quarterTime=960，全音符=4*960=3840 tick。
 // 写层 validate 与装配 rhythm 共用，避免两处取整/默认值漂移。
 
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 
 // GP5 的 Duration.quarterTime；沿用既有格式不变量名，不新增校准候选常量。
 constexpr int kTicksPerQuarter = 960;
@@ -24,4 +24,4 @@ inline int measure_ticks(int beats, int beat_type) {
     return beats * ((kTicksPerQuarter * 4) / beat_type);
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

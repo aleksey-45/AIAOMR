@@ -6,13 +6,13 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace writers = aiaomr::writers;
+namespace assemble = aiaomr::assemble;
 
 using aiaomr::test_support::has_lossy_code;
 
@@ -93,8 +93,8 @@ measure::StaffSymbols make_symbols(int index, int head_count) {
     return symbols;
 }
 
-writers::WriterMetadata make_metadata() {
-    writers::WriterMetadata metadata;
+assemble::WriterMetadata make_metadata() {
+    assemble::WriterMetadata metadata;
     metadata.title = "Rhythm";
     metadata.tempo = 120;
     return metadata;
@@ -108,13 +108,13 @@ TEST_CASE("writers rhythm: staff 八分音符 + TAB 列装配 beats", "[writers]
         make_measures(1, {0.10f, 0.2125f, 0.325f, 0.4375f, 0.55f, 0.6625f, 0.775f, 0.8875f});
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 8)};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 8);
-    for (const writers::Beat& beat : measure.beats) {
-        CHECK(beat.kind == writers::BeatKind::kNormal);
-        CHECK(beat.duration == writers::DurationValue::kEighth);
+    for (const assemble::Beat& beat : measure.beats) {
+        CHECK(beat.kind == assemble::BeatKind::kNormal);
+        CHECK(beat.duration == assemble::DurationValue::kEighth);
         CHECK(beat.dotted == false);
         REQUIRE(beat.notes.size() == 1);
     }
@@ -133,9 +133,9 @@ TEST_CASE("writers rhythm: slur connector marks source beats, not the destinatio
     slur.to_head = 4;
     symbols[0].connectors.push_back(slur);
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 8);
     for (std::size_t index = 0; index < measure.beats.size(); ++index) {
         REQUIRE(measure.beats[index].notes.size() == 1);
@@ -155,12 +155,12 @@ TEST_CASE("writers rhythm: tie 延续没有 TAB 列时沿用前一音高", "[wri
     const measure::MeasureResult measures =
         make_measures(1, {0.10f, 0.2125f, 0.325f, 0.4375f, 0.6625f, 0.775f, 0.8875f});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 8);
     REQUIRE(measure.beats[4].notes.size() == 1);
-    CHECK(measure.beats[4].notes.front().kind == writers::NoteKind::kTie);
+    CHECK(measure.beats[4].notes.front().kind == assemble::NoteKind::kTie);
     CHECK(measure.beats[4].notes.front().fret == measure.beats[3].notes.front().fret);
 }
 
@@ -170,12 +170,12 @@ TEST_CASE("writers rhythm: 休止来自 RestData，不补猜", "[writers][rhythm
     measures.cells[0].rests = make_rests(measure::RestKind::kWhole);
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
+    CHECK(measure.beats[0].kind == assemble::BeatKind::kRest);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kWhole);
 }
 
 TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[writers][rhythm]") {
@@ -189,13 +189,13 @@ TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[write
     measures.cells[0].rests = make_rests(measure::RestKind::kWhole);
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
+    CHECK(measure.beats[0].kind == assemble::BeatKind::kRest);
     // 3/4 = 2880 tick：附点二分休止，而不是 3840 的全休止。
-    CHECK(measure.beats[0].duration == writers::DurationValue::kHalf);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kHalf);
     CHECK(measure.beats[0].dotted);
 }
 
@@ -207,11 +207,11 @@ TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几�
     symbols[0].noteheads[0].dotted = true;
     const measure::MeasureResult measures = make_measures(1, {0.10f});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
     CHECK(measure.beats[0].dotted);
 }
 
@@ -230,11 +230,11 @@ TEST_CASE("writers rhythm: DotMark 几何不再让 writers 覆盖 measure 的 do
     symbols[0].dots.push_back(stale);
     const measure::MeasureResult measures = make_measures(1, {0.10f});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
     CHECK_FALSE(measure.beats[0].dotted);
 }
 
@@ -253,12 +253,12 @@ TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成�
     }
 
     const measure::MeasureResult measures = make_measures(1, {0.10f});
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
     // 双附点无法表达：按默认四分写出，dotted 关掉，并记 duration_defaulted lossy。
-    CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kQuarter);
     CHECK_FALSE(measure.beats[0].dotted);
     CHECK(has_lossy_code(layout.value(), "duration_defaulted"));
 }
@@ -270,18 +270,18 @@ TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整
     const measure::MeasureResult measures = make_measures(1, {0.10f, 0.60f});
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 2);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
-    CHECK(measure.beats[1].duration == writers::DurationValue::kQuarter);
+    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
+    CHECK(measure.beats[1].duration == assemble::DurationValue::kQuarter);
     REQUIRE(measure.beats[1].notes.size() == 1);
     CHECK(has_lossy_code(layout.value(), "column_no_head"));
     REQUIRE(layout.value().alignment.size() == 1);
     int defaulted_columns = 0;
     int matched_columns = 0;
-    for (const writers::AlignedColumn& column : layout.value().alignment.front().columns) {
+    for (const assemble::AlignedColumn& column : layout.value().alignment.front().columns) {
         if (column.status == "defaulted") {
             ++defaulted_columns;
         }
@@ -317,19 +317,19 @@ TEST_CASE("writers rhythm: 只有 staff 时用谱面音高换算弦品", "[write
     stem.notehead_indices = {0};
     symbols.stems.push_back(stem);
 
-    writers::WriterMetadata metadata = make_metadata();
+    assemble::WriterMetadata metadata = make_metadata();
     metadata.tuning = {28, 33, 38, 43};
     metadata.fret_count = 24;
     const measure::MeasureResult measures = make_measures(1, {});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata, {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, metadata, {symbols});
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
     REQUIRE(measure.beats[0].notes.size() == 1);
-    CHECK(measure.beats[0].kind == writers::BeatKind::kNormal);
+    CHECK(measure.beats[0].kind == assemble::BeatKind::kNormal);
     // G2 发声音高 31 = 4 弦空弦（调弦 43 是 G2？不：43 是 G2 写谱，发声音高 31）。
-    const writers::Note& note = measure.beats[0].notes.front();
+    const assemble::Note& note = measure.beats[0].notes.front();
     CHECK(note.string == 1);
     CHECK(note.fret == 3);
 }
@@ -342,14 +342,14 @@ TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][
     symbols[0].stems[0].beam_layers = 0;
     const measure::MeasureResult measures = make_measures(1, {0.10f});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].kind == writers::BeatKind::kNormal);
+    CHECK(measure.beats[0].kind == assemble::BeatKind::kNormal);
     int rest_beats = 0;
-    for (const writers::Beat& beat : measure.beats) {
-        if (beat.kind == writers::BeatKind::kRest) {
+    for (const assemble::Beat& beat : measure.beats) {
+        if (beat.kind == assemble::BeatKind::kRest) {
             ++rest_beats;
         }
     }
@@ -365,14 +365,14 @@ TEST_CASE("writers rhythm: 有效调号单源（忽略 measure<=0 的 key_change
     symbols[0].noteheads[0].line_index = 1;
     symbols[0].noteheads[0].space_index = -1;
     symbols[0].noteheads[0].position = measure::NoteHeadPosition::kOnLine;
-    writers::WriterMetadata metadata = make_metadata();
+    assemble::WriterMetadata metadata = make_metadata();
     metadata.tuning = {28, 33, 38, 43};
     metadata.fret_count = 24;
     const measure::MeasureResult measures = make_measures(1, {});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata, symbols);
+    const auto layout = assemble::assemble_layout(skeleton, measures, metadata, symbols);
     REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
+    const assemble::Measure& measure = layout.value().document.measures.front();
     CHECK(measure.key_fifths == 0);
     REQUIRE(measure.beats.size() == 1);
     REQUIRE(measure.beats[0].notes.size() == 1);

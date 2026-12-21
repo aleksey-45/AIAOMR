@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 
@@ -10,7 +11,7 @@ using common::Result;
 
 Result<WriteStageOutput> write_score(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
-                                     const writers::WriterMetadata& metadata,
+                                     const assemble::WriterMetadata& metadata,
                                      const std::filesystem::path& output_path, bool strict,
                                      const std::vector<measure::StaffSymbols>& staff_symbols) {
     // 装配/lossy 合并/strict 拒绝都在 writers::write_score；CLI 只做选项映射与结果拆包。

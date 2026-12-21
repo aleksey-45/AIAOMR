@@ -10,13 +10,13 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace writers = aiaomr::writers;
+namespace assemble = aiaomr::assemble;
 
 using aiaomr::test_support::has_lossy_code;
 
@@ -37,8 +37,8 @@ skeleton::MeasureCrop make_crop(int index) {
     return crop;
 }
 
-writers::WriterMetadata make_metadata() {
-    writers::WriterMetadata metadata;
+assemble::WriterMetadata make_metadata() {
+    assemble::WriterMetadata metadata;
     metadata.title = "Slide";
     metadata.tempo = 120;
     return metadata;
@@ -137,8 +137,8 @@ skeleton::SkeletonResult make_skeleton(std::vector<skeleton::MeasureCrop> crops)
     return skeleton;
 }
 
-const writers::Note* find_note(const writers::Beat& beat, int string) {
-    for (const writers::Note& note : beat.notes) {
+const assemble::Note* find_note(const assemble::Beat& beat, int string) {
+    for (const assemble::Note& note : beat.notes) {
         if (note.string == string) {
             return &note;
         }
@@ -146,8 +146,8 @@ const writers::Note* find_note(const writers::Beat& beat, int string) {
     return nullptr;
 }
 
-bool has_slide(const writers::Note& note, writers::SlideKind kind) {
-    for (const writers::SlideKind slide : note.slides) {
+bool has_slide(const assemble::Note& note, assemble::SlideKind kind) {
+    for (const assemble::SlideKind slide : note.slides) {
         if (slide == kind) {
             return true;
         }
@@ -168,17 +168,17 @@ TEST_CASE("writers rhythm: legato pair slide 只写起点 legatoSlideTo，不写
     measures.cells = {
         make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& out = layout.value().document.measures;
     REQUIRE(out.size() == 1);
     REQUIRE(out[0].beats.size() == 2);
-    const writers::Note* origin = find_note(out[0].beats[0], 1);
+    const assemble::Note* origin = find_note(out[0].beats[0], 1);
     REQUIRE(origin != nullptr);
-    CHECK(has_slide(*origin, writers::SlideKind::kLegatoSlideTo));
+    CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
     CHECK(origin->slides.size() == 1);
     CHECK_FALSE(origin->slur); // 不写 effectsFlags1=0x02
-    const writers::Note* dest = find_note(out[0].beats[1], 1);
+    const assemble::Note* dest = find_note(out[0].beats[1], 1);
     REQUIRE(dest != nullptr);
     CHECK(dest->slides.empty()); // destination 不加 in/out 位
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
@@ -193,13 +193,13 @@ TEST_CASE("writers rhythm: shift pair slide 只写起点 shiftSlideTo", "[writer
     measures.cells = {
         make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& beats = layout.value().document.measures[0].beats;
     REQUIRE(beats.size() == 2);
-    const writers::Note* origin = find_note(beats[0], 1);
+    const assemble::Note* origin = find_note(beats[0], 1);
     REQUIRE(origin != nullptr);
-    CHECK(has_slide(*origin, writers::SlideKind::kShiftSlideTo));
+    CHECK(has_slide(*origin, assemble::SlideKind::kShiftSlideTo));
     CHECK(origin->slides.size() == 1);
     CHECK_FALSE(origin->slur);
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
@@ -218,15 +218,15 @@ TEST_CASE("writers rhythm: 单侧 in/out slide 保持原路径（不经 pair 起
     measure::MeasureResult measures;
     measures.cells = {make_cell(1, {tab_column(0.10f, {first}), tab_column(0.60f, {second})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& beats = layout.value().document.measures[0].beats;
-    const writers::Note* a = find_note(beats[0], 1);
-    const writers::Note* b = find_note(beats[1], 1);
+    const assemble::Note* a = find_note(beats[0], 1);
+    const assemble::Note* b = find_note(beats[1], 1);
     REQUIRE(a != nullptr);
     REQUIRE(b != nullptr);
-    CHECK(has_slide(*a, writers::SlideKind::kOutUpwards));
-    CHECK(has_slide(*b, writers::SlideKind::kIntoFromBelow));
+    CHECK(has_slide(*a, assemble::SlideKind::kOutUpwards));
+    CHECK(has_slide(*b, assemble::SlideKind::kIntoFromBelow));
     CHECK(a->slides.size() == 1);
     CHECK(b->slides.size() == 1);
 }
@@ -243,9 +243,9 @@ TEST_CASE("writers rhythm: pair slide 目标校验失败 → drop + slide_droppe
             1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(2, 2)})})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -262,9 +262,9 @@ TEST_CASE("writers rhythm: pair slide 目标校验失败 → drop + slide_droppe
             1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 5)})})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -279,9 +279,9 @@ TEST_CASE("writers rhythm: pair slide 目标校验失败 → drop + slide_droppe
         measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 3), tab_note(2, 0)})})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -306,9 +306,9 @@ TEST_CASE("writers rhythm: pair slide 目标校验失败 → drop + slide_droppe
         measures.cells = {std::move(cell)};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -326,9 +326,9 @@ TEST_CASE("writers rhythm: pair slide 目标校验失败 → drop + slide_droppe
                           tab_column(0.60f, {tab_note(1, 7)})})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -348,17 +348,17 @@ TEST_CASE("writers rhythm: 和弦里只给起点那个音加 pair slide", "[writ
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 3), tab_note(2, 5)}),
                                     tab_column(0.60f, {tab_note(1, 7), tab_note(2, 5)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& beats = layout.value().document.measures[0].beats;
-    const writers::Note* origin_low = find_note(beats[0], 1);
-    const writers::Note* origin_high = find_note(beats[0], 2);
+    const assemble::Note* origin_low = find_note(beats[0], 1);
+    const assemble::Note* origin_high = find_note(beats[0], 2);
     REQUIRE(origin_low != nullptr);
     REQUIRE(origin_high != nullptr);
-    CHECK(has_slide(*origin_low, writers::SlideKind::kLegatoSlideTo));
+    CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
     CHECK_FALSE(origin_low->slur);
     CHECK(origin_high->slides.empty());
-    CHECK(has_slide(*origin_low, writers::SlideKind::kLegatoSlideTo));
+    CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
 }
 
@@ -372,9 +372,9 @@ TEST_CASE("writers rhythm: 和弦同音高多弦的起点映射歧义 → drop",
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 5), tab_note(2, 0)}),
                                     tab_column(0.60f, {tab_note(1, 7)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
-    const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+    const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
     REQUIRE(origin != nullptr);
     CHECK(origin->slides.empty());
     CHECK(has_lossy_code(layout.value(), "slide_dropped"));
@@ -395,13 +395,13 @@ TEST_CASE("writers rhythm: tie 优先于 pair slide（清 slides 并记 slide_dr
         make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.35f, {tied_note}),
                       tab_column(0.60f, {tab_note(1, 7)})})};
 
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
     REQUIRE(layout.ok());
     const auto& beats = layout.value().document.measures[0].beats;
     REQUIRE(beats.size() == 3);
-    const writers::Note* tied = find_note(beats[1], 1);
+    const assemble::Note* tied = find_note(beats[1], 1);
     REQUIRE(tied != nullptr);
-    CHECK(tied->kind == writers::NoteKind::kTie);
+    CHECK(tied->kind == assemble::NoteKind::kTie);
     CHECK(tied->slides.empty()); // tie 清空 slides（单侧 out 与 pair 都不写）
     CHECK(has_lossy_code(layout.value(), "slide_dropped"));
 }
@@ -423,16 +423,16 @@ TEST_CASE("writers rhythm: 无 TAB 列时 staff 音高路径同样写 legato pai
         measures.cells = {make_cell(1, {})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
         const auto& beats = layout.value().document.measures[0].beats;
         REQUIRE(beats.size() == 2);
-        const writers::Note* origin = find_note(beats[0], 1);
+        const assemble::Note* origin = find_note(beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->fret == 3);
-        CHECK(has_slide(*origin, writers::SlideKind::kLegatoSlideTo));
+        CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
         CHECK_FALSE(origin->slur);
-        const writers::Note* dest = find_note(beats[1], 1);
+        const assemble::Note* dest = find_note(beats[1], 1);
         REQUIRE(dest != nullptr);
         CHECK(dest->fret == 4);
         CHECK(dest->slides.empty());
@@ -449,9 +449,9 @@ TEST_CASE("writers rhythm: 无 TAB 列时 staff 音高路径同样写 legato pai
         measures.cells = {make_cell(1, {})};
 
         const auto layout =
-            writers::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
         REQUIRE(layout.ok());
-        const writers::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
+        const assemble::Note* origin = find_note(layout.value().document.measures[0].beats[0], 1);
         REQUIRE(origin != nullptr);
         CHECK(origin->slides.empty());
         CHECK(has_lossy_code(layout.value(), "slide_dropped"));

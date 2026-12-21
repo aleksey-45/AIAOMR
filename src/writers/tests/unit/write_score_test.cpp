@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
@@ -17,6 +18,7 @@
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
+namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -55,7 +57,7 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1)};
     const measure::MeasureResult measures = measures_with_columns(1, 4);
-    const writers::WriterMetadata metadata = make_metadata("TabOnly");
+    const assemble::WriterMetadata metadata = make_metadata("TabOnly");
 
     const fs::path out = dir / "tab_only.gp5";
     auto written = writers::write_score(skeleton, measures, metadata, out, {}, {});
@@ -84,10 +86,10 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
 TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict 拒绝",
           "[writers][write_score]") {
     ScratchDir dir("writers_write_score_layout_overload");
-    writers::LayoutResult layout;
+    assemble::LayoutResult layout;
     layout.document = complete_document();
     layout.warnings.push_back("装配 warning");
-    layout.lossy_reasons.push_back(writers::LossyReason{"navigation_dropped", "导航记号未写出"});
+    layout.lossy_reasons.push_back(assemble::LossyReason{"navigation_dropped", "导航记号未写出"});
 
     const fs::path relaxed_out = dir / "relaxed.gp5";
     const auto relaxed = writers::write_score(layout, relaxed_out, {});
@@ -112,7 +114,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     CHECK_FALSE(fs::exists(strict_out));
 
     // 装配无 lossy 时 strict 仍要拦住写层 lossy（空小节），不落盘。
-    writers::LayoutResult empty_layout;
+    assemble::LayoutResult empty_layout;
     empty_layout.document = complete_document();
     empty_layout.document.measures.front().beats.clear();
     const fs::path write_strict_out = dir / "strict_write.gp5";
@@ -125,7 +127,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     CHECK_FALSE(fs::exists(write_strict_out));
 
     // 装配与写层同时有损：装配原因排在前（对外顺序契约）。
-    writers::LayoutResult both = layout;
+    assemble::LayoutResult both = layout;
     both.document.measures.front().beats.clear();
     const fs::path both_out = dir / "both.gp5";
     const auto merged = writers::write_score(both, both_out, {});

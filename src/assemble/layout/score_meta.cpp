@@ -1,6 +1,6 @@
 #include "score_meta.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 
 skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
     skeleton::KeySignature key;
@@ -22,4 +22,4 @@ skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int displa
     return key;
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

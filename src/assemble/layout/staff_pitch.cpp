@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstddef>
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 namespace {
 
 // C D E F G A B 的自然音半音（相对 C）。
@@ -14,8 +14,8 @@ constexpr std::array<int, 7> kSharpOrder{3, 0, 4, 1, 5, 2, 6};
 constexpr std::array<int, 7> kFlatOrder{6, 2, 5, 1, 4, 0, 3};
 
 struct ClefBase {
-    int letter{0};  // 0=C..6=B
-    int octave{4};  // 科学音高记号
+    int letter{0}; // 0=C..6=B
+    int octave{4}; // 科学音高记号
 };
 
 // 谱表最下线（第 5 线）的写谱音高：贝斯 G2。当前只支持低音谱号，其它按未知处理。
@@ -95,10 +95,10 @@ std::optional<int> staff_head_pitch(int head_index, const measure::StaffSymbols&
     const int absolute = base->letter + step;
     const int letter = ((absolute % 7) + 7) % 7;
     const int octave = base->octave + floor_div(absolute, 7);
-    const int accidental = explicit_offset(symbols, head_index)
-                               .value_or(key_offset(letter, context.key_fifths));
-    const int written = (octave + 1) * 12 + kLetterSemitones[static_cast<std::size_t>(letter)] +
-                        accidental;
+    const int accidental =
+        explicit_offset(symbols, head_index).value_or(key_offset(letter, context.key_fifths));
+    const int written =
+        (octave + 1) * 12 + kLetterSemitones[static_cast<std::size_t>(letter)] + accidental;
     const int sounding = written + context.clef_transpose;
     if (sounding < 0 || sounding > 127) {
         return std::nullopt;
@@ -126,4 +126,4 @@ std::optional<std::pair<int, int>> locate_fret(int sounding_midi, const std::vec
     return best;
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

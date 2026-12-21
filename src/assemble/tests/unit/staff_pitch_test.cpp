@@ -6,11 +6,11 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "../../score_doc/staff_pitch.hpp"
+#include "../../layout/staff_pitch.hpp"
 
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
-namespace detail = aiaomr::writers::detail;
+namespace detail = aiaomr::assemble::detail;
 
 namespace {
 

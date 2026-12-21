@@ -12,7 +12,6 @@
 #endif
 
 #include "gp5/encode.hpp"
-#include "score_doc/validate.hpp"
 
 namespace aiaomr::writers {
 namespace {
@@ -30,9 +29,9 @@ std::string join(const std::vector<std::string>& items) {
     return text;
 }
 
-std::string join_codes(const std::vector<LossyReason>& reasons) {
+std::string join_codes(const std::vector<assemble::LossyReason>& reasons) {
     std::string text;
-    for (const LossyReason& reason : reasons) {
+    for (const assemble::LossyReason& reason : reasons) {
         if (!text.empty()) {
             text += "; ";
         }
@@ -78,21 +77,18 @@ Result<void> commit_file(const std::filesystem::path& temporary,
 
 }  // namespace
 
-Result<WriteResult> write_gp5(const ScoreDocument& document,
+Result<WriteResult> write_gp5(const assemble::ScoreDocument& document,
                               const std::filesystem::path& output_path,
                               const WriteOptions& options) {
-    std::vector<std::string> warnings;
-    std::vector<LossyReason> lossy_reasons;
-    int incomplete_beats = 0;
-    const std::vector<std::string> errors =
-        detail::validate_document(document, warnings, lossy_reasons, incomplete_beats);
-    if (!errors.empty()) {
-        return common::make_error(ErrorCode::kWriteFailed, join(errors));
+    assemble::ScoreValidation validation = assemble::validate_score(document);
+    if (!validation.errors.empty()) {
+        return common::make_error(ErrorCode::kWriteFailed, join(validation.errors));
     }
     // strict：有损即拒绝，且必须在落盘前判断（不留半成品）。
-    if (options.strict && !lossy_reasons.empty()) {
+    if (options.strict && !validation.lossy_reasons.empty()) {
         return common::make_error(ErrorCode::kWriteFailed,
-                                  "strict 写出被拒绝，文件有损: " + join_codes(lossy_reasons));
+                                  "strict 写出被拒绝，文件有损: " +
+                                      join_codes(validation.lossy_reasons));
     }
     auto bytes = detail::encode_gp5(document);
     if (!bytes) {
@@ -123,14 +119,14 @@ Result<WriteResult> write_gp5(const ScoreDocument& document,
     result.output_path = output_path.string();
     result.bytes = bytes.value().size();
     result.measures = static_cast<int>(document.measures.size());
-    result.incomplete_beats = incomplete_beats;
-    result.warnings = std::move(warnings);
-    result.lossy = !lossy_reasons.empty();
-    result.lossy_reasons = std::move(lossy_reasons);
+    result.incomplete_beats = validation.incomplete_beats;
+    result.warnings = std::move(validation.warnings);
+    result.lossy = !validation.lossy_reasons.empty();
+    result.lossy_reasons = std::move(validation.lossy_reasons);
     return result;
 }
 
-Result<WriteResult> write_score(const LayoutResult& layout,
+Result<WriteResult> write_score(const assemble::LayoutResult& layout,
                                 const std::filesystem::path& output_path,
                                 const WriteOptions& options) {
     // strict 先判装配有损：装配阶段已丢失的信息不可能靠写层补回，且必须在落盘前拒绝。
@@ -153,9 +149,9 @@ Result<WriteResult> write_score(const LayoutResult& layout,
 
 Result<ScoreWriteResult>
 write_score(const skeleton::SkeletonResult& skeleton, const measure::MeasureResult& measures,
-            const WriterMetadata& metadata, const std::filesystem::path& output_path,
+            const assemble::WriterMetadata& metadata, const std::filesystem::path& output_path,
             const WriteOptions& options, const std::vector<measure::StaffSymbols>& staff_symbols) {
-    auto assembled = assemble_layout(skeleton, measures, metadata, staff_symbols);
+    auto assembled = assemble::assemble_layout(skeleton, measures, metadata, staff_symbols);
     if (!assembled) {
         return assembled.error();
     }

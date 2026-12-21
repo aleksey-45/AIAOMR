@@ -1,19 +1,21 @@
 # AIAOMR 重构纲要（outline）
 
 > 状态：Draft v0.2（2026-11-12）。详细审计、方案对比与风险见 [survey/survey.md](../archive/survey/survey.md) 与 [survey/](../archive/survey/README.md)；
-> 冲突时以本文为准。目标：贝斯谱图片 → `.gp5`，先做五层流水线，GUI 后置。
+> 冲突时以本文为准。目标：贝斯谱图片 → `.gp5`，先做六层流水线（`recognition → purify → skeleton
+> → measure → assemble → writers`），GUI 后置。
 
 ## 0. 摘要
 
 图片经 **recognition** 判类型/版面，**purify** 按类净化，**skeleton** 读全局信息并切成干净小节图，
-**measure** 机械读 TAB，**writers** 用 PyGuitarPro 写出 `.gp5`。
+**measure** 机械读 TAB 与 staff 符号，**assemble** 拼装 canonical 乐谱模型（`ScoreDocument`/
+`LayoutResult`），**writers** 用纯 C++ 子集编码器写出 `.gp5`。
 
 设计原则：
 
 - **层间只暴露 API**：每层一个目录、一个 public 头；内部实现不跨层。
 - **机械优先**：能确定读的不用 AI；AI 只做识别与（预留的）审核，失败可回落。
-- **弃权显式**：判不准给 `Abstain{reason}`，不补音、不猜时值（writers 装配层缺证据时按默认
-  时值/音高兜底写出并逐条标 lossy，见 §1.6，不静默）。
+- **弃权显式**：判不准给 `Abstain{reason}`，不补音、不猜时值（assemble 拼装层缺证据时按默认
+  时值/音高兜底并逐条标 lossy，见 §1.5b，不静默）。
 
 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段接入（已接：休止/符头/符干/横梁/符尾/附点/临时记号；
 时值由这些 staff 符号推导，音高优先 TAB、TAB 缺列时由 staff 谱面音高换算），简谱暂不做。
@@ -26,12 +28,15 @@ AI 审核流程保留但不启用。
 ### 1.1 结构概述
 
 ```
-recognition ─► purify ─► skeleton ─► measure ─► writers
+recognition ─► purify ─► skeleton ─► measure ─► assemble ─► writers
 ```
 
 - 每层一个目录，只暴露 public API；内部头文件不跨层。
 - 层间只传值类型，无全局状态、无隐式共享文件；`cli/` 只编排，不含业务判断。
-- `writers` 是终点，允许读 `measure`/`skeleton` 的 public 值类型做装配（不反向依赖）。
+- `assemble` 在 measure 与 writers 之间：拥有 canonical 乐谱模型（`ScoreDocument`/`LayoutResult`）
+  与拼装，允许读 `common`/`skeleton`/`measure` 的 public 值类型，不得 include `writers`。
+- `writers` 是终点，只做目标格式写出（当前 GP5），允许依赖 `common`/`assemble`，不再直接
+  include `skeleton`/`measure`（不反向依赖）。
 - 每层可单独替换/测试；测试替身通过同一 API 注入。
 - 子目录 = 子域：同族至少 3 个文件且需要独立内部头/测试缝才建目录；父目录直接平铺的源文件
   不超过 15 个。`tools/check_layers.py` 强制平铺数、单文件空壳目录与跨层 include。
@@ -42,13 +47,14 @@ recognition ─► purify ─► skeleton ─► measure ─► writers
 aiaomr/
 ├─ include/aiaomr/
 │  ├─ common/  recognition/  purify/
-│  └─ skeleton/  measure/  writers/
+│  └─ skeleton/  measure/  assemble/  writers/
 ├─ src/
 │  ├─ recognition/{classify,layout,prompts,evidence}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,system,video,evidence,internal}/
 │  ├─ skeleton/{api,system,meta,internal}/  # system 下再分 lines/marks/printed
 │  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=beam/head/marks/rest/symbols
-│  ├─ writers/{gp5,score_doc,evidence}/     # gp5=native 编码器；score_doc=ScoreDocument 装配
+│  ├─ assemble/{layout,evidence}/           # layout=canonical 模型与拼装；evidence=只读 JSON/alignment 导出
+│  ├─ writers/                              # GP5 writer：api.cpp + gp5/ 编码器
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边；diagnostics 等 opt-in 用例不进默认 ctest
 │  └─ cli/{core,pipeline,review}/           # 参数/事件/IO、流水线编排、审核图渲染
 ├─ python/aiaomr_assess/                    # 评分/测试工具；PyGuitarPro 只作 dev oracle
@@ -119,12 +125,12 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 ### 1.5 小节层（measure）
 
 - 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁/符尾/连线/临时记号/附点），
-  writers 用这些符号推导真实时值、对齐 TAB 列；音高优先来自 TAB，TAB 缺列时用 staff 谱面音高
+  assemble 用这些符号推导真实时值、对齐 TAB 列；音高优先来自 TAB，TAB 缺列时用 staff 谱面音高
   （谱号+调号+临时记号）换算弦/品；简谱暂不做。全部机械读谱；AI 审核默认关闭
   （当前 measure 读取路径不调用 AI/网络）。
 - **TAB 读取只输出机械读数，不输出时值/Beat/小节自洽**：数字块扫描 → 字形分类 → 弦号/品位 →
   滑音斜线 → 按 x 分列 → 证据。`MeasureData.time_*` 只是 skeleton 拍号透传；时值、Beat、拍号
-  自洽、TAB↔staff 对齐全部由 writers 装配层完成。TAB 判不准给 `Abstain{reason}`/原因码，不补音、不猜。
+  自洽、TAB↔staff 对齐全部由 assemble 拼装层完成。TAB 判不准给 `Abstain{reason}`/原因码，不补音、不猜。
 - 输入契约（A12-2）：四个 reader 只收 `skeleton::MeasureInput`；阶段入口
   `read_measure_cells`/`read_staff_cells` 在层内投影 `MeasureInput`/`MeasureNeighbor`；不读整页图
   或页面/全局结构。
@@ -139,23 +145,19 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   `Abstain{tab_strings_mismatch}`；整格不可扫 → `Abstain` + warning；单候选判不准只进 evidence
   reason；audit 只把 accepted evidence 当已解释墨迹，并统一换算到 `crop.image` 帧一次。
 
-### 1.6 输出层（writers）
+### 1.5b 拼装层（assemble）
 
-- 本期只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
-- 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；GP5 表达不了的内容在装配阶段标记为 **lossy**（结构化 code）并继续写出，
-  `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
-- PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
-  不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
-- `.venv`/Python 只服务 assessment 与开发工具；产品构建与运行不需要 Python、venv 或 PyGuitarPro。
-- 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
-  判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
-- 装配：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并从 staff 符号推导
+- `assemble` 是终点前的模型层：拥有 canonical 乐谱模型 `ScoreDocument`/`LayoutResult`，把
+  measure 的 TAB/staff 读数拼装成乐谱语义（时值/Beat/对齐/音高/结构）；只消费
+  `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata 等 public 值，**不读页面图**，不 include `writers`。
+  public 头是 `include/aiaomr/assemble/api.hpp`，源码在 `src/assemble/layout/`（拼装/校验）与
+  `src/assemble/evidence/dump.cpp`（只读 JSON/alignment 导出）。
+- 拼装：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并从 staff 符号推导
   **真实时值**、按 x 对齐 TAB 列：
   - 时值/休止来自 staff：符头填充（全/二分）、符干 + 梁层/符尾钩（八/十六/三十二分）、
     附点（符头/休止）、tie 延续、`RestData` 休止；多小节休止展开为整小节休止。
     时值读不出（实心无符干/双附点）时按四分音符兜底并记 `duration_defaulted`。
-  - 音高优先 TAB（`TabColumn/TabNote`，滑音/闷音/tie 映射到 writers）；TAB 没有该列时用
+  - 音高优先 TAB（`TabColumn/TabNote`，滑音/闷音/tie 映射进模型）；TAB 没有该列时用
     staff 符头音高（谱号+调号+临时记号 → MIDI）按调弦换算弦/品，写警告不计 lossy。
     TAB 列与 staff 节奏事件做**保序、一对一**匹配（单调 DP），容差 0.75·deg；
     没有符头时值的孤儿列按默认四分音符补写并记 `column_no_head`，不再整列丢弃。
@@ -165,16 +167,55 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
     不做非网格外推、不拿剩余 tick 反推）。`--dump` 输出 `writers/alignment.json`（逐列归属与丢弃原因）。
   - 不猜：符头时值读不出（如实心符头无符干）、双附点等直接不产 beat；合计缺口/超出分别记
     `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
-  - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata。
-- 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
-  统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 与 `run.finished` 的 `lossy_reasons`
-  同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与 `write.done`
-  由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
+- 模型校验：`validate_score`（`src/assemble/layout/validate.cpp`）只消费 `ScoreDocument`，返回
+  `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`。模型不变量（小节 index 连续、
+  `source_index` 单调、beat/note 结构、tie 前驱链、同拍同弦唯一、时值合计、空小节/空拍/不完整拍、
+  调号/拍号/时值枚举合法）归它；**P0 时原写出前校验全部在此**（含弦数/调弦/品位/`clef_transpose`/
+  `tempo`/`repeat_*` 等 GP5 可表示范围约束，行为不变）。GP5 可表示范围约束拆到 `writers/gp5`
+  是**后续 P1 计划**。判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，
+  计入 `incomplete_beats`。
+- tie 状态机（P0-2）：tie 只能接**紧邻前一拍**同弦同品且非 dead 的音；休止/空拍清链，跨小节允许；
+  和弦按音逐条判定；不满足时降普通音并记 `tie_dropped`，非法 tie 由 `validate_score` 报错
+  （`write_gp5` 据此 `E_WRITE`）。
+- 模型 JSON/alignment 导出（只读 sink）：`to_json(ScoreDocument)`/`from_json`/`dump`/`dump_alignment`
+  在 `src/assemble/evidence/dump.cpp`。P0 是机械搬运，GP5 字节/JSON/CLI 产物路径不变：`--dump`
+  仍写 `writers/score_doc.json`、`writers/alignment.json`（暂不改名），`ScoreDocument` JSON schema
+  不变（`schema_version=1`、`layer:"writers"` 暂不改）。
+- **P3 计划（尚未完成）**：模型缺口（每小节谱号 `Measure.clef`、反复导航列表、slur 区分
+  hammer-on/pull-off/generic）留待计划 P3；当前模型/JSON 不含这些字段。
+
+### 1.6 输出层（writers，GP5 writer）
+
+- 本期只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
+  `writers` 只保留 GP5 writer（`src/writers/api.cpp`、`src/writers/gp5/`）：不再负责拼装，也不
+  直接 include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
+  `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`/`WriteResult`/`ScoreWriteResult`、
+  `write_gp5` 与两个 `write_score` 重载；模型类型与 `assemble_layout`/`validate_score`/
+  `to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
+- 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
+  滑音、拍号/调号、反复；GP5 表达不了的内容在 assemble 拼装阶段标记为 **lossy**（结构化 code）并继续写出，
+  `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
+- PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
+  不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
+- `.venv`/Python 只服务 assessment 与开发工具；产品构建与运行不需要 Python、venv 或 PyGuitarPro。
+- 写出前校验与编码：`write_gp5` 先调 `assemble::validate_score`（模型不变量 + P0 仍包含的 GP5
+  可表示范围约束；P1 计划才拆到 `writers/gp5`），校验错误返回 `E_WRITE`、不产出半成品；文本编码
+  中文按 cp936。`validate_score` 的 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch`/
+  `duration_gap`/`duration_overflow` 等经 `WriteResult.lossy_reasons` 报出。
+- 保真契约：`assemble_layout` 的 `lossy_reasons` 与写出前 `validate_score` 检出的空小节/未读出
+  beat/时值合计不符统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 与 `run.finished` 的
+  `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与
+  `write.done` 由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
   时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
   （`tie_dropped`）。
-- tie 状态机（P0-2）：tie 只能接**紧邻前一拍**同弦同品且非 dead 的音；休止/空拍清链，跨小节允许；
-  和弦按音逐条判定；不满足时降普通音并记 `tie_dropped`，validate 对非法 tie 返回 `E_WRITE`。
+- 入口边界（A5）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={})` 是产品
+  唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）：先调 `assemble_layout`，再把
+  装配的 `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（装配在前、写出前校验在后），`lossy`
+  由合并后的列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有 `LayoutResult` 的调用方用
+  `write_score(layout, out, options)` 复用同一合并/strict 逻辑。`write_gp5(ScoreDocument, out, options)`
+  只校验/编码已装配文档（经 `assemble::validate_score`；只报模型校验可写出 lossy，不感知装配 lossy），
+  供 `write` 子命令与编码器测试使用。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
   `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
@@ -222,9 +263,13 @@ struct SkeletonResult { ScoreMeta meta; std::vector<MeasureCrop> measures; };
 struct MeasureData { int index; int time_beats{0}; int time_beat_type{0};
                      std::vector<TabColumn> columns; std::vector<Evidence> evidence;
                      std::optional<Abstain> abstain; std::vector<Warning> warnings; };
-                     // TAB 事实，不含 Beat/时值；Beat 由 writers 的 assemble_layout 从 staff 符号推导
+                     // TAB 事实，不含 Beat/时值；Beat 由 assemble 的 assemble_layout 从 staff 符号推导
+
+// assemble（include/aiaomr/assemble/api.hpp）：canonical 乐谱模型与拼装
 struct ScoreDocument { ScoreHeader header; std::vector<Measure> measures; };
-                                   // Measure=展开后的物理小节（Beat 列表），装配阶段产出
+                                   // Measure=展开后的物理小节（Beat 列表），assemble 拼装阶段产出
+struct ScoreValidation { std::vector<std::string> errors; std::vector<std::string> warnings;
+                         std::vector<LossyReason> lossy_reasons; int incomplete_beats{0}; };
 
 ImageProfile recognize(const Image&, const RecognizeOptions&);
 PurifiedSet purify(const Image&, const ImageProfile&, const PurifyOptions&);
@@ -232,13 +277,19 @@ Result<void> purify_append(PurifiedSet&, const Image&, const ImageProfile&, cons
                                   // 流式（仅 P）：逐页累加；CLI 边解码边净化，随即释放原图
 SkeletonResult build_skeleton(const PurifiedSet&, const SkeletonOptions&);
 Result<MeasureData> read_measure(const MeasureInput&, const MeasureContext&, const ReadOptions&);
+
+// writers（include/aiaomr/writers/api.hpp）：GP5 写出，只依赖 assemble（+ common）
 struct WriteOptions { bool strict; };  // strict=有损即 E_WRITE，不落盘
 Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&,
                               const WriteOptions& = {});
+
+// assemble：拼装与模型校验
 Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
                                      const WriterMetadata&,
                                      const std::vector<StaffSymbols>& staff_symbols = {});
                                      // 推导 Beat/时值/对齐；子集外内容进 lossy_reasons
+ScoreValidation validate_score(const ScoreDocument&);
+                                     // 模型不变量/写出前校验；write_gp5 调用
 ```
 
 约定：
@@ -281,7 +332,7 @@ python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii
   # 评估入口在 Python（读 truth/评分）；C++ CLI 只有 run/write 两个子命令
 
 aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp5> [--dump [DIR]] [--repeat N] [--json]
-  # 开发/测试旁路：不读图，直接驱动 native GP5 writer；M4 装配接上后产品路径仍是 run --until write
+  # 开发/测试旁路：不读图，直接驱动 native GP5 writer；产品路径仍是 run --until write（assemble 拼装 + GP5 编码）
 
 aiaomr --version
 ```
@@ -355,5 +406,5 @@ aiaomr --version
 | M1 | recognition + purify（P 类） | P 类干净图能输出 `PurifiedSet`；dump 可看 |
 | M2 | skeleton（P 类） | 小节切分/编号/裁切可用；中间图可复核 |
 | M3 | measure（TAB + staff 子阶段） | TAB 机械读谱输出 `MeasureData`；staff 子阶段读休止/符头/符干/横梁；abstain 正确 |
-| M4 | writers + 端到端 | assessment 曲目写出 `.gp5`；PyGuitarPro oracle roundtrip 与字节比对通过 |
+| M4 | assemble + writers + 端到端 | assessment 曲目写出 `.gp5`；PyGuitarPro oracle roundtrip 与字节比对通过 |
 | M5 | V/S 类净化、五线谱接入 | V/S 样本跑通；五线谱作为后续扩展 |

@@ -5,11 +5,14 @@
 #include <string>
 #include <vector>
 
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "ticks.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble {
 namespace {
+
+using detail::duration_ticks;
+using detail::measure_ticks;
 
 bool valid_duration(DurationValue value) {
     switch (value) {
@@ -286,32 +289,29 @@ void append_lossy_reasons(const ValidationState& state, std::vector<LossyReason>
 
 } // namespace
 
-std::vector<std::string> validate_document(const ScoreDocument& document,
-                                           std::vector<std::string>& warnings,
-                                           std::vector<LossyReason>& lossy_reasons,
-                                           int& incomplete_beats) {
-    std::vector<std::string> errors;
+ScoreValidation validate_score(const ScoreDocument& document) {
+    ScoreValidation result;
     if (document.measures.empty()) {
-        errors.push_back("measures 为空");
+        result.errors.push_back("measures 为空");
     }
     if (document.measures.size() > 10000U) {
-        errors.push_back("measures 超过 10000，疑似装配错误");
+        result.errors.push_back("measures 超过 10000，疑似装配错误");
     }
-    validate_header(document.header, errors);
+    validate_header(document.header, result.errors);
     ValidationState state;
     state.last_fret.fill(-1);
     for (std::size_t measure_index = 0; measure_index < document.measures.size(); ++measure_index) {
         validate_measure(document.measures[measure_index], static_cast<int>(measure_index) + 1,
-                         document.header, state, errors, warnings);
+                         document.header, state, result.errors, result.warnings);
     }
     for (int string = 1; string <= 7; ++string) {
         if (state.slide_pending[static_cast<std::size_t>(string)]) {
-            errors.push_back("slideTo 之后缺同弦后继音（文档结束）");
+            result.errors.push_back("slideTo 之后缺同弦后继音（文档结束）");
         }
     }
-    incomplete_beats += state.incomplete_beats;
-    append_lossy_reasons(state, lossy_reasons);
-    return errors;
+    result.incomplete_beats = state.incomplete_beats;
+    append_lossy_reasons(state, result.lossy_reasons);
+    return result;
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble

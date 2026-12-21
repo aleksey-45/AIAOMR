@@ -12,12 +12,12 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "aiaomr/writers/api.hpp"
+#include "aiaomr/assemble/api.hpp"
 #include "rhythm_align.hpp"
 #include "score_meta.hpp"
 #include "staff_pitch.hpp"
 
-namespace aiaomr::writers::detail {
+namespace aiaomr::assemble::detail {
 namespace {
 
 skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
@@ -112,7 +112,7 @@ void finalize_cell_rhythm(CellRhythmState& state, RhythmBuild& build) {
 void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell* cell,
                        const measure::StaffSymbols* symbols, const PitchContext& pitch_context,
                        const EffectiveTimeSignature& time,
-                       std::vector<writers::Note>& previous_notes, RhythmBuild& build) {
+                       std::vector<assemble::Note>& previous_notes, RhythmBuild& build) {
     // 拍号来自 effective_time_signature 单源（MeasureData.time → meta → 声明默认 4/4），
     // 与 assemble 写出的拍号同一口径；不读 crop.time_*，也不在这里另猜拍号。
     const int bar_ticks = bar_ticks_for_time(time);
@@ -184,7 +184,7 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
         symbols_by_index[symbols.index] = &symbols;
     }
     // tie 链跨相邻格携带：状态是上一非休止事件的音符；休止/空拍/跳过格会清空。
-    std::vector<writers::Note> previous_notes;
+    std::vector<assemble::Note> previous_notes;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto cell_it = cells_by_index.find(crop.index);
         const auto symbols_it = symbols_by_index.find(crop.index);
@@ -207,4 +207,4 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
     return build;
 }
 
-} // namespace aiaomr::writers::detail
+} // namespace aiaomr::assemble::detail

@@ -1,5 +1,5 @@
 # AIAOMR 顶层 CMake。每层一个 target，依赖方向固定：
-# recognition -> purify -> skeleton -> measure -> writers，cli 只依赖各层 public API。
+# recognition -> purify -> skeleton -> measure -> assemble -> writers，cli 只依赖各层 public API。
 
 cmake_minimum_required(VERSION 3.25)
 
@@ -40,5 +40,6 @@ add_subdirectory(src/recognition)
 add_subdirectory(src/purify)
 add_subdirectory(src/skeleton)
 add_subdirectory(src/measure)
+add_subdirectory(src/assemble)
 add_subdirectory(src/writers)
 add_subdirectory(src/cli)
