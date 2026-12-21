@@ -2,6 +2,7 @@
 
 状态：**暂缓**（2026-12-21 讨论定稿；本次只落文档，未改代码/语料）。
 启动条件：需要补 S/V 真值单元、开始做桌面端入口，或自动采集成为样本扩充的瓶颈时再启动。
+修订：2026-12-21 补充 GUI 全量范围——桌面 GUI 不只视频入口，P3 拆为 GUI 基线 + 视频入口。
 
 范围：视频获取、自动 V/S 采集、桌面壳（WebView2）与 assessment 样本扩充。
 **不改六层读谱逻辑与阈值，不改现有 assessment 语料**；新增单元属于 C1（扩充测试集），
@@ -52,6 +53,7 @@
 | Qt | **不是必须**。Windows 主力下，C++ + WebView2 可同时承载本地 HTML/JS 界面与站点登录窗口，不需要 Qt；如未来要 Linux/macOS GUI 且要稳定播放，再评估 Qt WebEngine 或 CEF（都自带 Chromium），当前不引入。 |
 | 登录与凭证 | 用户在**内嵌 WebView 自己的持久 profile** 里登录（扫码/Google）；程序不碰密码、不导出 cookie；提供清除登录态入口。需要 1080P 时用户必须有登录态。 |
 | 用户入口 | 默认全自动，一条命令/一次点击；不要 `probe → 选时间点 → run` 的强制两步。探索式 override 可选。 |
+| GUI 范围 | 桌面 GUI **不只是视频入口**：基线覆盖现有 WebUI/CLI 能力（选图与排序、元数据、P/V/S 与 rows、进度、review 浏览、lossy/strict 与错误、`.gp5` 导出），再加批量/历史/设置；视频采集是新增输入源。全部走 CLI `--json` 事件与产物，GUI 不复制业务、不做第二套管线。 |
 | truth | 采集只产出图像；truth 仍来自 GP5（作者授权/自有）、人工核对或合成渲染。**不把检测器输出当真值**。 |
 | C1 口径 | 扩样是 C1 扩充测试集，不设准入门、不阻塞其它工作；但对外写论文/宣称泛化，需要一批未参与调参的独立评估集（研究口径，不是工程门）。 |
 
@@ -113,7 +115,8 @@
 ## 5. 架构（C++ 侧）
 
 ```text
-desktop/（Windows 桌面壳，P3）           ← C++ + WebView2 SDK；本地 HTML/JS UI + 站点登录窗口
+desktop/（Windows 桌面壳，P3）           ← C++ + WebView2 SDK
+    │  本地 HTML/JS UI（选图/参数/进度/review/导出基线）+ 站点登录窗口
     │ 用户登录、选视频、点「读取」；JS 注入取 <video> 帧（原生分辨率）→ WebMessage 回 C++
     ▼
 ingest/（新独立组件，C++20 + OpenCV）     ← 自动 V/S 分析、选页、拼接、质量门、manifest、采集证据
@@ -126,6 +129,10 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 - **C++ 实现**：产品链不引入 Python/Rust/Node 运行时。覆盖盘点等 dev 工具仍可用 Python。
 - 桌面壳选 **WebView2**（Windows 10/11；运行时随 Edge/可带固定版）；不引入 Qt；不用 Tauri。
   `desktop/` 落地前同步 outline/AGENTS 的范围声明（当前 GUI 后置/不做）。
+- GUI 基线功能以现有 WebUI（`tools/webui/README.md`）与 CLI 选项/`--json` 事件为准：
+  选图与排序、元数据、P/V/S、`--until`/`--strict`/`--config`、进度/错误、review 图与 JSON 浏览、
+  `lossy`/`warnings`/`measures` 摘要、`.gp5` 导出/打开目录、批量/历史/设置。
+  文件对话框、打开目录等系统集成由 C++ host 提供（Win32 `IFileDialog` 等），不需要 Qt。
 - 登录态放 WebView2 的 `userDataFolder`（`%LOCALAPPDATA%` 下）；不写仓库、不写日志；
   消息白名单、域名白名单，不向远端页面暴露本地文件/任意命令。
 - 下载 `yt-dlp` 只作为 CLI/批量入口的可选外部依赖，不进产品运行链；GUI 默认不需要它。
@@ -156,14 +163,26 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 - 验收：`aiaomr run --class S --until measure` 有真实结果；`check_units --strict`、页面语义 gate 通过；
   无漏行/重复行/切音符；丢弃/失败有原因。不得靠手工拼图假装自动 S。
 
-### P3 C++ WebView2 桌面入口（Windows）
+### P3 桌面 GUI 基线 + WebView2 视频入口（Windows）
 
-- 新建 `desktop/`：本地 UI + 内嵌站点 WebView2；登录持久化；站点 profile（B 站/YouTube）；
-  用户选视频 → 「读取」→ JS 自动 seek/取帧 → `ingest` 自动 V/S →现有 OMR → 进度/结果/导出。
+- **P3a GUI 基线（不依赖视频功能）**：把现有 WebUI + CLI 能力迁入桌面壳——
+  多图/目录选择、拖拽与预览、排序；P/V/S 与 rows、`--until`、`--strict`、`--config`、元数据
+  （title/artist/tabber/tempo/tuning/fret-count/clef-transpose）、输出目录；运行进度（消费 CLI
+  `--json` 事件）、取消/重试、退出码与错误；review 逐阶段图/JSON 浏览（缩放/平移）；
+  `lossy`/`warnings`/`measures` 摘要；`.gp5` 导出/打开目录；批量队列、历史、设置（默认路径、
+  已保存的元数据；不保存密钥）。
+- **P3b 视频入口**：在 `desktop/` 加内嵌站点 WebView2；登录持久化；站点 profile（B 站/YouTube）；
+  用户选视频 → 「读取」→ JS 自动 seek/取帧 → `ingest` 自动 V/S → 现有 OMR → 进度/结果/导出；
+  采集产物可选落成 assessment 单元。
+- GUI 边界：只编排与展示；不重写识别/判定，不做第二套管线；不在 GUI 内置谱面编辑器
+  （要手改另立计划）；系统集成用 C++ host，不因此引入 Qt。
 - 先做 spike 再铺 UI：B 站登录持久化 + 抓一帧 1080P；YouTube 登录、广告与抓帧；
-  canvas 污染时退回 CDP 截图；实测定 Google 登录是否被拦。
-- 验收：B 站、YouTube 各至少 1 个真实视频端到端跑完；登录重开仍有效；实际分辨率 ≥ 所需阈值；
-  失败有明确 reason；无 Python/Rust/Node 运行时；不记 cookie/密码；Windows 10/11。
+  canvas 污染时退回 CDP 截图；实测 Google 登录是否被拦。
+- 验收：
+  - 基线：现有 WebUI 的全部功能在桌面壳可用（多图/预览/P/V/进度/review/lossy/导出），同一 CLI 跑通；
+    元数据、`--until`、`--strict`、`--config` 均有入口；
+  - 视频：B 站、YouTube 各至少 1 个真实视频端到端跑完；登录重开仍有效；实际分辨率 ≥ 所需阈值；
+  - 失败有明确 reason；无 Python/Rust/Node 运行时；不记 cookie/密码；Windows 10/11。
 
 ### P4 样本扩充与真值（持续）
 
@@ -186,6 +205,8 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
   人工复核通道；宁可拒收。真实样本不足前不宣称自动 V/S 稳定。
 - **S 路径现状**：0 单元、无真实回归；首个 S 单元会暴露 `purify_scroll`/gate 的问题，需预留修复。
 - **实现成本**：C++ WebView2 + ingest 是新模块；先 spike（P1/P2 离线）+ 最薄桌面壳，避免先铺大 UI。
+- **GUI 范围膨胀**：桌面端容易把参数、编辑、批量、设置全塞进来；P3a 以现有 WebUI + CLI 能力为基线，
+  新功能单列；坚持只编排 CLI，不因文件对话框/表单/图像查看引入 Qt 或第二套业务逻辑。
 - **平台范围**：WebView2 仅 Windows；Linux/macOS GUI 与稳定播放未定，届时再评估 Qt WebEngine/CEF；
   不因为 GUI 把主链绑上 Qt。
 - **合规边界**：登录/自动取帧仍受站点协议与素材版权约束；V/S 语料仅本地，公开使用需授权或换公版；
@@ -196,6 +217,7 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 ## 8. 明确不在本次范围
 
 - 本计划暂缓：不改 `src/`、`include/`、`tools/`、`assessment/`、阈值/证据；不建 GUI/ingest。
+- GNU/Linux/macOS 桌面 GUI、GUI 内谱面编辑、自动更新、安装器不在本计划。
 - 不做浏览器插件、Tauri/Rust、Qt；不做直播、付费/会员内容、DRM/广告绕过。
 - 不用采集改动读谱判定；不新增/伪造 truth；不把新样本当泛化证明。
 - 不清理/迁移旧评估单元；不修改 `assessment/V/` 原图与 truth。
@@ -206,4 +228,6 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 - [purify_spec.md](../spec/purify_spec.md) 与 [purify_system_contract_spec.md](../spec/purify_system_contract_spec.md)：
   V/S 流程、`stitch_domain`、系统行契约。
 - [threshold_policy.md](../architecture/threshold_policy.md)：阈值/px/证据纪律（采集阈值同样适用）。
+- [tools/webui/README.md](../../tools/webui/README.md) 与 [event_schema_spec.md](../spec/event_schema_spec.md)：
+  GUI 基线功能清单、CLI `--json` 事件契约。
 - `assessment/{P,V}/*/manifest.json`：V 单元现状；`python/aiaomr_assess/cli/cli_pages.py`：页面语义 gate。
