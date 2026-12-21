@@ -101,9 +101,6 @@ HeadObservation observe_candidate(const CandidateContext& context,
     observation.group = head_template.group;
     observation.hollow_family = head_template.hollow_family;
     observation.raw_ncc = score;
-    observation.weighted_ncc =
-        weighted_zncc_best(context.ink, head_template.image, head_template.weight,
-                           context.line_mask, patch_rect, kWzLineWeight);
     const double patch_cy = static_cast<double>(patch_rect.y) + patch_rect.height / 2.0;
     observation.off_staff_position =
         patch_cy < static_cast<double>(context.staff_lines.front()) - 0.75 * context.deg ||
@@ -172,6 +169,10 @@ bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_
     if (!decision.accepted) {
         return false;
     }
+    // 加权 ZNCC 只被 accepted 后的 placement / evidence 消费；拒绝的候选不必付 25 次代价。
+    const double weighted_ncc =
+        weighted_zncc_best(context.ink, head_template.image, head_template.weight,
+                           context.line_mask, patch_rect, kWzLineWeight);
     *hit = Hit{static_cast<float>(observation.measured_cx),
                static_cast<float>(observation.measured_cy),
                static_cast<float>(decision.hollow ? observation.coverage : observation.raw_ncc),
@@ -183,7 +184,7 @@ bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_
                decision.extended,
                observation.measured_width,
                observation.measured_height,
-               static_cast<float>(observation.weighted_ncc)};
+               static_cast<float>(weighted_ncc)};
     return true;
 }
 

@@ -317,7 +317,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/audit/audit_masks.cpp",
         "src/measure/evidence/staff_dump.cpp",
         "src/measure/staff/beam/scan.cpp",
-        "src/measure/staff/head/scan.cpp",
         "src/measure/staff/marks/accidental_scan.cpp",
         "src/measure/staff/marks/slide_fusion.cpp",
         "src/measure/staff/marks/slide_scan.cpp",
@@ -363,6 +362,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
     "L": (
         "src/assemble/evidence/dump.cpp",
         "src/assemble/layout/rhythm_events.cpp",
+        "src/measure/staff/head/scan.cpp",
         "src/measure/tab/tab_slides.cpp",
         "src/purify/page_finalize.cpp",
         "src/writers/gp5/encode.cpp",

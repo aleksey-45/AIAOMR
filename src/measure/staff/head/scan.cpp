@@ -198,6 +198,11 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                    cv::Size(std::max(1, ink_roi.cols / 2), std::max(1, ink_roi.rows / 2)), 0.0, 0.0,
                    cv::INTER_AREA);
     }
+    struct PendingCandidate {
+        std::size_t template_index{0};
+        HeadCandidate candidate;
+    };
+    std::vector<PendingCandidate> primary_candidates;
     std::vector<std::pair<std::size_t, HeadCandidate>> overflow_candidates;
     for (std::size_t template_index = 0; template_index < templates.size(); ++template_index) {
         const HeadTemplate& head_template = templates[template_index];
@@ -268,57 +273,93 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                   response.at<float>(point)});
             }
         }
-        for (const HeadCandidate& candidate : candidates) {
-            const cv::Rect& patch_rect = candidate.patch;
-            if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
-                patch_rect.br().y > context.ink.rows) {
-                continue;
-            }
-            const float score = candidate.ncc;
-            const cv::Mat patch = context.ink(patch_rect);
-            const double ink_fraction = cv::mean(patch)[0];
-            if (ink_fraction < 0.30 || ink_fraction > 0.88) {
-                continue;
-            }
-            // 空间去重：同一物理符头会被多个模板各命中一次，若附近已有同分或更高分的
-            // 已接受候选，复核它也只会被 finalize 按 dedup 距离丢掉，直接跳过。
-            const double dedup = 0.5 * context.deg;
-            const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
-            const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
-            bool duplicate = false;
-            for (const Hit& accepted : hits) {
-                if (accepted.ncc >= score && std::abs(accepted.cx - candidate_cx) <= dedup &&
-                    std::abs(accepted.cy - candidate_cy) <= dedup) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (duplicate) {
-                continue;
-            }
-            if (context.stats != nullptr) {
-                ++context.stats->verified;
-            }
-            std::vector<DecisionTrace> candidate_trace;
-            candidate_context.trace = &candidate_trace;
-            Hit hit;
-            if (!verify_candidate(candidate_context, head_template, patch_rect, score, &hit)) {
-                if (context.trace != nullptr) {
-                    // B6：复核被拒的检查尝试保留 accepted=false 负样例。
-                    for (DecisionTrace& trace : candidate_trace) {
-                        trace.accepted = false;
-                        if (trace.passed) {
-                            trace.reason += ";candidate_not_retained";
-                        }
-                    }
-                    context.trace->insert(context.trace->end(), candidate_trace.begin(),
-                                          candidate_trace.end());
-                }
-                continue;
-            }
-            hit.traces = std::move(candidate_trace);
-            hits.push_back(std::move(hit));
+        for (HeadCandidate& candidate : candidates) {
+            primary_candidates.push_back(PendingCandidate{template_index, std::move(candidate)});
         }
+    }
+    // 实心符头数量占绝对多数，且最终的 Hit 排序键就是 raw NCC（实心 accepted 的 ncc=raw）。
+    // 按 raw 降序复核后，同位置的较低分实心候选会被现有 duplicate 门跳过；空心头保持原
+    // 模板顺序，因为它们的 finalize 排序键是复核后才得到的 coverage，不能按 raw 重排。
+    std::vector<PendingCandidate> solids;
+    std::vector<PendingCandidate> hollows;
+    for (PendingCandidate& entry : primary_candidates) {
+        if (templates[entry.template_index].group == TemplateGroup::kSolid) {
+            solids.push_back(std::move(entry));
+        } else {
+            hollows.push_back(std::move(entry));
+        }
+    }
+    std::stable_sort(solids.begin(), solids.end(),
+                     [](const PendingCandidate& left, const PendingCandidate& right) {
+                         return left.candidate.ncc > right.candidate.ncc;
+                     });
+    std::vector<PendingCandidate> ordered;
+    ordered.reserve(solids.size() + hollows.size());
+    for (PendingCandidate& entry : solids) {
+        ordered.push_back(std::move(entry));
+    }
+    for (PendingCandidate& entry : hollows) {
+        ordered.push_back(std::move(entry));
+    }
+    for (const PendingCandidate& entry : ordered) {
+        const HeadTemplate& head_template = templates[entry.template_index];
+        const HeadCandidate& candidate = entry.candidate;
+        const cv::Rect& patch_rect = candidate.patch;
+        if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
+            patch_rect.br().y > context.ink.rows) {
+            continue;
+        }
+        const float score = candidate.ncc;
+        const cv::Mat patch = context.ink(patch_rect);
+        const double ink_fraction = cv::mean(patch)[0];
+        if (ink_fraction < 0.30 || ink_fraction > 0.88) {
+            continue;
+        }
+        // family gate 以下必被拒（实心只有 raw>=0.58 才可能走 interior 救回）；这类候选
+        // 不再占用 verified 名额。
+        const double family_floor =
+            head_template.hollow_family ? kHollowGeometryCheckNccMin : kSolidCheckNccMin;
+        if (score < family_floor) {
+            continue;
+        }
+        // 空间去重：同一物理符头会被多个模板各命中一次，若附近已有同分或更高分的
+        // 已接受候选，复核它也只会被 finalize 按 dedup 距离丢掉，直接跳过。
+        const double dedup = 0.5 * context.deg;
+        const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
+        const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
+        bool duplicate = false;
+        for (const Hit& accepted : hits) {
+            if (accepted.ncc >= score && std::abs(accepted.cx - candidate_cx) <= dedup &&
+                std::abs(accepted.cy - candidate_cy) <= dedup) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        if (context.stats != nullptr) {
+            ++context.stats->verified;
+        }
+        std::vector<DecisionTrace> candidate_trace;
+        candidate_context.trace = &candidate_trace;
+        Hit hit;
+        if (!verify_candidate(candidate_context, head_template, patch_rect, score, &hit)) {
+            if (context.trace != nullptr) {
+                // B6：复核被拒的检查尝试保留 accepted=false 负样例。
+                for (DecisionTrace& trace : candidate_trace) {
+                    trace.accepted = false;
+                    if (trace.passed) {
+                        trace.reason += ";candidate_not_retained";
+                    }
+                }
+                context.trace->insert(context.trace->end(), candidate_trace.begin(),
+                                      candidate_trace.end());
+            }
+            continue;
+        }
+        hit.traces = std::move(candidate_trace);
+        hits.push_back(std::move(hit));
     }
     // 补漏：上一轮 top-64 之外的粗峰只在“附近没有已接受符头（0.5·deg 去重框）”时复核，
     // 因此不会改写主候选的胜负/排序，只补主候选漏掉的符头。补漏通过后仍走同一 finalize；
