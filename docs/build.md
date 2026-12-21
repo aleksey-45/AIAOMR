@@ -4,7 +4,7 @@
 
 ## 1. 环境
 
-- Windows + Visual Studio 2022（MSVC C++20）
+- Windows + Visual Studio 2022（MSVC C++20；Community 或 Build Tools 均可）
 - CMake ≥ 3.25
 - OpenCV / curl 在 `third_party/`，不提交
 - 推荐 **Developer PowerShell for VS 2022**；普通 PowerShell 需先 `vcvars64.bat`
@@ -13,9 +13,29 @@
 
 ```text
 C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
+C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
 ```
 
-`CMakePresets.json` 已把 VS 的 Ninja 目录临时加到 PATH 前面；其他 VS 版本/安装路径由 `VSINSTALLDIR` 自动处理。
+`CMakePresets.json` 已把 VS 的 Ninja 目录临时加到 PATH 前面；其他 VS 版本/安装路径由
+`VSINSTALLDIR` 自动处理（Build Tools 的 `vcvars64.bat` 也会设置它）。
+
+**当前工作机（2026-12-21 重装后）**：工具链是 **Visual Studio Build Tools 2022**，装在
+`C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools`（MSVC 14.44.35207；
+不是 `Program Files\...\Community`）。普通 PowerShell / `cmd` 里先 call 它的
+`VC\Auxiliary\Build\vcvars64.bat`，再运行 cmake/ctest；例如：
+
+```powershell
+cmd /c 'call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul && powershell -NoProfile -ExecutionPolicy Bypass -File tools\configure_dev.ps1'
+```
+
+CMake/ctest/Ninja 在 Build Tools 的 `Common7\IDE\CommonExtensions\Microsoft\CMake\{CMake,Ninja}\`
+与 `...\Microsoft\CMake\Ninja\` 下（vcvars 会加入 PATH）。Python 解释器是
+`%LOCALAPPDATA%\Programs\Python\Python310\python.exe`（3.10.11，`.venv` 指向它）；重装 Python
+后旧 `.venv` 可直接复用。`clang-format` / `clang-tidy` 在 VS 的
+`VC\Tools\Llvm\x64\bin\` 下，`tools/check_format.py` 与 `tools/check_tidy.py` 同时搜索
+`Program Files` 与 `Program Files (x86)` 的 VS 2022 安装目录，也可用 `CLANG_FORMAT` /
+`CLANG_TIDY` 覆盖。**VS 换了 edition/盘符时以 `vswhere.exe` 或 `VSINSTALLDIR` 为准，
+不要把本机路径写死进脚本。**
 
 ### 1.1 Python 开发环境（仅评估/优化）
 

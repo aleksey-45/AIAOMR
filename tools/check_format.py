@@ -32,13 +32,16 @@ def find_clang_format() -> str | None:
     found = shutil.which("clang-format")
     if found:
         return found
-    patterns = [
-        r"C:/Program Files/Microsoft Visual Studio/2022/*/VC/Tools/Llvm/x64/bin/clang-format.exe",
-        r"C:/Program Files/Microsoft Visual Studio/2022/*/VC/Tools/Llvm/bin/clang-format.exe",
-    ]
-    for pattern in patterns:
-        matches = sorted(Path("C:/Program Files/Microsoft Visual Studio/2022").glob(
-            pattern.split("2022/", 1)[1]))
+    # Visual Studio 的 Community/Professional/Enterprise 在 Program Files，Build Tools 常在
+    # Program Files (x86)；两种安装位置都要找（与 tools/check_tidy.py 的发现顺序一致）。
+    for base in (
+        "C:/Program Files/Microsoft Visual Studio/2022",
+        "C:/Program Files (x86)/Microsoft Visual Studio/2022",
+    ):
+        if not Path(base).is_dir():
+            continue
+        matches = sorted(Path(base).glob("*/VC/Tools/Llvm/x64/bin/clang-format.exe"))
+        matches.extend(sorted(Path(base).glob("*/VC/Tools/Llvm/bin/clang-format.exe")))
         if matches:
             return str(matches[0])
     return None
