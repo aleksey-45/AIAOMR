@@ -153,4 +153,51 @@ TEST_CASE("multi-row keep=false: symbols/rests 按 local_box 现裁并合并，�
             CHECK(actual.kind == expected.kind);
         }
     }
+
+    SECTION("read_staff_symbols: 多行合并平移 slide_pairs 几何并重绑 head 下标") {
+        FixtureCells night;
+        REQUIRE(load_fixture(fs::path(env) / "P" / "night_dancer", night));
+        const auto it = night.by_index.find(33);
+        REQUIRE(it != night.by_index.end());
+        const auto staff_png = common::decode_image(fs::path(env) / "P" / "night_dancer" / "dump" /
+                                                    "skeleton" / "measure_33.staff.png");
+        REQUIRE(staff_png.ok());
+        skeleton::MeasureInput base = night.crops[it->second];
+        base.image = staff_png.value();
+        REQUIRE(base.staff_lines.size() >= 2);
+        const common::Rect local{12, 0, base.image.width - 12, base.image.height};
+        const KeepInputs inputs = build_keep_inputs(base, local);
+        measure::StaffSymbolOptions options;
+        const auto base_result = measure::read_staff_symbols(inputs.baseline, options);
+        REQUIRE(base_result);
+        const auto off_result = measure::read_staff_symbols(inputs.keep_false, options);
+        REQUIRE(off_result);
+        const measure::StaffSymbols& one = base_result.value();
+        const measure::StaffSymbols& merged = off_result.value();
+        REQUIRE_FALSE(one.slide_pairs.empty());
+        REQUIRE(merged.slide_pairs.size() == one.slide_pairs.size() * 2);
+        for (std::size_t i = 0; i < merged.slide_pairs.size(); ++i) {
+            const measure::StaffSlidePair& expected = one.slide_pairs[i % one.slide_pairs.size()];
+            const measure::StaffSlidePair& actual = merged.slide_pairs[i];
+            const int head_base =
+                static_cast<int>((i / one.slide_pairs.size()) * one.noteheads.size());
+            CHECK(actual.kind == expected.kind);
+            CHECK(actual.from_head == expected.from_head + head_base);
+            CHECK(actual.to_head == expected.to_head + head_base);
+            CHECK(actual.slide_box.x == expected.slide_box.x + local.x);
+            CHECK(actual.slide_box.y == expected.slide_box.y + local.y);
+            REQUIRE(actual.slide_points.size() == expected.slide_points.size());
+            for (std::size_t point = 0; point < actual.slide_points.size(); ++point) {
+                CHECK(actual.slide_points[point].x ==
+                      Catch::Approx(expected.slide_points[point].x + local.x));
+                CHECK(actual.slide_points[point].y ==
+                      Catch::Approx(expected.slide_points[point].y + local.y));
+            }
+            REQUIRE(actual.arc_box.has_value() == expected.arc_box.has_value());
+            if (expected.arc_box.has_value()) {
+                CHECK(actual.arc_box->x == expected.arc_box->x + local.x);
+                CHECK(actual.arc_box->y == expected.arc_box->y + local.y);
+            }
+        }
+    }
 }

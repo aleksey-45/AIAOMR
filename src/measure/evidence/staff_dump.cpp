@@ -171,6 +171,37 @@ common::Json to_json(const StaffSymbols& symbols) {
     }
     cell["slides"] = std::move(slides);
 
+    common::Json slide_pairs = common::Json::array();
+    for (const StaffSlidePair& pair : symbols.slide_pairs) {
+        common::Json node;
+        node["kind"] =
+            pair.kind == StaffSlidePairKind::kLegatoSlide ? "legato_slide" : "shift_slide";
+        node["from_head"] = pair.from_head;
+        node["to_head"] = pair.to_head;
+        common::Json slide;
+        slide["box"] = common::rect_size_to_json(pair.slide_box);
+        common::Json slide_points = common::Json::array();
+        for (const common::PointF& point : pair.slide_points) {
+            slide_points.push_back(
+                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
+        }
+        slide["points"] = std::move(slide_points);
+        node["slide"] = std::move(slide);
+        if (pair.arc_box.has_value()) {
+            common::Json arc;
+            arc["box"] = common::rect_size_to_json(pair.arc_box.value());
+            common::Json arc_points = common::Json::array();
+            for (const common::PointF& point : pair.arc_points) {
+                arc_points.push_back(common::Json::array(
+                    {common::json_number(point.x), common::json_number(point.y)}));
+            }
+            arc["points"] = std::move(arc_points);
+            node["arc"] = std::move(arc);
+        }
+        slide_pairs.push_back(std::move(node));
+    }
+    cell["slide_pairs"] = std::move(slide_pairs);
+
     common::Json accidentals = common::Json::array();
     for (const Accidental& accidental : symbols.accidentals) {
         common::Json node;
@@ -233,7 +264,7 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
               });
 
     common::Json json;
-    json["schema_version"] = 5;
+    json["schema_version"] = 6;
     json["layer"] = "staff";
     common::Json cells = common::Json::array();
     int noteheads = 0;
@@ -242,6 +273,9 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
     int flags = 0;
     int connectors = 0;
     int slides = 0;
+    int slide_pairs = 0;
+    int legato_slide_to = 0;
+    int shift_slide_to = 0;
     int accidentals = 0;
     int dots = 0;
     for (const StaffSymbols* cell : ordered) {
@@ -251,6 +285,14 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
         flags += static_cast<int>(cell->flags.size());
         connectors += static_cast<int>(cell->connectors.size());
         slides += static_cast<int>(cell->slides.size());
+        slide_pairs += static_cast<int>(cell->slide_pairs.size());
+        for (const StaffSlidePair& pair : cell->slide_pairs) {
+            if (pair.kind == StaffSlidePairKind::kLegatoSlide) {
+                ++legato_slide_to;
+            } else {
+                ++shift_slide_to;
+            }
+        }
         accidentals += static_cast<int>(cell->accidentals.size());
         dots += static_cast<int>(cell->dots.size());
         cells.push_back(to_json(*cell));
@@ -262,6 +304,9 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
                                    {"flags", flags},
                                    {"connectors", connectors},
                                    {"slides", slides},
+                                   {"slide_pairs", slide_pairs},
+                                   {"legato_slide_to", legato_slide_to},
+                                   {"shift_slide_to", shift_slide_to},
                                    {"accidentals", accidentals},
                                    {"dots", dots}};
     json["cells"] = std::move(cells);

@@ -96,9 +96,9 @@ struct Evidence {
 struct DecisionTrace {
     std::string rule_id;
     std::string rule;
-    std::string scope;       // "head" / "rest"
-    std::string target;      // 目标类别，如 notehead.filled / rest.quarter
-    std::string evidence;    // 独立证据名，如 weighted_zncc / ellipse_interior_ink
+    std::string scope;    // "head" / "rest"
+    std::string target;   // 目标类别，如 notehead.filled / rest.quarter
+    std::string evidence; // 独立证据名，如 weighted_zncc / ellipse_interior_ink
     std::string
         check_kind; // 机制，如 interior_ink / coverage_narrow / off_staff_tolerance / hook_gate
     double score{0.0};
@@ -259,6 +259,26 @@ struct StaffSlide {
     std::vector<common::PointF> points; // 斜线折线，左→右
 };
 
+// staff 侧融合后的 pair slide（本格内两端都有符头、且两端不同）：
+//   legato_slide = 同一端点链上的 slide 线 + 连音弧（GP5 legatoSlideTo，mask 0x02）
+//   shift_slide  = slide 线、无连音弧（GP5 shiftSlideTo，mask 0x01）
+// 单侧斜线不在这里，只在 StaffSymbols.slides（原始证据）里。
+enum class StaffSlidePairKind {
+    kLegatoSlide,
+    kShiftSlide,
+};
+
+struct StaffSlidePair {
+    StaffSlidePairKind kind{StaffSlidePairKind::kShiftSlide};
+    int from_head{-1}; // noteheads 下标（左）
+    int to_head{-1};   // noteheads 下标（右），与 from_head 不同
+    common::Rect slide_box;
+    std::vector<common::PointF> slide_points;
+    // 仅 legato_slide 有弧几何；shift_slide 为空。融合后该弧不再进 connectors。
+    std::optional<common::Rect> arc_box;
+    std::vector<common::PointF> arc_points;
+};
+
 // 符干：只在符头上下找；一个 stem 可挂同 x 的多个符头（和弦）。
 struct Stem {
     common::Rect box;
@@ -319,12 +339,15 @@ struct StaffSymbols {
     int index{0};
     std::vector<NoteHead> noteheads;
     std::vector<Stem> stems;
-    std::vector<BeamMark> beams;           // 横梁层几何；不复制 stem 几何
-    std::vector<FlagMark> flags;           // 符尾几何；stem.flag_hooks 是派生层数
-    std::vector<ConnectorMark> connectors; // tie/slur 弧；按 (from_head, to_head) 排序
-    std::vector<StaffSlide> slides;        // staff 侧滑音斜线（TAB slide 在 MeasureData）
-    std::vector<Accidental> accidentals;   // 小节内 ♯/♭/♮（模板匹配），已关联符头
-    std::vector<DotMark> dots;             // 已关联符头的附点（双附点各一条）
+    std::vector<BeamMark> beams; // 横梁层几何；不复制 stem 几何
+    std::vector<FlagMark> flags; // 符尾几何；stem.flag_hooks 是派生层数
+    // 融合后只剩独立 tie/slur 弧；被 legato_slide 消费的弧不在这里。按 (from_head, to_head) 排序
+    std::vector<ConnectorMark> connectors;
+    std::vector<StaffSlide> slides; // staff 侧滑音斜线原始证据（TAB slide 在 MeasureData）
+    std::vector<StaffSlidePair>
+        slide_pairs;                     // 融合后的 legato/shift pair；按 (from_head, to_head) 排序
+    std::vector<Accidental> accidentals; // 小节内 ♯/♭/♮（模板匹配），已关联符头
+    std::vector<DotMark> dots;           // 已关联符头的附点（双附点各一条）
     std::vector<Evidence> evidence;
     std::vector<DecisionTrace> decision_trace; // B6 只观测；见 dump_staff
     std::vector<Warning> warnings;
@@ -398,9 +421,9 @@ struct StaffSymbolOptions {
         double x_right_min_ratio{0.20}; // 搜索窗内缘 = 组左 + ratio×组宽（向上/向下共用）
         double x_right_max_deg{0.90};   // 搜索窗向左右两侧外扩上限（历史名，左右都用）
         double width_max_deg{0.45};     // 符干带最大宽度；超过视为横梁/宽块
-        double ink_coverage_min{0.90}; // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
-        double drift_max_deg{0.20};    // 各列相对 core（最长）列自由端 y 差；不是 x 漂移
-        double attach_gap_deg{0.45};   // 带中心到符头椭圆顶点的最大 x 距离
+        double ink_coverage_min{0.90};  // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
+        double drift_max_deg{0.20};     // 各列相对 core（最长）列自由端 y 差；不是 x 漂移
+        double attach_gap_deg{0.45};    // 带中心到符头椭圆顶点的最大 x 距离
         // 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。
         double gap_deg{0.15};
         bool operator==(const Stems&) const = default;
@@ -452,8 +475,8 @@ struct StaffSymbolOptions {
     // run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。
     // 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
     struct Flags {
-        double max_len_deg{4.0};   // ROI：从 stem 自由端向符头方向的最大纵向长度
-        double max_width_deg{1.5}; // ROI：从 stem 右侧向外的最大横向宽度
+        double max_len_deg{4.0};                 // ROI：从 stem 自由端向符头方向的最大纵向长度
+        double max_width_deg{1.5};               // ROI：从 stem 右侧向外的最大横向宽度
         double min_root_area_deg2{0.015};        // 根部连通块面积下限（0.015×17²≈4.3px²）
         double min_ink_area_deg2{0.042};         // 拆钩总墨量 / bay 计数入口面积下限
         double min_group_area_deg2{0.028};       // 清理谱线后总墨量 / 拆钩后每组墨量下限
@@ -474,9 +497,12 @@ struct StaffSymbolOptions {
     // 五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联；
     // 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
     struct Slides {
-        double min_angle_deg{20.0};      // 斜线与水平线的夹角下限
-        double max_angle_deg{75.0};      // 夹角上限（更陡的是符干/小节线）
-        double min_length_deg{0.45};     // 斜线最小跨度
+        double min_angle_deg{10.0};  // 斜线与水平线的夹角下限（staff/TAB 统一 10°–75°）
+        double max_angle_deg{75.0};  // 夹角上限（更陡的是符干/小节线）
+        double min_length_deg{0.45}; // 斜线最小跨度
+        // 符头对之间的 slide 线最小跨度：实测真 pair（v4/tenshi）1.9–2.8deg；弧端/♯ 残片
+        // 这类假 pair 候选 ≤1.3deg。单侧斜线仍用 min_length_deg。
+        double pair_min_length_deg{1.5};
         double min_fill{0.04};           // 外接框填充率下限（排除点状噪声）
         double max_fill{0.38};           // 填充率上限（实心字形/圆点）
         double max_thickness_deg{0.35};  // 面积/跨度得到的平均厚度上限
@@ -493,11 +519,19 @@ struct StaffSymbolOptions {
     // 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定：
     // 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
     struct Connectors {
-        double head_x_tol_deg{0.9};     // 端点 x 距符头中心的上限
-        double head_y_tol_deg{3.0};     // 端点 y 距符头中心的上限
-        double min_span_deg{0.8};       // 两符头/弧的最小水平跨度
-        double max_span_deg{8.0};       // 最大水平跨度（V 视频帧音符间距更大；P 扫描少见 >6deg）
-        double max_height_deg{2.2};     // 弧外接框高上限
+        double head_x_tol_deg{0.9}; // 端点 x 距符头中心的上限
+        // 端点 y 距符头中心的上限：GP8 的 slur/legato 长弧常画在符干/横梁上方，端点可高出
+        // 符头中心 5–6deg（v4 bar25 实测 ~5.7deg）；x 仍贴同一符头列（head_x/edge_tol）约束。
+        double head_y_tol_deg{6.0};
+        double min_span_deg{0.8}; // 两符头/弧的最小水平跨度
+        // 最大水平跨度：整小节/半小节长 slur 与 GP8 legato 长弧可横跨 4–8 个符头；
+        // v4 stress 实测 legato 弧跨度 13.8deg、整小节 slur 约 28deg，故上限放到 40deg
+        // （> 小节宽度上限，仍由端点贴符头/厚度/bow/平滑性门约束，不靠跨度截断长弧）。
+        double max_span_deg{40.0};
+        // 弧外接框高上限：GP8 长 legato 弧/整小节 slur 明显高于短连音弧；v4 stress 实测
+        // legato 弧高约 4.4deg、整小节 slur 约 5–6deg，放到 6.0deg（仍远小于谱表/符干高，
+        // 由 bow/厚度/轨迹平滑/端点贴符头约束，不靠高度截断长弧）。
+        double max_height_deg{6.0};
         double min_thickness_deg{0.08}; // 弧厚度下限（逐列墨迹数的中位）
         double max_thickness_deg{0.30}; // 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg）
         double fill_max{0.45};          // 外接框填充率上限（细弧 vs 实心字形）
@@ -614,7 +648,7 @@ struct MeasureThresholds {
 
     // tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
     struct TabSlides {
-        double min_angle_deg{20.0};    // 斜线角度下限（更小是弦线）
+        double min_angle_deg{10.0};    // 斜线角度下限（更小是弦线；staff/TAB 统一 10°–75°）
         double max_angle_deg{75.0};    // 斜线角度上限（更大是小节线/符干）
         double min_length_deg{0.5};    // 最短斜线长度；Hough 也用它做 minLineLength
         double max_link_gap_deg{1.2};  // 斜线到数字块的最大水平间隙

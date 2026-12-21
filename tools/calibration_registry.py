@@ -1377,6 +1377,221 @@ def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str
 
 # 新增 measure 参数的几何推导种子（不编造 measured 分布；--build 写入后由准入检查验证）。
 MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
+    # 2026-12-21 slide/slur/tie：角度 10–75° 为计划硬约束；长弧/长滑线的跨度、高度、
+    # 端点纵向容差与 pair 最小长度按 v4 stress / V tenshi / P night 实测几何推导（非 px）。
+    "cal.mt.staff_symbols.slides.min_angle_deg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "plan_constraint_plus_boundary_unit_test",
+        "derivation": (
+            "plan §0.1 hard constraint unifies staff/TAB slide angle 10–75deg (old 20deg "
+            "lower bound); shallow line-like ink is separated from shallow arcs by the "
+            "linear-residual gate (p90 <= max_residual_deg), not by a larger angle floor. "
+            "Unit boundary tests pin 10.6deg accepted, 9.2deg/76deg rejected; real slashes "
+            "in v4/tenshi are steeper, so 10deg is a lower bound not a measured median. "
+            "Risk: 10–20deg adds shallow straw candidates; pair ROI/residual gates reject "
+            "arc caps (v4 bar25 p90=3.6px > 2.88px)."
+        ),
+    },
+    "cal.mt.measure_thresholds.tab_slides.min_angle_deg": {
+        "owner": "measure.tab.slides",
+        "selection_method": "plan_constraint_plus_boundary_unit_test",
+        "derivation": (
+            "plan §0.1 hard constraint: TAB slide min_angle 20→10deg to detect shallow "
+            "single-side slashes; night bar51/bar11 between-digit 3—6 lines measure ~11deg "
+            "and are rejected by ink-continuation/other-side-digit validation (both sides "
+            "have digits), not by angle; 9deg/76deg rejected by boundary test."
+        ),
+    },
+    "cal.mt.staff_symbols.connectors.max_span_deg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_arc_span_v4_bar_width_bound",
+        "derivation": (
+            "v4 stress measured GP8 arcs: legato run arcs span 13.8deg (4 heads), whole-bar "
+            "slurs span ~28deg (8 notes); old 8deg cap only allowed clipped fragments. 40deg "
+            "is above one v4 bar width (~35deg) and still bounded by endpoint-touch + "
+            "bow/thickness/step/complete-ink gates."
+        ),
+    },
+    "cal.mt.staff_symbols.connectors.max_height_deg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_arc_height_v4",
+        "derivation": (
+            "v4 stress measured arc bbox height: legato run arcs ~4.4deg (77px at deg~23.5), "
+            "whole-bar slurs ~5–6deg; 6.0deg admits them (old 2.2deg rejected real arcs) "
+            "while height*1.2<=width, bow, thickness, trajectory-step and endpoint gates "
+            "keep tall blobs/plain diagonals out."
+        ),
+    },
+    "cal.mt.staff_symbols.connectors.head_y_tol_deg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_endpoint_offset_v4",
+        "derivation": (
+            "GP8 draws long slurs/legato arcs above stems/beams; v4 bar25 arc endpoint sits "
+            "~5.7deg above the head center (old 3deg rejected the whole arc). 6.0deg covers "
+            "the measured max; horizontal center/edge tolerance still pins the endpoint to "
+            "the same head column."
+        ),
+    },
+    "cal.mt.staff_symbols.slides.pair_min_length_deg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_pair_slide_length_distribution_v4_tenshi",
+        "derivation": (
+            "measured real pair slides: v4 clean 1.9–2.2deg, tenshi V cell98 2.5deg; "
+            "false arc-tail/accidental fragments accepted at 10–20deg measured 1.05–1.3deg; "
+            "1.5deg separates them. Slash fragments truncated by a detected accidental box "
+            "(gap<=0.5deg) are exempt; single-sided slides keep min_length_deg=0.45."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_pair_scan.kPairRoiPadXDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_v_tenshi_slide_extent",
+        "derivation": (
+            "V/tenshi cell98 sl. ink starts ~0.7deg left of the left head cx (x=403 vs "
+            "cx=416 at deg19); 1.5deg ROI horizontal pad keeps the whole slide inside the "
+            "pair ROI so the 'touching ROI edge = clipped arc piece' gate does not reject it."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_pair_scan.kPairRoiPadYDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_v_tenshi_slide_vertical_extent",
+        "derivation": (
+            "V/tenshi cell15/98 sl. endpoints extend ~1.4deg beyond the head center "
+            "vertically; 2.5deg ROI vertical pad covers the whole diagonal while the head-"
+            "box blanking + residual/angle gates keep arcs and noteheads out."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_pair_scan.kPairFaceGapDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_pair_endpoint_gap_v4_night",
+        "derivation": (
+            "true pair slide endpoints sit 0–0.7deg from the facing head-box edges in "
+            "v4/night; v4 bar11's slash truncated by a detected sharp leaves a 1.33deg gap; "
+            "false fragments touching only one head have >=2.7deg gaps. 2.0deg separates."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_pair_scan.kAccidentalGapDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_bar23_truncated_slash_gap",
+        "derivation": (
+            "v4 bar23 natural box [344,93,16,64] truncates the 4→5 slide leaving a 10x32 "
+            "fragment ending 3px from the accidental (0.13deg); a 0.5deg adjacency band "
+            "exempts only accidental-truncated short fragments from pair_min_length_deg."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_scan.kSlideResidualPercentileRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_residual_percentile_separation_v4",
+        "derivation": (
+            "v4 deg~24 fit residuals: straight slashes / sharp-truncated fragments have "
+            "p90 1.8–2.1px (a 1-2px end spur makes max 5-6px), while shallow arc caps "
+            "(90x22, 14deg-looking) have p90 3.6px; 0.90 percentile keeps max_residual_deg "
+            "(2.88px) as the gate without spur false rejects."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_scan.kSingleExtendDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_single_slide_extension_v4",
+        "derivation": (
+            "genuine v4 single-sided slides extend <=3px beyond the detected component "
+            "(0.13deg); old 4deg walk turned 10px arc-tip fragments into 60–160px false "
+            "slashes. 1.0deg bounds endpoint gap closing without walking along arcs."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_fusion.kSameInkOverlapRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_slide_arc_box_separation",
+        "derivation": (
+            "v4/tenshi true slide boxes overlap the arc bbox by <=0.15 (rect intersection / "
+            "min area); a slide misdetected on arc ink shares the same box (ratio 1.0); "
+            "0.6 separates same-ink from distinct-ink pairs."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_fusion.kSameInkToleranceDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_arc_tail_fragment_distance_v4",
+        "derivation": (
+            "v4 bar25/26 arc-tail fragments misdetected as single slides have endpoints "
+            "3.6–5.0px from the arc polyline (0.15–0.21deg at deg~24); true single slides "
+            "sit >10px away from any arc; 0.25deg (=6px at deg24) covers the error band."
+        ),
+    },
+    "cal.ce.measure.staff.marks.connector_scan.kEndpointCostTieRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "relative_endpoint_tie_epsilon",
+        "derivation": (
+            "endpoint-cost tie tolerance for 'same arc, two head pairs' ambiguity: "
+            "0.01deg (~0.24px at deg24) is sub-pixel and only flags exact symmetric ties; "
+            "scaled by deg so it is not a fixed px threshold."
+        ),
+    },
+    "cal.ce.measure.staff.marks.connector_scan.kStemBridgeDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "relative_bridge_radius_from_stem_gap",
+        "derivation": (
+            "a blanked stem box is ~stem width+2px (~5px at deg~23.5 = 0.21deg); bridging "
+            "ink that resumes within 0.15deg on both sides reconnects arcs/long slurs cut "
+            "by the stem (v4 bar28 whole-bar slur) without joining unrelated ink; scaled by "
+            "deg so it is not a fixed px threshold."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_fusion.kChainXEpsilonDeg": {
+        "owner": "measure.staff.marks",
+        "selection_method": "relative_x_order_epsilon",
+        "derivation": (
+            "x-order epsilon for walking slide chains left→right: 0.05deg (~1.2px at "
+            "deg24) is smaller than any note spacing (>=0.5deg) and only prevents a tiny "
+            "rounding reorder; scaled by deg, not fixed px."
+        ),
+    },
+    "cal.ce.measure.staff.marks.slide_pair_scan.kPairDuplicateOverlapRatio": {
+        "owner": "measure.staff.marks",
+        "selection_method": "measured_slide_box_overlap_dedup",
+        "derivation": (
+            "a pair slide candidate can fall inside the head-gap tolerance of more than one "
+            "head pair (chords/neighbouring heads); candidates whose boxes overlap this "
+            "ratio (0.6 of min area) are the same ink and only the lowest endpoint-cost one "
+            "is kept; distinct parallel slides in v4 are side-by-side with zero box overlap."
+        ),
+    },
+    "cal.ce.measure.tab.tab_slide_tracking.kInkTrackHalfWidthDeg": {
+        "owner": "measure.tab.slides",
+        "selection_method": "legacy_track_band_preserved_plus_continuation_validation",
+        "derivation": (
+            "existing TAB slide ink-polyline tracking band (0.18 spacing) is preserved for "
+            "ink_points_of/ink_is_continuous and reused by the new continuation tracker; "
+            "wide enough for video blur (~2-3px at spacing~40px) and narrow enough not to "
+            "follow adjacent strings."
+        ),
+    },
+    "cal.ce.measure.tab.tab_slide_tracking.kSlideContinuationMaxDeg": {
+        "owner": "measure.tab.slides",
+        "selection_method": "measured_night_3to6_continuation_length",
+        "derivation": (
+            "night TAB 3—6 between-digit lines are detected by Hough as a ~55px piece but "
+            "the actual ink continues ~86px (1.95 spacing at spacing=44px) to the other "
+            "digit; 2.5 spacing tracks the continuation so the other-side-digit check "
+            "rejects misclassified single slides. Single-sided slashes end with no ink."
+        ),
+    },
+    "cal.ce.measure.staff.cross_measure.kCrossSpanFactorRatio": {
+        "owner": "measure.staff.cross_measure",
+        "selection_method": "bar_width_bound_cross_two_cells",
+        "derivation": (
+            "single-cell connectors.max_span_deg=40deg covers one bar width (~35deg in v4); "
+            "a cross-measure arc in the concatenated two-cell image can span up to two bars, "
+            "so the cross-measure 补检 uses 2x the same limit (80deg) instead of the old fixed "
+            "20deg (which became smaller than the single-cell limit)."
+        ),
+    },
+    "cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg": {
+        "owner": "measure.staff.symbols",
+        "selection_method": "measured_slide_stroke_thickness",
+        "derivation": (
+            "v4 slide stroke area/span thickness ~4px at deg~23.5 (~0.17deg); erasing a "
+            "centerline band of 0.5deg removes the slash ink while preserving legato arcs "
+            "that cross the slide bbox (old whole-bbox erase deleted tenshi cell15 arcs)."
+        ),
+    },
     "cal.mt.staff_symbols.beams.orphan_tol_deg": {
         "owner": "measure.staff.beam",
         "selection_method": "geometric_derivation_from_beam_start_shift",

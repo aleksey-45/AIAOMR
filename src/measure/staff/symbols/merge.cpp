@@ -112,6 +112,30 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureInput& crop
             }
             merged.slides.push_back(std::move(slide));
         }
+        // 融合后的 legato/shift pair 同属 staff 符号：平移 slide/arc 几何并重绑 head 下标。
+        for (StaffSlidePair pair : part.slide_pairs) {
+            pair.slide_box.x += static_cast<int>(dx);
+            pair.slide_box.y += static_cast<int>(dy);
+            for (common::PointF& point : pair.slide_points) {
+                point.x += dx;
+                point.y += dy;
+            }
+            if (pair.arc_box.has_value()) {
+                pair.arc_box->x += static_cast<int>(dx);
+                pair.arc_box->y += static_cast<int>(dy);
+            }
+            for (common::PointF& point : pair.arc_points) {
+                point.x += dx;
+                point.y += dy;
+            }
+            if (pair.from_head >= 0) {
+                pair.from_head += head_base;
+            }
+            if (pair.to_head >= 0) {
+                pair.to_head += head_base;
+            }
+            merged.slide_pairs.push_back(std::move(pair));
+        }
         append_shifted_extras(merged, part, static_cast<int>(dx), static_cast<int>(dy));
         // B6：多行系统的 head trace 随行裁片平移合并（只观测；框与单行路径同帧）。
         for (DecisionTrace trace : part.decision_trace) {

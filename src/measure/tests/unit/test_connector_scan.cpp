@@ -184,3 +184,20 @@ TEST_CASE("connector: 低音长 slur 端点低于符头中心也能收", "[measu
     CHECK(connectors[0].kind == "slur");
     CHECK(connectors[0].points.back().y > 100.0f);
 }
+
+TEST_CASE("connector: 同一弧墨迹穿过多符头只输出端点最匹配的一条", "[measure][staff][connector]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    // 一条弧跨 3 个同线符头；pair (0,1)/(1,2) 的 ROI 只截到弧的一部分，
+    // 完整弧只在 pair (0,2) 的 ROI 内 → 去重后只留 0→2。
+    canvas.arc(52, 128, 128, 128, 10.0);
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(90.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
+    const std::vector<measure::ConnectorMark> connectors = detect(canvas, heads);
+    REQUIRE(connectors.size() == 1);
+    CHECK(connectors[0].from_head == 0);
+    CHECK(connectors[0].to_head == 2);
+    // 端点同音高但中间还有符头：整条是多音弧，不能当相邻 tie。
+    CHECK(connectors[0].kind == "slur");
+}

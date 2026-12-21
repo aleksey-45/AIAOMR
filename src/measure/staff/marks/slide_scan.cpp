@@ -1,5 +1,6 @@
 #include "slide_scan.hpp"
 #include "geometry.hpp"
+#include "slide_pair_scan.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +11,17 @@
 
 #include "../staff_common.hpp"
 
+// staff 侧滑音斜线检测（两条独立路径）：
+//   1) 符头对引导（slide_pair_scan.cpp）：两个符头 ROI 内抹掉谱线/符干/梁/尾/符头/临时
+//      记号后找细直线连通域，输出两端贴不同符头的 pair 候选。
+//   2) 单侧斜线（本文件）：保留整格连通域路径（不抹符头），只收一端（或两端同一符头）
+//      关联的斜线；两端落在不同符头的交给路径 1，避免同一条墨迹或弧片段被重复/错配。
+// 所有坐标都是 staff 裁片像素；长度/间隙单位 deg（五线间距）。
 namespace aiaomr::measure::detail::staff {
 namespace {
+
+// 单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。
+constexpr double kSingleExtendDeg = 1.0;
 
 int nearest_head(const std::vector<NoteHead>& heads, const common::PointF& point, double deg,
                  const StaffSymbolOptions::Slides& options) {
@@ -103,7 +113,7 @@ common::PointF extend_endpoint(const cv::Mat& ink, const common::PointF& start,
     }
     const common::PointF unit{direction.x / static_cast<float>(norm),
                               direction.y / static_cast<float>(norm)};
-    const int max_steps = std::max(2, static_cast<int>(std::lround(4.0 * deg)));
+    const int max_steps = std::max(2, static_cast<int>(std::lround(kSingleExtendDeg * deg)));
     const int max_gap = std::max(2, static_cast<int>(std::lround(0.8 * deg)));
     const int radius = std::max(1, static_cast<int>(std::lround(0.15 * deg)));
     common::PointF last = start;
@@ -133,27 +143,11 @@ common::PointF extend_endpoint(const cv::Mat& ink, const common::PointF& start,
     return last;
 }
 
-} // namespace
-
-void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float>& staff_lines,
-                         const std::vector<NoteHead>& heads, const std::vector<Stem>& stems,
-                         const std::vector<BeamMark>& beams, const std::vector<FlagMark>& flags,
-                         const StaffSymbolOptions::Slides& options, std::vector<StaffSlide>& out) {
-    out.clear();
-    if (ink.empty() || !(deg > 0.0) || heads.empty()) {
-        return;
-    }
-    cv::Mat clean = glyph_ink_without_staff_lines(ink, staff_lines);
-    for (const Stem& stem : stems) {
-        blank_rect(clean, expanded(stem.box, clean.cols, clean.rows));
-    }
-    for (const BeamMark& beam : beams) {
-        blank_rect(clean, beam_box(beam, clean.cols, clean.rows));
-    }
-    for (const FlagMark& flag : flags) {
-        blank_rect(clean, expanded(flag.box, clean.cols, clean.rows));
-    }
-
+// 整格连通域的单侧斜线：保留旧路径语义（不抹符头）；关联到两个不同符头的交给路径 1。
+void detect_single_sided_slides(const cv::Mat& ink, const cv::Mat& clean, double deg,
+                                const std::vector<NoteHead>& heads,
+                                const StaffSymbolOptions::Slides& options,
+                                std::vector<StaffSlide>& out) {
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
@@ -204,11 +198,16 @@ void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float
         if (std::abs(vx) < 1e-6) {
             continue;
         }
+        const double angle = std::atan2(std::abs(vy), std::abs(vx)) * 180.0 / std::acos(-1.0);
+        if (angle < options.min_angle_deg || angle > options.max_angle_deg) {
+            continue;
+        }
         int first = 0;
         int last = 0;
         double min_projection = 1e18;
         double max_projection = -1e18;
-        double max_distance = 0.0;
+        std::vector<double> distances;
+        distances.reserve(points.size());
         for (std::size_t index = 0; index < points.size(); ++index) {
             const double dx = points[index].x - fitted[2];
             const double dy = points[index].y - fitted[3];
@@ -221,30 +220,31 @@ void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float
                 max_projection = projection;
                 last = static_cast<int>(index);
             }
-            max_distance = std::max(max_distance, std::abs(dx * vy - dy * vx));
+            distances.push_back(std::abs(dx * vy - dy * vx));
         }
-        if (max_distance > max_residual) {
+        // 与 pair 路径同一口径：90 分位垂距 <= max_residual（抗笔画端部 1px 毛刺）。
+        const std::size_t residual_index = static_cast<std::size_t>(
+            static_cast<double>(distances.size() - 1) * kSlideResidualPercentileRatio);
+        std::nth_element(distances.begin(),
+                         distances.begin() + static_cast<std::ptrdiff_t>(residual_index),
+                         distances.end());
+        if (distances[residual_index] > max_residual) {
             continue;
         }
-        const int x1 = points[first].x;
-        const int y1 = points[first].y;
-        const int x2 = points[last].x;
-        const int y2 = points[last].y;
+        int x1 = points[first].x;
+        int y1 = points[first].y;
+        int x2 = points[last].x;
+        int y2 = points[last].y;
+        if (x1 > x2) {
+            std::swap(x1, x2);
+            std::swap(y1, y2);
+        }
         if (x1 == x2) {
-            continue;
-        }
-        const double angle = std::atan2(std::abs(static_cast<double>(y2 - y1)),
-                                        std::abs(static_cast<double>(x2 - x1))) *
-                             180.0 / std::acos(-1.0);
-        if (angle < options.min_angle_deg || angle > options.max_angle_deg) {
             continue;
         }
         StaffSlide segment;
         segment.points = {common::PointF{static_cast<float>(x1), static_cast<float>(y1)},
                           common::PointF{static_cast<float>(x2), static_cast<float>(y2)}};
-        if (segment.points.front().x > segment.points.back().x) {
-            std::swap(segment.points.front(), segment.points.back());
-        }
         segment.box =
             common::Rect{std::min(x1, x2), std::min(y1, y2), std::abs(x2 - x1), std::abs(y2 - y1)};
         segments.push_back(std::move(segment));
@@ -269,6 +269,16 @@ void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float
         }
     }
     for (StaffSlide slide : segments) {
+        // 延长前先看原始连通域：两端已分别贴住两个不同符头的是 pair 滑线，交给路径 1；
+        // 否则沿原墨迹延长会把一条普通 pair 滑线（或弧端小残片）走成很长的“单侧斜线”。
+        const int pre_from = nearest_head(heads, slide.points.front(), deg, options);
+        const int pre_to = nearest_head(heads, slide.points.back(), deg, options);
+        if (pre_from < 0 && pre_to < 0) {
+            continue;
+        }
+        if (pre_from >= 0 && pre_to >= 0 && pre_from != pre_to) {
+            continue;
+        }
         const common::PointF direction{slide.points.back().x - slide.points.front().x,
                                        slide.points.back().y - slide.points.front().y};
         const common::PointF extended_front =
@@ -290,10 +300,62 @@ void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float
         if (slide.from_head < 0 && slide.to_head < 0) {
             continue;
         }
+        // 两端落在两个不同符头的滑线交给符头对路径（避免与路径 1 重复或错配）。
+        if (slide.from_head >= 0 && slide.to_head >= 0 && slide.from_head != slide.to_head) {
+            continue;
+        }
         out.push_back(std::move(slide));
     }
-    std::sort(out.begin(), out.end(),
-              [](const StaffSlide& a, const StaffSlide& b) { return a.box.x < b.box.x; });
+}
+
+} // namespace
+
+void detect_staff_slides(const cv::Mat& ink, double deg, const std::vector<float>& staff_lines,
+                         const std::vector<NoteHead>& heads, const std::vector<Stem>& stems,
+                         const std::vector<BeamMark>& beams, const std::vector<FlagMark>& flags,
+                         const StaffSymbolOptions::Slides& options, std::vector<StaffSlide>& out,
+                         const std::vector<Accidental>& accidentals) {
+    out.clear();
+    if (ink.empty() || !(deg > 0.0) || heads.empty()) {
+        return;
+    }
+    if (ink.type() != CV_8UC1) {
+        return;
+    }
+    cv::Mat clean = glyph_ink_without_staff_lines(ink, staff_lines);
+    for (const Stem& stem : stems) {
+        blank_rect(clean, expanded(stem.box, clean.cols, clean.rows));
+    }
+    for (const BeamMark& beam : beams) {
+        blank_rect(clean, beam_box(beam, clean.cols, clean.rows));
+    }
+    for (const FlagMark& flag : flags) {
+        blank_rect(clean, expanded(flag.box, clean.cols, clean.rows));
+    }
+
+    // 路径 2：单侧斜线（不抹符头）。
+    detect_single_sided_slides(ink, clean, deg, heads, options, out);
+
+    // 路径 1：符头对引导。先复制一份抹掉全部符头框与临时记号框的墨图，让贴住符头的滑线
+    // 形成独立连通域；被 ♯/♮ 打断的残段也才能被 ROI 捕获。
+    cv::Mat pair_clean = clean.clone();
+    for (const NoteHead& head : heads) {
+        blank_rect(pair_clean, expanded(head.box, pair_clean.cols, pair_clean.rows));
+    }
+    for (const Accidental& accidental : accidentals) {
+        blank_rect(pair_clean, expanded(accidental.box, pair_clean.cols, pair_clean.rows));
+    }
+    detect_pair_slides(pair_clean, deg, heads, options, accidentals, out);
+
+    std::sort(out.begin(), out.end(), [](const StaffSlide& a, const StaffSlide& b) {
+        if (a.box.x != b.box.x) {
+            return a.box.x < b.box.x;
+        }
+        if (a.from_head != b.from_head) {
+            return a.from_head < b.from_head;
+        }
+        return a.to_head < b.to_head;
+    });
 }
 
 } // namespace aiaomr::measure::detail::staff

@@ -1,4 +1,5 @@
 #include "tab_slides.hpp"
+#include "tab_slide_tracking.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -27,13 +28,13 @@
 namespace aiaomr::measure::detail {
 namespace {
 
+using Segment = TabSlideSegment;
+
 // Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段，
 // 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏），
 // 真正的 0.5 弦距长度闸在 filter_segment 里。
 constexpr double kHoughMinLengthRatio = 0.30;
 constexpr int kMinHoughVotes = 8;
-// 沿 Hough 线回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。
-constexpr double kInkTrackHalfWidthDeg = 0.18;
 
 uint8_t gray_of(const common::Image& image, int x, int y) {
     const uint8_t* pixel = image.pixel(x, y);
@@ -43,14 +44,6 @@ uint8_t gray_of(const common::Image& image, int x, int y) {
     return static_cast<uint8_t>(
         (static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2])) / 3);
 }
-
-// 归一化成“从左到右”的线段：x1<=x2，y 为 TAB 带内行号（相对 ink 行 0）。
-struct Segment {
-    int x1{0};
-    int y1{0};
-    int x2{0};
-    int y2{0};
-};
 
 int overlap_area(const common::Rect& rect, const common::Rect& block) {
     const int x0 = std::max(rect.x, block.x);
@@ -147,6 +140,9 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
         return std::nullopt;
     }
     // 斜线两侧都有数字块：可能是 shift/legato 滑音，需要字母证据；没有就不猜、不输出。
+    // 用“块中心在斜线框中心的哪一侧”判对侧，允许对侧块与延长后的斜线框部分重叠
+    // （10–20° 的 3—6 连音滑线会一直画到对侧数字边上）。
+    const double box_center_x = box.x + box.width / 2.0;
     for (std::size_t index = 0; index < blocks.size(); ++index) {
         if (static_cast<int>(index) == best_index) {
             continue;
@@ -159,13 +155,19 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
         if (std::abs(center_y - other_center_y) > max_dy) {
             continue;
         }
-        if (best_left) {
+        const double other_center_x = other.x + other.width / 2.0;
+        const bool other_left = other_center_x < box_center_x;
+        if (best_left && other_left) {
             // 斜线在最优块左侧：对侧 = 更左边还有块。
-            if (other.x1() <= box.x && static_cast<double>(box.x - other.x1()) <= max_gap) {
+            const double gap = std::max(0.0, static_cast<double>(box.x) - other.x1());
+            if (gap <= max_gap) {
                 return std::nullopt;
             }
-        } else if (other.x >= box.x1() && static_cast<double>(other.x - box.x1()) <= max_gap) {
-            return std::nullopt;
+        } else if (!best_left && !other_left) {
+            const double gap = std::max(0.0, static_cast<double>(other.x) - box.x1());
+            if (gap <= max_gap) {
+                return std::nullopt;
+            }
         }
     }
     block_index = best_index;
@@ -285,9 +287,23 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
         for (const cv::Vec4i& line : lines) {
             int block_index = -1;
             bool side_left = false;
-            const std::optional<Segment> segment =
+            std::optional<Segment> segment =
                 filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
-            if (!segment.has_value() || !ink_is_continuous(*segment)) {
+            if (!segment.has_value()) {
+                continue;
+            }
+            const Segment extended = extend_tab_slide_along_ink(ink_mask, width, height, *segment,
+                                                                spacing, thresholds.hough_gap_deg);
+            if (extended.x1 != segment->x1 || extended.x2 != segment->x2 ||
+                extended.y1 != segment->y1 || extended.y2 != segment->y2) {
+                const cv::Vec4i extended_line{extended.x1, extended.y1, extended.x2, extended.y2};
+                segment = filter_segment(extended_line, band_top, blocks, spacing, thresholds,
+                                         block_index, side_left);
+                if (!segment.has_value()) {
+                    continue;
+                }
+            }
+            if (!ink_is_continuous(*segment)) {
                 continue;
             }
             const double dx = static_cast<double>(segment->x2 - segment->x1);

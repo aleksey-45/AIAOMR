@@ -334,11 +334,23 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    writers 的唯一附点来源**（writers 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
    1.2–1.3deg 的真附点也保留）。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
    排除。见 `docs/archive/plan/20261124accidental_dot_plan.md`。
-   staff 侧滑音斜线：去纯谱线/符干/梁/尾框后按连通域直线拟合（angle 20–75°、线性残差、
-   厚度/填充率），端点距符头 ≤3deg 才关联；先于 tie/slur 扫描，并把滑线墨迹从连音弧输入中
-   抹掉，避免滑线与 slur 在符头处粘连导致弧的厚度/填充率误拒。输出 `staff.json cells[].slides`。
-   跨小节 tie/slur：同系统相邻小节的 staff 图横向拼接，`max_span_deg` 放宽到 20deg 后补跑
-   connector scan，只保留 box 真正跨过两格边界的弧，挂到右格（tie_in 所在小节）。相邻判据按
+   staff 侧滑音斜线（2026-12-21）：两条路径检测，`cells[].slides` 保留原始证据，再由
+   `slide_fusion.cpp` 融合成 `cells[].slide_pairs`：①符头对引导（`slide_pair_scan.cpp`）——
+   在每对符头 ROI 内先抹谱线/符干/梁/尾/符头框/临时记号框，连通域拟合直线（角度 10–75°、
+   90 分位残差 ≤ `max_residual_deg`、厚度/填充率），合并共线残段；要求两端贴该对符头、
+   不触 ROI 边、跨度 ≥ `pair_min_length_deg`（被已检出临时记号截断的短残段例外）、端点伸到
+   相对面 2deg 内，按端点距离去重；②单侧斜线——保留整格连通域路径（不抹符头），延长只补
+   1deg 内缺口，两端贴不同符头的交给①。滑线只擦中心线窄带（半宽 0.5deg），不再整框擦
+   （同框内的 legato 弧保留）；临时记号框也从连音弧输入里抹掉；连音弧扫描后跨符干断口按
+   `kStemBridgeDeg` 补墨。融合：只把同一 `(from_head,to_head)` 或连续 slide 链完整覆盖的
+   slur 弧升级为 `legato_slide`（弧移出 connectors）、有 slide 无弧为 `shift_slide`；tie 优先；
+   slide 与弧同墨视作误检（`slide_on_arc_ink`）；重复/歧义记 warning；单侧不融合。
+   连音弧：`max_span_deg` 40（覆盖 legato 长弧/整小节 slur）、`max_height_deg` 6、
+   `head_y_tol_deg` 6；同一连通墨迹按全局 id 归组只留一条（完整 > 端点代价 > 面积；并列歧义
+   不输出多条）；同音高但中间还有符头的多音弧归类 `slur`，`tie` 只连相邻同音高音。
+   跨小节 tie/slur：同系统相邻小节的 staff 图横向拼接，`max_span_deg` 按 `kCrossSpanFactorRatio`
+   （2× 单格上限 = 80deg）放宽后补跑 connector scan，只保留 box 真正跨过两格边界的弧，挂到
+   右格（tie_in 所在小节）；跨小节 `slide_pairs` 本版不做。相邻判据按
    deg（`gap = right.box.x - left.box.x1()`，来自 `skeleton::measure_neighbor` 投影；要求同
    page/system、纵向重叠 ≥ 较小框高的一半、`gap ∈ [-2px, max(2px, 1.2deg)]`）：skeleton 的
    measure box 之间有栏距，2px 硬门会把 gallery bar54→55 这类正常相邻格拒掉。
@@ -608,8 +620,9 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   TAB 整格失败数；有失败时另带同源 `cell_failures` 数组；stderr 逐条
   `aiaomr: <stage>: cell <index>: <code>: <message>`（`stage`=`measure`|`rests`|`audit`）。
 - `rests.json` + `annotations.rests.json`：休止字形（kind/bbox/hook_bboxes/color `#00FFFF`）。
-- `staff.json`：`{schema_version:5, layer:"staff",
-  summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors,slides},
+- `staff.json`：`{schema_version:6, layer:"staff",
+  summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors,slides,slide_pairs,
+  legato_slide_to,shift_slide_to},
   cells[{index, noteheads[{box,cx,cy,line_index,space_index,position,fill,width_deg,height_deg,
   angle_deg,ellipse_width_deg,ellipse_height_deg,ellipse_angle_deg,aspect,confidence,dotted,dot_count,accidental?}], stems[{box,x,y_top,y_bottom,up,
   length_deg,notehead_indices,beam_layers,confidence}], beams[{quad[[x,y]×4],layer,stems[]}],
@@ -617,20 +630,29 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   dots[{box,notehead_index,center_x,center_y,confidence}],
   connectors[{kind:"tie"|"slur",from_head,to_head,box,points[[x,y]...]}],
   slides[{from_head,to_head,box,points[[x,y]...]}],
+  slide_pairs[{kind:"legato_slide"|"shift_slide",from_head,to_head,
+               slide{box,points[[x,y]...]},arc{box,points[[x,y]...]}?}],
   evidence[{kind,box,confidence,label}], warnings[{code,message,where}]}]}`。
-`connectors` 是 v1 的 tie/slur 连音弧：本格内两端都关联到相邻符头（同音高= tie、不同音高=
-slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相等）、同间（`space_index` 0..3 且
-相等）或 `|cy 差| ≤ 0.3deg`”，上半/下半谱表同规则（`-1` 是线上/间内哨兵，不参与比较）；
+`connectors` 是融合后的**独立** tie/slur 连音弧：本格内两端都关联到符头；同音高**且两端之间
+没有其他符头** 时才判 tie，否则 slur（多音弧端点同音高也不当 tie）；同音高判据为“两端同谱线
+（合法 `line_index` 0..4 且相等）、同间（`space_index` 0..3 且相等）或 `|cy 差| ≤ 0.3deg`”，
+上半/下半谱表同规则（`-1` 是线上/间内哨兵，不参与比较）；同一连通墨迹只输出一条（完整优先，
+再端点代价、面积；并列歧义不输出）；
 跨小节弧由 staff 阶段在两格 staff 图拼接后补检，挂到右格，跨越端 `from_head` 或
-  `to_head` 为 -1；`points` 为弧墨迹折线（左→右）。`slides` 是五线谱侧的滑音斜线，与 TAB
-  slide 分开；斜线端点贴住至少一个符头才输出，单侧滑线另一端为 -1。
+  `to_head` 为 -1；`points` 为弧墨迹折线（左→右）。`slides` 是五线谱侧滑线**原始证据**，与
+  TAB slide 分开；斜线端点贴住至少一个符头才输出，单侧滑线另一端为 -1 或与近端同 head
+  （from_head==to_head）；与弧墨迹重合的单侧残片会在融合时从 slides 剔除。
+  `slide_pairs` 是融合后的 pair slide（两端不同 head、本格内）：`legato_slide` 带 `arc`（被消费
+  的 arc 已从 connectors 移除）；`shift_slide` 无 `arc`；`kind/from_head/to_head/slide/arc`
+  字段见上，summary 另给 `slide_pairs` 总数与 `legato_slide_to`/`shift_slide_to`。
   弧判定除尺寸/厚度/fill/bow 外还有**轨迹平滑性闸**：逐列墨迹均值 y 的相邻跳变
   `<= max_point_step_deg`（0.20deg）。连音弧一定是平滑弧线——实测真弧（staff_gallery 8 条
   tie TP）逐列跳变 ≤0.07deg，而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的两条
   黄色 FP：端点恰落在符头中心、中间竖直跳 12px）。span/端点参数按实测未收紧：真弧 span
   1.20–3.57deg（短的也能检出）、端点到符头框边缘 0.13–0.67deg、端点到符头中心 y 差
-  0.28–0.58deg。对谱表下方低音长 slur（M67）ROI 纵向余量放宽到 5deg、端点 y 容差
-  3deg；同时加 `height*1.2 <= width` 的横扁弧闸，避免把短斜线/梁残片当 slur。
+  0.28–0.58deg。对谱表下方低音长 slur（M67）ROI 纵向余量放宽到 5deg；2026-12-21 按 v4
+  stress 长弧把 `max_span_deg` 放到 40、`max_height_deg` 放到 6、`head_y_tol_deg` 放到 6；
+  保留 `height*1.2 <= width` 的横扁弧闸与逐列轨迹平滑闸，避免把短斜线/梁残片当 slur。
   `kind ∈ {sharp, flat, natural}`；临时记号只在符头左侧窗口产出，`notehead_index` 必有值；
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
@@ -927,3 +949,42 @@ constexpr。
   （jpeg-q80×1.40 cell27 缺 5 列、contrast-1.10×0.70 cell31 缺 3 列）+ staff_gallery 4 条无
   measure truth 的记录（非门禁）。合成单测见 `src/measure/tests/unit/test_tab_slides.cpp`
   （连续笔画通过；缺 1 列 / 两段间留 4 列空白的桥接段被拒）。
+
+## staff slide / tie / slur / slide_pairs（2026-12-21）
+
+按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（writers 端见 assessment/gp5 文档）：
+
+- **TAB slide 角度 10–75°**：`MeasureThresholds.tab_slides.min_angle_deg` 20→10（staff `Slides`
+  同步）。night bar11/bar51 的 `3—6` 连音滑线实测 ~11°，Hough 只报靠近一端的一小段；
+  `tab_slide_tracking.cpp` 沿斜率窄带（`±kInkTrackHalfWidthDeg`）把线段续到真实墨迹端点
+  （最大 `kSlideContinuationMaxDeg` 弦距），再重新做数字关联/两侧块检查：两侧都有数字的
+  连线不产出单侧 `into/out`（`tab_slide_notes` night 2→0），真单侧斜线（old_man 2/2、
+  kletka 0/0）不变。`test_tab_slides.cpp` 锁边界/续接。
+- **staff slide 检测**：符头对引导（去头/去临时记号框 + ROI 直线/共线残段合并/端点贴合/
+  残差 90 分位/去重）与单侧整格连通域两路；只擦滑线中心线窄带（0.5deg 半宽），弧扫描后再融合。
+  `slides` 保留原始证据，`slide_pairs` 为融合结果（schema v6 见上）。
+- **tie/slur 分类**：相邻同音高 → tie（弧端点中夹着其他符头时是多音弧 → slur）；同墨去重按
+  全局连通域 id 归组，只留端点最匹配的一条；长弧参数按 v4 实测放开（见上）。
+- **truth/评分**（`assessment.md` §3.2/§3.3）：truth `slide_pairs` dict
+  `{bar,from_beat,to_beat,from_string,from_fret,to_string,to_fret,kind:"legato_slide"|"shift_slide"}`
+  与 legacy `[[bar,beat],[bar,beat],"legato"]` 归一化；`slur_ranges` 的 `legato_slide`/`shift_slide`
+  作为 legacy 别名并入 `slide_pairs` 并去重。`staff.json` schema<6 或 truth 无 `slide_pairs`
+  → pending；有 truth 时 `legato_slide_to`/`shift_slide_to` 按 bar 精确匹配并进 verdict
+  （fail → failures）；`tie_arcs`/`slur_arcs` 仍 record-only。`gp5_marks` 的 slide 计数按
+  “融合 pair + raw 单侧/同 head 斜线”语义计，一条 legato 只算一次。
+- **v4 stress 基线**（`P/slur_tie_slide_stress`，47/48 格——skeleton 缺 bar48 是既有分段缺陷）：
+  tie intra 56/56、单侧 slide 8/8（bar9/12/13/16/17/20/21/24）、独立 slur 总 28/28（bar23 多 1、
+  bar48 缺 1）、legato 77/80、shift 2/0（bar23 的 3 条 legato 滑线被未检出的 ♯ 遮挡而漏 + 2 条
+  shift 误报；writer 同步 `slide_dropped` 1 条）。**未用放宽门/改 truth 掩盖**。
+- **night**：bar11 与 bar51 同为 `sl.`+直斜线无第二弧 → `shift_slide` 各 1 条（truth 补齐 bar11，
+  原先只有 bar51 的 slur 记录）；slur 0/0。**tenshi**：4 条 legatoSlideTo（bars 15/51/59/98）
+  4/4 pass、shift 0/0、slur 0/0；新增 staff truth 暴露既有头/空心/计数缺口
+  （heads 791/829 missing 38 extra 34、hollow 7/9、bars 8/13/53/57/65 counts）仍 fail，未改 truth。
+- **C4/px**：新增/改阈值均为 deg/ratio（无新增 px）：`slides.min_angle_deg=10`（staff/TAB）、
+  `slides.pair_min_length_deg=1.5`、`connectors.max_span_deg=40`、`max_height_deg=6`、
+  `head_y_tol_deg=6`、`kCrossSpanFactorRatio=2` 及 slide 扫描/融合的 `*Deg`/`*Ratio` 常量；
+  `kStemBridgePx` 改为 `kStemBridgeDeg=0.15`；`kChainXEpsilonPx` 改为 `kChainXEpsilonDeg=0.05`。
+  registry 由 `tools/calibration_registry.py --build` 生成，`--strict-evidence` violations=0。
+- **未验证/风险**：10–20° 新增浅斜线检出的跨条件网格（scale/DPI/noise/rotate）未跑；V 视频帧
+  bar98 的滑线被谱线切断靠共线残段合并恢复（阈值基于 v4/tenshi 单批实测）；跨小节 SlideTo、
+  H/P 文本、`sl.` 文本识别未做；`tenshi` 结构门失败与 bar48 skeleton 缺口是前置问题。

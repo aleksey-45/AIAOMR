@@ -85,6 +85,16 @@ measure::StaffSymbols make_symbols() {
     slide.points = {common::PointF{18.0f, 34.0f}, common::PointF{45.0f, 38.0f}};
     symbols.slides.push_back(slide);
 
+    measure::StaffSlidePair pair;
+    pair.kind = measure::StaffSlidePairKind::kLegatoSlide;
+    pair.from_head = 0;
+    pair.to_head = 1;
+    pair.slide_box = slide.box;
+    pair.slide_points = slide.points;
+    pair.arc_box = common::Rect{18, 40, 28, 6};
+    pair.arc_points = {common::PointF{18.0f, 42.0f}, common::PointF{45.0f, 40.0f}};
+    symbols.slide_pairs.push_back(pair);
+
     measure::Accidental accidental;
     accidental.box = common::Rect{1, 22, 8, 22};
     accidental.kind = measure::AccidentalKind::kSharp;
@@ -142,7 +152,7 @@ TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
     const auto parsed = common::parse_json_file(dir / "staff.json");
     REQUIRE(parsed.ok());
     const common::Json& json = parsed.value();
-    CHECK(json.at("schema_version").get<int>() == 5);
+    CHECK(json.at("schema_version").get<int>() == 6);
     CHECK(json.at("layer").get<std::string>() == "staff");
     REQUIRE(json.at("cells").size() == 1);
     CHECK(json.at("cells")[0].at("index").get<int>() == 3);
@@ -152,6 +162,15 @@ TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
     CHECK(json.at("cells")[0].at("flags").size() == all[0].flags.size());
     CHECK(json.at("cells")[0].at("connectors").size() == all[0].connectors.size());
     CHECK(json.at("cells")[0].at("slides").size() == all[0].slides.size());
+    REQUIRE(json.at("cells")[0].at("slide_pairs").size() == 1);
+    const common::Json& pair = json.at("cells")[0].at("slide_pairs")[0];
+    CHECK(pair.at("kind").get<std::string>() == "legato_slide");
+    CHECK(pair.at("from_head").get<int>() == 0);
+    CHECK(pair.at("to_head").get<int>() == 1);
+    CHECK(pair.at("slide").at("box").size() == 4);
+    CHECK(pair.at("slide").at("points").size() == 2);
+    CHECK(pair.at("arc").at("box").size() == 4);
+    CHECK(pair.at("arc").at("points").size() == 2);
     CHECK(json.at("cells")[0].at("accidentals").size() == all[0].accidentals.size());
     CHECK(json.at("cells")[0].at("dots").size() == all[0].dots.size());
     CHECK(json.at("cells")[0].at("stems")[0].at("beam_layers").get<int>() == 1);
@@ -170,6 +189,9 @@ TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
     CHECK(json.at("summary").at("flags").get<int>() == 1);
     CHECK(json.at("summary").at("connectors").get<int>() == 1);
     CHECK(json.at("summary").at("slides").get<int>() == 1);
+    CHECK(json.at("summary").at("slide_pairs").get<int>() == 1);
+    CHECK(json.at("summary").at("legato_slide_to").get<int>() == 1);
+    CHECK(json.at("summary").at("shift_slide_to").get<int>() == 0);
     CHECK(json.at("summary").at("accidentals").get<int>() == 1);
     CHECK(json.at("summary").at("dots").get<int>() == 1);
     CHECK(json.at("cells")[0].at("accidentals")[0].at("kind").get<std::string>() == "sharp");

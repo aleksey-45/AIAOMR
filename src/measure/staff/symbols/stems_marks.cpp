@@ -15,6 +15,7 @@
 
 #include "../beam/beam_scan.hpp"
 #include "../marks/connector_scan.hpp"
+#include "../marks/geometry.hpp"
 #include "../marks/slide_scan.hpp"
 #include "flag_scan.hpp"
 #include "staff_symbols_extra.hpp"
@@ -23,6 +24,9 @@
 namespace aiaomr::measure::detail::staff {
 
 namespace {
+
+// 擦除滑线中心线窄带的半宽（deg）：约等于滑线实测墨厚量级，避免削到邻近的 legato 弧。
+constexpr double kSlideEraseHalfWidthDeg = 0.5;
 
 // 和弦按 x 分组：输入 heads 必须已按 cx 非降序排列（同 cx 按 cy，由 refine_noteheads 保证）。
 // 排序后新组一旦在末尾建立，旧组与后续 x 只会更远、不再命中；故只比当前组末成员即可
@@ -108,16 +112,34 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     // 不先分离会把整条弧的连通域撑粗，tie/slur 的厚度/填充率闸会误拒。
     const auto t_connectors_start = std::chrono::steady_clock::now();
     detect_staff_slides(ink_full, deg, crop.staff_lines, result.noteheads, result.stems,
-                        result.beams, result.flags, options.slides, result.slides);
+                        result.beams, result.flags, options.slides, result.slides,
+                        result.accidentals);
+    // 只抹滑线中心线窄带（不再整框擦）：弧常与滑线框重叠/穿过，整框擦会把 V/tenshi 的
+    // legato 弧一起删掉。窄带厚度按滑线实测墨厚量级取 0.5deg，避免削到邻近的弧。
     cv::Mat connector_source = ink_full.clone();
     for (const StaffSlide& slide : result.slides) {
-        const cv::Rect box(
-            std::max(0, slide.box.x - 1), std::max(0, slide.box.y - 1),
-            std::min(connector_source.cols, slide.box.x1() + 1) - std::max(0, slide.box.x - 1),
-            std::min(connector_source.rows, slide.box.y1() + 1) - std::max(0, slide.box.y - 1));
-        if (box.width > 0 && box.height > 0) {
-            connector_source(box).setTo(0);
+        if (slide.points.size() < 2) {
+            continue;
         }
+        // 只擦 pair 滑线：单侧短斜线不穿过弧，若把弧端误检成的“单侧斜线”也擦掉会切断弧
+        // （v4 bar25 的整条 slur 被擦成 5→6/6→7 两段）；单侧候选在弧检测后再按墨迹重合剔除。
+        if (slide.from_head < 0 || slide.to_head < 0 || slide.from_head == slide.to_head) {
+            continue;
+        }
+        const int thickness =
+            std::max(1, static_cast<int>(std::lround(kSlideEraseHalfWidthDeg * deg)));
+        for (std::size_t index = 1; index < slide.points.size(); ++index) {
+            const cv::Point from(static_cast<int>(std::lround(slide.points[index - 1].x)),
+                                 static_cast<int>(std::lround(slide.points[index - 1].y)));
+            const cv::Point to(static_cast<int>(std::lround(slide.points[index].x)),
+                               static_cast<int>(std::lround(slide.points[index].y)));
+            cv::line(connector_source, from, to, cv::Scalar(0), thickness, cv::LINE_8);
+        }
+    }
+    // 临时记号字形不参与连音弧：贴着弧的 ♯/♮ 会撑粗弧连通域（厚度/轨迹闸误拒），先抹掉。
+    for (const Accidental& accidental : result.accidentals) {
+        blank_rect(connector_source,
+                   expanded(accidental.box, connector_source.cols, connector_source.rows));
     }
     std::vector<uint8_t> connector_ink;
     {
@@ -129,6 +151,10 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     detect_connectors(connector_ink, ink_full.cols, ink_full.rows, deg, crop.staff_lines,
                       result.noteheads, result.stems, result.beams, result.flags,
                       options.connectors, result.connectors);
+    // 弧与滑线都检完后融合：tie/slur 弧 → legato_slide；无弧滑线 → shift_slide；
+    // 融合消费的弧从 connectors 移除。
+    fuse_staff_slide_pairs(result.slides, result.noteheads, deg, result.connectors,
+                           result.slide_pairs, result.warnings);
     result.timings.connectors = std::chrono::duration<double, std::milli>(
                                     std::chrono::steady_clock::now() - t_connectors_start)
                                     .count();

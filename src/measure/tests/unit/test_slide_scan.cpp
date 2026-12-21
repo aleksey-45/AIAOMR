@@ -80,10 +80,10 @@ std::vector<measure::StaffSlide> detect(const Canvas& canvas,
                                         const std::vector<measure::NoteHead>& heads) {
     std::vector<measure::StaffSlide> out;
     measure::StaffSymbolOptions::Slides options;
-    detail::detect_staff_slides(cv::Mat(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data())),
-                                kDeg, kStaffLines, heads, std::vector<measure::Stem>{},
-                                std::vector<measure::BeamMark>{},
-                                std::vector<measure::FlagMark>{}, options, out);
+    detail::detect_staff_slides(
+        cv::Mat(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data())), kDeg, kStaffLines,
+        heads, std::vector<measure::Stem>{}, std::vector<measure::BeamMark>{},
+        std::vector<measure::FlagMark>{}, options, out);
     return out;
 }
 
@@ -131,4 +131,36 @@ TEST_CASE("staff slide: 实心块（填充率过高）不当作斜线", "[measur
     const std::vector<measure::NoteHead> heads = {make_head(100.0f, 100.0f)};
 
     CHECK(detect(canvas, heads).empty());
+}
+
+TEST_CASE("staff slide: 角度门 10°–75°（10° 可检出，9°/76° 拒绝）", "[measure][staff][slide]") {
+    SECTION("10.6° 的符头对滑线可检出") {
+        Canvas canvas;
+        canvas.staff_lines();
+        canvas.slash(60, 106, 140, 91); // dx=80, dy=-15 → 10.6°
+        const std::vector<measure::NoteHead> heads = {make_head(40.0f, 100.0f),
+                                                      make_head(160.0f, 100.0f)};
+        const std::vector<measure::StaffSlide> slides = detect(canvas, heads);
+        REQUIRE(slides.size() == 1);
+        CHECK(slides[0].from_head == 0);
+        CHECK(slides[0].to_head == 1);
+    }
+
+    SECTION("9.2° 被下限拒绝") {
+        Canvas canvas;
+        canvas.staff_lines();
+        canvas.slash(60, 106, 140, 93); // dx=80, dy=-13 → 9.2°
+        const std::vector<measure::NoteHead> heads = {make_head(40.0f, 100.0f),
+                                                      make_head(160.0f, 100.0f)};
+        CHECK(detect(canvas, heads).empty());
+    }
+
+    SECTION("76° 被上限拒绝") {
+        Canvas canvas;
+        canvas.staff_lines();
+        canvas.slash(52, 60, 68, 124); // dx=16, dy=64 → 76.0°
+        const std::vector<measure::NoteHead> heads = {make_head(30.0f, 60.0f),
+                                                      make_head(86.0f, 105.0f)};
+        CHECK(detect(canvas, heads).empty());
+    }
 }

@@ -156,7 +156,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     REQUIRE(measure::dump_staff(all, common::DumpOptions{dir, false, true}));
     const auto staff_json = common::parse_json_file(dir / "staff.json");
     REQUIRE(staff_json.ok());
-    CHECK(staff_json.value().at("schema_version").get<int>() == 5);
+    CHECK(staff_json.value().at("schema_version").get<int>() == 6);
     for (const auto& cell : staff_json.value().at("cells")) {
         CHECK_FALSE(cell.contains("decision_trace"));
     }

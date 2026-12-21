@@ -22,10 +22,11 @@
 namespace aiaomr::measure {
 namespace {
 
-constexpr double kCrossMaxSpanDeg = 20.0; // 跨两格的弧跨度大于单格 max_span
-constexpr int kAdjacencyTolPx = 2;        // 相邻格左右边界允许的像素重叠/间隙下限
-constexpr double kAdjacencyTolDeg = 1.2;  // 像素间隙上限（deg）；skeleton 的 measure box 间有栏距
-constexpr double kMaxLineShiftDeg = 4.0;  // 谱线纵向错位上限（deg）
+// 跨两格补检的弧跨度上限 = 单格 max_span_deg 的 2 倍（弧可横跨两格，单格上限只管一格）。
+constexpr double kCrossSpanFactorRatio = 2.0;
+constexpr int kAdjacencyTolPx = 2;       // 相邻格左右边界允许的像素重叠/间隙下限
+constexpr double kAdjacencyTolDeg = 1.2; // 像素间隙上限（deg）；skeleton 的 measure box 间有栏距
+constexpr double kMaxLineShiftDeg = 4.0; // 谱线纵向错位上限（deg）
 
 using BeamMark = aiaomr::measure::BeamMark;
 using ConnectorMark = aiaomr::measure::ConnectorMark;
@@ -153,8 +154,8 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
     }
     const std::size_t pair_count = std::min(count, neighbors.size() + 1);
     StaffSymbolOptions options;
-    // 跨小节弧的跨度包含两格首尾音符，常大于单格内的 max_span；只给这条补检放宽。
-    options.connectors.max_span_deg = kCrossMaxSpanDeg;
+    // 跨小节弧的跨度包含两格首尾音符，常大于单格内的 max_span；只给这条补检按格数放宽。
+    options.connectors.max_span_deg *= kCrossSpanFactorRatio;
     for (std::size_t index = 0; index + 1 < pair_count; ++index) {
         const skeleton::MeasureInput& left_crop = crops[index];
         const skeleton::MeasureInput& right_crop = crops[index + 1];
