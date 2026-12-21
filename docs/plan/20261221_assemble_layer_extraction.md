@@ -1,6 +1,7 @@
 # 提取 assemble（拼装）层计划（2026-12-21）
 
-> 基线：writers 重构完成后（commit `9346777`）。触发条件已成立：拼装结果
+> 基线：writers 重构（`9346777`）之后，含 2026-12-21 slide/slur/tie 改动（当前 HEAD `fcf7b4f`）。
+> 触发条件已成立：拼装结果
 > （`ScoreDocument`/`LayoutResult`）将由 GP5 之外的常见消费者复用。
 > 目标：在 measure 与 writers 之间新增 `assemble` 层，拥有 canonical 乐谱模型与拼装逻辑；
 > `writers` 变成纯目标格式写出器（第一个仍是 GP5）。
@@ -9,9 +10,10 @@
 
 - 不实现 MusicXML/MIDI/PDF 等第二消费者；本计划只做层边界与模型归属。
 - 不改 rhythm/对齐/tie/音高算法，不改现有 lossy/warning 的**内容与顺序**，不改阈值。
-- 不改 GP5 字节（minimal/features sha golden 必须原样通过）、`ScoreDocument` JSON schema
-  （`schema_version=1`、`layer:"writers"` 暂不改）、CLI 产物路径
+- 不改 GP5 字节（minimal/features sha golden 必须原样通过）、CLI 产物路径
   （`writers/score_doc.json`、`writers/alignment.json` 暂不改名；改名另案）。
+- P0–P2 不改 `ScoreDocument` JSON schema（`schema_version=1`、`layer:"writers"` 暂不改）；
+  §1.3 已批准的模型缺口在 P3 单独提交（additive 字段，旧 JSON 可读）。
 - 不新增 `IWriter`/注册表/虚接口/兼容转发别名；各 writer 是独立函数，只共享值类型。
 - 不改 `write_score` 的 strict/合并语义；不改 CLI 的事件 schema。
 
@@ -41,9 +43,9 @@ recognition → purify → skeleton → measure → assemble → writers（gp5�
 
 | 子域 | 文件 | 来源 |
 |---|---|---|
-| `layout/` | `assemble.cpp`, `score_meta.*`, `rhythm*`, `staff_pitch.*`, `ticks.hpp`, `validate.*` | 原 `src/writers/score_doc/` 原样搬（14 个源文件，≤平铺上限 15） |
+| `layout/` | `assemble.cpp`, `score_meta.*`, `rhythm*`（含 `rhythm_marks.cpp`）, `staff_pitch.*`, `ticks.hpp`, `validate.*` | 原 `src/writers/score_doc/` 原样搬（**15 个源文件，正好到平铺上限**；新增文件须另起子域） |
 | `evidence/` | `dump.cpp` | 原 `src/writers/dump.cpp`（模型 JSON + alignment JSON，只读 sink） |
-| `tests/` | `assemble_test`, `assemble_rhythm_order_test`, `rhythm_test`, `rhythm_tie_test`, `staff_pitch_test` + `test_main.cpp` | 原 writers 测试 |
+| `tests/` | `assemble_test`, `assemble_rhythm_order_test`, `rhythm_test`, `rhythm_tie_test`, `rhythm_slide_pair_test`, `staff_pitch_test` + `test_main.cpp` | 原 writers 测试 |
 
 `src/writers/` 保留：`api.cpp`, `gp5/*`, `tests/unit/{gp5_encode_test,gp5_fidelity_test,write_score_test}`。
 `validate_tie_test.cpp` 留 writers（它经 `write_gp5` 公共入口测错误路径；模型内部单测可另加，不搬）。
@@ -62,6 +64,24 @@ recognition → purify → skeleton → measure → assemble → writers（gp5�
 | 分析/统计工具 | 只读 `ScoreDocument` 值类型 | 随层公开 |
 
 编辑/可写 GUI 需要的可变模型与往返语义不在本计划内；若加入，另评模型与证据归属。
+
+### 1.3 模型缺口范围决议（2026-12-21 用户确认）
+
+基础反复（`repeat_open`/`repeat_close`/`repeat_alternative`）已在模型中，不在下表的“反复”项。
+下列三项**纳入本次计划**（P3，模型/JSON 行为变更，不混进 P0 机械搬运）：
+
+| 项 | 内容 |
+|---|---|
+| **每小节谱号** | `Measure` 增 `clef`（沿用 `skeleton::Clef`；当前只有 `kBass/kUnknown`）。assemble 从 `ScoreMeta.clef/clef_changes` 按显示格传播（rhythm 里的 `effective_clef` 提升为共享 helper）；`to_json/from_json` additive 字段（旧 JSON 缺省按现行行为）；GP5 不消费 ⇒ GP5 字节不变。给 MusicXML/打印用。 |
+| **反复导航** | `ScoreDocument` 增导航记号列表（segno/coda/fine/`D.C.`/`D.S.`/to-coda，取 `skeleton::ScoreMeta.navigations`，显示格 index 语义）。assemble 不再直接丢；GP5 writer 仍不写导航 ⇒ 由 GP5 writer 产出等价的 `navigation_dropped` lossy（`write_score` 对外 code/顺序保持）；其他 writer 可以写。 |
+| **slur 区分** | 把 `Note.slur` 的 bool（GP5 hammer/legato 位）升为语义连接：至少区分 **hammer-on / pull-off / generic slur**（起止 + kind）。来源为 measure 的 `ConnectorMark` slur + 弦/品/音高方向；判不出的保留 generic slur，不猜。GP5 writer 继续投影到现有 hammer/legato 位（字节不变）；MusicXML writer 才能写 `<hammer-on>/<pull-off>/<slur>`。 |
+
+**明确延后（本计划不做）**：tuplet/连音（是普遍缺口，之后做；需 measure 先补 tuplet 观测）、弱起/pickup、
+速度变化、bend/harmonic/vibrato/palm mute/slap/pop/accent/staccato/let ring 等技巧记号、
+歌词/和弦符号/力度/指法/左右手标记/排版/回放效果。
+
+**明确不需要**：多声部。贝斯默认单声部；同拍和弦/双音 = 一个 Beat 多个 Note（同时值）。
+独奏贝斯、双指点弦、低音+旋律编配另议。
 
 ## 2. 阶段与提交
 
@@ -110,30 +130,45 @@ CLI `write`/`--dump` 输出路径与内容不变；`check_layers --strict-submod
 
 测试调整：`validate_tie_test` 继续以 `write_gp5` 为入口不变；新增注释说明模型/格式归属。
 
-### P2 — 去 GP5 风味（模型层可复用）
+### P2 — assemble 语义约定 + writers 目标格式投影
 
-1. `SlideKind` 枚举值改为语义值（不再等于 GP5 bitmask）；GP5 的 `slide_mask` 用显式
-   switch 映射到 0x01..0x20。JSON 名称/往返保持。`DurationValue` 的值本身就是乐理分数
-   （每全音符等分数），保留；只把注释“与 GP5 代码一致”去掉。
-2. `RepeatAlternative`/`repeat_alternative` 位掩码语义保留在模型（volta 是乐谱概念）；
-   GP5 的范围检查在 writer。
-3. `LossyReason` 保留在 assemble；本阶段不拆 code 集合。GP5 特有损失将来由
-   `WriteResult.lossy_reasons` 追加（当前无新增，现有 code 不动）。
-4. 可选（单独 commit，非必须）：`WriterMetadata` 改名 `AssembleMetadata`；若不做就在注释
+1. assemble 的“约定格式”是**内部乐谱语义模型**（`ScoreDocument`/`Beat`/`Note` + 不变量 +
+   诊断），不是任何目标格式。目标格式的编码值、位掩码、长度/范围上限、排版、回放细节都归
+   对应 writer 的映射/风格化，不写进模型语义。
+2. `SlideKind` 用语义枚举（shift/legato/out/in…），不再把 GP5 的 0x01..0x20 当模型值；
+   `writers/gp5` 的 `slide_mask` 显式映射到 GP5 bitmask。JSON 名称/往返保持。
+   `DurationValue` 的值（每全音符等分数）本身是乐理量，保留；注释去掉“与 GP5 代码一致”。
+3. `repeat_alternative` 位掩码保留（volta 是乐谱概念）；GP5 的范围检查在 writer。
+4. `LossyReason` 结构保留在 assemble；目标格式表达不了的损失由各 writer 追加到自己的
+   `WriteResult.lossy_reasons`（当前无新增，现有 code 不动）。
+5. 可选（单独 commit，非必须）：`WriterMetadata` 改名 `AssembleMetadata`；若不做就在注释
    写明它是 assemble 的输入元数据。
 
 验收（P2）：`SlideKind` 相关 GP5 sha 不变；JSON 往返不变；纯语义枚举改动单独 commit。
 
+### P3 — 已批准的模型缺口（§1.3；每项独立 commit）
+
+1. **每小节谱号**：`Measure.clef` + 传播 + JSON；测试：跨格换谱号得到正确 clef；
+   GP5 字节 golden 不变。
+2. **反复导航**：`ScoreDocument` 导航列表 + JSON；assemble 不再产 `navigation_dropped`，
+   改由 GP5 writer 产出同名 lossy；测试：含 segno/coda 的文档经 assemble 保留、
+   `write_score` 的 lossy code/顺序与现在一致。
+3. **slur 区分**：语义连接（hammer-on/pull-off/generic slur）+ GP5 投影；测试：
+   H/P/普通 slur 在模型可区分、GP5 写出字节不变。
+
+约束：以上均保持 GP5 字节 golden 不变；`ScoreDocument` JSON 新字段走 additive/缺省；
+`write_score` 对外 warning/lossy code 与顺序保持。每项只补最小行为回归。
+
 ## 3. 全量验收（最终）
 
-- 所有 C++ 测试套：`aiaomr_assemble_tests` 新增；writers 原 49 cases 拆分后总 case 数保持；
-  7 个旧 target 全绿。
+- 所有 C++ 测试套：`aiaomr_assemble_tests` 新增；writers 现有测试（含
+  `rhythm_slide_pair_test`）拆分后总 case 数保持（P0–P2）；7 个旧 target 全绿；P3 只增必要回归。
 - GP5：`gp5_encode_test` 两个 sha golden、`gp5_fidelity_test` 原样通过；`write_score_test`
   strict/合并顺序不变。
 - 边界门禁：`check_layers --strict-submodules`（新层允许集合生效、writers 不再能 include
   skeleton/measure）、`check_format`、`check_config_defaults`、`check_spec_counts`、
   `health_units`、`health_calibration_registry`、`health_px_thresholds` 7/7；`git diff --check`；
-  `pytest` 67。
+  `pytest`（动工前以实测基线为准；当前 78）。
 - grep 清零：`writers::ScoreDocument|writers::LayoutResult|writers::assemble_layout|
   writers::to_json|writers::dump`（测试/文档注释中的历史叙述按需更新）。
 - 文档：outline/module_contracts/AGENTS 用语与实现一致；C4 registry 无阈值改动，
@@ -152,6 +187,9 @@ CLI `write`/`--dump` 输出路径与内容不变；`check_layers --strict-submod
 - **错误顺序**：P1 拆分后多错误拼接顺序可能变化，提交说明列明；单故障文案/golden 不变。
 - **规模**：约 2.5k 生产行 + 约 1.3k 测试行是 rename/move，diff 大但逻辑零改；P1/P2 另计。
   不做“顺手重构/阈值调整”，避免把层迁移与行为变化混在一个 diff。
+- **平铺上限**：`src/writers/score_doc/` 现有 15 个源文件，正好到 `check_layers` 的
+  `MAX_FLAT_SOURCES=15`；搬成 `src/assemble/layout/` 后也不能再平铺增文件，P3 新增内容需
+  放进现有文件或另起子域。
 
 ## 5. 结果（完成后回填）
 
