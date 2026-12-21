@@ -1534,5 +1534,5 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
 - 证据/生成脚本（未入库，均在 `build/tmp/bass_import/`）：`tools/build_assess_units.py`、
   `gp_extract_truth.mjs`、`gp_build_structure.py`、`pdf_render.py`、`pdf_layout_scan.py`、`render_gp.mjs`、
   `lead_fix_moujiki_pdf.py`；报告 `gp_truth_report.md`、`layout_report.md`、`gp_render_report.md`、
-  `unit_builder_report.md`、`eval_report.md`（含 moujiki 修正后的 `eval/det_moujiki_fix/report.json`：
+  `unit_builder_report.md`、`eval_report.md`（含 moujiki 修正后的 `eval/moujiki_after_fix_report.json`：
   note_f1 0.9947、fab 0，仅 rest_fabrication=5 fail）。
