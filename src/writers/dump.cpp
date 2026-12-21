@@ -108,7 +108,8 @@ common::Json to_json(const ScoreDocument& document) {
                 common::Json note_json{{"string", note.string},
                                        {"fret", note.fret},
                                        {"type", note_kind_name(note.kind)},
-                                       {"ghost", note.ghost}};
+                                       {"ghost", note.ghost},
+                                       {"slur", note.slur}};
                 if (!note.slides.empty()) {
                     common::Json slides = common::Json::array();
                     for (const SlideKind slide : note.slides) {
@@ -299,6 +300,7 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
                         note.fret = required_int(note_item, "fret");
                         note.kind = note_kind_from_name(optional_string(note_item, "type", "normal"));
                         note.ghost = optional_bool(note_item, "ghost", false);
+                        note.slur = optional_bool(note_item, "slur", false);
                         if (note_item.contains("slides")) {
                             const common::Json& slides = required_array(note_item, "slides");
                             note.slides.reserve(slides.size());

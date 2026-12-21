@@ -88,7 +88,18 @@
 - 音符存在性用 `U8 stringFlags`：`1 << (7 - gp_string)`。
 - 音符 flags：0x20（type+fret 必有）、0x04（ghost）、0x08（有 note effects）。
   顺序：`U8 flags`、`U8 type`（1 normal / 2 tie / 3 dead）、`I8 fret`（tie 写 0）、
-  `U8 flags2`；有滑音时再写 `U8 effectsFlags1=0`、`U8 effectsFlags2=0x08`、`U8 slideMask`。
+  `U8 flags2`；有 slur 或滑音时再写 `U8 effectsFlags1`、`U8 effectsFlags2`：
+  - `effectsFlags1 = 0x02`：hammer-on/pull-off 位，GP5 用它表达 slur/legato（MuseScore
+    `importgtp-gp5` 的 `EFFECT_HAMMER` → `createSlur`；PyGuitarPro 读成 `effect.hammer`）。
+    GP5 的 slur 是“连续位”：从第一个带 0x02 的音起，到第一个不带 0x02 的音止；
+    `ScoreDocument` 的 `Note.slur` 因此标在范围 `[from, to)` 的事件上（终点事件不标）。
+    **边界**：GP5 没有独立 slur 记号；GP8 打开这种 GP5 时显示的是 H/P 加弧线（实测
+    `slur_writer_test.gp5` 为 `H H H` + 弧），不是 GP8 的 `<Legato>` 独立 slur。
+    独立 slur 只存在于 GP6+/GP8 GPIF；GP5 路径可保真到 hammer/pull 或 legato slide。
+  - `effectsFlags2 = 0x08`：有滑音时置位，后跟 `U8 slideMask`；slur 与滑音可同时存在，
+    此时 flags1=0x02、flags2=0x08、再写 slideMask。
+- `ScoreDocument` JSON 的 `Note` 增加可选 `slur` 布尔值（缺省 false）；GP5 byte layout 对无
+  slur 的既有样本不变。
 - 拍结尾再写 `I16` GP5 display flags（0）。
 - 弦号换算只在一处：`gp_string = string_count - ir_string + 1`。
 
@@ -110,7 +121,8 @@
 
 - 产品运行链只写文件，不做 roundtrip（C++ 侧没有 GP5 reader）。
 - 测试/评估用 PyGuitarPro 解析 C++ 产物：小节数、拍号、调号、调弦、每拍 `duration/dots/rest`、
-  每音 `string/fret/tie/slide` 与 `ScoreDocument` 逐项相等；同一文档两次写出 sha256 相同。
+  每音 `string/fret/tie/slide/slur`（`effect.hammer`）与 `ScoreDocument` 逐项相等；同一文档
+  两次写出 sha256 相同。
 - 已做字节级比对（C++ 输出 == PyGuitarPro 0.11 输出）：
   - 最小两小节谱：`c11f93c8…`（1466 字节）；
   - 特性谱（附点/ghost/dead/tie/滑音/和弦/5 弦/换拍换调/反复）：

@@ -213,6 +213,15 @@ TEST_CASE("writers: score_doc JSON 往返后写出字节一致", "[writers][json
     fs::remove(second, error);
 }
 
+TEST_CASE("writers: score_doc JSON 往返保留 slur", "[writers][json][slur]") {
+    writers::ScoreDocument document = minimal_document();
+    document.measures[0].beats[0].notes[0].slur = true;
+    const auto parsed = writers::from_json(writers::to_json(document));
+    REQUIRE(parsed.ok());
+    REQUIRE(parsed.value().measures.size() == document.measures.size());
+    CHECK(parsed.value().measures[0].beats[0].notes[0].slur);
+}
+
 TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writers][json][error]") {
     SECTION("未知时值") {
         common::Json json = writers::to_json(minimal_document());

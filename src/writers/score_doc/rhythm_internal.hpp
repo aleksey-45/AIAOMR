@@ -44,6 +44,7 @@ struct RhythmEvent {
     std::vector<int> pitches; // 每个 head 的发声音高（MIDI）；-1=判不出，与 heads 等长
     // 有 tie 弧连入的 head 在 heads 中的下标（升序）：和弦里只延续被连的符头。
     std::vector<int> tie_in_heads;
+    bool slur{false}; // 本事件落在 slur 的起点/中段（GP5 hammer/legato 位）
     bool duration_known{true};
 };
 

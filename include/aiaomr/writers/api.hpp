@@ -59,6 +59,7 @@ struct Note {
     NoteKind kind{NoteKind::kNormal};
     bool ghost{false};             // 括号/幽灵音：不重新弹，但不是延音
     std::vector<SlideKind> slides; // 同侧可多枚，GP5 用位掩码
+    bool slur{false};              // GP5 hammer/legato 位（H/P）；连续到下一个无该位的音
 };
 
 // 一拍的性格：normal 有音符，rest 是明确休止，empty 是“没读出来”的占位。

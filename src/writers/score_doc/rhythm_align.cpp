@@ -165,6 +165,7 @@ void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& be
     for (std::size_t slot = 0; slot < slots.size(); ++slot) {
         const measure::TabNote& note = *slots[slot].note;
         writers::Note out = to_writer_note(note, false);
+        out.slur = event.slur;
         if (tie_targets[slot] != 0) {
             // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明
             // 连音弧配对/归属有误，宁可降成普通音并记 lossy，也不写出坏 tie。

@@ -305,17 +305,19 @@ void write_note(ByteWriter& writer, const Note& note) {
     if (note.ghost) {
         flags |= 0x04;
     }
-    if (!note.slides.empty()) {
+    if (note.slur || !note.slides.empty()) {
         flags |= 0x08;
     }
     writer.u8(flags);
     writer.u8(note_type_code(note.kind));
     writer.i8(note.kind == NoteKind::kTie ? 0 : note.fret);
     writer.u8(0);  // GP5 second flags（无 swap accidentals）
-    if (!note.slides.empty()) {
-        writer.u8(0);                       // note effects flags1
-        writer.u8(0x08);                    // slide 位在 flags2
-        writer.u8(slide_mask(note.slides)); // GP5 slide 位掩码
+    if (note.slur || !note.slides.empty()) {
+        writer.u8(note.slur ? 0x02 : 0);           // effectsFlags1: hammer/slur bit
+        writer.u8(note.slides.empty() ? 0 : 0x08); // slide 位在 effectsFlags2
+        if (!note.slides.empty()) {
+            writer.u8(slide_mask(note.slides)); // GP5 slide 位掩码
+        }
     }
 }
 

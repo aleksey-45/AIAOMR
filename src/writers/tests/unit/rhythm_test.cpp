@@ -123,6 +123,28 @@ TEST_CASE("writers rhythm: staff 八分音符 + TAB 列装配 beats", "[writers]
     CHECK(measure.beats.front().notes.front().fret == 3);
 }
 
+TEST_CASE("writers rhythm: slur connector marks source beats, not the destination",
+          "[writers][rhythm][slur]") {
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+    const measure::MeasureResult measures =
+        make_measures(1, {0.10f, 0.2125f, 0.325f, 0.4375f, 0.55f, 0.6625f, 0.775f, 0.8875f});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 8)};
+    measure::ConnectorMark slur;
+    slur.kind = "slur";
+    slur.from_head = 1;
+    slur.to_head = 4;
+    symbols[0].connectors.push_back(slur);
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 8);
+    for (std::size_t index = 0; index < measure.beats.size(); ++index) {
+        REQUIRE(measure.beats[index].notes.size() == 1);
+        CHECK(measure.beats[index].notes.front().slur == (index >= 1 && index < 4));
+    }
+}
+
 TEST_CASE("writers rhythm: tie 延续没有 TAB 列时沿用前一音高", "[writers][rhythm]") {
     skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 8)};
