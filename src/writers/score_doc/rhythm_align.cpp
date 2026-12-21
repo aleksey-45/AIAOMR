@@ -74,7 +74,9 @@ void apply_tab_tie(writers::Note& out, const measure::TabNote& note, CellRhythmS
 
 } // namespace
 
-double align_tolerance(double deg) { return 0.75 * deg; }
+double align_tolerance(double deg) {
+    return 0.75 * deg;
+}
 
 std::vector<int> align_columns(const std::vector<RhythmEvent>& events,
                                const std::vector<double>& column_x, double tolerance) {
@@ -106,9 +108,8 @@ std::vector<int> align_columns(const std::vector<RhythmEvent>& events,
             if (skip_column.score > best.score) {
                 best = skip_column;
             }
-            const double dx =
-                std::abs(events[static_cast<std::size_t>(event_indices[i - 1])].x -
-                         column_x[j - 1]);
+            const double dx = std::abs(events[static_cast<std::size_t>(event_indices[i - 1])].x -
+                                       column_x[j - 1]);
             if (dx <= tolerance) {
                 Cell matched = dp[i - 1][j - 1];
                 matched.score += 1000 - static_cast<int>(std::lround(1000.0 * dx / tolerance));
@@ -275,7 +276,8 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             beat.kind = BeatKind::kRest;
             // 休止切断 tie 链：休止之后的音不能接休止（或空拍）之前的音。
             state.previous_notes.clear();
-            state.placed.push_back(PlacedBeat{state.tick, ticks, event.x, std::move(beat)});
+            state.placed.push_back(PlacedBeat{state.tick, ticks, event.x,
+                                              static_cast<int>(event_index), std::move(beat)});
             state.tick += ticks;
             continue;
         }
@@ -291,7 +293,8 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             ++state.diagnostic.events_without_columns;
         }
         state.previous_notes = beat.notes;
-        state.placed.push_back(PlacedBeat{state.tick, ticks, event.x, std::move(beat)});
+        state.placed.push_back(
+            PlacedBeat{state.tick, ticks, event.x, static_cast<int>(event_index), std::move(beat)});
         state.tick += ticks;
     }
     while (next_orphan < state.unmatched_columns.size()) {
@@ -301,6 +304,158 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             continue;
         }
         emit_orphan(slot);
+    }
+}
+
+void apply_pair_slides(CellRhythmState& state) {
+    if (!(state.pitch_context.tuning.size() > 0)) {
+        // 调弦不可用时无法按音高对应音符：全部记为 drop（不写坏目标）。
+        for (const RhythmEvent& event : state.events) {
+            state.slide_dropped += static_cast<int>(event.pair_slides.size());
+        }
+        return;
+    }
+    std::vector<int> placed_of_event(state.events.size(), -1);
+    for (std::size_t placed_index = 0; placed_index < state.placed.size(); ++placed_index) {
+        const int event_index = state.placed[placed_index].event_index;
+        if (event_index >= 0 && static_cast<std::size_t>(event_index) < placed_of_event.size()) {
+            placed_of_event[static_cast<std::size_t>(event_index)] = static_cast<int>(placed_index);
+        }
+    }
+    const auto pitch_of = [&state](const writers::Note& note) {
+        return sounding_pitch(state.pitch_context.tuning, note.string, note.fret);
+    };
+    for (std::size_t event_index = 0; event_index < state.events.size(); ++event_index) {
+        const RhythmEvent& event = state.events[event_index];
+        if (event.pair_slides.empty()) {
+            continue;
+        }
+        for (const RhythmSlide& slide : event.pair_slides) {
+            ++state.slide_dropped; // 默认失败；校验通过后在末尾减回
+            // 同一个起点 head 有多条 pair：歧义，全部不写。
+            int same_from = 0;
+            for (const RhythmSlide& other : event.pair_slides) {
+                if (other.from_head == slide.from_head) {
+                    ++same_from;
+                }
+            }
+            if (same_from != 1) {
+                continue;
+            }
+            int origin_head_pos = -1;
+            for (std::size_t pos = 0; pos < event.heads.size(); ++pos) {
+                if (event.heads[pos] == slide.from_head) {
+                    origin_head_pos = static_cast<int>(pos);
+                    break;
+                }
+            }
+            if (origin_head_pos < 0 ||
+                static_cast<std::size_t>(origin_head_pos) >= event.pitches.size()) {
+                continue;
+            }
+            const int origin_pitch = event.pitches[static_cast<std::size_t>(origin_head_pos)];
+            const int origin_placed = placed_of_event[event_index];
+            if (origin_pitch < 0 || origin_placed < 0) {
+                continue;
+            }
+            const Beat& origin_beat = state.placed[static_cast<std::size_t>(origin_placed)].beat;
+            if (origin_beat.kind != BeatKind::kNormal) {
+                continue;
+            }
+            int origin_note_index = -1;
+            for (std::size_t index = 0; index < origin_beat.notes.size(); ++index) {
+                if (pitch_of(origin_beat.notes[index]) != origin_pitch) {
+                    continue;
+                }
+                if (origin_note_index >= 0) {
+                    origin_note_index = -2; // 和弦同音高多弦：歧义
+                    break;
+                }
+                origin_note_index = static_cast<int>(index);
+            }
+            if (origin_note_index < 0) {
+                continue;
+            }
+            writers::Note& origin_note =
+                state.placed[static_cast<std::size_t>(origin_placed)]
+                    .beat.notes[static_cast<std::size_t>(origin_note_index)];
+            if (origin_note.kind != NoteKind::kNormal) {
+                continue; // tie/dead 优先，不能带 pair slide
+            }
+            // 目标必须是后续同弦事件：中间不能夹休止/空拍/同弦音（含孤儿列拍）。
+            if (slide.to_event <= static_cast<int>(event_index) ||
+                static_cast<std::size_t>(slide.to_event) >= state.events.size()) {
+                continue;
+            }
+            const int dest_placed = placed_of_event[static_cast<std::size_t>(slide.to_event)];
+            if (dest_placed <= origin_placed) {
+                continue;
+            }
+            bool dest_ok = true;
+            for (int placed_index = origin_placed + 1; placed_index < dest_placed; ++placed_index) {
+                const Beat& between = state.placed[static_cast<std::size_t>(placed_index)].beat;
+                if (between.kind != BeatKind::kNormal) {
+                    dest_ok = false;
+                    break;
+                }
+                for (const writers::Note& note : between.notes) {
+                    if (note.string == origin_note.string) {
+                        dest_ok = false;
+                        break;
+                    }
+                }
+                if (!dest_ok) {
+                    break;
+                }
+            }
+            if (!dest_ok) {
+                continue;
+            }
+            const Beat& dest_beat = state.placed[static_cast<std::size_t>(dest_placed)].beat;
+            if (dest_beat.kind != BeatKind::kNormal) {
+                continue;
+            }
+            int dest_note_index = -1;
+            for (std::size_t index = 0; index < dest_beat.notes.size(); ++index) {
+                if (dest_beat.notes[index].string != origin_note.string) {
+                    continue;
+                }
+                if (dest_note_index >= 0) {
+                    dest_note_index = -2;
+                    break;
+                }
+                dest_note_index = static_cast<int>(index);
+            }
+            if (dest_note_index < 0) {
+                continue;
+            }
+            const writers::Note& dest_note =
+                dest_beat.notes[static_cast<std::size_t>(dest_note_index)];
+            if (dest_note.kind != NoteKind::kNormal) {
+                continue;
+            }
+            const RhythmEvent& dest_event = state.events[static_cast<std::size_t>(slide.to_event)];
+            int dest_head_pos = -1;
+            for (std::size_t pos = 0; pos < dest_event.heads.size(); ++pos) {
+                if (dest_event.heads[pos] == slide.to_head) {
+                    dest_head_pos = static_cast<int>(pos);
+                    break;
+                }
+            }
+            if (dest_head_pos < 0 ||
+                static_cast<std::size_t>(dest_head_pos) >= dest_event.pitches.size()) {
+                continue;
+            }
+            const int dest_pitch = dest_event.pitches[static_cast<std::size_t>(dest_head_pos)];
+            if (dest_pitch < 0 || pitch_of(dest_note) != dest_pitch) {
+                continue;
+            }
+            // 通过：写起点 mask；legato/shift 都不写 hammer/legato 位（origin.slur=false）。
+            origin_note.slides.push_back(slide.legato ? writers::SlideKind::kLegatoSlideTo
+                                                      : writers::SlideKind::kShiftSlideTo);
+            origin_note.slur = false;
+            --state.slide_dropped;
+        }
     }
 }
 

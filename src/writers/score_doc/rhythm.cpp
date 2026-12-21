@@ -80,6 +80,13 @@ void finalize_cell_rhythm(CellRhythmState& state, RhythmBuild& build) {
                                 " 个 tie 找不到同弦同品的前一音（休止/空拍/dead/跨事件），"
                                 "已降为普通音"});
     }
+    if (state.slide_dropped > 0) {
+        build.lossy_reasons.push_back(
+            {"slide_dropped", "measure " + std::to_string(state.crop.index) + ": " +
+                                  std::to_string(state.slide_dropped) +
+                                  " 条 pair slide 目标校验失败（缺同弦下一音/弦品不符/被休止空拍"
+                                  "或同弦事件打断/和弦歧义/tie 冲突），未写出"});
+    }
     if (state.staff_pitch_notes > 0) {
         build.warnings.push_back("measure " + std::to_string(state.crop.index) + ": " +
                                  std::to_string(state.staff_pitch_notes) +
@@ -129,9 +136,11 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     }
     const measure::RestData* rests =
         cell != nullptr && cell->rests.has_value() ? &*cell->rests : nullptr;
+    int slide_unmapped = 0;
     const std::vector<RhythmEvent> events =
-        symbols == nullptr ? std::vector<RhythmEvent>{}
-                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks);
+        symbols == nullptr
+            ? std::vector<RhythmEvent>{}
+            : collect_events(crop, *symbols, rests, pitch_context, bar_ticks, &slide_unmapped);
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
     if (events.empty() && columns.empty()) {
@@ -158,8 +167,10 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
                           .previous_notes = previous_notes,
                           .diagnostic = diagnostic,
                           .placed = placed,
-                          .orphan_written = orphan_written};
+                          .orphan_written = orphan_written,
+                          .slide_dropped = slide_unmapped};
     place_event_beats(state, tolerance);
+    apply_pair_slides(state);
     finalize_cell_rhythm(state, build);
 }
 

@@ -32,6 +32,14 @@ EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
 // 有效拍号对应小节 tick 数；拍号无法用整数 tick 表达时退回已声明的 4/4 默认。
 int bar_ticks_for_time(const EffectiveTimeSignature& time);
 
+// 一个 pair slide 的起点 head 与目标 head/to_event（symbols.noteheads / events 下标）。
+struct RhythmSlide {
+    int from_head{-1};
+    int to_head{-1};
+    int to_event{-1}; // -1 = 目标未映射到后续事件（落拍后记 slide_dropped）
+    bool legato{false};
+};
+
 struct RhythmEvent {
     double x{0.0};
     bool rest{false};
@@ -44,12 +52,16 @@ struct RhythmEvent {
     std::vector<int> tie_in_heads;
     bool slur{false}; // 本事件落在 slur 的起点/中段（GP5 hammer/legato 位）
     bool duration_known{true};
+    // 以本事件某个 head 为起点的 pair slide（measure 融合出的 legato/shift）。
+    // 目标校验与写入在落拍后的 apply_pair_slides 里做（需要目标拍已生成）。
+    std::vector<RhythmSlide> pair_slides;
 };
 
 struct PlacedBeat {
     int tick{0};
     int ticks{0};
     double x{0.0};
+    int event_index{-1}; // 来源事件下标；孤儿列=-1
     Beat beat;
 };
 
@@ -78,6 +90,7 @@ struct CellRhythmState {
     int staff_pitch_notes{0};
     int orphans_written{0};
     int defaulted_durations{0};
+    int slide_dropped{0};
 };
 
 // cell 落拍 helper（rhythm_events.cpp / rhythm_align.cpp / rhythm.cpp）：
@@ -97,6 +110,9 @@ bool orphan_over_rest(int column_index, const std::vector<double>& column_x,
                       const std::vector<RhythmEvent>& events, double tolerance);
 // 先按 x 补写事件前的孤儿列，再逐事件落拍（休止清 tie 链）；末尾补写尾部孤儿列。
 void place_event_beats(CellRhythmState& state, double tolerance);
+// 落拍后应用 pair slide：起点音按音高精确匹配，目标必须是下一同弦事件且弦/音高一致，
+// 中间不能夹休止/空拍/同弦音；tie 起点优先（清 slides）。失败只计 slide_dropped，不写坏目标。
+void apply_pair_slides(CellRhythmState& state);
 
 // tie 状态机辅助（rhythm_events.cpp）：上一事件里同弦的合法前驱；dead 不作前驱，
 // 休止/空拍/跳过格之后状态已被清空。
@@ -124,7 +140,17 @@ int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int bar_ticks);
+                                        const PitchContext& pitch_context, int bar_ticks,
+                                        int* slide_unmapped = nullptr);
+
+// staff 事件上的连音记号标注（rhythm_marks.cpp）：必须在事件按 x 排序后调用。
+void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
+                    const std::vector<measure::ConnectorMark>& connectors,
+                    std::vector<RhythmEvent>& events);
+// pair slide 起点/目标挂到起点事件；目标缺失/倒序仍挂在起点上，由 apply_pair_slides 记 drop。
+void annotate_pair_slides(const std::vector<measure::NoteHead>& noteheads,
+                          const std::vector<measure::StaffSlidePair>& slide_pairs,
+                          std::vector<RhythmEvent>& events, int* slide_unmapped = nullptr);
 
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);

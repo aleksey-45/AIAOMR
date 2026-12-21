@@ -100,40 +100,6 @@ void append_rest_events(const skeleton::MeasureCrop& crop, const measure::RestDa
     }
 }
 
-// slur 弧按 head 起止；GP5 用 hammer/legato 位从起点连续标到终点前一个事件
-// （读到第一个没有该位的 event 才闭合 slur，见 importgtp-gp5 createSlur）。
-// 必须在事件按 x 排序之后调用：事件下标即时间顺序。
-void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
-                    const std::vector<measure::ConnectorMark>& connectors,
-                    std::vector<RhythmEvent>& events) {
-    std::vector<int> event_of_head(noteheads.size(), -1);
-    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
-        for (const int head : events[event_index].heads) {
-            if (head >= 0 && static_cast<std::size_t>(head) < event_of_head.size()) {
-                event_of_head[static_cast<std::size_t>(head)] = static_cast<int>(event_index);
-            }
-        }
-    }
-    for (const measure::ConnectorMark& connector : connectors) {
-        if (connector.kind != "slur" || connector.from_head < 0 || connector.to_head < 0) {
-            continue;
-        }
-        const std::size_t from = static_cast<std::size_t>(connector.from_head);
-        const std::size_t to = static_cast<std::size_t>(connector.to_head);
-        if (from >= event_of_head.size() || to >= event_of_head.size()) {
-            continue;
-        }
-        const int from_event = event_of_head[from];
-        const int to_event = event_of_head[to];
-        if (from_event < 0 || to_event <= from_event) {
-            continue;
-        }
-        for (int event_index = from_event; event_index < to_event; ++event_index) {
-            events[static_cast<std::size_t>(event_index)].slur = true;
-        }
-    }
-}
-
 } // namespace
 
 EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
@@ -173,7 +139,8 @@ int bar_ticks_for_time(const EffectiveTimeSignature& time) {
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int bar_ticks) {
+                                        const PitchContext& pitch_context, int bar_ticks,
+                                        int* slide_unmapped) {
     std::vector<RhythmEvent> events;
     std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
@@ -268,6 +235,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
     std::sort(events.begin(), events.end(),
               [](const RhythmEvent& left, const RhythmEvent& right) { return left.x < right.x; });
     annotate_slurs(symbols.noteheads, symbols.connectors, events);
+    annotate_pair_slides(symbols.noteheads, symbols.slide_pairs, events, slide_unmapped);
     return events;
 }
 
