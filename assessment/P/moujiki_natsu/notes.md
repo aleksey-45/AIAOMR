@@ -10,7 +10,7 @@
 - `source/moujiki_natsu.pdf`：原文件 `もうじき夏が終わるから_n-buna.pdf` 的同内容副本；sha256 `09a45d3170aaa8baf5c6b32ce533a2defac7e116a48948d2d23706e4e625b06b`，390978 bytes。
 - `source/moujiki_natsu.gp`：去音频 score-only GP 副本（源 `もうじき夏が終わるから_n-buna.gp`，与原始 sha256 不同，去音频/规范化版本）；sha256 `28484e8ba3be6557bc122b9efe6320eba6d2f21e42d353b65237a8f55d3033ca`，24779 bytes。
 - 原 GP 的内嵌音频（如有）已剥离，不进入 truth/expected。
-- PDF 标题/artist 为 もうじき夏が終わるから / n-buna，Dropped D，tempo 120，打印 1..156；采用 もうじき夏が終わるから_n-buna.gp 的转写（truth_moujiki_natsu.json / structure_moujiki_natsu.gp5；574 notes，fret 0..6，A minor，与 PDF bar8=0 0 0 0 0 3 0、bar11=0 0 0 5 3 的 TAB 一致）。因为夏日将终.gp（truth_moujiki_natsu_alt.json / structure_moujiki_natsu_alt.gp5）是另一份转写（579 notes、C major、bar49 1:-1 与 bar128 1:-2 共 4 个负 fret），与 PDF 不符，未采用。
+- PDF 标题/artist 为 もうじき夏が終わるから / n-buna，Dropped D，tempo 120，打印 1..156；采用 もうじき夏が終わるから_n-buna.gp 的转写（truth_moujiki_natsu.json / structure_moujiki_natsu.gp5；574 notes，fret 0..6，A minor，与 PDF bar8=0 0 0 0 0 3 0、bar11=0 0 0 5 3 的 TAB 一致）。因为夏日将终.gp（truth_moujiki_natsu_alt.json / structure_moujiki_natsu_alt.gp5）是另一份转写（579 notes、C major、bar49 1:-1 与 bar128 1:-2 共 4 个负 fret），与 PDF 不符，未采用。 【PDF 校正 2026-12-21】bars 132–135 的 GP truth 与 PDF 印刷 TAB 不一致（主 GP 每个音高 1 品；因为夏日将终.gp 在 132–134 与 PDF 逐音一致，bar135 为最低弦 7 7 7 5 5 9 7 ≠ PDF A 弦 0 0 0 0 0 3 0）。已按 PDF（输入）修正 truth bars 132–135：132=3 3 3 0 3、133=5 5 5 5 5 0 5、134=2 2 0 1 0、135=A 弦 0 0 0 0 0 3 0；仅改 note.string/fret，ticks/duration/rest 不变，总音数仍 574；详见 truth JSON 的 pdf_corrections 与 eval 诊断。
 
 ## truth 与转换
 
