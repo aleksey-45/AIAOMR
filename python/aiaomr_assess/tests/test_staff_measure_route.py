@@ -132,24 +132,18 @@ def test_staff_fail_keeps_unit_fail_when_measure_passes(tmp_path: Path,
     assert result["status"] == "fail"
 
 
-def test_staff_unit_forwards_relation_only_and_pending(tmp_path: Path,
-                                                      monkeypatch) -> None:
+def test_staff_unit_forwards_pending(tmp_path: Path, monkeypatch) -> None:
     _install_fake_pipeline(monkeypatch, actual_slide_measures(), cell_count=1)
-    captured: dict = {}
 
     def fake_evaluate(*args, **kwargs):
-        captured.update(kwargs)
         return {**_staff_evaluation(status="pending"),
                 "pending": ["legato_slide_to pending explanation"]}
 
     monkeypatch.setattr(cli.staff_mod, "evaluate", fake_evaluate)
     unit = _staff_unit(tmp_path)
-    unit.manifest["staff_truth"] = {**STAFF_MANIFEST["staff_truth"],
-                                    "relation_only": True}
     result = cli.run_staff_unit(
         tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         expected=expected_slide_cells(), deterministic=True)
-    assert captured.get("relation_only") is True
     assert result["status"] == "pending"
     assert result["pending"] == ["staff: legato_slide_to pending explanation"]
 

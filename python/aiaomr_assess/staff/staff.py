@@ -908,41 +908,12 @@ def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
     }
 
 
-def _relation_truth_bars(truth: dict) -> list[dict]:
-    """relation_only 的 truth 兼容：v4 truth.json 用 measures[] 与 tie/tieFromPrevious 命名。
-
-    只保留关系评分需要的 index/beats/notes 与 tie 标记；不读 detector 输出。
-    """
-    bars = truth.get("bars")
-    if bars is not None:
-        return bars
-    result: list[dict] = []
-    for measure in truth.get("measures") or []:
-        beats = []
-        for beat in measure.get("beats") or []:
-            notes = []
-            for note in beat.get("notes") or []:
-                item = dict(note)
-                item["tieOrigin"] = bool(note.get("tieOrigin", note.get("tie")))
-                item["tieFromPrevious"] = bool(note.get("tieFromPrevious"))
-                notes.append(item)
-            beats.append({**beat, "notes": notes})
-        result.append({"index": int(measure["index"]), "beats": beats})
-    return result
-
-
 def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
              accidental_bars: tuple[int, int] | None = (60, 66),
              gated_counts: bool = True,
-             expected_measure: dict[str, Any] | None = None,
-             relation_only: bool = False) -> dict[str, Any]:
-    """staff truth 门。
-
-    relation_only=True 时只评关系项（legato/shift SlideTo 硬门 + tie/slur/single/gp5
-    记录），跳过符头/空心/符干横梁计数/临时记号/缺小节等结构门：P/slur_tie_slide_stress
-    的 truth 以 measures[] 记关系（notes 无 writtenPitch/hollow），且 skeleton 缺 bar 48
-    是已知缺陷。结构门口径不变。
-    """
+             expected_measure: dict[str, Any] | None = None) -> dict[str, Any]:
+    """staff truth 门：符头/空心/符干横梁计数/临时记号结构门 + tie/slur/单侧记录 +
+    legato/shift SlideTo 硬门。"""
     if hasattr(skeleton_dump, "systems") and hasattr(skeleton_dump, "measures"):
         skeleton = {"systems": skeleton_dump.systems, "measures": skeleton_dump.measures}
     else:
@@ -950,11 +921,10 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
     systems = {int(system["index"]): system for system in skeleton["systems"]}
     measures = {int(measure["index"]): measure for measure in skeleton["measures"]}
     cells = {int(cell["index"]): cell for cell in staff_dump["cells"]}
-    truth_bars = _relation_truth_bars(truth) if relation_only else list(truth["bars"])
-    truth_view = dict(truth, bars=truth_bars)
-    bars = cell_to_bar(skeleton, truth_view)
+    truth_bars = list(truth["bars"])
+    bars = cell_to_bar(skeleton, truth)
     bar_to_cell = {bar: cell for cell, bar in bars.items()}
-    expected_by_bar = {} if relation_only else expected_counts(truth)
+    expected_by_bar = expected_counts(truth)
 
     failures: list[str] = []
     pending: list[str] = []
@@ -968,172 +938,145 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
     missing_bars: list[int] = []
     actual_totals = {key: 0 for key in COUNT_KEYS}
 
-    if not relation_only:
-        for bar in truth_bars:
-            number = int(bar["index"])
-            cell_index = bar_to_cell.get(number)
-            if cell_index is None:
-                missing_bars.append(number)
-                head_recall_expected += sum(len(beat["notes"]) for beat in bar["beats"])
-                continue
-            cell = cells.get(cell_index) or {}
-            measure = measures[cell_index]
-            system = systems[int(measure["system"])]
-            system_staff_rows = _staff_rows(system)
-            lines = system["rows"][0]["lines"]
-            expected_heads = [(y, hollow) for y, hollow, _staff in
-                              _expected_positions(bar, system_staff_rows, lines)]
-            detected_heads = [
-                (float(measure["box"][1]) + float(head["cy"]),
-                 head.get("fill") == "hollow")
-                for head in (cell.get("noteheads") or [])
-            ]
-            matched, extra = _match_heads(expected_heads, detected_heads)
-            head_recall_expected += len(expected_heads)
-            head_recall_matched += matched
-            head_extra += extra
-            hollow_expected += sum(1 for _, hollow in expected_heads if hollow)
-            expected = expected_by_bar[number]
-            # truth 可显式覆盖某小节的符干/横梁/符尾计数（换引擎、手动画梁/断梁时用）。
-            override = bar.get("counts")
-            if isinstance(override, dict):
-                expected = {key: int(override.get(key, expected[key])) for key in COUNT_KEYS}
-            actual = _count_actual(cell)
-            for key in COUNT_KEYS:
-                actual_totals[key] += int(actual[key])
-            for key in COUNT_KEYS:
-                if int(expected[key]) != int(actual[key]):
-                    count_mismatch.append({"bar": number, "key": key,
-                                           "expected": int(expected[key]),
-                                           "actual": int(actual[key])})
-            if accidental_bars is not None and accidental_bars[0] <= number <= accidental_bars[1]:
-                signs_expected = expected_signs(bar)
-                detected = Counter(accidental["kind"]
-                                   for accidental in (cell.get("accidentals") or []))
-                ok = signs_expected == detected
-                accidental_checks.append({"bar": number, "expected": dict(signs_expected),
-                                          "detected": dict(detected), "ok": ok})
-                if not ok:
-                    failures.append(f"bar {number}: accidental mismatch "
-                                    f"expected={dict(signs_expected)} detected={dict(detected)}")
+    for bar in truth_bars:
+        number = int(bar["index"])
+        cell_index = bar_to_cell.get(number)
+        if cell_index is None:
+            missing_bars.append(number)
+            head_recall_expected += sum(len(beat["notes"]) for beat in bar["beats"])
+            continue
+        cell = cells.get(cell_index) or {}
+        measure = measures[cell_index]
+        system = systems[int(measure["system"])]
+        system_staff_rows = _staff_rows(system)
+        lines = system["rows"][0]["lines"]
+        expected_heads = [(y, hollow) for y, hollow, _staff in
+                          _expected_positions(bar, system_staff_rows, lines)]
+        detected_heads = [
+            (float(measure["box"][1]) + float(head["cy"]),
+             head.get("fill") == "hollow")
+            for head in (cell.get("noteheads") or [])
+        ]
+        matched, extra = _match_heads(expected_heads, detected_heads)
+        head_recall_expected += len(expected_heads)
+        head_recall_matched += matched
+        head_extra += extra
+        hollow_expected += sum(1 for _, hollow in expected_heads if hollow)
+        expected = expected_by_bar[number]
+        # truth 可显式覆盖某小节的符干/横梁/符尾计数（换引擎、手动画梁/断梁时用）。
+        override = bar.get("counts")
+        if isinstance(override, dict):
+            expected = {key: int(override.get(key, expected[key])) for key in COUNT_KEYS}
+        actual = _count_actual(cell)
+        for key in COUNT_KEYS:
+            actual_totals[key] += int(actual[key])
+        for key in COUNT_KEYS:
+            if int(expected[key]) != int(actual[key]):
+                count_mismatch.append({"bar": number, "key": key,
+                                       "expected": int(expected[key]),
+                                       "actual": int(actual[key])})
+        if accidental_bars is not None and accidental_bars[0] <= number <= accidental_bars[1]:
+            signs_expected = expected_signs(bar)
+            detected = Counter(accidental["kind"]
+                               for accidental in (cell.get("accidentals") or []))
+            ok = signs_expected == detected
+            accidental_checks.append({"bar": number, "expected": dict(signs_expected),
+                                      "detected": dict(detected), "ok": ok})
+            if not ok:
+                failures.append(f"bar {number}: accidental mismatch "
+                                f"expected={dict(signs_expected)} detected={dict(detected)}")
 
-        # hollow 正确匹配：用同一贪心对重新统计（hollow 匹配数 = 匹配上的空心符头）。
-        hollow_matched = 0
-        for bar in truth_bars:
-            number = int(bar["index"])
-            cell_index = bar_to_cell.get(number)
-            if cell_index is None:
-                continue
-            cell = cells.get(cell_index) or {}
-            measure = measures[cell_index]
-            system = systems[int(measure["system"])]
-            system_staff_rows = _staff_rows(system)
-            lines = system["rows"][0]["lines"]
-            expected_heads = [(y, hollow) for y, hollow, _staff in
-                              _expected_positions(bar, system_staff_rows, lines)]
-            detected_heads = [
-                (float(measure["box"][1]) + float(head["cy"]),
-                 head.get("fill") == "hollow")
-                for head in (cell.get("noteheads") or [])
-            ]
-            used = [False] * len(detected_heads)
-            for y, hollow in expected_heads:
-                for index, (dy, dfill) in enumerate(detected_heads):
-                    if used[index] or abs(dy - y) > HEAD_TOLERANCE_PX or dfill != hollow:
-                        continue
-                    used[index] = True
-                    if hollow:
-                        hollow_matched += 1
-                    break
+    # hollow 正确匹配：用同一贪心对重新统计（hollow 匹配数 = 匹配上的空心符头）。
+    hollow_matched = 0
+    for bar in truth_bars:
+        number = int(bar["index"])
+        cell_index = bar_to_cell.get(number)
+        if cell_index is None:
+            continue
+        cell = cells.get(cell_index) or {}
+        measure = measures[cell_index]
+        system = systems[int(measure["system"])]
+        system_staff_rows = _staff_rows(system)
+        lines = system["rows"][0]["lines"]
+        expected_heads = [(y, hollow) for y, hollow, _staff in
+                          _expected_positions(bar, system_staff_rows, lines)]
+        detected_heads = [
+            (float(measure["box"][1]) + float(head["cy"]),
+             head.get("fill") == "hollow")
+            for head in (cell.get("noteheads") or [])
+        ]
+        used = [False] * len(detected_heads)
+        for y, hollow in expected_heads:
+            for index, (dy, dfill) in enumerate(detected_heads):
+                if used[index] or abs(dy - y) > HEAD_TOLERANCE_PX or dfill != hollow:
+                    continue
+                used[index] = True
+                if hollow:
+                    hollow_matched += 1
+                break
 
-        missing = head_recall_expected - head_recall_matched
-        bars_expected = len(truth_bars)
-        bars_present = len(bars)
-        if missing_bars:
-            failures.append("missing bars: " + ", ".join(str(bar) for bar in missing_bars))
-        if missing or head_extra:
-            failures.append(f"heads missing={missing} extra={head_extra}")
-        if hollow_matched != hollow_expected:
-            failures.append(f"hollow matched={hollow_matched} expected={hollow_expected}")
-        if gated_counts:
-            for item in count_mismatch[:40]:
-                failures.append(f"bar {item['bar']}: {item['key']} expected={item['expected']} "
-                                f"actual={item['actual']}")
-        checks = {
-            "exit_ok": True,
-            "staff_dump_present": True,
-            "review_page_review": True,
-            "staff_bars_present": bars_present >= bars_expected and not missing_bars,
-            "staff_heads_exact": missing == 0 and head_extra == 0,
-            "staff_hollow_exact": hollow_matched == hollow_expected,
-            "staff_counts_exact": (not count_mismatch) if gated_counts else None,
-            "staff_counts_recorded": not count_mismatch,
-            "staff_accidentals_scope_exact": (
-                all(item["ok"] for item in accidental_checks) if accidental_bars is not None
-                else None),
-        }
-        head_metrics = {
-            "head_recall": {"actual": head_recall_matched,
-                            "expected": head_recall_expected,
-                            "value": head_recall_matched / max(1, head_recall_expected),
-                            "status": "pass" if missing == 0 else "fail"},
-            "head_precision_extra": {"actual": head_extra, "status":
-                                     "pass" if head_extra == 0 else "fail"},
-            "hollow": {"actual": hollow_matched, "expected": hollow_expected,
-                       "status": "pass" if hollow_matched == hollow_expected else "fail"},
-            "counts_mismatch_bars": {"actual": len({item["bar"] for item in count_mismatch}),
-                                     "value": len(count_mismatch),
-                                     "status": ("pass" if not count_mismatch
-                                                else "fail" if gated_counts else "record")},
-            "accidentals": {"bars": len(accidental_checks),
-                            "failed": sum(1 for item in accidental_checks
-                                          if not item["ok"]),
-                            "status": ("record" if accidental_bars is None else
-                                       "pass" if all(item["ok"] for item in
-                                                     accidental_checks) else "fail")},
-            "crop_head_coverage": _crop_head_coverage(truth_view, systems, measures,
-                                                      bar_to_cell),
-            "expected_totals": {
-                key: sum((bar.get("counts") or {}).get(key, bar[key])
-                         for bar in expected_by_bar.values())
-                for key in COUNT_KEYS},
-            "actual_totals": actual_totals,
-        }
-    else:
-        bars_expected = len(truth_bars)
-        bars_present = len(bars)
-        checks = {
-            "exit_ok": True,
-            "staff_dump_present": True,
-            "review_page_review": True,
-            "staff_bars_present": None,
-            "staff_heads_exact": None,
-            "staff_hollow_exact": None,
-            "staff_counts_exact": None,
-            "staff_counts_recorded": None,
-            "staff_accidentals_scope_exact": None,
-        }
-        head_metrics = {
-            "head_recall": {"actual": None, "expected": None, "value": None,
-                            "status": "record"},
-            "head_precision_extra": {"actual": None, "status": "record"},
-            "hollow": {"actual": None, "expected": None, "status": "record"},
-            "counts_mismatch_bars": {"actual": None, "value": None, "status": "record"},
-            "accidentals": {"bars": 0, "failed": 0, "status": "record"},
-            "crop_head_coverage": {"actual": None, "expected": None, "value": None,
-                                   "status": "record", "missing": []},
-            "expected_totals": {key: 0 for key in COUNT_KEYS},
-            "actual_totals": {key: 0 for key in COUNT_KEYS},
-        }
+    missing = head_recall_expected - head_recall_matched
+    bars_expected = len(truth_bars)
+    bars_present = len(bars)
+    if missing_bars:
+        failures.append("missing bars: " + ", ".join(str(bar) for bar in missing_bars))
+    if missing or head_extra:
+        failures.append(f"heads missing={missing} extra={head_extra}")
+    if hollow_matched != hollow_expected:
+        failures.append(f"hollow matched={hollow_matched} expected={hollow_expected}")
+    if gated_counts:
+        for item in count_mismatch[:40]:
+            failures.append(f"bar {item['bar']}: {item['key']} expected={item['expected']} "
+                            f"actual={item['actual']}")
+    checks = {
+        "exit_ok": True,
+        "staff_dump_present": True,
+        "review_page_review": True,
+        "staff_bars_present": bars_present >= bars_expected and not missing_bars,
+        "staff_heads_exact": missing == 0 and head_extra == 0,
+        "staff_hollow_exact": hollow_matched == hollow_expected,
+        "staff_counts_exact": (not count_mismatch) if gated_counts else None,
+        "staff_counts_recorded": not count_mismatch,
+        "staff_accidentals_scope_exact": (
+            all(item["ok"] for item in accidental_checks) if accidental_bars is not None
+            else None),
+    }
+    head_metrics = {
+        "head_recall": {"actual": head_recall_matched,
+                        "expected": head_recall_expected,
+                        "value": head_recall_matched / max(1, head_recall_expected),
+                        "status": "pass" if missing == 0 else "fail"},
+        "head_precision_extra": {"actual": head_extra, "status":
+                                 "pass" if head_extra == 0 else "fail"},
+        "hollow": {"actual": hollow_matched, "expected": hollow_expected,
+                   "status": "pass" if hollow_matched == hollow_expected else "fail"},
+        "counts_mismatch_bars": {"actual": len({item["bar"] for item in count_mismatch}),
+                                 "value": len(count_mismatch),
+                                 "status": ("pass" if not count_mismatch
+                                            else "fail" if gated_counts else "record")},
+        "accidentals": {"bars": len(accidental_checks),
+                        "failed": sum(1 for item in accidental_checks
+                                      if not item["ok"]),
+                        "status": ("record" if accidental_bars is None else
+                                   "pass" if all(item["ok"] for item in
+                                                 accidental_checks) else "fail")},
+        "crop_head_coverage": _crop_head_coverage(truth, systems, measures,
+                                                  bar_to_cell),
+        "expected_totals": {
+            key: sum((bar.get("counts") or {}).get(key, bar[key])
+                     for bar in expected_by_bar.values())
+            for key in COUNT_KEYS},
+        "actual_totals": actual_totals,
+    }
 
-    legato_metric = _slide_pairs_metric(truth_view, staff_dump, bar_to_cell, "legato_slide")
-    shift_metric = _slide_pairs_metric(truth_view, staff_dump, bar_to_cell, "shift_slide")
+    legato_metric = _slide_pairs_metric(truth, staff_dump, bar_to_cell, "legato_slide")
+    shift_metric = _slide_pairs_metric(truth, staff_dump, bar_to_cell, "shift_slide")
     relation_metrics = {
-        "tie_arcs": _tie_arcs_metric(truth_view, staff_dump, bar_to_cell),
-        "slur_arcs": _slur_arcs_metric(truth_view, staff_dump, bar_to_cell),
+        "tie_arcs": _tie_arcs_metric(truth, staff_dump, bar_to_cell),
+        "slur_arcs": _slur_arcs_metric(truth, staff_dump, bar_to_cell),
         "legato_slide_to": legato_metric,
         "shift_slide_to": shift_metric,
-        "single_slides": _single_slides_metric(truth_view, staff_dump, bar_to_cell),
+        "single_slides": _single_slides_metric(truth, staff_dump, bar_to_cell),
         "gp5_marks": _gp5_marks_metric(expected_measure, staff_dump),
     }
     for name, metric in (("legato_slide_to", legato_metric),
@@ -1156,7 +1099,6 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
     return {
         "status": status,
         "gated_counts": gated_counts,
-        "relation_only": relation_only,
         "checks": checks,
         "metrics": {
             **head_metrics,

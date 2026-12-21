@@ -1,4 +1,4 @@
-"""staff slide_pairs / SlideTo 评分：truth 归一化、硬门、single_slides 记录、relation_only。"""
+"""staff slide_pairs / SlideTo 评分：truth 归一化、硬门、single_slides 记录。"""
 from __future__ import annotations
 
 from aiaomr_assess.staff import staff
@@ -224,42 +224,3 @@ def test_single_slides_record_only() -> None:
         {"bar": 1, "expected": 1, "actual": 0}]
     assert miss["status"] == "pass"
     assert miss["failures"] == []
-
-
-def test_relation_only_uses_v4_measures_truth_without_structural_gates() -> None:
-    truth = {
-        "measures": [
-            {"index": 1, "beats": [
-                {"ticks": 480, "rest": False, "notes": [
-                    {"string": 1, "fret": 3, "tie": False, "tieFromPrevious": False,
-                     "slides": ["legatoSlideTo"]}]},
-                {"ticks": 480, "rest": False, "notes": [
-                    {"string": 1, "fret": 5, "tie": False, "tieFromPrevious": False}]},
-            ]},
-            {"index": 2, "beats": []},  # skeleton 缺该小节（v4 缺 bar48 同类）：relation_only 不判缺
-        ],
-        "slur_ranges": [],
-        "single_slides": [],
-        "slide_pairs": [[[1, 1], [1, 2], "legato"]],
-    }
-    skeleton = {
-        "systems": [{"index": 1, "page": 0, "deg": 20.0,
-                     "rows": [{"kind": "staff",
-                               "lines": [100.0, 120.0, 140.0, 160.0, 180.0]}]}],
-        "measures": [{"index": 1, "printed": 1, "system": 1, "box": [0, 50, 400, 300]}],
-    }
-    dump = {"cells": [{"index": 1, "box": [0, 50, 400, 300],
-                       "noteheads": [], "stems": [], "beams": [], "flags": [],
-                       "accidentals": [], "connectors": [], "slides": [],
-                       "slide_pairs": [{"kind": "legato_slide", "from_head": 0,
-                                        "to_head": 1}]}]}
-    result = staff.evaluate(truth, dump, skeleton, relation_only=True)
-    assert result["status"] == "pass", result["failures"]
-    assert result["relation_only"] is True
-    assert result["metrics"]["bars"] == {"expected": 2, "present": 1}
-    assert result["checks"]["staff_bars_present"] is None
-    assert result["checks"]["staff_heads_exact"] is None
-    assert result["metrics"]["head_recall"]["status"] == "record"
-    legacy = result["metrics"]["legato_slide_to"]
-    assert legacy["status"] == "pass" and legacy["actual"] == legacy["expected"] == 1
-    assert result["failures"] == []

@@ -248,10 +248,8 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
     accidental_range = ((int(accidental_bars[0]), int(accidental_bars[1]))
                         if len(accidental_bars) >= 2 else None)
     gated_counts = bool(staff_truth.get("counts_gated", True))
-    relation_only = bool(staff_truth.get("relation_only", False))
     evaluation = staff_mod.evaluate(truth, staff_dump, skeleton_dump,
-                                    accidental_range, gated_counts, expected,
-                                    relation_only=relation_only)
+                                    accidental_range, gated_counts, expected)
 
     # 同一次 CLI dump 上追加 measure 门；deterministic 与 measure 模式一致，
     # 默认再跑一遍 CLI 比对 hash（--no-deterministic 时该门 pending，不算通过）。
