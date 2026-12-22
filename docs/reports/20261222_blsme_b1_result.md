@@ -71,7 +71,7 @@
 3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；C3 网格、hard negatives、C1–C4 acquisition 尚未按 B1 重跑；5 truth 的 hard negatives 完整集仍未建立。
 4. 复核 best score 只写 `StaffRest.confidence`；未新增 prototype_id/被拒候选 trace；`hook_boxes` 字段保留但恒空。
 5. 仍无 `tenshi`/新 P 达标；`moujiki`/`plan_b` 的 16/32 错分按上文风险 2 为既有/truth 缺口，后续按 truth 核对/第 2 short proposal 方向处理，不是本轮已完成项。
-6. 未 commit；未改 `archive/`、truth、原图；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
+6. B1 已提交为 `fc8f084`；未改 `archive/`、truth、原图；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
 
 ## 5. 复现/入口
 
