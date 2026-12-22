@@ -12,6 +12,45 @@
 namespace aiaomr::measure::detail::templ {
 namespace {
 
+struct PreparedTemplate {
+    cv::Mat u8; // CV_8U，0/1
+    int ink{0};
+};
+
+struct PreparedTarget {
+    cv::Mat dilated; // CV_8U，0 边界 3x3 膨胀后的 0/1
+};
+
+PreparedTemplate prepare_template(const std::vector<std::vector<uint8_t>>& tmpl) {
+    PreparedTemplate prepared;
+    const int h = static_cast<int>(tmpl.size());
+    const int w = h > 0 ? static_cast<int>(tmpl.front().size()) : 0;
+    if (h <= 0 || w <= 0) {
+        return prepared;
+    }
+    prepared.u8 = cv::Mat(h, w, CV_8U, cv::Scalar(0));
+    for (int ty = 0; ty < h; ++ty) {
+        for (int tx = 0; tx < w; ++tx) {
+            if (tmpl[static_cast<std::size_t>(ty)][static_cast<std::size_t>(tx)] != 0) {
+                prepared.u8.at<uint8_t>(ty, tx) = 1;
+                ++prepared.ink;
+            }
+        }
+    }
+    return prepared;
+}
+
+PreparedTarget prepare_target(const cv::Mat& binary) {
+    PreparedTarget target;
+    cv::Mat binary01;
+    cv::compare(binary, 0, binary01, cv::CMP_GT);
+    binary01.convertTo(binary01, CV_8U, 1.0 / 255.0);
+    const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
+    cv::dilate(binary01, target.dilated, kernel, cv::Point(-1, -1), 1, cv::BORDER_CONSTANT,
+               cv::Scalar(0));
+    return target;
+}
+
 bool any_dark_near(const cv::Mat& binary, int x, int y) {
     for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -107,86 +146,6 @@ TemplateScore score_at(const cv::Mat& binary, const std::vector<std::vector<uint
     return result;
 }
 
-RestResponse build_rest_response(const cv::Mat& binary,
-                                 const std::vector<std::vector<uint8_t>>& tmpl) {
-    RestResponse response;
-    const int h = static_cast<int>(tmpl.size());
-    const int w = h > 0 ? static_cast<int>(tmpl.front().size()) : 0;
-    if (h <= 0 || w <= 0 || binary.empty() || binary.type() != CV_8U || h > binary.rows ||
-        w > binary.cols) {
-        return response;
-    }
-    response.width = w;
-    response.height = h;
-
-    // 0/1 图 + 0 边界 3x3 膨胀：any_dark_near / any_template_near 的精确等价。
-    cv::Mat binary01;
-    cv::compare(binary, 0, binary01, cv::CMP_GT);
-    binary01.convertTo(binary01, CV_8U, 1.0 / 255.0);
-    cv::Mat binary_f;
-    binary01.convertTo(binary_f, CV_32F);
-
-    cv::Mat templ_u8(h, w, CV_8U, cv::Scalar(0));
-    int template_ink = 0;
-    for (int ty = 0; ty < h; ++ty) {
-        for (int tx = 0; tx < w; ++tx) {
-            if (tmpl[static_cast<std::size_t>(ty)][static_cast<std::size_t>(tx)] != 0) {
-                templ_u8.at<uint8_t>(ty, tx) = 1;
-                ++template_ink;
-            }
-        }
-    }
-    if (template_ink == 0) {
-        return RestResponse{};
-    }
-    response.template_ink = template_ink;
-
-    const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3));
-    const auto dilate = [&kernel](const cv::Mat& source) {
-        cv::Mat out;
-        cv::dilate(source, out, kernel, cv::Point(-1, -1), 1, cv::BORDER_CONSTANT, cv::Scalar(0));
-        return out;
-    };
-    cv::Mat binary_dilated_f;
-    dilate(binary01).convertTo(binary_dilated_f, CV_32F);
-    cv::Mat templ_f;
-    templ_u8.convertTo(templ_f, CV_32F);
-    cv::Mat templ_dilated_f;
-    dilate(templ_u8).convertTo(templ_dilated_f, CV_32F);
-
-    // TM_CCORR 对 0/1 输入是无权重整数计数，结果与 score_at 的 covered/explained 相同。
-    cv::matchTemplate(binary_dilated_f, templ_f, response.coverage, cv::TM_CCORR);
-    cv::matchTemplate(binary_f, templ_dilated_f, response.explained, cv::TM_CCORR);
-    cv::integral(binary01, response.target_ink, CV_32S);
-    return response;
-}
-
-TemplateScore RestResponse::score_at(int x, int y) const {
-    TemplateScore result;
-    if (width <= 0 || height <= 0 || template_ink <= 0 || coverage.empty()) {
-        return result;
-    }
-    if (x < 0 || y < 0 || x >= coverage.cols || y >= coverage.rows) {
-        return result;
-    }
-    const int target = target_ink.at<int>(y + height, x + width) -
-                       target_ink.at<int>(y, x + width) - target_ink.at<int>(y + height, x) +
-                       target_ink.at<int>(y, x);
-    const double covered = coverage.at<float>(y, x);
-    const double explained_sum = explained.at<float>(y, x);
-    result.x = x;
-    result.y = y;
-    result.w = width;
-    result.h = height;
-    result.coverage = covered / template_ink;
-    result.precision = target == 0 ? 0.0 : explained_sum / target;
-    if (result.coverage + result.precision > 0.0) {
-        result.score =
-            2.0 * result.coverage * result.precision / (result.coverage + result.precision);
-    }
-    return result;
-}
-
 bool passes(const TemplateScore& score, const ShapeGate& gate) {
     return score.coverage >= gate.min_coverage && score.precision >= gate.min_precision &&
            score.score >= gate.min_score;
@@ -210,26 +169,83 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
     const int band_top = std::max(0, y - 3);
     const int band_bottom = std::min(binary.rows, y + h + 3);
     const cv::Mat band = binary.rowRange(band_top, band_bottom);
-    const RestResponse response = build_rest_response(band, tmpl);
-    if (response.template_ink <= 0) {
+    const PreparedTemplate prepared = prepare_template(tmpl);
+    if (prepared.ink <= 0 || band.cols < w || band.rows < h) {
         return hits;
     }
-    // 响应图是 0/1 输入的整数计数和（CV_32F 无损），只用来筛 x/dy；
-    // 真正决定 hit 的分数仍用精确 score_at 复算，且只复算粗筛通过的 dy。
+    const PreparedTarget target = prepare_target(band);
+    const int out_w = band.cols - w + 1;
     constexpr double kResponseMargin = 1e-4;
-    const auto near_gate = [&gate](const TemplateScore& score) {
-        return score.coverage >= gate.min_coverage - kResponseMargin &&
-               score.precision >= gate.min_precision - kResponseMargin &&
-               score.score >= gate.min_score - kResponseMargin;
-    };
-    for (int x = 0; x + w <= band.cols; ++x) {
+    // coverage 上界：模板墨只覆盖 bbox 内的部分位置，因此模板框内膨胀目标墨总和
+    // 必不小于任何可过 coverage 门的 covered 值。先用它裁掉不可能产生 hit 的 x。
+    cv::Mat dilated_integral;
+    cv::integral(target.dilated, dilated_integral, CV_32S);
+    const double min_covered = (gate.min_coverage - kResponseMargin) * prepared.ink;
+    std::vector<uint8_t> possible_x(static_cast<std::size_t>(out_w), 0);
+    bool any_possible = false;
+    for (int x = 0; x < out_w; ++x) {
         for (const int dy : {0, -2, 2, -1, 1}) {
             const int candidate_y = y + dy;
             if (candidate_y < 0 || candidate_y + h > binary.rows) {
                 continue;
             }
             const int band_y = candidate_y - band_top;
-            if (!near_gate(response.score_at(x, band_y))) {
+            const int box_sum = dilated_integral.at<int>(band_y + h, x + w) -
+                                dilated_integral.at<int>(band_y, x + w) -
+                                dilated_integral.at<int>(band_y + h, x) +
+                                dilated_integral.at<int>(band_y, x);
+            if (static_cast<double>(box_sum) >= min_covered) {
+                possible_x[static_cast<std::size_t>(x)] = 1;
+                any_possible = true;
+                break;
+            }
+        }
+    }
+    if (!any_possible) {
+        return hits;
+    }
+    // 只在可能命中的 x 列上计算 coverage 响应；相邻 gap ≤ 模板宽时合并，减少
+    // matchTemplate 调用次数，多算的列仍由 possible_x 在探测阶段跳过。
+    cv::Mat coverage = cv::Mat::zeros(band.rows - h + 1, out_w, CV_32F);
+    int run_start = -1;
+    int run_end = -1;
+    const auto build_run = [&](int start, int end) {
+        const cv::Mat target_slice = target.dilated.colRange(start, end + w);
+        cv::Mat run_coverage;
+        cv::matchTemplate(target_slice, prepared.u8, run_coverage, cv::TM_CCORR);
+        run_coverage.copyTo(coverage(cv::Rect(start, 0, run_coverage.cols, run_coverage.rows)));
+    };
+    for (int x = 0; x < out_w; ++x) {
+        if (possible_x[static_cast<std::size_t>(x)] == 0) {
+            continue;
+        }
+        if (run_start < 0) {
+            run_start = x;
+            run_end = x;
+        } else if (x - run_end - 1 <= w) {
+            run_end = x;
+        } else {
+            build_run(run_start, run_end);
+            run_start = x;
+            run_end = x;
+        }
+    }
+    build_run(run_start, run_end);
+    // precision/score 只在 coverage 通过后由精确 score_at 复算，且只复算粗筛通过的 dy。
+    const auto coverage_ok = [&coverage, min_covered](int x, int y) {
+        return static_cast<double>(coverage.at<float>(y, x)) >= min_covered;
+    };
+    for (int x = 0; x < out_w; ++x) {
+        if (possible_x[static_cast<std::size_t>(x)] == 0) {
+            continue;
+        }
+        for (const int dy : {0, -2, 2, -1, 1}) {
+            const int candidate_y = y + dy;
+            if (candidate_y < 0 || candidate_y + h > binary.rows) {
+                continue;
+            }
+            const int band_y = candidate_y - band_top;
+            if (!coverage_ok(x, band_y)) {
                 continue;
             }
             TemplateScore score = score_at(band, tmpl, x, band_y);

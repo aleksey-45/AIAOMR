@@ -596,7 +596,7 @@
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinCoverage` | 0.9 | ratio | src/measure/staff/rest/rest_template.cpp:81 | none |
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinPrecisionRatio` | 0.66 | ratio | src/measure/staff/rest/rest_template.cpp:82 | none |
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinScore` | 0.8 | score | src/measure/staff/rest/rest_template.cpp:83 | none |
-| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:219 | none |
+| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:178 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeBandDeg` | 3.3 | deg | src/measure/staff/symbols/heads.cpp:46 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeAboveStaffMarginDeg` | 0.25 | deg | src/measure/staff/symbols/heads.cpp:47 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeMaxHeightDeg` | 0.8 | deg | src/measure/staff/symbols/heads.cpp:48 | none |
