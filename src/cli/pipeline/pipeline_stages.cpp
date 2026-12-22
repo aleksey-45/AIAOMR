@@ -314,8 +314,9 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
         return fail(skeleton_options_result.error(), run.json);
     }
     skeleton::SkeletonOptions skeleton_options = skeleton_options_result.take();
-    // 子图只在 dump/review 需要（导出 staff/tab 裁片）；默认运行让 measure 按 box 现裁。
-    skeleton_options.keep_crop_sub_images = dump_crop_images(run) || review_png_full(run);
+    // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
+    // 默认运行让 measure 按 box 现裁。
+    skeleton_options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
     // recognition rows -> skeleton 小节垂直结构（staff/tab/number 一一对应）。
     skeleton_options.layout_rows.reserve(context.profiles.front().rows.size());
     for (const recognition::RowKind kind : context.profiles.front().rows) {

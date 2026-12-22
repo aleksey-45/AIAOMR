@@ -31,6 +31,8 @@ const char* dump_level_name(DumpLevel level) {
     switch (level) {
     case DumpLevel::kJson:
         return "json";
+    case DumpLevel::kEval:
+        return "eval";
     case DumpLevel::kCore:
         return "core";
     case DumpLevel::kCrops:
@@ -48,6 +50,9 @@ const char* review_level_name(ReviewLevel level) {
 std::optional<DumpLevel> parse_dump_level(const std::string& text) {
     if (text == "json") {
         return DumpLevel::kJson;
+    }
+    if (text == "eval") {
+        return DumpLevel::kEval;
     }
     if (text == "core") {
         return DumpLevel::kCore;
@@ -131,7 +136,7 @@ int run_cli(int argc, char** argv) {
         ->expected(0, 1);
     run->add_flag("--review", options.review, "write manual review images");
     run->add_option("--dump-level", options.dump_level_arg,
-                    "dump granularity: json|core|crops|full (default full)");
+                    "dump granularity: json|eval|core|crops|full (default full)");
     run->add_option("--review-level", options.review_level_arg,
                     "review granularity: minimal|full (default full)");
     run->add_flag("--no-review", options.no_review,
@@ -203,7 +208,8 @@ int run_cli(int argc, char** argv) {
         }
         const auto dump_level = parse_dump_level(options.dump_level_arg);
         if (!dump_level.has_value()) {
-            return fail_bad_arguments("--dump-level must be json|core|crops|full", options.json);
+            return fail_bad_arguments("--dump-level must be json|eval|core|crops|full",
+                                      options.json);
         }
         options.dump_level = *dump_level;
         const auto review_level = parse_review_level(options.review_level_arg);

@@ -43,7 +43,7 @@ struct PipelineContext {
     const common::Json& config;
     const common::Json& explicit_config; // 只含 --config 叠加键；类画像优先级判断用
     StageTimings& timings;
-    std::chrono::steady_clock::time_point run_start;   // total 计时起点
+    std::chrono::steady_clock::time_point run_start; // total 计时起点
     std::string song;
     std::vector<std::filesystem::path> image_paths;
     std::filesystem::path dump_root;
@@ -67,6 +67,10 @@ inline bool dump_page_images(const RunOptions& run) {
 }
 inline bool dump_crop_images(const RunOptions& run) {
     return run.dump && run.dump_level != DumpLevel::kJson;
+}
+// eval 只保留 assessment 必需的 measure_*.crop.png；staff/tab 子图不落盘（评测不用）。
+inline bool dump_staff_tab_images(const RunOptions& run) {
+    return dump_crop_images(run) && run.dump_level != DumpLevel::kEval;
 }
 inline bool review_png_full(const RunOptions& run) {
     return run.review && run.review_level == ReviewLevel::kFull;
@@ -106,16 +110,15 @@ common::Result<void> dump_layer_both(PipelineContext& context, std::string_view 
                                      Write&& write) {
     const RunOptions& run = context.run;
     if (run.dump) {
-        if (auto written =
-                write(common::DumpOptions{context.dump_root / std::string(stage), images, true},
-                      false);
+        if (auto written = write(
+                common::DumpOptions{context.dump_root / std::string(stage), images, true}, false);
             !written) {
             return written;
         }
     }
     if (run.review) {
-        const std::filesystem::path dir = std::filesystem::path(context.review_root) /
-                                          run.review_group / context.song / "json";
+        const std::filesystem::path dir =
+            std::filesystem::path(context.review_root) / run.review_group / context.song / "json";
         if (auto written = write(common::DumpOptions{dir, false, true}, true); !written) {
             record_review_failure(context, std::string(stage), "write", written.error().message);
         }
@@ -141,4 +144,4 @@ std::optional<int> run_staff_stage(PipelineContext& context);
 // measure 是流水线终点：成功时发出 run.finished 并返回 0，失败返回 fail 的退出码。
 int run_measure_stage(PipelineContext& context);
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

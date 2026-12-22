@@ -197,7 +197,10 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         command += ["--stitch-domain", stitch_domain]
     # 性能快路径（task-48）：assessment 按门需要选 dump/review 级别；旧 exe 不支持时回退 full。
     if fast_path and dump_level is not None and _exe_supports(exe, "--dump-level"):
-        command += ["--dump-level", dump_level]
+        effective_dump = dump_level
+        if effective_dump == "eval" and "eval" not in _exe_run_help(exe):
+            effective_dump = "core"  # 旧 exe 无 eval 级：回退到 core（含全部裁片）。
+        command += ["--dump-level", effective_dump]
     if review:
         command += ["--review", "--review-root", str(review_root),
                     "--review-group", unit.cls]

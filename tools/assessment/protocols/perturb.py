@@ -203,7 +203,7 @@ def run_perturbation(
 
         generated = generate_condition_inputs(unit, condition_name, input_dir, seed=SEED)
         images = [Path(path) for path in generated["images"]]
-        dump_level = "core" if role in ("dev_measure", "dev_staff") else "json"
+    dump_level = "eval" if role in ("dev_measure", "dev_staff") else "json"
         condition_meta = next(
             (item for item in CONDITIONS if item["name"] == condition_name), None)
         geometry_preserving = bool(condition_meta["geometry_preserving"])

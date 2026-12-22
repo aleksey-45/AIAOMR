@@ -80,7 +80,7 @@
 | `class` | 是 | `"auto"\|"P"\|"V"\|"S"` | CLI `--class` |
 | `until` | 是 | `"recognition"\|"purify"\|"skeleton"\|"staff"\|"measure"\|"write"` | 停止层 |
 | `provider` | 是 | `"deepseek"\|"stub"` | CLI 请求的 provider；实际 profile 来源看 `recognition.done.provider` |
-| `dump_level` | 是 | `"json"\|"core"\|"crops"\|"full"` | `--dump-level` |
+| `dump_level` | 是 | `"json"\|"eval"\|"core"\|"crops"\|"full"` | `--dump-level` |
 | `review_level` | 是 | `"minimal"\|"full"` | `--review-level` |
 | `review` | 是 | bool | 最终是否走 review 路径（`--no-review` 覆盖后为 false） |
 

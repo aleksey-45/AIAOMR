@@ -367,6 +367,8 @@ aiaomr --version
   提交（见系统行契约 spec §9.1）。
 - `--dump --dump-level json` 只写 JSON：不渲染、不写 purify 整页 PNG 与 skeleton 裁片 PNG（A9）；
   `--review` 的审核图/annotations 由 review 发布点单独写出，与 dump 分级无关。
+- `--dump --dump-level eval` 写 JSON + `measure_*.crop.png`（评估最小集），跳过 staff/tab 子图与整页图；
+  `core`/`crops` 仍写全部 cell 裁片，`full` 写整页图。
 - `--provider` 默认 `deepseek`（无 key 回落 `P` + warning）；`--provider stub` 必须带
   `--stub-path <file|dir>`（或 config `[recognition] stub_path`，相对 cwd）；非法 provider /
   stub 路径缺失为参数错误（退出码 3），`--class` 不跳过该校验（P0-12）。

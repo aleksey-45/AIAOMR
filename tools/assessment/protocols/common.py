@@ -44,6 +44,24 @@ SEED = 20261214
 PROTOCOL_SCHEMA_VERSION = 1
 CLASSES = ("P", "V", "S")
 
+_EXE_HELP_CACHE: dict[str, str] = {}
+
+
+def _resolve_dump_level(exe: Path, dump_level: str) -> str:
+    """旧 exe 无 eval 级时回退 core；help 按 exe 缓存，避免每个 record 重启。"""
+    if dump_level != "eval":
+        return dump_level
+    key = str(exe)
+    if key not in _EXE_HELP_CACHE:
+        try:
+            process = subprocess.run([str(exe), "run", "--help"], capture_output=True,
+                                     encoding="utf-8", errors="replace", timeout=30,
+                                     cwd=str(ROOT), check=False)
+            _EXE_HELP_CACHE[key] = (process.stdout or "") + (process.stderr or "")
+        except (OSError, subprocess.TimeoutExpired):
+            _EXE_HELP_CACHE[key] = ""
+    return "eval" if "eval" in _EXE_HELP_CACHE[key] else "core"
+
 DEFAULT_OUT_ROOT = ROOT / "build" / "tmp" / "c3"
 BUILD_TMP = ROOT / "build" / "tmp"
 RESULTS_DIR = ROOT / "docs" / "review" / "20261214_audit_evidence" / "calibration"
@@ -251,7 +269,7 @@ def _cli_env() -> dict[str, str]:
 
 
 def cli_command(unit: UnitInfo, images: list[Path], out_dir: Path,
-                *, exe: Path | str | None = None, dump_level: str = "core",
+                *, exe: Path | str | None = None, dump_level: str = "eval",
                 until: str = "measure") -> list[str]:
     """构造与 assessment runner 等价的单次 CLI 命令（class hint + 显式 stub 回放，离线）。
 
@@ -264,6 +282,7 @@ def cli_command(unit: UnitInfo, images: list[Path], out_dir: Path,
     if not stub_path.is_dir():
         raise FileNotFoundError(f"stub fixture dir missing: {stub_path}")
     executable = Path(exe) if exe else default_exe()
+    effective_dump = _resolve_dump_level(executable, dump_level)
     command = [
         str(executable), "run",
         "--input", *[str(path) for path in images],
@@ -274,7 +293,7 @@ def cli_command(unit: UnitInfo, images: list[Path], out_dir: Path,
         "--provider", "stub",
         "--stub-path", str(stub_path),
         "--dump", "--json",
-        "--dump-level", dump_level,
+        "--dump-level", effective_dump,
         "--no-review",
     ]
     if unit.stitch_domain:
@@ -302,7 +321,7 @@ def display_command(command: list[str]) -> list[str]:
 
 def run_cli_measure(unit: UnitInfo, images: list[Path], out_dir: Path,
                     *, exe: Path | str | None = None, timeout: int = 300,
-                    dump_level: str = "core", allowed_root: Path | str = DEFAULT_OUT_ROOT,
+                    dump_level: str = "eval", allowed_root: Path | str = DEFAULT_OUT_ROOT,
                     until: str = "measure") -> dict[str, Any]:
     """运行一次 CLI 到 measure（不写 GP5，不跑真实网络），返回退出码/耗时/事件。"""
     executable = Path(exe) if exe else default_exe()

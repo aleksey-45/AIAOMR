@@ -11,6 +11,7 @@
 #include "image.hpp"
 #include "io.hpp"
 #include "core/options.hpp"
+#include "pipeline/pipeline_stages.hpp"
 #include "review/review_index.hpp"
 #include "review/review_page.hpp"
 
@@ -83,6 +84,23 @@ TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写
         CHECK(fs::is_regular_file(dir / "measure_1.staff.review.png"));
         CHECK_FALSE(fs::exists(dir / "annotations.json"));
     }
+}
+
+TEST_CASE("A9: dump-level eval 只保留 JSON + measure crop", "[cli][dump]") {
+    using aiaomr::cli::DumpLevel;
+    using aiaomr::cli::RunOptions;
+    CHECK(aiaomr::cli::parse_dump_level("eval") == DumpLevel::kEval);
+    CHECK(std::string(aiaomr::cli::dump_level_name(DumpLevel::kEval)) == "eval");
+
+    RunOptions run;
+    run.dump = true;
+    run.dump_level = DumpLevel::kEval;
+    CHECK(aiaomr::cli::dump_crop_images(run));
+    CHECK_FALSE(aiaomr::cli::dump_staff_tab_images(run));
+    run.dump_level = DumpLevel::kCore;
+    CHECK(aiaomr::cli::dump_staff_tab_images(run));
+    run.dump_level = DumpLevel::kJson;
+    CHECK_FALSE(aiaomr::cli::dump_crop_images(run));
 }
 
 TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[cli][review][index]") {

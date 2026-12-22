@@ -168,7 +168,7 @@ node tools\webui\server.mjs
 | `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
 | `--provider deepseek\|stub` | recognition 后端，默认 `deepseek`（无 key 回落 P + warning；离线用 `stub`） |
 | `--stub-path <file\|dir>` | `provider=stub` 的回放响应文件或目录（目录先找图像指纹 `<hash>.json`、再找 `default.json`）；也可用 config `[recognition] stub_path`（相对 cwd） |
-| `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|core\|crops\|full` 控制粒度 |
+| `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|eval\|core\|crops\|full` 控制粒度（eval=JSON+measure crop，评估最小集） |
 | `--review` | 写人工审核材料；`--review-level minimal\|full`、`--review-root`、`--review-group`、`--run-name` 细化 |
 | `--review-root <dir>` | 受控 review 根：默认 `assessment/review`，只允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法按参数错误退出 3 |
 | `--review-group single\|P\|V\|S` | review 分组白名单；非法按参数错误退出 3 |

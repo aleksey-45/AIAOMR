@@ -128,7 +128,7 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
         unit = find_unit(unit_id)
         out_dir = reset_dir(out_root / "baseline_out" / unit_id, BUILD_TMP)
         run = run_cli_measure(unit, unit.images, out_dir, exe=exe_path,
-                              timeout=timeout, dump_level="core")
+                              timeout=timeout, dump_level="eval")
         scores = score_run(unit, out_dir, run, evaluate_staff=True,
                            thresholds=thresholds_values)
         rows = harness_rows(unit, out_dir / "dump")
@@ -199,7 +199,7 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
         "thresholds": thresholds,
         "parameters": {
             "until": "measure",
-            "dev_dump_level": "core",
+    "dev_dump_level": "eval",
             "holdout_dump_level": "json",
             "deterministic": "not_run_single_pass",
             "staff_truth_for_geometry_changing_conditions": "skipped",

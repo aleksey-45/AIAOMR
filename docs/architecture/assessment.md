@@ -96,7 +96,7 @@ aiaomr run --input assessment/P/night_dancer/images --out out/... --class P --un
 - 离线评估默认不触发 AI：`--provider stub`；设置 `AIAOMR_ASSESS_STUB_DIR` 时每单元传 `--class auto --provider stub --stub-path <root>/<unit.cls>` 并记 `recognition_auto_checked`，`class_match` 要求 `profile.class==unit.cls && provider=="stub"`；否则保持 class-hint 语义（不把 hint 当 recognition 覆盖）。真实 AI 仅手动/nightly `--provider deepseek` 并记成本。
 - 正式输出可写 `out/assessment/<class>/<id>/`；`aiaomr_assess` 测试 dump 默认写 `build/tmp/aiaomr_assess_*` 并清理，report/review 写 `assessment/review/`（平铺，一次覆盖）。review 根受控（P0-1）：默认 `assessment/review`；`--review-root` 仅允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法参数期退出 3 且不删除；清理只删已知入口。
 - `--until measure`：同时有 `manifest.staff_truth` 与 `expected/measure.json` 的单元（P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI：先按 staff truth 逐小节核对，再评 measure 硬门（含 `tab_slide_notes`）；两者都 pass 才 pass。默认再跑一次 CLI 比对 measure/rests dump hash（deterministic）；`--no-deterministic` 时该门 pending（不算通过）。仅 staff truth 的 `P/staff_gallery` 只跑 staff 门。
-- **性能快路径**：首次 CLI 按门选 `--dump-level`（measure 门需 `core`，纯 staff/JSON 可 `json`）；`--review-level full`；deterministic 第二跑只 `json`、不带 `--review`。`AIAOMR_ASSESS_FULL=1` 回退 full；旧 exe 不支持时自动回退。
+- **性能快路径**：首次 CLI 按门选 `--dump-level`（measure 门用 `eval`=JSON+measure crop，纯 staff/JSON 可 `json`；旧 exe 无 eval 时回退 `core`）；`--review-level full`；deterministic 第二跑只 `json`、不带 `--review`。`AIAOMR_ASSESS_FULL=1` 回退 full。
 - manifest 的 `stitch_domain` 两跑都传；report 记录实际值。
 
 ### 3.2 逐层对比

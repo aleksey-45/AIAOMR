@@ -12,9 +12,10 @@
 
 namespace aiaomr::cli {
 
-// dump 分级：json=只写 JSON；core=JSON+assessment 必需裁片 PNG；crops=JSON+裁片（跳过整页
-// recognition/purify 大图）；full=现状（默认，逐字节不变）。
-enum class DumpLevel { kJson, kCore, kCrops, kFull };
+// dump 分级：json=只写 JSON；eval=JSON+measure 裁片 PNG（assessment 最小集）；
+// core=JSON+cell 裁片（含 staff/tab 子图）；crops=JSON+裁片（跳过整页 recognition/purify 大图）；
+// full=现状（默认，逐字节不变）。
+enum class DumpLevel { kJson, kEval, kCore, kCrops, kFull };
 // review 分级：minimal=只写 1 页 purify review + annotations（assessment smoke 最小集）；
 // full=现状（默认）。
 enum class ReviewLevel { kMinimal, kFull };
@@ -55,10 +56,10 @@ struct RunOptions {
     std::optional<std::string> stitch_domain;
     // 系统行识别默认开启；--detect-systems 仅保留兼容（默认即开、no-op）；无关闭 flag。
     bool detect_systems{true};
-    bool restack{false};        // --restack：purify 重排成只含乐谱行的页（隐含 detect）
-    int input_max_side_px{0};   // --input-max-side-px：输入降采样最长边（0=按 class 默认）
-    int page_max_side_px{0};    // --page-max-side-px：输出页最长边（0=按 class 默认）
-    bool strict{false};         // --strict：写出有损（lossy）即失败，不落盘
+    bool restack{false};      // --restack：purify 重排成只含乐谱行的页（隐含 detect）
+    int input_max_side_px{0}; // --input-max-side-px：输入降采样最长边（0=按 class 默认）
+    int page_max_side_px{0};  // --page-max-side-px：输出页最长边（0=按 class 默认）
+    bool strict{false};       // --strict：写出有损（lossy）即失败，不落盘
     // writer metadata（--until write）：skeleton/measure 不读这些全局信息，由 CLI 提供。
     std::string title;
     std::string artist;

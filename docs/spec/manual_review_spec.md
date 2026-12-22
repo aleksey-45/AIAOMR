@@ -29,8 +29,9 @@
 
 | 开关 | 取值 | 语义 |
 |---|---|---|
-| `--dump-level` | `json` | 只写 JSON（recognition/purify/skeleton/staff/measure/rests/audit 等）；不渲染、不写任何 PNG（含 purify 的 `page_XXX.purified.png` 与 skeleton 裁片）；assessment 的 crop 校验需用 `core`/`crops` |
-| | `core` | JSON + skeleton 裁片 PNG（assessment crop 门与 review 图所需的最小裁片集） |
+| `--dump-level` | `json` | 只写 JSON（recognition/purify/skeleton/staff/measure/rests/audit 等）；不渲染、不写任何 PNG（含 purify 的 `page_XXX.purified.png` 与 skeleton 裁片） |
+| | `eval` | JSON + `measure_*.crop.png`（assessment 最小裁片集）；不写 `measure_*.staff.png`/`tab.png` 与整页图 |
+| | `core` | JSON + skeleton 裁片 PNG（含 staff/tab 子图） |
 | | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写；purify 也不渲染） |
 | | `full` | 与旧行为一致（默认） |
 | `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（仅冒烟/快速调试用）；不做 V 行重排 |
@@ -42,7 +43,7 @@
 - 分级只影响**产物写出**，不改变检测/识别结果；`run.started` 事件带
   `dump_level`/`review_level`/`review` 字段，未知取值在 CLI 参数校验时报错退出。
 - assessment 快路径映射（python 侧）：measure/skeleton 首跑用
-  `--dump-level core --review-level full`（审核图需要全部页）；deterministic 第二跑用
+  `--dump-level eval --review-level full`（旧 exe 无 eval 时回退 core）；deterministic 第二跑用
   `--dump-level json --no-review`（只比较 measure.json hash）。
 - `--dump-level json` 下 purify dump 只写 `annotations.json`（JSON 保留），不调用渲染、不写
   `page_XXX.purified.png`（A9 已修）；`crops` 同样跳过 purify 整页图。`--review` 路径的审核图

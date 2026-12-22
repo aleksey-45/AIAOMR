@@ -42,11 +42,11 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     review_dir.mkdir(parents=True, exist_ok=True)
 
     first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
-                    dump_level="core", review_level="full")
+                    dump_level="eval", review_level="full")
     if first["exit_code"] not in (0, None) and first["status"] != "timeout":
         # 写层硬失败时退回 measure 跑，保证 measure 门仍可评；GP 缺失记在 checks。
         first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
-                        dump_level="core", review_level="full", review=False)
+                        dump_level="eval", review_level="full", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     base = {

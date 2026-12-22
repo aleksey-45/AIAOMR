@@ -157,7 +157,7 @@
 - 评分复用 `aiaomr_assess`：`measure.evaluate_measure`（tab_note_f1/fabrication/
   measure_coverage/rest_*/crop_ok/fatal_free）、`staff.evaluate`、`audit.json.summary`、
   harness `evaluate_audit/evaluate_stitch`。本包不重新实现读谱或阈值。
-- `--until measure --dump`（class hint）与 assessment 的 `--until write --dump-level core`
+- `--until measure --dump`（class hint）与 assessment 的 `--until write --dump-level eval`
   在 kletka 对拍时 measure/skeleton/staff/rests/audit dump **逐字节一致**；purify/report.json
   仅 `duration_ms` 不同。baseline 单跑，`deterministic` 门标 `not_run_single_pass`（报 pending），
   `content_status` 忽略 deterministic，其余 gate 与 assessment 同口径。

@@ -225,11 +225,11 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
                   "path": display_path(unit.path / str(staff_truth.get("truth", "")))},
     }
     first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
-                    dump_level="core" if expected is not None else "json",
+                    dump_level="eval" if expected is not None else "json",
                     review_level="full")
     if first["exit_code"] not in (0, None) and first["status"] != "timeout":
         first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
-                        dump_level="core" if expected is not None else "json",
+                        dump_level="eval" if expected is not None else "json",
                         review_level="full", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
