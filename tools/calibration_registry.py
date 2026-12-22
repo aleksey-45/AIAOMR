@@ -1909,9 +1909,9 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         ),
     },
     # B1 rest BLSME（2026-12-22）：旧 accepts()/accepts_hook()/accepts_low_hook() 9 条规则删除；
-    # 新 11 原型（4 proposal + 7 verifier，16/32 走整字形模板、无 hook 派生）用 8 条显式门：
-    # verify 沿用旧严格/16-32 门值，proposal 放宽作初筛。源码注明“数值待 BLSME dev 标定”，
-    # 只有 5 truth counts 通过（B1 dev run），没有 measured 分布，故全部为 derivation、不标 measured。
+    # 新 11 原型（4 proposal + 7 verifier，16/32 走整字形模板、无 hook 派生）用 9 条显式门：
+    # verify 沿用旧严格/16-32 门值（16/32 coverage 单列 .90，C3 hanabi 低 scale 修复），
+    # proposal 放宽作初筛。没有 p25/median/n_pos/n_neg 分布，故全部为 derivation、不标 measured。
     "cal.ce.measure.staff.rest.rest_template.kRestProposalMinCoverage": {
         "owner": "measure.staff.rest",
         "selection_method": "b1_proposal_margin_from_verify",
@@ -1943,7 +1943,8 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "selection_method": "legacy_verify_gate_preserved",
         "derivation": (
             "BLSME multi-prototype verifier gate preserves the legacy strict template "
-            "coverage >=0.85 (old kRestGlyphMinCoverage); not a new measured fit"
+            "coverage >=0.85 (old kRestGlyphMinCoverage) for quarter/eighth; 16th/32nd short "
+            "verify uses the separate kRestShortVerifyMinCoverage .90. Not a new measured fit"
         ),
     },
     "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinPrecisionRatio": {
@@ -1962,13 +1963,24 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "(old kRestGlyphMinScore); not a new measured fit"
         ),
     },
+    "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinCoverage": {
+        "owner": "measure.staff.rest",
+        "selection_method": "measured_separation_short_coverage",
+        "derivation": (
+            "16th/32nd short-verify coverage gate, separate from quarter/eighth verify .85. "
+            "B1 C3 hanabi rot±2 scale0.70 false 16th winning coverage .851-.884; true 16/32 "
+            "minimum across 5 units is .922 (staff_gallery 32nd .922, plan_b .937, "
+            "seiza_ni_naretara .978, moujiki_natsu .987, eternal_flame .980); .90 separates "
+            "them. Dev observation, not a C4 measured distribution (no p25/median/n_pos/n_neg)"
+        ),
+    },
     "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinPrecisionRatio": {
         "owner": "measure.staff.rest",
         "selection_method": "legacy_short_verify_gate_preserved",
         "derivation": (
             "16th/32nd whole-glyph verify preserves legacy accepts_hook() precision >=0.66 "
-            "(old kRestExtraHookMinPrecisionRatio); coverage uses the common verify .85. "
-            "Not a new measured fit"
+            "(old kRestExtraHookMinPrecisionRatio); coverage is separately gated by "
+            "kRestShortVerifyMinCoverage .90. Not a new measured fit"
         ),
     },
     "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinScore": {

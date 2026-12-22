@@ -1,9 +1,10 @@
 # BLSME 统计模板 B1 实现结果（2026-12-22）
 
-- 状态：**BLSME B1 首轮实现、独立 review 与收尾校准/验证完成；C3/C4、hard negatives 与 acquisition 验证待完成**
+- 状态：**BLSME B1 实现、独立 review、收尾校准/验证完成；C3 core 修复后 66/66 运行、仅余 1 个 6357acc 前既有 old_man slide fail；C3 full、hard negatives、acquisition 验证待完成**
 - 基线：B0 = HEAD `6357acc`（未改动、未保留运行时回退路径）
-- 最终 exe：`build/ninja/src/cli/aiaomr.exe` sha256 `68F21919801C33A3A310F231EAA06740D24C719C1F9F943A471BBD8C0AAB3138`；`aiaomr_measure_tests.exe` sha256 `EFB22638030C7DD085EB1E5B229BC7890FEEF3FE018EA35FF6099A9A9A127AC3`。
-- 相关：[计划](../plan/20261222_blsme_template_b1_plan.md)、[模板生成报告](20261222_blsme_template_generation.md)、[最终验证记录](../../build/tmp/b1_final_verify/README.md)
+- 最终 exe：`build/ninja/src/cli/aiaomr.exe` sha256 `91A79BE0BB7AD9E7F4604C0A9ABAB10BC235A7DF58610F86A2760019C7174567`（18:03 修复版）；`aiaomr_measure_tests.exe` sha256 `68AE706A7E44108AA129BC0AEC1EFF9520A0E6A09BE8DFCB5FDB2EB166031367`。
+- B0 6357acc exe（task-28）：sha256 `DFA8F3513F4CEDA1B723BEC31C7896F60BB7DEF4DA99E40690AC8B5D1A2EB0AB`（`build/tmp/b0_tree/...`）；B1 初版 exe `68F21919…`（C3 core 3 fail 的归因对象）。
+- 相关：[计划](../plan/20261222_blsme_template_b1_plan.md)、[模板生成报告](20261222_blsme_template_generation.md)、[最终验证记录](../../build/tmp/b1_final_verify/README_t30.md)
 
 ## 1. 实际实现
 
@@ -23,17 +24,18 @@
 - 删除 `find_multi_rests`、`accepts_hook`/`accepts_low_hook`、旧 rest 9 个门常量、`hook_boxes` 填写、`extra_hook_gate` trace budget 及相关死字段；保留长休止压制短候选的合并规则。
 - `RestGlyphTemplate`/`eighth_rest_glyph()` 保持给 `marks/accidental_scan` 使用；数据为 compact flat row-major `#.` 串（`rest_template_data.inc`，**50 行 / 14,195 B**），`make_rest_bank` 从 `data + y*width` 构造稳定行指针。
 - `scan_line` 增加垂直 band 裁剪（只对 anchor 附近 rows 建响应/精确评分）+ 只对粗筛通过的 dy 精确复算，显著降低 rest 大模板开销。
-- 新 rest 门（8 条，derivation/tentative）：proposal `.80/.62/.78`；verify `.85/.78/.88`；short verify precision `.66`、score `.80`。
+- 新 rest 门（9 条，derivation，非 measured）：proposal `.80/.62/.78`；verify `.85/.78/.88`；**16/32 short verify coverage 单列 `kRestShortVerifyMinCoverage=.90`**、precision `.66`、score `.80`（q/e 仍 `.85`）。task-29 修复说明：假 16th winning coverage `.851–.884`、5 单元真 16/32 最低 `.922`（staff_gallery 32nd .922、plan_b .937、seiza .978、moujiki .987、eternal .980）→ `.90` 分离；`rest_template.cpp` +4/−2。
 - task-21 定位 16/32 错分为 B0 既有 / truth-glyph 冲突（详见 §4），未改 rest 逻辑、未恢复 hook；debug 已清。
+- C3 core 归因+修复（task-28/29/30）：B1 初版 3 个新 fail = hanabi rot±2_scale-0.70（rest gates）+ old_man rot-0_scale-0.70（tab_slide_notes）。B0 6357acc 复跑同输入：hanabi 两 cell pass→B1 引入；old_man 6357acc 已 fail 且与 B1 完全相同（缺 `cell11/s2:8:outDownwards`）→ 6357acc 前已有、旧 `6e0b32b5` 过时。修复后 hanabi 两 cell 恢复 `rest_f1=1.0`、`rest_cell_exact=1.0`、`rest_fab=0`、`rest_tab_clear=0`（与 B0 同值）；old_man 仍为既有 slide fail。
 
 ## 2. 代码/数据量（相对 B0 `6357acc`）
 
-- `src+include` 生产逻辑（排除 tests 与 `.inc`，tracked）：**−133 行**（51,115→50,982）。
+- `src+include` 生产逻辑（排除 tests 与 `.inc`，tracked）：**−131 行**（51,115→50,984）。
   - head：**−24 行** = `src/measure/staff/head/**`（.cpp/.hpp，1768→1747，**−21**）+ `include/aiaomr/measure/api.hpp`（857→854，−3；删除 `compact_templates`）。明细：candidate +44、head_templates.cpp −68、head_templates.hpp +8、internal.hpp +11、scan.cpp −18、hollow +1、verify +1、decision 0。
-  - rest：**−109 行**（rest/** + rest_internal.hpp + internal/rest_glyph.hpp + internal/template_match.hpp + evidence/trace_json.hpp）。
+  - rest：**−107 行**（rest/** + rest_internal.hpp + internal/rest_glyph.hpp + internal/template_match.hpp + evidence/trace_json.hpp）；task-29 `rest_template.cpp` +4/−2（净 +2，原 −109）。
 - 数据（相对 B0 `6357acc`）：head `head_prototype_data.inc` 为**新资产 56 行 / 14,163 B**（B0 无此文件，旧合成模板在代码中生成）；rest `rest_template_data.inc` **91 行 / 2,552 B → 50 行 / 14,195 B**（+11,643 B）。合计数据 +15 行 / +25,806 B。
-- 测试：tracked tests **+63 行**（17,213→17,276）。全部 tracked `src+include`（含 tests/.inc）**−111 行**（68,569→68,458）；把未跟踪的新 head inc 计入（+56）为 **−55 行**（68,569→68,514）。
-- 全部 tracked diff（含 docs/registry/tools/source/tests）：**+1,417 / −1,394（净 +23）**；未计未跟踪的新 head inc 与新增 docs/工具。
+- 测试：tracked tests **+63 行**（17,213→17,276；task-29 修复未改测试）。全部 tracked `src+include`（含 tests/.inc，含已入库的新 head inc）**−53 行**（68,569→68,516）。
+- 全部 tracked diff（6357acc→最终，含 B1 `fc8f084`、task-29 修复、task-30 registry/docs、truth 审计与 docs/tools）：**+6,569 / −1,396（净 +5,173）**；主要新增量来自 `tools/font_template_export.py`/`font_templates.py`、`docs/research/figures/blsme/manifest.json`、规范/报告等，非生产代码。
 
 ## 3. 验证结果（最终 exe，日志在 `build/tmp/b1_final_verify/`）
 
@@ -41,41 +43,54 @@
 
 - 8 个 C++ tests 全过：**250 cases / 14,123 assertions**（B0 248/14,067；measure 83→85 cases、11,823→11,879 assertions；其余套件与 B0 相同）。
 - health **7/7 Passed**；`check_layers --strict-submodules`、`check_format`、`check_config_defaults`、`check_spec_counts`、`git diff --check` PASS。
-- calibration：`--build` → **448 条**（skeleton 114 + measure 136 + constexpr 198）；`--strict-evidence` PASS；`--freeze` 成功（`rules_total_baseline` 445→448；其余预算保持 uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379；px 0/18/58）；`check_px_thresholds --strict` PASS（73/73、legacy 58/58）。
+- calibration：`--build` → **449 条**（skeleton 114 + measure 136 + constexpr 199；新增第 9 条 rest 门 `kRestShortVerifyMinCoverage=.90`）；`--strict-evidence` PASS（measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416）；`--freeze` 成功（`rules_total_baseline` 445→449；其余预算保持 uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379；px 0/18/58）；`check_px_thresholds --strict` PASS（73/73、legacy 58/58）。
 - pytest：76 passed（默认系统 TEMP；若把 TMP/TEMP 指向 `build/tmp/temp`，`test_clean_review_root_rejects_uncontrolled[root]` 会因测试根受控而失败，非回归）。
 
 ### 5 truth `--until measure`（全部 pass）
 
 | 单元 | heads | hollow | counts mismatch | tab F1 | rest F1 | 首跑 duration_ms |
 |---|---:|---:|---:|---:|---:|---:|
-| kletka | 480/480 | 1/1 | 0 | 1.0 | 1.0 | 3,407（B0 3,449） |
-| night_dancer | 352/352 | 5/5 | 0 | 1.0 | 1.0 | 7,728（B0 8,260） |
-| old_man_and_sea | 111/111 | 0/0 | 0 | 1.0 | 1.0 | 2,588（B0 2,645） |
-| staff_gallery | 648/648 | 24/24 | 0 | — | — | 4,735（B0 5,249） |
-| hanabi | 303/303 | 19/19 | 0 | 1.0 | 1.0 | 2,311（B0 2,367） |
+| kletka | 480/480 | 1/1 | 0 | 1.0 | 1.0 | 3,274（B0 3,449） |
+| night_dancer | 352/352 | 5/5 | 0 | 1.0 | 1.0 | 7,541（B0 8,260） |
+| old_man_and_sea | 111/111 | 0/0 | 0 | 1.0 | 1.0 | 2,520（B0 2,645） |
+| staff_gallery | 648/648 | 24/24 | 0 | — | — | 4,628（B0 5,249） |
+| hanabi | 303/303 | 19/19 | 0 | 1.0 | 1.0 | 2,243（B0 2,367） |
 
 - 合计 heads **1,894/1,894**、extra 0、hollow **49/49**、counts mismatch 0；deterministic pass。
 - `tenshi` stress 仍 fail（791/829、extra 34、hollow 7/9、counts 5；measure pass F1 0.9974），与 B0 相同，非门。
 
+### C3 core 66 归因与修复（task-28/29/30）
+
+- **B1 初版 exe `68F21919…` 的 3 个新 gate failure**：
+  - `V_rotate_x_scale/hanabi/rot-m2_scale-0.70`（rest）：`rest_glyph_f1=0.7273`（11/11，TP8 FP3 FN3）、`rest_cell_exact=0.7`（7/10）、`rest_fabrication=3`、`rest_tab_clear=0`。
+  - `V_rotate_x_scale/hanabi/rot-p2_scale-0.70`（rest）：`rest_glyph_f1=0.8696`（actual 12 / expected 11，TP10 FP2 FN1）、`rest_cell_exact=0.8`（8/10）、`rest_fabrication=2`、`rest_tab_clear=1`。
+  - `P_rotate_x_scale/old_man_and_sea/rot-0_scale-0.70`：`tab_slide_notes=0.6667`（matched 1 / actual 1 / expected 2，缺 `cell11/s2:8:outDownwards`）。
+- **B0 6357acc 同输入复跑**（task-28，`build/tmp/b0_tree`；B0 exe `DFA8F351…`；输入 digest 与 B1 一致）：
+  - hanabi 两个 cell 均 **pass**：`rest_glyph_f1=1.0`（11/11）、`rest_cell_exact=1.0`（10/10）、`rest_fabrication=0`、`rest_tab_clear=0`（rot-p2 的 `rests=11`；B1 为 12）→ **B1 引入**。
+  - old_man：B0 **已 fail** `tab_slide_notes=0.6667`，失败明细与 B1 逐字相同，且全部 measured 指标差异为空集 → **6357acc 前已有，非 B1 引入**；旧归档 exe `6e0b32b5…`（12/17，早于 slide/slur/tie 与 6357acc）为过时基线。
+- **B1 引入的根因**：B1 初版 16/32 short verify 共用 coverage `.85`；低 scale（0.70）+旋转下，B1 把 quarter 误读为 16th：rot-m2 的 cells 16/28/36（3 FP+3 FN）、rot-p2 的 cells 16/43（2 FP+1 FN）；B0 这些 cell 与 expected 完全一致。hanabi 的 tab_note_f1/fabrication/coverage 等不变。
+- **修复（task-29）**：新增 `kRestShortVerifyMinCoverage=.90`（只作用于 16/32 short verify；quarter/eighth 仍 `.85`），`rest_template.cpp` +4/−2（净 +2）。derivation（非 measured）：假 16th winning coverage `.851–.884`；5 单元真 16/32 最低 `.922`（staff_gallery 32nd .922、plan_b .937、seiza_ni_naretara .978、moujiki_natsu .987、eternal_flame .980）；`.90` 分离两者。
+- **修复后 C3 core fixed 复跑**（当前 exe `91A79BE0…`，18:03；`build/tmp/b1_c3_core_fixed/`）：**66/66 runs、crashes 0、gate_failures 1**（仅 old_man rot0 的既有 `tab_slide_notes` fail；对比 B1 初版 3 fail；exe_stable=True）。hanabi rot-m2 与 rot-p2 均 **pass**，`rest_glyph_f1=1.0`、`rest_cell_exact=1.0`、`rest_fabrication=0`、`rest_tab_clear=0`、`rests=11`（与 B0 完全同值）；V_rotate 18/18、V_noise 12/12 均 pass。**归因证据**：`build/tmp/b0_c3/README.md`、`comparison.md`、`hanabi_rest_cells.md`、`b0_results.json`、`b1_selected_records.json`；fixed 对比：`build/tmp/b1_c3_core_fixed/compare_fixed.md`。
+
 ### 性能/候选（B0 → 最终 exe；`staff.done`/`run.finished` timings）
 
 - verified 候选（B0→最终）：kletka 480→**490**；night_dancer 702→**591**；staff_gallery 904→**907**；old_man_and_sea 357→**506**；hanabi 365→**396**（最终 proposal floors 为 .53/.50/.35，仍接近 B0；均在 5 truth 无新增 FN/FP）。
-- head template_* 合计 ms（B0→最终）：kletka 542.0→**110.8**；night 1834.7→**404.2**；old_man 323.6→**67.8**；staff_gallery 1886.2→**399.0**；hanabi 293.7→**46.9**。
-- rest 阶段 `measure_rests_sum` ms（B0→最终）：kletka 1877.7→**913.2**；night 5736.6→**2197.3**；old_man 1077.3→**491.0**；staff_gallery 5025.3→**2053.7**；hanabi 855.7→**446.1**；`measure` ms：staff_gallery 1006.2→**669.8**、night 1156.9→**746.1**。
-- `run_assessment` 墙钟（含 write/dump/review，B0→最终）：kletka 5.72→**5.67 s**；night 13.00→**11.99 s**；old_man 4.32→**4.34 s**；staff_gallery 5.54→**5.06 s**；hanabi 3.96→**3.96 s**（机器负载有 ±1–2 s 抖动）。
+- head template_* 合计 ms（B0→最终 fixed exe）：kletka 542.0→**113.1**；night 1834.7→**413.4**；old_man 323.6→**66.3**；staff_gallery 1886.2→**397.7**；hanabi 293.7→**52.8**。
+- rest 阶段 `measure_rests_sum` ms（B0→最终 fixed exe）：kletka 1877.7→**864.8**；night 5736.6→**2087.1**；old_man 1077.3→**499.2**；staff_gallery 5025.3→**1974.9**；hanabi 855.7→**421.0**；`measure` ms：staff_gallery 1006.2→**640.4**、night 1156.9→**687.1**。
+- `run_assessment` 墙钟（含 write/dump/review，B0→最终 fixed exe，C3 core fixed 结束后的安静复跑）：kletka 5.72→**5.37 s**；night 13.00→**11.67 s**；old_man 4.32→**4.36 s**；staff_gallery 5.54→**4.94 s**；hanabi 3.96→**3.82 s**（机器负载有 ±1–2 s 抖动）。
 
 ## 4. 已知风险/未完成（必须写进论文限制）
 
-1. B1 共 **15 条 new/changed 阈值/常量**（3 新 head proposal `kProposal*` + 8 新 rest 模板门 + 4 head 改值）均为 **derivation**，不是 measured；`kSolidNccMin=.72`、`kHollowNccMin=.55` 仍是 legacy，源码注释注明待 dev/C3 measured 重标。不能声称已完成 acquisition 校准。
-2. 16/32 直接模板的已知错分（moujiki 3×32nd→16th、cell147 2×16th→8th；plan_b 16th 105/117、rest F1 .4966）经 task-21 定位为 **B0 既有 / truth-glyph 冲突，无合法检测修复**；**不是 B1 回归**。**`plan_b` 无 B0 dump，没有同输入 B0 基线可比**（先前口径中的 .5045 不能当作 plan_b 的 B0 对照）。task-21 未改 rest 逻辑、未恢复 hook，debug 已清；16/32 hard gate 仍薄，后续需 truth 核对/第 2 short proposal 等方向。
-3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；C3 网格、hard negatives、C1–C4 acquisition 尚未按 B1 重跑；5 truth 的 hard negatives 完整集仍未建立。
+1. B1 共 **16 条 new/changed 阈值/常量**（3 新 head proposal `kProposal*` + 9 新 rest 模板门（含 task-29 `kRestShortVerifyMinCoverage=.90`）+ 4 head 改值）均为 **derivation**，不是 measured；短 verify coverage `.90` 来自 C3 hanabi 假 16th 与 5 单元真 16/32 的 dev 分离观测（同一 C3 dev 回归用于定阈值，有 dev 过拟合风险），其余 head/rest 数值仅源码注释 dev 观测；`kSolidNccMin=.72`、`kHollowNccMin=.55` 仍是 legacy，源码注释注明待 dev/C3 measured 重标。不能声称已完成 acquisition 校准。
+2. 16/32 直接模板的已知错分（moujiki 3×32nd→16th、cell147 2×16th→8th；plan_b 16th 105/117、rest F1 .4966）经 task-21 定位为 **B0 既有 / truth-glyph 冲突，无合法检测修复**；**不是 B1 回归**。**`plan_b` 无 B0 dump，没有同输入 B0 基线可比**（先前口径中的 .5045 不能当作 plan_b 的 B0 对照）。task-21 未改 rest 逻辑、未恢复 hook，debug 已清；16/32 hard gate 仍薄，后续需 truth 核对/第 2 short proposal 等方向。**以上 P 单元数值来自 task-27 旧 B1 exe（short verify coverage .85）；task-29 改为 .90 后未重跑 11 个 P 单元，plan_b 等 P 数值可能随修复变化，不能当作 fixed exe 的最终 P 指标。**
+3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；**C3 core 66 已按 B1 fixed exe 复跑完成：66 runs / 0 crashes / 1 gate failure（old_man rot0 slide，经 B0 6357acc 确认为 6357acc 前既有；hanabi 2 个 B1 回归已恢复，exe_stable=True；见 §3）**；C3 full、hard negatives、C1–C4 acquisition 尚未按 B1 完成/建立；5 truth 的 hard negatives 完整集仍未建立。
 4. 复核 best score 只写 `StaffRest.confidence`；未新增 prototype_id/被拒候选 trace；`hook_boxes` 字段保留但恒空。
 5. 仍无 `tenshi`/新 P 达标；`moujiki`/`plan_b` 的 16/32 错分按上文风险 2 为既有/truth 缺口，后续按 truth 核对/第 2 short proposal 方向处理，不是本轮已完成项。
-6. B1 已提交为 `fc8f084`；未改 `archive/`、truth、原图；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
+6. B1 代码已提交为 `fc8f084`（docs 标记 `897e69e`）；task-29 `rest_template.cpp` 修复、task-30 registry/docs 与 truth 审计随本轮后续提交；未改 `archive/`、truth、原图；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
 
 ## 5. 复现/入口
 
-- 构建/测试记录：[build/tmp/b1_final_verify/README.md](../../build/tmp/b1_final_verify/README.md)
+- 构建/测试记录：[build/tmp/b1_final_verify/README_t30.md](../../build/tmp/b1_final_verify/README_t30.md)（task-24 历史见同目录 `README.md`）
 - 5 truth 输出：`build/tmp/b1_final_verify/assess/`
 - 模板生成：`tools/font_templates.py`；产品导出：`tools/font_template_export.py`（`--check` 双目录）
 - 材料留档：`docs/research/figures/blsme/`

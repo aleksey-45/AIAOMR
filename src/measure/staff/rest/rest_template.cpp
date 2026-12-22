@@ -66,13 +66,15 @@ const RestGlyphTemplate& eighth_rest_glyph() {
 namespace {
 
 // 形状门（coverage / precision / score，均 0..1）：proposal 只负责召回，必须比 verify 松。
-// 16/32 整字形跨 2–4 条谱线，precision/score 档低于 quarter/eighth。数值待 BLSME dev 标定。
+// 16/32 整字形跨 2–4 条谱线，precision/score 档低于 quarter/eighth；但 16/32 的 coverage
+// 单列 ≥0.90：低 scale/旋转下被截断的 16th 假命中 0.851–0.884，5 单元真 16/32 最低 0.922。
 constexpr double kRestProposalMinCoverage = 0.80;
 constexpr double kRestProposalMinPrecisionRatio = 0.62;
 constexpr double kRestProposalMinScore = 0.78;
 constexpr double kRestVerifyMinCoverage = 0.85;
 constexpr double kRestVerifyMinPrecisionRatio = 0.78;
 constexpr double kRestVerifyMinScore = 0.88;
+constexpr double kRestShortVerifyMinCoverage = 0.90;
 constexpr double kRestShortVerifyMinPrecisionRatio = 0.66;
 constexpr double kRestShortVerifyMinScore = 0.80;
 constexpr templ::ShapeGate kRestProposalGate{kRestProposalMinCoverage,
@@ -80,7 +82,7 @@ constexpr templ::ShapeGate kRestProposalGate{kRestProposalMinCoverage,
 constexpr templ::ShapeGate kRestVerifyGate{kRestVerifyMinCoverage, kRestVerifyMinPrecisionRatio,
                                            kRestVerifyMinScore};
 constexpr templ::ShapeGate kRestShortVerifyGate{
-    kRestVerifyMinCoverage, kRestShortVerifyMinPrecisionRatio, kRestShortVerifyMinScore};
+    kRestShortVerifyMinCoverage, kRestShortVerifyMinPrecisionRatio, kRestShortVerifyMinScore};
 
 // 某类：bank[0] 单模板初筛 -> 候选框内全部原型重采样到同一框评分、取最高分复核。
 std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector<float>& lines,

@@ -989,19 +989,21 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
-> 计数注（2026-12-22 B1 最新）：当前 registry **448** 条（skeleton 114 + measure 136 +
-> constexpr 198）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
-> measured 2 / derived 66 / legacy 380；raw evidence calibrated 2 / comment_only 31 / uncalibrated 415；
+> 计数注（2026-12-22 B1 最新）：当前 registry **449** 条（skeleton 114 + measure 136 +
+> constexpr 199）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
+> measured 2 / derived 67 / legacy 380；raw evidence calibrated 2 / comment_only 31 / uncalibrated 416；
 > admission 预算（`--freeze` 后）uncalibrated 363、comment_only 17、unmeasured 380、
-> owner/selection 379、px 规则 0 + 豁免 18、px legacy 58。B1（2026-12-22）：head 改 BLSME 6 原型
+> owner/selection 379、px 规则 0 + 豁免 18、px legacy 58、rules_total 449。B1（2026-12-22）：head 改 BLSME 6 原型
 > （3 proposal + 6 复核，frame 与匹配图分离、资产 `kHeadClassFrames`、`solid_enough` 空/低墨拒绝）、
 > rest 改 BLSME 11 原型（4 proposal + 7 verifier，
 > 16/32 整字形模板、无 hook）；删除旧 rest 9 条 + `kCoarseNccMin`/`kNccMin` + `compact_templates`，
-> 新增 rest 8 条模板门、改 4 个 head 阈值、加 3 个 head proposal floor（`.53/.50/.35` = 入口
-> `.58/.55/.40` − .05；B1 总 new/changed=15，全部 derivation、非 measured）；
+> 新增 rest 9 条模板门（含 task-29 C3 hanabi 修复的 16/32 short verify coverage 单列
+> `kRestShortVerifyMinCoverage=.90`；假 16th .851–.884 vs 5 单元真 16/32 最低 .922）、
+> 改 4 个 head 阈值、加 3 个 head proposal floor（`.53/.50/.35` = 入口
+> `.58/.55/.40` − .05；B1 总 new/changed=16，全部 derivation、非 measured）；
 > `kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。`RestThresholds` 只剩 global 9 键，`types`
-> 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门 9 项 + rest 模板门 8 项
-> 为 17 条 rest derived（B1 另有 head 4 个改值 + 3 个 proposal derived）。悬空符干合成救援与 `Stems::rescue_*`
+> 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门 9 项 + rest 模板门 9 项
+> 为 18 条 rest derived（B1 另有 head 4 个改值 + 3 个 proposal derived）。悬空符干合成救援与 `Stems::rescue_*`
 > 2 字段已删除（2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套
 > Stems 门。下文 414/125/95/391/411/292 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，
 > 保留作当时记录；历史段中的 `compact_templates`、`rest.template.extra_hook_gate` 等已在 B1 删除。
@@ -1429,6 +1431,27 @@ px 规则 0、px 豁免 19、总 px 19，px 清单 legacy 59 仍保留；三首 
   C4 registry wave 3 后 `--strict-evidence` 通过（414 条：decision 352 / pipeline_support 62；
   calibrated 2/comment 21/uncalibrated 391；unrecorded 0；px 规则 0 + 豁免 19；px legacy 59）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。
+
+### 7.6 B1 后的 C3 core 归因与修复（2026-12-22，task-28/29/30）
+
+- B1 初版 exe `68F21919…` 的 C3 core 66 出现 3 个新 gate failure：`V_rotate_x_scale/hanabi/rot-m2_scale-0.70`
+  与 `rot-p2_scale-0.70`（rest_glyph_f1/rest_cell_exact/rest_fabrication，p2 另 rest_tab_clear）、
+  `P_rotate_x_scale/old_man_and_sea/rot-0_scale-0.70`（tab_slide_notes）。
+- **B0 6357acc 同输入复跑**（`build/tmp/b0_tree`，B0 exe `DFA8F351…`；证据 `build/tmp/b0_c3/`）：
+  hanabi 两 cell B0 pass（rest_f1 1.0/11/11、rest_cell_exact 1.0/10/10、rest_fab 0、rest_tab_clear 0）
+  → **B1 引入**；old_man B0 已 fail 同值（tab_slide_notes 0.6667、1/2、缺 `cell11/s2:8:outDownwards`）
+  且全部 measured 与 B1 相同 → **6357acc 前已有，非 B1**；旧归档 exe `6e0b32b5…`（12/17）过时。
+- B1 根因：初版 16/32 short verify 共用 coverage .85，低 scale+旋转把 quarter 误读为 16th
+  （hanabi rot-m2 cells 16/28/36；rot-p2 cells 16/43）。**task-29 修复**：新增
+  `kRestShortVerifyMinCoverage=.90`（只作用于 16/32 short verify；q/e 仍 .85；`rest_template.cpp` +4/−2）；
+  derivation 为 C3 hanabi 假 16th winning coverage .851–.884 vs 5 单元真 16/32 最低 .922
+  （staff_gallery 32nd .922、plan_b .937、seiza .978、moujiki .987、eternal .980），非 measured。
+- 修复后 fixed exe `91A79BE0…`：**C3 core fixed 66/66 runs、crashes 0、gate_failures 1**
+  （仅 old_man rot0 既有 slide fail；pre-fix 为 3 fail；exe_stable=True，V_rotate 18/18、V_noise 12/12
+  pass）；hanabi rot-m2/rot-p2 均 pass，rest_f1 1.0 / rest_cell_exact 1.0 / rest_fab 0 /
+  rest_tab_clear 0（与 B0 同值）；old_man rot0 仍为既有 slide fail。证据
+  `build/tmp/b1_c3_core_fixed/{compare_fixed.md,summary_core.json,multiscale_grid.results.json}`；
+  C3 full 尚未完成；C3 仅作 dev 回归，不构成泛化证明。
 
 ## 8. 2026-12-21 bass谱.zip 归档（新 P 语料）
 
