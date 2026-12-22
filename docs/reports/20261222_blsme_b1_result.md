@@ -79,6 +79,13 @@
 - rest 阶段 `measure_rests_sum` ms（B0→最终 fixed exe）：kletka 1877.7→**864.8**；night 5736.6→**2087.1**；old_man 1077.3→**499.2**；staff_gallery 5025.3→**1974.9**；hanabi 855.7→**421.0**；`measure` ms：staff_gallery 1006.2→**640.4**、night 1156.9→**687.1**。
 - `run_assessment` 墙钟（含 write/dump/review，B0→最终 fixed exe，C3 core fixed 结束后的安静复跑）：kletka 5.72→**5.37 s**；night 13.00→**11.67 s**；old_man 4.32→**4.36 s**；staff_gallery 5.54→**4.94 s**；hanabi 3.96→**3.82 s**（机器负载有 ±1–2 s 抖动）。
 
+### Hard-negative 现有证据（acceptance-level；不是完整候选级分数集）
+
+- 5 truth 的 accepted heads / hollow 与 B0 **逐项相同**（kletka 480/1、night 352/5、staff_gallery 648/24、old_man 345/4、hanabi 303/19），extra 0、hollow 49/49；没有新增接受级 FP/FN。
+- `staff_gallery` 的 5 个已知高 coverage 负例（`hollow_analysis.md`）在 B1 下仍未被接受：B1 的 accepted head 集合与 B0 相同（648/648 truth、extra 0），若其中任一被收为头会破坏该集合；hollow 仅接受 24/24 truth。**注意：这只能证明 accepted-level 未新增 FP，不能证明候选分数分布/被拒原因逐项不变。**
+- `tenshi` stress 仍 fail，与 B0 同为非门（结构/extra 等既有问题）；没有因 B1 新增通过或额外失败。
+- 尚未建立：全候选池 hard-negative 分数分布、逐候选 B0/B1 对账、以及非 truth 页面的未标注 hard-negative 集；论文只能按上述 acceptance-level 证据表述。
+
 ## 4. 已知风险/未完成（必须写进论文限制）
 
 1. B1 共 **16 条 new/changed 阈值/常量**（3 新 head proposal `kProposal*` + 9 新 rest 模板门（含 task-29 `kRestShortVerifyMinCoverage=.90`）+ 4 head 改值）均为 **derivation**，不是 measured；短 verify coverage `.90` 来自 C3 hanabi 假 16th 与 5 单元真 16/32 的 dev 分离观测（同一 C3 dev 回归用于定阈值，有 dev 过拟合风险），其余 head/rest 数值仅源码注释 dev 观测；`kSolidNccMin=.72`、`kHollowNccMin=.55` 仍是 legacy，源码注释注明待 dev/C3 measured 重标。不能声称已完成 acquisition 校准。
