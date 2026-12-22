@@ -70,7 +70,7 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数**：C++ **250 cases / 14,123 assertions**（measure 85/11,879），pytest **82 passed**，health **7/7**；C4 registry **449 条**（详见 §6.1）。2026-12-19 TEST-DELETE 与历史数字见 git。
+- **当前计数**：C++ **250 cases / 14,123 assertions**（measure 85/11,879），pytest **82 passed**，health **7/7**；C4 registry **451 条**（详见 §6.1）。2026-12-19 TEST-DELETE 与历史数字见 git。
 - 当前 `check_units.py --strict`：ready=18 / dev-only=7；`make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 82 passed（task-32 P0 后；`gates.log`）。P0 只改 5 个 P 的 expected 与 Python 测试/loader，未改 C++/阈值/registry。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
@@ -177,24 +177,24 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 6. 当前状态摘要（C4 / C3 / B1 / P0）
 
-### 6.1 C4（registry 449，2026-12-22 最终）
+### 6.1 C4（registry 451，2026-12-22 最终）
 
-- registry **449 条**（skeleton 114 + measure 136 + constexpr 199）；证据分层 measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416。admission 预算（`--freeze` 后）：uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379 / px_rules 0 / px_exemptions 18 / px_manifest_legacy 58 / rules_total 449。
-- 当前 B1 共 **16 条 new/changed**（3 个 head proposal `kProposal*` + 9 个 rest 门 incl. `kRestShortVerifyMinCoverage=.90` + 4 个 head 改值），全为 derivation、**非 measured**；`kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。C4 `--strict-evidence` PASS、`check_px_thresholds --strict` PASS（73/73、legacy 58/58）。
+- registry **451 条**（skeleton 114 + measure 136 + constexpr 201）；证据分层 measured 2 / derived 69 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 418。admission 预算（`--freeze` 后）：uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379 / px_rules 0 / px_exemptions 18 / px_manifest_legacy 58 / rules_total 451。
+- 当前 B1 共 **18 条 new/changed**（3 个 head proposal `kProposal*` + 11 个 rest 门 incl. `kRestShortVerifyMinCoverage=.90` 与 eighth 专属 `kRestEighthVerifyMinPrecisionRatio=.775`/`kRestEighthVerifyMinScore=.873` + 4 个 head 改值），全为 derivation、**非 measured**；`kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。C4 `--strict-evidence` PASS、`check_px_thresholds --strict` PASS（73/73、legacy 58/58）。
 - 规则：新/改 default/unit 须 measured 分布（`{p25,median,n_pos,n_neg}`；改值须 `applies_to_default`）或显式 derivation（unit∈deg/deg²/ratio/score/count）+ owner + selection_method；comment_only/uncalibrated 不得作新默认门；calibrated 不得回退；预算/px 只减不增；`derivation` 只校验存在/单位/owner/selection，不验证语义。
 - 命令：`.\.venv\Scripts\python.exe tools\calibration_registry.py --build`（不得手改生成物）→ `tools/check_calibration_registry.py --strict-evidence` → `tools/calibration_evidence.py --freeze` → 再 strict → `tools/check_px_thresholds.py --strict`。详见 [calibration_registry.md](../spec/calibration_registry.md)、[threshold_policy.md](threshold_policy.md)。
 
 ### 6.2 C3（dev 回归）
 
 - 旧最终 exe `6e0b32b5…`（2026-12-17）C3 109/109、多尺度 full 156/156 中仅余 2 个低 DPI 格（历史基线；本次未重跑/不等待）。
-- B1 当前：C3 core fixed **66/66 runs、crashes 0、gate_failures 1、exe_stable=True**；唯一 fail `old_man_and_sea/rot-0_scale-0.70` 的 `tab_slide_notes`，经 B0 6357acc 同输入复跑确认是 6357acc 前既有（非 B1；旧归档 exe 6e0b32b5 过时）。B1 初版 3 fail 中的 hanabi rot±2_scale-0.70 rest 回归已由 task-29 `kRestShortVerifyMinCoverage=.90` 修复（fixed 复跑 pass，rest 1.0，与 B0 同值）。
-- **C3 full 156 结果待 lead 更新**；C3 仅 dev 回归、不宣称泛化。证据：`build/tmp/b0_c3/README.md`、`build/tmp/b1_c3_core_fixed/compare_fixed.md`、`build/tmp/b1_c3_full_fixed/`（进行/待整理）。
+- B1 当前：C3 core **65/66 pass**（66 runs、crashes 0、gate_failures 1、exe_stable=True；仅 `old_man_and_sea/rot-0_scale-0.70` 的 `tab_slide_notes`，经 B0 6357acc 同输入确认是 6357acc 前既有、非 B1）；C3 full **pre-eighth-fix 152/156**（4 fail = hanabi dpi-150_scale-0.70 & dpi-200_scale-0.70 两个旧低 DPI + old_man 既有 + hanabi `dpi-150_scale-1.40` B1 回归；B0 同输入 .9524/.90 pass、B1 .8421/.70 fail）。
+- task-36 eighth verify 修复后：目标条件恢复 **.9524/.90**（与 B0 同值）；hanabi **full 36 条件 34 pass / 2 fail**（仅两个 B0 既有低 DPI 0.70）；core 65/66；**eighth 修复后 full 未重跑（P_jpeg/P_contrast 48 runs 未验证）**。C3 仅 dev 回归、不宣称泛化。证据：`build/tmp/b0_dpi/report_b0_dpi.md`、`build/tmp/rest_design/dpi_fix/README.md`、`build/tmp/b1_c3_full_fixed/compare_full.md`、`build/tmp/b0_c3/README.md`。
 
-### 6.3 B1（2026-12-22，已提交 fc8f084/897e69e；后续修复未提交）
+### 6.3 B1（2026-12-22，已提交 fc8f084/897e69e；eighth 修复未提交）
 
-- 摘要：head BLSME 6 原型（3 proposal + 6 verifier，资产 `kHeadClassFrames`，`solid_enough` 空/低墨拒绝）；rest BLSME 11 原型（4 proposal + 7 verifier-only，9 门，16/32 整字形、无 hook 派生）；删除旧合成椭圆/环、`compact_templates`、旧 rest 9 门与 `extra_hook_gate`。
-- 代码/数据：生产逻辑 **−131**（head −24、rest −107）；head inc 56 行/14,163 B，rest inc 91 行/2,552 B → 50 行/14,195 B；tests +63。验证：8 C++ tests **250 cases/14,123 assertions**、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed（P0 后）；C3 core fixed 见 §6.2。
-- 已知风险：16 条全为 derivation 非 measured（short coverage .90 来自同一 C3 dev 回归的分离观测，有过拟合风险）；16/32 已知错分/truth/对齐问题仍在（plan_b 无 B0 dump，无合法检测修复）；P 单元未在 .90 修复后重跑（P0 后数值见 §6.4/§7）；未改 archive/truth/原图。完整数据和 C3 归因见 [B1 结果](../reports/20261222_blsme_b1_result.md)、[README_t30.md](../../build/tmp/b1_final_verify/README_t30.md)。
+- 摘要：head BLSME 6 原型（3 proposal + 6 verifier，资产 `kHeadClassFrames`，`solid_enough` 空/低墨拒绝）；rest BLSME 11 原型（4 proposal + 7 verifier-only，**11 门**：quarter `.85/.78/.88`、eighth `.85/.775/.873`、16/32 short `.90/.66/.80`；整字形、无 hook 派生）；删除旧合成椭圆/环、`compact_templates`、旧 rest 9 门与 `extra_hook_gate`。
+- 代码/数据：生产逻辑 **−122**（head −24、rest **−98**；task-29 时 −107，eighth 修复 +9）；数据 inc 未变（head 56 行/14,163 B；rest 50 行/14,195 B，当前树）；tests +63。验证：8 C++ tests **250 cases/14,123 assertions**、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed；C4 451；C3 见 §6.2。
+- 已知风险：18 条全为 derivation 非 measured（short .90 与小样本 eighth .775/.873 均来自 C3 dev 回归分离观测，有过拟合/区间窄风险）；plan_b **rest_f1 .5239→.5249、exact .2985→.306**（+1 TP 8th / +2 FP 8th；fab 70→72；仍 fail）；seiza/eternal/moujiki 不变；P_jpeg/P_contrast 48 runs 未重跑、da_shi 其余条件未对 B0 全核；16/32 truth/对齐问题仍在（plan_b 无 B0 dump，无合法检测修复）；未改 archive/truth/原图。详见 [B1 结果](../reports/20261222_blsme_b1_result.md)、[dpi_fix README](../../build/tmp/rest_design/dpi_fix/README.md)。
 
 ### 6.4 P0 评估修正（task-32，2026-12-22）
 
@@ -223,7 +223,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 | go_go_maniac（synth） | GP only 10p | 254/1230 | fail：note/slide/fab/coverage/crop/rest |
 | aitsura_zenin_dousoukai（synth） | GP only 7p | 136/874 | fail：synthetic barline/印号/对齐崩；rest .1905 |
 | yuushinron（synth） | GP only 5p | 146/651 | fail：synthetic barline/multirest/印号 |
-| plan_b（synth guitar） | GP only 16p | 232/2226 | fail：6 弦 clef/印号/dead/grace/whole；rest .5239 |
+| plan_b（synth guitar） | GP only 16p | 232/2226 | fail：6 弦 clef/印号/dead/grace/whole；rest .5249（eighth fix 后） |
 
 - 3 个 PDF-only dev-only（fire_bird、ishizue_no_kakan、sore_de_boku_wa_ongaku_o_yameta，truth=null）smoke 3/3 pass；`_unpaired_gp/`：moujiki_natsu_alt（指法变体，仅比对）、kimi_wa_bara（GPIF 加密，无 truth/图，不伪造）。
 - 基线结论：旧 B0（`build/tmp/bass_import/eval_report.md`）11 个新 ready 全 FAIL；P0 新 expected 后 **1 pass（moujiki_natsu）/10 fail**；旧 P 5 truth 仍 pass；`slur_tie_slide_stress` 仍既有一项 purify fail；dev-only 3/3 pass。旧报告：`eval_report.md`、`eval/final_table.md`、`eval/diag.json`；P0 新复评：`build/tmp/rest_truth_fix/comparison.md`。

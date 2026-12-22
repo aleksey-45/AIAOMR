@@ -323,13 +323,14 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    模板只用 1px 容差形状门（coverage/precision/score）产出四/八/十六/三十二分休止；B6-2 已净删
    raw 门失败后的 WZNCC 补收规则（历史名称 `rest.rescue.template_wzncc`；canonical 52,154 次
    尝试 0 passed、最高 WZNCC 0.714<0.82；all-archived 179,290 次尝试 0 passed），raw 不过即拒收、
-   不再补收。B1 新 9 个门：proposal `kRestProposalMinCoverage=.80`/`PrecisionRatio=.62`/`Score=.78`
-   （只负责召回的松门）；verify `kRestVerifyMinCoverage=.85`/`PrecisionRatio=.78`/`Score=.88`
-   （沿用旧严格模板门）；16/32 verify `kRestShortVerifyMinCoverage=.90`（C3 hanabi 低 scale 假
-   16th 的 winning coverage .851–.884 vs 5 单元真 16/32 最低 .922，单列门）、
-   `kRestShortVerifyMinPrecisionRatio=.66`/`Score=.80`（沿用旧 extra-hook 门）。短 verify
-   coverage .90 为 dev 观测分离，其余门待 BLSME dev 标定；C4 全记 derivation、**非 measured**
-   （见 §4.4）。
+   不再补收。B1 新 11 个门：proposal `kRestProposalMinCoverage=.80`/`PrecisionRatio=.62`/`Score=.78`
+   （只负责召回的松门）；quarter verify `kRestVerifyMinCoverage=.85`/`PrecisionRatio=.78`/`Score=.88`
+   （沿用旧严格模板门）；eighth verify coverage 共用 `.85`、precision `kRestEighthVerifyMinPrecisionRatio=.775`/
+   score `kRestEighthVerifyMinScore=.873`（C3 `V_dpi_x_scale/hanabi/dpi-150_scale-1.40` 真 8th
+   .8756–.878/.779–.783，低于共享 .88/.78；假 8th .8709；只 eighth 专用，非逐 cell）；16/32 verify
+   `kRestShortVerifyMinCoverage=.90`（C3 hanabi 低 scale 假 16th .851–.884 vs 5 单元真 16/32 最低
+   .922）、`kRestShortVerifyMinPrecisionRatio=.66`/`Score=.80`（沿用旧 extra-hook 门）。短/eighth
+   verify 为 dev 观测分离，其余门待 BLSME dev 标定；C4 全记 derivation、**非 measured**（见 §4.4）。
    谱线外符头（加线/延伸音）：网格按五线边缘间距外推，但外推位与实际印刷位仍有 2–6px 误差，
    旧 `notehead_off_staff` 容差 0.20–0.22deg 会把合法高音/低音判出界。现对“离谱外线
    ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤4.0deg”的候选把容差放宽到
@@ -617,11 +618,16 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
 - **quarter/eighth/16th/32nd（BLSME 模板，2026-12-22 B1）**：`rest_template.cpp` 每类先扫 1 个
   proposal（`rest_template_data.inc` 中该 kind 的首原型；quarter 2、eighth/16th/32nd 各 3 个原型），
   候选再对同类全部原型重采样到同一框评分取最高；`rest_template_match.cpp` 仅保留 shared 1px
-  容差形状内核。9 个门：
+  容差形状内核。11 个门：
   - proposal（只负责召回，松于 verify）：`kRestProposalMinCoverage=0.80`、
     `kRestProposalMinPrecisionRatio=0.62`、`kRestProposalMinScore=0.78`；
-  - verify（quarter/eighth 沿用旧严格模板门）：`kRestVerifyMinCoverage=0.85`、
+  - quarter verify（沿用旧严格模板门）：`kRestVerifyMinCoverage=0.85`、
     `kRestVerifyMinPrecisionRatio=0.78`、`kRestVerifyMinScore=0.88`；
+  - eighth verify：coverage 共用 `kRestVerifyMinCoverage=0.85`，precision/score 用专属
+    `kRestEighthVerifyMinPrecisionRatio=0.775`、`kRestEighthVerifyMinScore=0.873`。C3
+    `V_dpi_x_scale/hanabi/dpi-150_scale-1.40`（deg20）真 8th score .8756–.878/precision .779–.783，
+    低于共享 .88/.78 而漏 c28/c42；同网格假 8th score .8709。`V_dpi` 修复后 rest_f1 .8421/.70→.9524/.90
+    （与 B0 同值）；只 eighth 专用、不改 quarter/short 门，无逐 cell/unit 特判；
   - 16/32 verify：coverage 单列 `kRestShortVerifyMinCoverage=0.90`（B1 初版曾用公共 .85，
     C3 hanabi rot±2_scale-0.70 的 16th 假命中 coverage .851–.884 过门、而 5 单元真 16/32 最低
     .922；task-29 恢复 1.0），precision/score 沿用旧 extra-hook 门
@@ -632,13 +638,14 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
 - **64th**：当前无检测器，不产出。
 - **`RestThresholds::global`（9 项）**：结构候选的带/碎片合并/全局尺寸/TAB 重叠/附点窗口；
   不参与模板 scorer。原 `types`、`RestTypeSpec` 与 `[measure.rests.types.*]` 已删除。
-- 证据：rest 侧 C4 derived = `rest_decision` 9 项 + `rest_template` 9 项 = **18 条**（owner=
-  `measure.staff.rest`，逐项 derivation；selection_method：verify 为 `legacy_verify_gate_preserved`、
+- 证据：rest 侧 C4 derived = `rest_decision` 9 项 + `rest_template` 11 项 = **20 条**（owner=
+  `measure.staff.rest`，逐项 derivation；selection_method：quarter verify 为 `legacy_verify_gate_preserved`、
   16/32 precision/score 为 `legacy_short_verify_gate_preserved`、短 verify coverage 为
-  `measured_separation_short_coverage`、proposal 为 `b1_proposal_margin_from_verify`）。
-  短 verify coverage .90 来自 C3 hanabi 假 16th (.851–.884) 与 5 单元真 16/32 最低 .922 的 dev
-  分离观测；其余 verify/short 沿用旧门值、proposal 为初筛松门；**均非 measured**，不编造
-  p25/median 分布。B1 5 truth rest counts 通过只作 dev 验证，不等于 C4 measured 或泛化证明。
+  `measured_separation_short_coverage`、eighth precision/score 为 `measured_separation_eighth_low_dpi`、
+  proposal 为 `b1_proposal_margin_from_verify`）。短 coverage .90 与 eighth .775/.873 来自 C3
+  低 scale/低 DPI 的 dev 分离观测；其余 verify/short 沿用旧门值、proposal 为初筛松门；**均非
+  measured**，不编造 p25/median 分布。B1 5 truth rest counts 通过只作 dev 验证，不等于 C4
+  measured 或泛化证明。
 
 ### 4.5 二值化原语与复用（2026-12-20）
 
@@ -920,11 +927,11 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
 也不做“只接一半”的 half-config。C4 registry 已登记其中 136 个可解析字段；`RestThresholds`
-只有 9 个全局字段，无按类型槽位；whole/half 小矩形门 9 项 + BLSME rest 模板门 9 项 = 18 条
+只有 9 个全局字段，无按类型槽位；whole/half 小矩形门 9 项 + BLSME rest 模板门 11 项 = 20 条
 C4 derived constexpr（B1 head 另有 4 个改值阈值 + 3 个 proposal floor 共 7 条 derivation；
-`kSolidNccMin`/`kHollowNccMin` 仍为 legacy）。B1 后 registry 共 **449** 条（skeleton 114 +
-measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B0 的 new/changed=16
-（3 新 proposal + 9 rest 新门 + 4 head 改值），全部 derivation、非 measured。
+`kSolidNccMin`/`kHollowNccMin` 仍为 legacy）。B1 后 registry 共 **451** 条（skeleton 114 +
+measure 136 + constexpr 201）；measured 2 / derived 69 / legacy 380；相对 B0 的 new/changed=18
+（3 新 proposal + 11 rest 新门 + 4 head 改值），全部 derivation、非 measured。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|

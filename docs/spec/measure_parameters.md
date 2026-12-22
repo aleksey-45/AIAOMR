@@ -234,6 +234,9 @@
 | `kProposalSolidNccMin` | double | 0.53 | score | — | src/measure/staff/head/internal.hpp:38 | 实心 proposal 初筛 NCC 下限；= 内部墨扩展入口 kSolidCheckNccMin .58 − .05，留跨 verifier 余量（只负责召回）。 |
 | `kProposalHalfNccMin` | double | 0.5 | score | — | src/measure/staff/head/internal.hpp:39 | 二分 proposal 初筛 NCC 下限；= 家族门 kHollowNccMin .55 − .05，留跨 verifier 余量。 |
 | `kProposalWholeNccMin` | double | 0.35 | score | — | src/measure/staff/head/internal.hpp:40 | 全音符 proposal 初筛 NCC 下限；= 几何入口 kHollowGeometryCheckNccMin .40 − .05，留跨 verifier 余量。 |
+| `kProposalSolidNccMin` | double | 0.53 | score | — | src/measure/staff/head/internal.hpp:38 | 实心 proposal 初筛 NCC 下限；= 内部墨扩展入口 kSolidCheckNccMin .58 − .05，留跨 verifier 余量（只负责召回）。 |
+| `kProposalHalfNccMin` | double | 0.5 | score | — | src/measure/staff/head/internal.hpp:39 | 二分 proposal 初筛 NCC 下限；= 家族门 kHollowNccMin .55 − .05，留跨 verifier 余量。 |
+| `kProposalWholeNccMin` | double | 0.35 | score | — | src/measure/staff/head/internal.hpp:40 | 全音符 proposal 初筛 NCC 下限；= 几何入口 kHollowGeometryCheckNccMin .40 − .05，留跨 verifier 余量。 |
 | `kHollowCoverageCheckMin` | double | 0.68 | ratio | — | src/measure/staff/head/internal.hpp:43 | hollow_coverage_narrow 窄带检查下限；硬门 .70 下的 [.68,.70) 窄带并要求主洞形状干净（BLSME frame 调整，旧 .78 删除）。 |
 | `kHollowShapeAspectMax` | double | 2.2 | ratio | — | src/measure/staff/head/internal.hpp:44 | hollow_coverage_narrow 窄带检查的主洞形状长宽比上限（2.2；梁隙/旗湾形状不满足）。 |
 | `kHollowShapeCircularityMin` | double | 0.65 | ratio | — | src/measure/staff/head/internal.hpp:45 | hollow_coverage_narrow 窄带检查的主洞圆度下限（0.65）；要求主洞是干净的椭圆环。 |
@@ -274,15 +277,17 @@
 | `kRectMaxAspectRatio` | double | 8.0 | ratio | — | src/measure/staff/rest/rest_decision.hpp:59 | Rect最大长宽比比例；whole/half 共用的小矩形结构门：线位 anchor 决定类型（hang/top_line=1 → whole， sit/bottom_line=2 → half）。 |
 | `kRectMinAreaDeg2` | double | 0.1 | deg^2 | — | src/measure/staff/rest/rest_decision.hpp:60 | Rect最小面积Deg2；whole/half 共用的小矩形结构门：线位 anchor 决定类型（hang/top_line=1 → whole， sit/bottom_line=2 → half）。 |
 | `kRectMaxAreaDeg2` | double | 0.95 | deg^2 | — | src/measure/staff/rest/rest_decision.hpp:61 | Rect最大面积Deg2；whole/half 共用的小矩形结构门：线位 anchor 决定类型（hang/top_line=1 → whole， sit/bottom_line=2 → half）。 |
-| `kRestProposalMinCoverage` | double | 0.8 | ratio | — | src/measure/staff/rest/rest_template.cpp:71 | 休止初筛最小覆盖率；proposal 单模板召回门（比 verify 松）；BLSME 数值待 dev 标定，非 measured。 |
-| `kRestProposalMinPrecisionRatio` | double | 0.62 | ratio | — | src/measure/staff/rest/rest_template.cpp:72 | 休止初筛最小精度比例；proposal 召回门（比 verify .78 松）；BLSME 数值待 dev 标定。 |
-| `kRestProposalMinScore` | double | 0.78 | score | — | src/measure/staff/rest/rest_template.cpp:73 | 休止初筛最小分数；proposal 召回门（比 verify .88 松）；BLSME 数值待 dev 标定。 |
-| `kRestVerifyMinCoverage` | double | 0.85 | ratio | — | src/measure/staff/rest/rest_template.cpp:74 | 休止复核最小覆盖率；BLSME 多原型 verify 沿用旧严格模板门 .85（quarter/eighth）；16/32 short verify coverage 单列 `kRestShortVerifyMinCoverage=.90`。 |
-| `kRestVerifyMinPrecisionRatio` | double | 0.78 | ratio | — | src/measure/staff/rest/rest_template.cpp:75 | 休止复核最小精度比例；沿用旧严格模板门 .78。 |
-| `kRestVerifyMinScore` | double | 0.88 | score | — | src/measure/staff/rest/rest_template.cpp:76 | 休止复核最小分数；沿用旧严格模板门 .88。 |
-| `kRestShortVerifyMinCoverage` | double | 0.9 | ratio | — | src/measure/staff/rest/rest_template.cpp:77 | 16/32 整字形复核最小覆盖率；单列 .90（quarter/eighth 仍 .85）。C3 hanabi rot±2 scale0.70 假 16th winning coverage .851–.884、5 单元真 16/32 最低 .922（staff_gallery 32nd .922、plan_b .937、seiza_ni_naretara .978、moujiki_natsu .987、eternal_flame .980）；dev 观测非 measured。 |
-| `kRestShortVerifyMinPrecisionRatio` | double | 0.66 | ratio | — | src/measure/staff/rest/rest_template.cpp:78 | 16/32 整字形复核最小精度比例；沿用旧 extra-hook 门 .66（coverage 单列 `kRestShortVerifyMinCoverage=.90`）。 |
-| `kRestShortVerifyMinScore` | double | 0.8 | score | — | src/measure/staff/rest/rest_template.cpp:79 | 16/32 整字形复核最小分数；沿用旧 extra-hook 门 .80。 |
+| `kRestProposalMinCoverage` | double | 0.8 | ratio | — | src/measure/staff/rest/rest_template.cpp:74 | 休止初筛最小覆盖率；proposal 单模板召回门（比 verify 松）；BLSME 数值待 dev 标定，非 measured。 |
+| `kRestProposalMinPrecisionRatio` | double | 0.62 | ratio | — | src/measure/staff/rest/rest_template.cpp:75 | 休止初筛最小精度比例；proposal 召回门（比 verify .78 松）；BLSME 数值待 dev 标定。 |
+| `kRestProposalMinScore` | double | 0.78 | score | — | src/measure/staff/rest/rest_template.cpp:76 | 休止初筛最小分数；proposal 召回门（比 verify .88 松）；BLSME 数值待 dev 标定。 |
+| `kRestVerifyMinCoverage` | double | 0.85 | ratio | — | src/measure/staff/rest/rest_template.cpp:77 | 休止复核最小覆盖率；BLSME 多原型 verify 沿用旧严格模板门 .85（quarter/eighth 共用）；eighth 专属 precision/score `.775/.873`；16/32 short verify coverage 单列 `kRestShortVerifyMinCoverage=.90`。 |
+| `kRestVerifyMinPrecisionRatio` | double | 0.78 | ratio | — | src/measure/staff/rest/rest_template.cpp:78 | 休止复核最小精度比例；沿用旧严格模板门 .78（quarter）；eighth 用专属 `kRestEighthVerifyMinPrecisionRatio=.775`，16/32 short 用 .66。 |
+| `kRestVerifyMinScore` | double | 0.88 | score | — | src/measure/staff/rest/rest_template.cpp:79 | 休止复核最小分数；沿用旧严格模板门 .88（quarter）；eighth 用专属 `kRestEighthVerifyMinScore=.873`，16/32 short 用 .80。 |
+| `kRestEighthVerifyMinPrecisionRatio` | double | 0.775 | ratio | — | src/measure/staff/rest/rest_template.cpp:80 | eighth 专属复核最小精度比例（coverage 共用 .85）；C3 `V_dpi_x_scale/hanabi/dpi-150_scale-1.40` 真 8th precision .779–.783/score .8756–.878 低于共享 .78/.88；假 8th precision .771。取 .775（低于真下界 .779、高于假 .771）；dev 观测非 measured。 |
+| `kRestEighthVerifyMinScore` | double | 0.873 | score | — | src/measure/staff/rest/rest_template.cpp:81 | eighth 专属复核最小分数（coverage 共用 .85）；C3 `V_dpi_x_scale/hanabi/dpi-150_scale-1.40` 真 8th .8756–.878 vs 同网格假 8th .8709；取 .873 位于两者间（距真下界 .0026、距假 .0021）；dev 观测非 measured。 |
+| `kRestShortVerifyMinCoverage` | double | 0.9 | ratio | — | src/measure/staff/rest/rest_template.cpp:82 | 16/32 整字形复核最小覆盖率；单列 .90（quarter/eighth 仍 .85）。C3 hanabi rot±2 scale0.70 假 16th winning coverage .851–.884、5 单元真 16/32 最低 .922（staff_gallery 32nd .922、plan_b .937、seiza_ni_naretara .978、moujiki_natsu .987、eternal_flame .980）；dev 观测非 measured。 |
+| `kRestShortVerifyMinPrecisionRatio` | double | 0.66 | ratio | — | src/measure/staff/rest/rest_template.cpp:83 | 16/32 整字形复核最小精度比例；沿用旧 extra-hook 门 .66（coverage 单列 `kRestShortVerifyMinCoverage=.90`）。 |
+| `kRestShortVerifyMinScore` | double | 0.8 | score | — | src/measure/staff/rest/rest_template.cpp:84 | 16/32 整字形复核最小分数；沿用旧 extra-hook 门 .80。 |
 | `kResponseMargin` | double | 0.0001 | score | — | src/measure/staff/rest/rest_template_match.cpp:219 | Response余量；响应图是 SIMD 近似（整数和只差浮点累加误差），只用来筛掉不可能过的 x； 真正决定 hit 的位置仍用精确 score_at 复算，保证与旧实现逐位一致。 |
 
 ## 18. 横梁（constexpr）

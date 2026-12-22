@@ -1909,9 +1909,10 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         ),
     },
     # B1 rest BLSME（2026-12-22）：旧 accepts()/accepts_hook()/accepts_low_hook() 9 条规则删除；
-    # 新 11 原型（4 proposal + 7 verifier，16/32 走整字形模板、无 hook 派生）用 9 条显式门：
-    # verify 沿用旧严格/16-32 门值（16/32 coverage 单列 .90，C3 hanabi 低 scale 修复），
-    # proposal 放宽作初筛。没有 p25/median/n_pos/n_neg 分布，故全部为 derivation、不标 measured。
+    # 新 11 原型（4 proposal + 7 verifier，16/32 走整字形模板、无 hook 派生）用 11 条显式门：
+    # quarter 沿用旧严格门 .85/.78/.88；eighth 用专属 precision/score .775/.873（coverage .85），
+    # 16/32 short 用 .90/.66/.80（C3 hanabi 低 scale 修复）；proposal 放宽作初筛。
+    # 没有 p25/median/n_pos/n_neg 分布，故全部为 derivation、不标 measured。
     "cal.ce.measure.staff.rest.rest_template.kRestProposalMinCoverage": {
         "owner": "measure.staff.rest",
         "selection_method": "b1_proposal_margin_from_verify",
@@ -1943,8 +1944,9 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "selection_method": "legacy_verify_gate_preserved",
         "derivation": (
             "BLSME multi-prototype verifier gate preserves the legacy strict template "
-            "coverage >=0.85 (old kRestGlyphMinCoverage) for quarter/eighth; 16th/32nd short "
-            "verify uses the separate kRestShortVerifyMinCoverage .90. Not a new measured fit"
+            "coverage >=0.85 (old kRestGlyphMinCoverage) for quarter/eighth; eighth uses the "
+            "separate kRestEighthVerify* precision/score gates and 16th/32nd short verify "
+            "uses kRestShortVerifyMinCoverage .90. Not a new measured fit"
         ),
     },
     "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinPrecisionRatio": {
@@ -1952,7 +1954,9 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "selection_method": "legacy_verify_gate_preserved",
         "derivation": (
             "BLSME verifier gate preserves the legacy strict template precision >=0.78 "
-            "(old kRestGlyphMinPrecisionRatio); not a new measured fit"
+            "(old kRestGlyphMinPrecisionRatio) for quarter; eighth uses the separate "
+            "kRestEighthVerifyMinPrecisionRatio .775, 16th/32nd short uses .66. Not a new "
+            "measured fit"
         ),
     },
     "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinScore": {
@@ -1960,7 +1964,31 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "selection_method": "legacy_verify_gate_preserved",
         "derivation": (
             "BLSME verifier gate preserves the legacy strict template score >=0.88 "
-            "(old kRestGlyphMinScore); not a new measured fit"
+            "(old kRestGlyphMinScore) for quarter; eighth uses the separate "
+            "kRestEighthVerifyMinScore .873, 16th/32nd short uses .80. Not a new measured fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestEighthVerifyMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "measured_separation_eighth_low_dpi",
+        "derivation": (
+            "eighth-only verify precision, separate from quarter .78. C3 "
+            "V_dpi_x_scale/hanabi/dpi-150_scale-1.40 (deg20) true 8th precision .779-.783 "
+            "and score .8756-.878, below shared .78/.88; B1 missed c28/c42 8th (rest_f1 "
+            ".8421/exact .70 vs B0 .9524/.90). .775 sits below true lower bound .779 and "
+            "above same-grid false 8th .771; coverage shared .85; plan_b sees +1 TP/+2 FP "
+            "8th. Dev observation, not a C4 measured distribution"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestEighthVerifyMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "measured_separation_eighth_low_dpi",
+        "derivation": (
+            "eighth-only verify score, separate from quarter .88. C3 V_dpi_x_scale/hanabi/"
+            "dpi-150_scale-1.40 true 8th score .8756-.878 (precision .779-.783); same-grid "
+            "false 8th score .8709 at dpi-150_scale-0.70; .873 sits between them (margin "
+            ".0026 below true, .0021 above false). Other 5 units true 8th min .88. Coverage "
+            "shared .85. Dev observation, not a C4 measured distribution"
         ),
     },
     "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinCoverage": {
