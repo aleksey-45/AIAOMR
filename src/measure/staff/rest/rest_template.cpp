@@ -66,19 +66,18 @@ const RestGlyphTemplate& eighth_rest_glyph() {
 namespace {
 
 // 形状门（coverage / precision / score，均 0..1）：proposal 只负责召回，必须比 verify 松。
+// 长休止（quarter/eighth）共用 verify 门 .85/.775/.873：BLSME eighth 原型在低 DPI×1.40
+// （deg20）真 8th 上 score 0.8756–0.878 / precision 0.779–0.783（旧 GP8 模板 0.885–0.891，
+// 旧门 .78/.88）；统一门低于真 8th 观测下界，且拒绝同低 DPI 条件假 8th（score 0.8709）。
+// quarter 真命中分数 ≥.905，门放宽后未见 quarter 新 FP。
 // 16/32 整字形跨 2–4 条谱线，precision/score 档低于 quarter/eighth；但 16/32 的 coverage
 // 单列 ≥0.90：低 scale/旋转下被截断的 16th 假命中 0.851–0.884，5 单元真 16/32 最低 0.922。
-// BLSME 的 eighth 原型在低 DPI×1.40（deg20）的真 8th 上 score 0.8756–0.878 / precision
-// 0.779–0.783（旧 GP8 模板 0.885–0.891）；eighth 单独复核门取 0.873/0.775：低于真 8th 观测
-// 下界，且拒绝同低 DPI 条件新增的假 8th（score 0.8709）；真 8th 其余 score ≥0.88。
 constexpr double kRestProposalMinCoverage = 0.80;
 constexpr double kRestProposalMinPrecisionRatio = 0.62;
 constexpr double kRestProposalMinScore = 0.78;
 constexpr double kRestVerifyMinCoverage = 0.85;
-constexpr double kRestVerifyMinPrecisionRatio = 0.78;
-constexpr double kRestVerifyMinScore = 0.88;
-constexpr double kRestEighthVerifyMinPrecisionRatio = 0.775;
-constexpr double kRestEighthVerifyMinScore = 0.873;
+constexpr double kRestVerifyMinPrecisionRatio = 0.775;
+constexpr double kRestVerifyMinScore = 0.873;
 constexpr double kRestShortVerifyMinCoverage = 0.90;
 constexpr double kRestShortVerifyMinPrecisionRatio = 0.66;
 constexpr double kRestShortVerifyMinScore = 0.80;
@@ -86,8 +85,6 @@ constexpr templ::ShapeGate kRestProposalGate{kRestProposalMinCoverage,
                                              kRestProposalMinPrecisionRatio, kRestProposalMinScore};
 constexpr templ::ShapeGate kRestVerifyGate{kRestVerifyMinCoverage, kRestVerifyMinPrecisionRatio,
                                            kRestVerifyMinScore};
-constexpr templ::ShapeGate kRestEighthVerifyGate{
-    kRestVerifyMinCoverage, kRestEighthVerifyMinPrecisionRatio, kRestEighthVerifyMinScore};
 constexpr templ::ShapeGate kRestShortVerifyGate{
     kRestShortVerifyMinCoverage, kRestShortVerifyMinPrecisionRatio, kRestShortVerifyMinScore};
 
@@ -108,9 +105,7 @@ std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector
         std::max(3, static_cast<int>(std::lround(proposal.width * scale))),
         std::max(3, static_cast<int>(std::lround(proposal.height * scale))));
     const bool short_rest = kind == RestKind::kSixteenth || kind == RestKind::kThirtySecond;
-    const templ::ShapeGate& verify = short_rest                  ? kRestShortVerifyGate
-                                     : kind == RestKind::kEighth ? kRestEighthVerifyGate
-                                                                 : kRestVerifyGate;
+    const templ::ShapeGate& verify = short_rest ? kRestShortVerifyGate : kRestVerifyGate;
     const int anchor_y = static_cast<int>(std::lround(lines[static_cast<std::size_t>(line_index)]));
     for (const templ::TemplateScore& hit :
          templ::scan_line(binary, proposal_rows, anchor_y, center_anchor, kRestProposalGate)) {
