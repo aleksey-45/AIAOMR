@@ -341,6 +341,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/tests/unit/restack_test.cpp",
         "src/purify/tests/unit/system_layout_test.cpp",
         "src/purify/video/frame_cleanup.cpp",
+        "src/purify/video/ink_bounds.cpp",
         "src/purify/video/stitch_plan.cpp",
         "src/skeleton/api/json.cpp",
         "src/skeleton/api/measure_cell.cpp",

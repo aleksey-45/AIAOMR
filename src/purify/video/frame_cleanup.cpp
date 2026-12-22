@@ -51,41 +51,53 @@ int wipe_tint_overlays(common::Image& image) {
     // 干净页（p25<4）走原逐像素判据（输出不变）；噪声页改用 5×5 均值色的通道差判色：随机噪声
     // 在 5×5 内抵消（σ8 p25_s≈1、σ15≈3），大面积高亮/播放头的色偏保留；门仍按噪声底成比例抬高。
     constexpr std::size_t kMinNoiseSamplePixels = 4096; // 小图样本不足以估噪声底，沿用常数门
-    std::array<int, 256> chroma_histogram{};
-    // 非噪声页 min_chroma 恒为 kMinChroma：直方图一遍顺手记录 chroma>=kMinChroma 的像素偏移
-    // （行主序，与逐像素扫描同序），第二遍只回访这些候选；噪声页判色看 5×5 均值色，不能按
-    // 原像素 chroma 预筛，仍走整帧扫描。
-    std::vector<std::size_t> tint_candidates;
     const std::size_t total = static_cast<std::size_t>(image.width) * image.height;
     if (total == 0) {
         return 0;
     }
-    for (int y = 0; y < image.height; ++y) {
-        for (int x = 0; x < image.width; ++x) {
-            const uint8_t* pixel = image.pixel(x, y);
-            const int maxc = std::max({pixel[0], pixel[1], pixel[2]});
-            const int minc = std::min({pixel[0], pixel[1], pixel[2]});
-            const int chroma = maxc - minc;
-            ++chroma_histogram[static_cast<std::size_t>(chroma)];
-            if (chroma >= kMinChroma) {
-                tint_candidates.push_back(
-                    static_cast<std::size_t>(image.pixel(x, y) - image.pixels.data()));
-            }
-        }
-    }
+    // 非噪声页 min_chroma 恒为 kMinChroma：直方图一遍顺手记录 chroma>=kMinChroma 的像素偏移，
+    // 第二遍只回访这些候选；噪声页判色看 5×5 均值色，不能按原像素 chroma 预筛，仍走整帧扫描。
+    cv::Mat chroma;
     int noise_floor_chroma = 0;
-    std::size_t accumulated = 0;
-    if (total >= kMinNoiseSamplePixels) {
+    std::vector<std::size_t> tint_candidates;
+    {
+        const cv::Mat source(image.height, image.width, CV_8UC3, image.pixels.data());
+        cv::Mat channels[3];
+        cv::split(source, channels);
+        cv::Mat max_channel;
+        cv::max(channels[0], channels[1], max_channel);
+        cv::max(max_channel, channels[2], max_channel);
+        cv::Mat min_channel;
+        cv::min(channels[0], channels[1], min_channel);
+        cv::min(min_channel, channels[2], min_channel);
+        cv::subtract(max_channel, min_channel, chroma);
+        cv::Mat histogram;
+        const int bins = 256;
+        const float range[] = {0.0f, 256.0f};
+        const float* ranges[] = {range};
+        const int channel = 0;
+        cv::calcHist(&chroma, 1, &channel, cv::Mat(), histogram, 1, &bins, ranges);
+        std::size_t accumulated = 0;
         for (int value = 0; value < 256; ++value) {
-            accumulated +=
-                static_cast<std::size_t>(chroma_histogram[static_cast<std::size_t>(value)]);
-            if (accumulated * 4 >= total) {
+            accumulated += static_cast<std::size_t>(histogram.at<float>(value));
+            if (total >= kMinNoiseSamplePixels && accumulated * 4 >= total) {
                 noise_floor_chroma = value;
                 break;
             }
         }
     }
     bool noisy = noise_floor_chroma >= 4;
+    if (!noisy) {
+        for (int y = 0; y < image.height; ++y) {
+            const uint8_t* row = chroma.ptr<uint8_t>(y);
+            const std::size_t row_offset = static_cast<std::size_t>(y) * image.stride();
+            for (int x = 0; x < image.width; ++x) {
+                if (row[x] >= kMinChroma) {
+                    tint_candidates.push_back(row_offset + static_cast<std::size_t>(x) * 3);
+                }
+            }
+        }
+    }
     int min_chroma = kMinChroma;
     int strong_chroma = kStrongChroma;
     cv::Mat smoothed;
@@ -159,53 +171,6 @@ int wipe_tint_overlays(common::Image& image) {
         }
     }
     return wiped;
-}
-
-// 找非空白墨迹边界（行/列暗像素数 > 2），外扩 margin；全白返回空矩形。
-common::Rect ink_bounds(const common::Image& image, int margin) {
-    if (image.empty()) {
-        return common::Rect{};
-    }
-    std::vector<int> row_ink(static_cast<std::size_t>(image.height), 0);
-    std::vector<int> col_ink(static_cast<std::size_t>(image.width), 0);
-    for (int y = 0; y < image.height; ++y) {
-        const uint8_t* row = image.row(y);
-        for (int x = 0; x < image.width; ++x) {
-            const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            if (common::luma_rgb(pixel, image.channels) < 210) {
-                ++row_ink[static_cast<std::size_t>(y)];
-                ++col_ink[static_cast<std::size_t>(x)];
-            }
-        }
-    }
-    int top = -1;
-    int bottom = -1;
-    int left = -1;
-    int right = -1;
-    for (int y = 0; y < image.height; ++y) {
-        if (row_ink[static_cast<std::size_t>(y)] > 2) {
-            if (top < 0) {
-                top = y;
-            }
-            bottom = y;
-        }
-    }
-    for (int x = 0; x < image.width; ++x) {
-        if (col_ink[static_cast<std::size_t>(x)] > 2) {
-            if (left < 0) {
-                left = x;
-            }
-            right = x;
-        }
-    }
-    if (top < 0 || left < 0) {
-        return common::Rect{};
-    }
-    top = std::max(0, top - margin);
-    bottom = std::min(image.height - 1, bottom + margin);
-    left = std::max(0, left - margin);
-    right = std::min(image.width - 1, right + margin);
-    return common::Rect{left, top, right - left + 1, bottom - top + 1};
 }
 
 // 视频截图常见顶部标题栏/底部播放器：整行暗比例 >0.5 的连续边带直接裁掉（不依赖 UI mask
