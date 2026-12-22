@@ -1,6 +1,6 @@
 # BLSME 统计模板 B1 实现结果（2026-12-22）
 
-- 状态：**BLSME B1 实现、独立 review、收尾校准/验证完成；C3 core 修复后 66/66 运行、仅余 1 个 6357acc 前既有 old_man slide fail；C3 full、hard negatives、acquisition 验证待完成**
+- 状态：**BLSME B1 实现、独立 review、收尾校准/验证完成；C3 core 修复后 66/66 运行、仅余 1 个 6357acc 前既有 old_man slide fail；truth 冲突审计 + P0 评估修正完成（moujiki P fail→pass）；C3 full、hard negatives、acquisition 验证待完成**
 - 基线：B0 = HEAD `6357acc`（未改动、未保留运行时回退路径）
 - 最终 exe：`build/ninja/src/cli/aiaomr.exe` sha256 `91A79BE0BB7AD9E7F4604C0A9ABAB10BC235A7DF58610F86A2760019C7174567`（18:03 修复版）；`aiaomr_measure_tests.exe` sha256 `68AE706A7E44108AA129BC0AEC1EFF9520A0E6A09BE8DFCB5FDB2EB166031367`。
 - B0 6357acc exe（task-28）：sha256 `DFA8F3513F4CEDA1B723BEC31C7896F60BB7DEF4DA99E40690AC8B5D1A2EB0AB`（`build/tmp/b0_tree/...`）；B1 初版 exe `68F21919…`（C3 core 3 fail 的归因对象）。
@@ -86,7 +86,7 @@
 3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；**C3 core 66 已按 B1 fixed exe 复跑完成：66 runs / 0 crashes / 1 gate failure（old_man rot0 slide，经 B0 6357acc 确认为 6357acc 前既有；hanabi 2 个 B1 回归已恢复，exe_stable=True；见 §3）**；C3 full、hard negatives、C1–C4 acquisition 尚未按 B1 完成/建立；5 truth 的 hard negatives 完整集仍未建立。
 4. 复核 best score 只写 `StaffRest.confidence`；未新增 prototype_id/被拒候选 trace；`hook_boxes` 字段保留但恒空。
 5. `tenshi` 仍 fail（与 B0 同、非门）；新 ready P 中只有 **moujiki 转 PASS**，其余仍因既有 slide/对齐/fabrication 门 fail；plan_b whole 0/62、moujiki cell156 whole、seiza tab_clear 等 truth/对齐问题仍在（另案）。
-6. B1 代码已提交为 `fc8f084`（docs 标记 `897e69e`）；C3 归因后的 rest 修复为 `e89adfb`；truth 审计报告为 `a06097f`；P0 评估修复见当前 `git log`（未改 truth JSON、原图；派生 expected 仅加 nominal duration）；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
+6. B1 代码已提交为 `fc8f084`（docs 标记 `897e69e`）；C3 归因后的 rest 修复为 `e89adfb`；truth 审计报告为 `a06097f`；P0 评估修复为 `75365df`（未改 truth JSON、原图；派生 expected 仅加 nominal duration）；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
 
 ## 5. 复现/入口
 
