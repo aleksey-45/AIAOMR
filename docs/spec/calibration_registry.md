@@ -960,7 +960,7 @@
 | sr-092 | src/purify/stitch/system/band_metrics.cpp:130 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-093 | src/purify/stitch/system/pages.cpp:90 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-094 | src/purify/stitch/system/seam_dedupe.cpp:40 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-095 | src/purify/stitch/system/sequence.cpp:317 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-095 | src/purify/stitch/system/sequence.cpp:325 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-096 | src/purify/system/detect.cpp:83 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-097 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-098 | src/purify/system/detect/band_spacing.cpp:45 | kletka | sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |

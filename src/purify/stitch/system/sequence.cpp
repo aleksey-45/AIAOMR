@@ -95,7 +95,15 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
                 band_completeness_cached(upper_frame, upper_band);
             const BandCompleteness& lower_completeness =
                 band_completeness_cached(lower_frame, pair);
-            const bool lower_preferred = band_more_complete(lower_completeness, upper_completeness);
+            bool lower_preferred = band_more_complete(lower_completeness, upper_completeness);
+            // 视频截图右下角 UI（100%/播放器角标/进度条）贴着该帧最后一条系统带；
+            // 同内容下一帧的首/中带通常没有这层 UI。内容重复且上带是帧末带、下带不是时，
+            // 优先下带，避免水印盖住右端音符并进入 review。
+            const bool upper_is_frame_last = upper_band + 1 == previous_bands;
+            const bool lower_is_frame_last = pair + 1 == lower_frame.bands.size();
+            if (!lower_preferred && upper_is_frame_last && !lower_is_frame_last) {
+                lower_preferred = true;
+            }
             if (lower_preferred) {
                 ref->frame = frame_index;
                 ref->band = pair;
