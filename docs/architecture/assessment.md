@@ -188,9 +188,9 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 - 旧最终 exe `6e0b32b5…`（2026-12-17）C3 109/109、多尺度 full 156/156 中仅余 2 个低 DPI 格（历史基线；本次未重跑/不等待）。
 - B1 当前：C3 core **65/66 pass**（66 runs、crashes 0、gate_failures 1、exe_stable=True；仅 `old_man_and_sea/rot-0_scale-0.70` 的 `tab_slide_notes`，经 B0 6357acc 同输入确认是 6357acc 前既有、非 B1）；C3 full **pre-eighth-fix 152/156**（4 fail = hanabi dpi-150_scale-0.70 & dpi-200_scale-0.70 两个旧低 DPI + old_man 既有 + hanabi `dpi-150_scale-1.40` B1 回归；B0 同输入 .9524/.90 pass、B1 .8421/.70 fail）。
-- task-36 eighth verify 修复后：目标条件恢复 **.9524/.90**（与 B0 同值）；hanabi **full 36 条件 34 pass / 2 fail**（仅两个 B0 既有低 DPI 0.70）；core 65/66；**eighth 修复后 full 未重跑（P_jpeg/P_contrast 48 runs 未验证）**。C3 仅 dev 回归、不宣称泛化。证据：`build/tmp/b0_dpi/report_b0_dpi.md`、`build/tmp/rest_design/dpi_fix/README.md`、`build/tmp/b1_c3_full_fixed/compare_full.md`、`build/tmp/b0_c3/README.md`。
+- task-36 eighth verify 修复后：目标条件恢复 **.9524/.90**（与 B0 同值）；hanabi **full 36 条件 34 pass / 2 fail**（仅两个 B0 既有低 DPI 0.70）；core 65/66；**P_jpeg/P_contrast 48 runs 复跑 0 fail/0 FP/0 kind 变化**（`p_extra_after_eighth/compare_p_extra.md`）；合并覆盖 135/156 runs，3 个 fail 均为既有（old_man + 2 旧低 DPI）；余 21 个无门 da_shi V 条件未重跑。C3 仅 dev 回归、不宣称泛化。证据：`build/tmp/b0_dpi/report_b0_dpi.md`、`build/tmp/rest_design/dpi_fix/README.md`、`build/tmp/b1_c3_full_fixed/compare_full.md`、`build/tmp/b1_c3_full_fixed/p_extra_after_eighth/compare_p_extra.md`、`build/tmp/b0_c3/README.md`。
 
-### 6.3 B1（2026-12-22，已提交 fc8f084/897e69e；eighth 修复未提交）
+### 6.3 B1（2026-12-22，已提交 fc8f084/897e69e + e89adfb + b557ab6 等）
 
 - 摘要：head BLSME 6 原型（3 proposal + 6 verifier，资产 `kHeadClassFrames`，`solid_enough` 空/低墨拒绝）；rest BLSME 11 原型（4 proposal + 7 verifier-only，**11 门**：quarter `.85/.78/.88`、eighth `.85/.775/.873`、16/32 short `.90/.66/.80`；整字形、无 hook 派生）；删除旧合成椭圆/环、`compact_templates`、旧 rest 9 门与 `extra_hook_gate`。
 - 代码/数据：生产逻辑 **−122**（head −24、rest **−98**；task-29 时 −107，eighth 修复 +9）；数据 inc 未变（head 56 行/14,163 B；rest 50 行/14,195 B，当前树）；tests +63。验证：8 C++ tests **250 cases/14,123 assertions**、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed；C4 451；C3 见 §6.2。
