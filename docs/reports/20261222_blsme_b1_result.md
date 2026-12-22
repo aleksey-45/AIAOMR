@@ -35,7 +35,7 @@
   - rest：**−107 行**（rest/** + rest_internal.hpp + internal/rest_glyph.hpp + internal/template_match.hpp + evidence/trace_json.hpp）；task-29 `rest_template.cpp` +4/−2（净 +2，原 −109）。
 - 数据（相对 B0 `6357acc`）：head `head_prototype_data.inc` 为**新资产 56 行 / 14,163 B**（B0 无此文件，旧合成模板在代码中生成）；rest `rest_template_data.inc` **91 行 / 2,552 B → 50 行 / 14,195 B**（+11,643 B）。合计数据 +15 行 / +25,806 B。
 - 测试：tracked tests **+63 行**（17,213→17,276；task-29 修复未改测试）。全部 tracked `src+include`（含 tests/.inc，含已入库的新 head inc）**−53 行**（68,569→68,516）。
-- 全部 tracked diff（6357acc→最终，含 B1 `fc8f084`、task-29 修复、task-30 registry/docs、truth 审计与 docs/tools）：**+6,569 / −1,396（净 +5,173）**；主要新增量来自 `tools/font_template_export.py`/`font_templates.py`、`docs/research/figures/blsme/manifest.json`、规范/报告等，非生产代码。
+- 全部 tracked diff（6357acc→B1+fix+truth 审计，含 `fc8f084`、`e89adfb`、`a06097f` 与 docs/tools）：**+6,569 / −1,396（净 +5,173）**；主要新增量来自 `tools/font_template_export.py`/`font_templates.py`、`docs/research/figures/blsme/manifest.json`、规范/报告等，非生产代码。P0 评估修复另加 expected 数据 +5,798 行（仅 `duration` 字段）与 Python/测试改动，不计入生产代码。
 
 ## 3. 验证结果（最终 exe，日志在 `build/tmp/b1_final_verify/`）
 
@@ -82,11 +82,11 @@
 ## 4. 已知风险/未完成（必须写进论文限制）
 
 1. B1 共 **16 条 new/changed 阈值/常量**（3 新 head proposal `kProposal*` + 9 新 rest 模板门（含 task-29 `kRestShortVerifyMinCoverage=.90`）+ 4 head 改值）均为 **derivation**，不是 measured；短 verify coverage `.90` 来自 C3 hanabi 假 16th 与 5 单元真 16/32 的 dev 分离观测（同一 C3 dev 回归用于定阈值，有 dev 过拟合风险），其余 head/rest 数值仅源码注释 dev 观测；`kSolidNccMin=.72`、`kHollowNccMin=.55` 仍是 legacy，源码注释注明待 dev/C3 measured 重标。不能声称已完成 acquisition 校准。
-2. 16/32 直接模板的已知错分（moujiki 3×32nd→16th、cell147 2×16th→8th；plan_b 16th 105/117、rest F1 .4966）经 task-21 定位为 **B0 既有 / truth-glyph 冲突，无合法检测修复**；**不是 B1 回归**。**`plan_b` 无 B0 dump，没有同输入 B0 基线可比**（先前口径中的 .5045 不能当作 plan_b 的 B0 对照）。task-21 未改 rest 逻辑、未恢复 hook，debug 已清；16/32 hard gate 仍薄，后续需 truth 核对/第 2 short proposal 等方向。**以上 P 单元数值来自 task-27 旧 B1 exe（short verify coverage .85）；task-29 改为 .90 后未重跑 11 个 P 单元，plan_b 等 P 数值可能随修复变化，不能当作 fixed exe 的最终 P 指标。**
+2. 16/32 的“错分”（moujiki 3×32nd→16th、cell147 2×16th→8th；plan_b 16th 105/117）经 task-21/26 定位为 **B0 既有 / 评估侧 expected 映射 bug**：expected rest kind 曾由 tuplet/grace 缩放后的 `duration_ticks` 反推，把 nominal 16th/8th 误标为 32nd/16th，图中字形与 B1 检测一致；**不是 B1 回归**。P0 评估修复（保留 nominal `duration`，见 [truth 审计 §10](20261222_rest_truth_conflicts.md)）后用 B1 fixed exe 复评 11 个新 ready P：**moujiki fail→PASS**（rest_f1 .9555→**.9960**、exact .9524→**.9905**、fab 5→**0**）；seiza rest_f1 .9924→**1.0**、exact→**1.0**（其余既有门仍在）；plan_b rest_f1 .4966→**.5239**、exact .2836→**.2985**（whole 0/62 与个别 cell 对齐仍是另案）；aitsura .2000→**.1905**（修正 nominal 8th×2 后轻微下降，无新 fail gate）；doukoukai 不变；其余 6 个 expected 未变单元 old=new；**无新增 fail gate**。旧 task-27 的 P 数值（`.9555/.9924/.4966/.2000`，coverage .85 旧 exe）已被取代。`plan_b` 无 B0 dump，没有同输入 B0 基线可比（旧 .5045 不能当作 B0 对照）；whole/对齐等 truth 侧残留仍待另案。
 3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；**C3 core 66 已按 B1 fixed exe 复跑完成：66 runs / 0 crashes / 1 gate failure（old_man rot0 slide，经 B0 6357acc 确认为 6357acc 前既有；hanabi 2 个 B1 回归已恢复，exe_stable=True；见 §3）**；C3 full、hard negatives、C1–C4 acquisition 尚未按 B1 完成/建立；5 truth 的 hard negatives 完整集仍未建立。
 4. 复核 best score 只写 `StaffRest.confidence`；未新增 prototype_id/被拒候选 trace；`hook_boxes` 字段保留但恒空。
-5. 仍无 `tenshi`/新 P 达标；`moujiki`/`plan_b` 的 16/32 错分按上文风险 2 为既有/truth 缺口，后续按 truth 核对/第 2 short proposal 方向处理，不是本轮已完成项。
-6. B1 代码已提交为 `fc8f084`（docs 标记 `897e69e`）；task-29 `rest_template.cpp` 修复、task-30 registry/docs 与 truth 审计随本轮后续提交；未改 `archive/`、truth、原图；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
+5. `tenshi` 仍 fail（与 B0 同、非门）；新 ready P 中只有 **moujiki 转 PASS**，其余仍因既有 slide/对齐/fabrication 门 fail；plan_b whole 0/62、moujiki cell156 whole、seiza tab_clear 等 truth/对齐问题仍在（另案）。
+6. B1 代码已提交为 `fc8f084`（docs 标记 `897e69e`）；C3 归因后的 rest 修复为 `e89adfb`；truth 审计报告为 `a06097f`；P0 评估修复见当前 `git log`（未改 truth JSON、原图；派生 expected 仅加 nominal duration）；字体仅在 `build/tmp/font_study/fonts`（OFL，未入库）。
 
 ## 5. 复现/入口
 

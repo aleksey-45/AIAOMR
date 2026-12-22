@@ -36,6 +36,13 @@ BASE_TICKS: dict[str, int] = {
 
 TICK_TO_KIND: dict[int, str] = {ticks: kind for kind, ticks in BASE_TICKS.items()}
 
+# GP duration enum（alphaTab truth 的 raw duration / PyGuitarPro Duration.value）-> 基类型；
+# 附点/连音不改变 glyph 基类型，nominal duration 才是 rest kind 的稳定来源。
+DURATION_TO_KIND: dict[int, str] = {
+    1: "whole", 2: "half", 4: "quarter", 8: "8th",
+    16: "16th", 32: "32nd", 64: "64th",
+}
+
 
 TAB_PAD_DEG = 0.55
 
@@ -64,7 +71,9 @@ _KIND_ALIASES: dict[str, str] = {
 
 _LIMITATIONS = [
     "rest 指标按 expected.gated 进硬门：P 与显式 gated V 单元（hanabi）参与 pass/fail；无 truth 单元不评。",
-    "附点不单独判：720 tick 计 quarter、1440 tick 计 half，只看基类型。",
+    ("expected rest kind 优先用 truth nominal duration（1/2/4/8/16/32/64 -> whole..64th；"
+     "tuplet/grace/附点不改变基类型）；旧 expected 无 duration 时回退 duration_ticks 反推"
+     "（附点 720 tick 计 quarter、1440 tick 计 half）。duration_ticks 仍用于 full-bar/拍位。"),
     "multi_rest_count>1 的格不产生 expected rest（多小节休止条由 skeleton/M4 负责）。",
     ("deterministic 指标在 measure.json 之外，两跑都有可解析 rests.json 时一并比 rests hash；"
      "缺文件/不可解析时只比 measure.json，并在 deterministic detail 标明 rests 未双跑可比。"),
@@ -104,6 +113,15 @@ def base_kind_from_ticks(duration_ticks: Any) -> str | None:
         if base <= ticks:
             best = kind
     return best
+
+
+def nominal_kind_from_duration(duration: Any) -> str | None:
+    """GP nominal duration enum -> 基类型；缺失/非法返回 None（调用方回退 ticks）。"""
+    try:
+        value = int(duration)
+    except (TypeError, ValueError):
+        return None
+    return DURATION_TO_KIND.get(value)
 
 
 def normalize_actual_kind(raw: Any) -> str | None:

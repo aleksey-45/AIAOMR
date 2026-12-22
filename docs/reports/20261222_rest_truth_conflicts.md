@@ -1,6 +1,8 @@
 # Rest 16/32 truth 冲突审计（2026-12-22）
 
 - 任务：task-26（只读核对；不改 truth / src / tools）
+- 后续：§10 已实现 P0 评估修复（task-32）；§5 的 in-memory 投影以 §10 正式重跑结果为准
+  （plan_b 的 whole/quarter 计数见 §10.3 修正）。
 - 触发：reviewer 指出 B1 rest 验收级问题：moujiki `3×32nd→16th`、moujiki cell147 `2×16th→8th`、plan_b `16th 105/117`、rest F1 `.4966` vs B0 `.5045`
 - 审计对象：moujiki_natsu cells 69/70/78/147、seiza_ni_naretara cell21、plan_b cells 60/61（并延伸检查 cell167/166、cell1 及其它单元同机制）
 - 产物：本报告 + [`build/tmp/b1_truth_audit/`](../../build/tmp/b1_truth_audit/README.md)（crops / 日志 / evidence JSON / 复现脚本；`build/tmp` 不入库）
@@ -195,3 +197,72 @@ $env:PYTHONPATH="python"; .\.venv\Scripts\python.exe build\tmp\b1_truth_audit\sc
 ## 附录 B：接触表阅读方法
 
 `crops/contact_sheet.png` 每张裁片上方 5 行：`unit cell page detected` / `raw truth`（d=duration, rawtt=raw ticks, tuplet） / `old expected (tick heuristic)` / `corrected (raw duration)` / `glyph` 行剖面摘要；下方为 review PNG 裁片：青色框即 B1 检测框（框内 label 如 `r16@L3` = 16th、`r8@L2` = 8th），可见 16th 为 2 个钩、8th 为 1 个钩；plan_b 60/61 的 tuplet 8th 裁片可见三连音 “3” 括号。
+
+## 10. 已实现（P0 评估修复，task-32，2026-12-22）
+
+按本报告 §3/§7 实现评估侧修复，**未改 truth JSON、检测器/src/tools/registry**；证据见
+[`build/tmp/rest_truth_fix/README.md`](../../build/tmp/rest_truth_fix/README.md) 与 `comparison.md`。
+
+### 10.1 实现
+
+- `measure_truth_load.py`：JSON truth 与 GP5 truth 的 beat 保留 nominal `duration`（GP duration
+  enum 1/2/4/8/16/32/64；PyGuitarPro `Duration.value`）；`duration_ticks` 仍是 tuplet/附点缩放后
+  的拍位时值。implicit rest 无 duration，走 fallback。
+- `rests_dump.py` / `rests_metrics.py::expected_rest_cells`：full-bar 判定仍用
+  `duration_ticks == bar_ticks`（whole/full_bar）；否则优先 nominal `duration` 映射基类型
+  （whole/half/quarter/8th/16th/32nd/64th）；旧 expected 无 `duration` 时回退原
+  `base_kind_from_ticks(duration_ticks)` 逻辑。
+- `measure_expected.py`：expected beat 允许可选 `duration`；`_beats_equal` 仅在双方都有
+  duration 时对账，旧 expected 仍合法。
+- 派生 expected 重生成（`make_expected.py --freeze-measure --unit <id>`）：仅
+  `aitsura_zenin_dousoukai`、`doukoukai`、`moujiki_natsu`、`plan_b`、`seiza_ni_naretara` 5 个
+  单元；语义 diff 只新增 beat 的 `duration`（5,798 beat）并更新 `expected/manifest.json` 的
+  measure sha，无其它字段变化。5 truth 的 expected 无 nominal 差异，未重写（走 fallback）。
+- 回归测试 `python/aiaomr_assess/tests/test_rest_nominal_duration.py`（6 tests）：JSON loader
+  保留 duration、tuplet 16th（80 ticks→16th）、tuplet 8th（160→8th）、grace 16th（60→16th）、
+  dotted（720→quarter、1440→half）、旧 expected ticks fallback、full-bar ticks 规则、
+  `evaluate_rests` 新旧 expected 对照、`_beats_equal` duration 对账。
+
+### 10.2 复评结果（B1 fixed exe `91A79BE0…`，old expected vs new expected）
+
+- old 阶段：11 个 new-ready P 全部 fail（`--no-deterministic` 报告，与 task-27 相同），5 truth
+  全部 pass（deterministic 默认）。new 表为 deterministic 默认复评（`new_det/`）；moujiki 在 old
+  expected 下因 `rest_fabrication` 硬门必 fail，其它 P 单元本就因其它门 fail。
+- new 阶段：**无新增 fail gate**；5 truth 仍全部 pass（expected 未变）。
+
+| 单元 | status old→new | rest_f1 | cell_exact | fab | 说明 |
+|---|---|---|---:|---|---|
+| aitsura_zenin_dousoukai | fail→fail | .2000→.1905 | .0533 | 76→77 | cell120 nominal 8th×2 vs actual 16th×2（既有对齐/识别，cell121 还有额外 16th×2）；无新 gate |
+| doukoukai | fail→fail | .8125→.8125 | .75 | 18→18 | cell120 expected 8th×3、actual 在 cell119（既有 1 格对齐）；无变化 |
+| moujiki_natsu | fail→**pass** | .9555→**.9960** | .9524→**.9905** | 5→**0** | 清掉唯一 fail gate `rest_fabrication`；仅余 cell156 whole 0/1 |
+| plan_b | fail→fail | .4966→.5239 | .2836→.2985 | 76→70 | 16th 105/105；新增 exact cell 60/61；whole 0/62、cell167 对齐仍在 |
+| seiza_ni_naretara | fail→fail | .9924→**1.0000** | .9833→**1.0000** | 1→**0** | rest 门全清；余 tab_slide_notes / fabrication / rest_tab_clear |
+
+- **moujiki_natsu 由 fail 转 pass**（deterministic 默认，exit 0）；seiza/plan_b/aitsura/doukoukai
+  仍因其它既有门 fail，但无新增 fail gate。
+- 其余 6 个 new-ready P（expected 未重写）fixed exe 复评仍全 fail、old=new：go_go_maniac
+  rest_f1 .8225；yuushinron .4037；black_shout .4058；eternal_flame .9245；parade_yorushika 1.0
+  （仅 tab_slide_notes fail）；tenkyuu .8。
+- 5 truth：kletka/night_dancer/old_man_and_sea/hanabi rest_f1 1.0、cell_exact 1.0、fab 0；
+  staff_gallery staff-only pass（无 measure/rest）。
+
+### 10.3 与 §5 投影的差异 / 剩余问题
+
+- 正式结果与 §5.2 投影一致：moujiki .9960/.9905、seiza 1.0/1.0、plan_b .5239/.2985。plan_b
+  fabrication 另由 76→70。
+- **计数修正**：§5.1 投影把 plan_b pickup cell1 记作 quarter（旧/修正 whole 61、quarter 20）；
+  真实 `expected_rest_cells` 对 1/4 弱起 sole rest 应用 full-bar 规则 → 旧/新 whole 均为 62、
+  quarter 均为 19。实际 B1 在 cell1 无 rest，故不影响 rest 指标。其余 kind 计数与投影一致。
+- aitsura cell120（tuplet 8th 实际被检为 16th，叠加既有 −6 格错位）使 rest_f1 轻微下降
+  .2000→.1905、fab 76→77；无新 fail gate。doukoukai cell120 的 rests 落在 cell119（对齐偏移），
+  指标不变。两者均在既有对齐/识别问题内，不是本次 expected 修正引入的新 fail。
+- 其余问题（plan_b whole 0/62 + cell166/167 对齐、moujiki cell156 whole、seiza cell21 raw
+  ticks=120 vs duration=16、black_shout/yuushinron whole↔短 ticks 仅出现在多小节休止压缩格
+  beats=[] 故无 expected rest）仍按 §5.3/§6 另案，本次未改 truth。
+
+### 10.4 门禁
+
+- `pytest python\aiaomr_assess\tests -q` → **82 passed in 1.16s**；`ruff check
+  python\aiaomr_assess` → All checks passed；`make_expected.py --check` → skeleton=16
+  measure=16 failed=0；`check_units.py --strict` → ready=18/dev-only=7 exit 0；
+  `git diff --check` clean。

@@ -1,13 +1,14 @@
 # BLSME 统计模板 B1 接入计划（草案）
 
 - 日期：2026-12-22
-- 状态：**B1 首轮实现 + 独立 review + 收尾校准/门禁完成；C3/C4/hard negatives 待后续**（2026-12-22）
+- 状态：**B1 首轮实现 + 独立 review + 收尾校准/门禁完成；C3 core 修复后复跑 65/66 pass（仅 6357acc 前既有 old_man slide fail）；C3 full、hard negatives、C1–C4 acquisition 待后续**（2026-12-22）
 - 范围：BLSME 的 head/rest 统计模板接入；不包含 PGM、Gonville、Sibelius Opus
 - 读者：AIAOMR 维护者、论文 B1 实施者
 - 前置材料：
   - [模板生成报告](../reports/20261222_blsme_template_generation.md)
   - [重构范围分析](../reports/20261222_blsme_template_refactor_scope.md)
   - [B1 实现结果](../reports/20261222_blsme_b1_result.md)
+  - [Rest truth-glyph 冲突审计](../reports/20261222_rest_truth_conflicts.md)
   - [模板材料留档](../research/figures/blsme/README.md)
 
 ## 0. 一句话

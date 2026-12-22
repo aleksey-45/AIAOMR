@@ -119,6 +119,8 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
 
     口径：
     - `beats[].ticks` 是**该拍时值**（用户 truth 用 960/quarter），本层统一缩放到 480/quarter；
+    - `beats[].duration` 保留 raw truth 的 nominal 时值（GP duration enum：1/2/4/8/16/32/64，
+      对应 whole..64th）；`duration_ticks` 是 tuplet/附点缩放后的实际时长（拍位用）；
     - 拍序即时间顺序（没有绝对 onset 字段），逐拍累加得到小节内 tick；
     - `notes[].string` 已是 1=最低音弦；`tie`=本音向后连（tie_out）、
       `tieFromPrevious`=本音是延续音（tie_in）；
@@ -182,9 +184,15 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                 duration_histogram[key] = duration_histogram.get(key, 0) + 1
             if is_rest:
                 rest_beats += 1
-            beats.append({"tick": round(raw_onset * scale),
-                          "duration_ticks": ticks, "rest": is_rest,
-                          "notes": notes_json})
+            beat_json: dict[str, Any] = {
+                "tick": round(raw_onset * scale),
+                "duration_ticks": ticks,
+            }
+            if duration > 0:
+                beat_json["duration"] = duration
+            beat_json["rest"] = is_rest
+            beat_json["notes"] = notes_json
+            beats.append(beat_json)
             raw_onset += int(beat.get("ticks", 0) or 0)
             total_ticks += ticks
         if not beats:
@@ -301,14 +309,18 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
             status = getattr(beat, "status", None)
             notes = list(getattr(beat, "notes", []) or [])
             duration_ticks = _duration_ticks(beat.duration)
+            nominal_duration = int(getattr(beat.duration, "value", 0) or 0)
             is_rest = (not notes) or (
                 status is not None and str(status).endswith("rest"))
             beat_json: dict[str, Any] = {
                 "tick": _onset_tick(start, measure_start),
                 "duration_ticks": duration_ticks,
-                "rest": bool(is_rest),
-                "notes": [],
             }
+            if nominal_duration > 0:
+                # nominal duration（GP enum）；tuplet/dot 只影响 duration_ticks。
+                beat_json["duration"] = nominal_duration
+            beat_json["rest"] = bool(is_rest)
+            beat_json["notes"] = []
             if not is_rest:
                 for note in notes:
                     py_string = int(getattr(note, "string", 0) or 0)

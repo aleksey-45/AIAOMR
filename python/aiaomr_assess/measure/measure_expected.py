@@ -3,7 +3,7 @@
 设计约束（docs/archive/plan/20261117measure_plan.md §6.2）：
 
 - 只存语义：每个显示格的 beats（tick/duration_ticks/rest/notes[string,fret,tie_in,tie_out,
-  可选 slides/hammer]）、
+  可选 slides/hammer]；可选 nominal `duration` 供 rest kind 派生，旧 expected 可缺省）、
   `truth_scope`/`sum(multi_rest_count)`、ticks_per_beat；不存像素框。
 - 多小节休止格（`multi_rest_count>1`）按计划 §4.4：M3 只返回空 beats，展开由 M4 负责 →
   expected 里该格 `beats: []`，展开小节数记在 `multi_rest_count`。
@@ -66,6 +66,11 @@ def _beats_equal(actual: list[dict[str, Any]], expected: list[dict[str, Any]]) -
         if int(left.get("tick", -1)) != int(right.get("tick", -2)):
             return False
         if int(left.get("duration_ticks", -1)) != int(right.get("duration_ticks", -2)):
+            return False
+        # 旧 expected 无 nominal duration 时允许缺省（rest 指标回退 ticks）；
+        # expected 若已带 duration，则必须与 truth 一致。
+        if left.get("duration") is not None and right.get("duration") is not None \
+                and int(left["duration"]) != int(right["duration"]):
             return False
         if bool(left.get("rest")) != bool(right.get("rest")):
             return False

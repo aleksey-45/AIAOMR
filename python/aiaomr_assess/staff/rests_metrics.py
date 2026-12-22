@@ -15,11 +15,16 @@ from .rests_dump import (
     RestDump,
     _box,
     base_kind_from_ticks,
+    nominal_kind_from_duration,
 )
 
 
 def expected_rest_cells(expected: dict[str, Any]) -> dict[int, dict[str, Any]]:
-    """每显示格的 expected rests：基类型 + full_bar + 来源 tick/duration。"""
+    """每显示格的 expected rests：基类型 + full_bar + 来源 tick/duration。
+
+    kind 优先用 truth nominal `duration`（tuplet/grace/附点仍按基类型）；旧 expected 无
+    `duration` 时回退 `duration_ticks` 反推。full-bar 仍按 ticks 与拍号判定。
+    """
     cells: dict[int, dict[str, Any]] = {}
     for cell in measure_expected_loader.expected_cells(expected):
         index = int(cell.get("index", 0))
@@ -32,9 +37,13 @@ def expected_rest_cells(expected: dict[str, Any]) -> dict[int, dict[str, Any]]:
             sole_rest = len(beats) == 1 and len(rest_beats) == 1
             for beat in rest_beats:
                 duration = int(beat.get("duration_ticks", 0) or 0)
+                nominal = nominal_kind_from_duration(beat.get("duration"))
                 if sole_rest and bar_ticks > 0 and duration == bar_ticks:
                     kind: str | None = "whole"
                     full_bar = True
+                elif nominal is not None:
+                    kind = nominal
+                    full_bar = False
                 else:
                     kind = base_kind_from_ticks(duration)
                     full_bar = False
