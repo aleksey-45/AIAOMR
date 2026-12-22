@@ -78,3 +78,18 @@ TEST_CASE("two-frame stitch: 选小节更完整的一帧，不选白边墨更多
     CHECK(lower_score.margin_ink > upper_score.margin_ink + 30);
     CHECK(band_more_complete(upper_score, lower_score));
 }
+
+TEST_CASE("duplicate band: 线结构相同时，白边/UI 墨更多的帧不能靠虚高小节线替换干净帧",
+          "[purify][system][completeness]") {
+    BandCompleteness clean;
+    clean.line_score = 9;
+    clean.barline_count = 1;
+    clean.complete_measures = 0;
+    clean.margin_ink = 23995;
+    BandCompleteness overlay = clean;
+    overlay.barline_count = 2;
+    overlay.complete_measures = 1;
+    overlay.margin_ink = 32559;
+    CHECK_FALSE(band_more_complete(overlay, clean));
+    CHECK_FALSE(band_more_complete(clean, overlay));
+}

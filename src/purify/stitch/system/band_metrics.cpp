@@ -126,6 +126,12 @@ bool band_more_complete(const BandCompleteness& candidate, const BandCompletenes
     if (candidate.edge_clipped != kept.edge_clipped) {
         return !candidate.edge_clipped;
     }
+    // 同一系统带的重复版本：线结构相同时，白边/UI/水印墨更多的版本更可能是噪声帧。
+    // 即使它在噪声上多检出 1 条“小节线”，也不能压过更干净的同内容帧（hanabi 45–51：
+    // 新 page_002 干净，旧 page_003 的 UI 覆盖使 barline/complete_measures 虚高）。
+    if (candidate.margin_ink > kept.margin_ink) {
+        return false;
+    }
     if (candidate.complete_measures != kept.complete_measures) {
         return candidate.complete_measures > kept.complete_measures;
     }
