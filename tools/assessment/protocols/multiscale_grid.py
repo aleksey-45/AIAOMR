@@ -489,7 +489,7 @@ def run_grid(
         role = _role_of(unit)
         generated = generate_grid_inputs(unit, task, input_dir, seed=SEED)
         images = [Path(path) for path in generated["images"]]
-    dump_level = "eval" if role in ("dev_measure", "dev_staff") else "json"
+        dump_level = "eval" if role in ("dev_measure", "dev_staff") else "json"
         evaluate_staff = (
             role in ("dev_measure", "dev_staff")
             and bool(task["geometry_preserving"])

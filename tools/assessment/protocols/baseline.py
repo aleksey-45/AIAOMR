@@ -199,7 +199,7 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
         "thresholds": thresholds,
         "parameters": {
             "until": "measure",
-    "dev_dump_level": "eval",
+            "dev_dump_level": "eval",
             "holdout_dump_level": "json",
             "deterministic": "not_run_single_pass",
             "staff_truth_for_geometry_changing_conditions": "skipped",
