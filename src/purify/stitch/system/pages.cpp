@@ -19,8 +19,8 @@ void flush_stitch_page(OrderedStitchContext& ctx) {
     if (ctx.page.image.height <= 0) {
         return;
     }
-    if (ctx.page.mask.height != ctx.page.image.height ||
-        ctx.page.mask.width != ctx.page.image.width) {
+    if (ctx.options.keep_page_mask && (ctx.page.mask.height != ctx.page.image.height ||
+                                       ctx.page.mask.width != ctx.page.image.width)) {
         ctx.page.mask = make_mask(ctx.page.image.width, ctx.page.image.height);
     }
     ctx.out.pages.push_back(std::move(ctx.page));

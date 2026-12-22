@@ -67,7 +67,9 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     ctx.page.image.width = ctx.page_width;
     ctx.page.image.height = 0;
     ctx.page.image.channels = 3;
-    ctx.page.mask = make_mask(ctx.page_width, 1);
+    if (options.keep_page_mask) {
+        ctx.page.mask = make_mask(ctx.page_width, 1);
+    }
 
     std::vector<BandRef> deduped_sequence = dedupe_band_sequence(ctx, build_band_sequence(ctx));
     if (row_count != nullptr) {
