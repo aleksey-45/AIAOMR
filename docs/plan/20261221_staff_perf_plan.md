@@ -1,9 +1,13 @@
 # staff 性能优化计划（2026-12-21）
 
-状态：待执行。范围：`src/measure/staff/**`、`src/measure/api/{cells,parallel_cells}.*`（如确有需要）。
+状态：**S0 由 `43493be` 整格候选重构取代完成；S1/S3 于 2026-12-22 落地；S2 评估后 NO-GO**（结果见文末；`S1/S3` 数值为 BLSME 前快照）。范围：`src/measure/staff/**`、`src/measure/api/{cells,parallel_cells}.*`（如确有需要）。
 不改公开 API、判定阈值、warning/decision trace 语义；不碰当前并行改动中的 assemble/writers。
 性能证据来自当前 Release CLI 在 11 个 dev 单元的 `--until staff` / `--until write --class P|V --no-review --json`
 运行；时间有并行负载波动，最终以每步复测为准。
+
+> 下文「基线 / S0–S3」是计划时快照，行号与部分实现描述已随 `43493be` 与 BLSME（`fc8f084`）失效；
+> 当前状态与数据以文末「执行结果」、[BLSME B1 结果](../reports/20261222_blsme_b1_result.md) 及
+> [HEAD 02e4661 性能基线](../reports/20261222_perf_baseline_02e4661.md) 为准。
 
 ## 基线（已测）
 
@@ -23,8 +27,8 @@
 ## S0（先做，紧急）connectors：先砍掉每对符头重复的重活
 
 现状：滑线对扫描和 tie/slur 对扫描都先枚举符头对，然后对每个 ROI 做 `clone + connectedComponentsWithStats`：
-- 滑线 [slide_pair_scan.cpp:257](../../src/measure/staff/marks/slide_pair_scan.cpp#L257)-355：没有最大跨度上限，
-  每对都 `clone` 并 `fit_slide_lines`；`fit_slide_lines` 内再做 CC（[slide_pair_scan.cpp:127](../../src/measure/staff/marks/slide_pair_scan.cpp#L127)）。
+- 滑线 `slide_pair_scan.cpp:257`-355（该文件已删）：没有最大跨度上限，
+  每对都 `clone` 并 `fit_slide_lines`；`fit_slide_lines` 内再做 CC（同文件 `:127`）。
 - tie/slur [connector_scan.cpp:272](../../src/measure/staff/marks/connector_scan.cpp#L272)-355：
   `max_span_deg=40`（[api.hpp:530](../../include/aiaomr/measure/api.hpp#L530)），几乎等于所有符头对；
   每对 `clean(roi).clone()`（:289）+ CC（:295）+ 每个连通块的 `profile_component`（:52）。
@@ -82,9 +86,8 @@ staff 输出、aligned truth、现有测试不回退；candidates 累计耗时�
 
 ## S3 其他（后做，按收益取舍）
 
-- 模板匹配占 28.4%：默认 16 个模板（`compact_templates=false`，[api.hpp:411](../../include/aiaomr/measure/api.hpp#L411)）。
-  只做一次 `compact_templates=true` 的精度/耗时实验（注释承认有轻微召回损失），**不默认切换**；
-  无 truth 证据不做。
+- 模板匹配占 28.4%：原计划的 `compact_templates` 实验已作废——该字段/分支与 16 模板方案由 B1
+  （`fc8f084`）删除，改为每类 1 个 proposal 初筛 + 2 个 verifier 复核；无 truth 证据不调。
 - preprocess 6.5%、dots 2%、其余 <1%：除非前两项完成后成为热点，否则不动。
 - 共享/减少 `measure_crop_input` 的整格图片拷贝（staff 与 measure 各自投影一遍）：先量峰值内存/墙钟，
   收益 <3% 不做。
@@ -122,7 +125,7 @@ staff 输出、aligned truth、现有测试不回退；candidates 累计耗时�
 - 实心候选按 raw NCC 降序复核（空心头保持原序）；复核前丢弃 family gate 以下不可能接受
   的候选；`weighted_zncc_best` 延后到 `decision.accepted` 之后（仅 accepted 的 placement /
   evidence 消费）。这样不依赖 cap/gap 等新阈值，也不改 finalize/refine。
-- 11 单元 verified **23,534 → 7,249（1.33×，accepted heads 5,466 不变）**；逐单元 noteheads/
+- 11 单元 verified **23,534 → 7,249（verified/accepted = 7,249/5,466 = 1.33×，accepted heads 5,466 不变）**；逐单元 noteheads/
   stems/beams/flags 与基线一致；**11/11 `staff.json` SHA-256 完全一致**。
   唯一有意的观测变化：`staff.done.counts.verified` 下降、`head_decision_trace.json` 因被跳过
   的拒绝候选而条目减少（`staff.json` 不包含这些诊断计数）。

@@ -1,12 +1,13 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-21（最新口径见下方补记；旧条目保留当时快照）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-22（最新口径见下方补记；旧条目保留当时快照）。
 
-> **2026-12-21 最新口径（覆盖下文旧数字）**
-> - C4：**449** 条（decision 387 / pipeline_support 62；calibrated 2 / comment_only 31 / uncalibrated 416，其中 derived 60；admission 预算 uncalibrated 368、comment_only 19；px 规则 0 + 豁免 18、px legacy 58）。
-> - 测试：**C++ 250 cases / 14,237 assertions、pytest 77 passed**（HEAD；health 7/7）。当前工作树若有未提交性能插桩，health 以 `ctest -L health` 实测为准。
-> - C1：`bass谱.zip` 归档新增 **11 个 ready P** + 3 个 PDF-only dev-only；11 个 ready P 基线全部 **FAIL**（详见 [assessment.md §8](../architecture/assessment.md)）；S 仍缺。
-> - 2026-12-21 新完成：assemble 提取 P0–P3（六层、模型校验/GP5 范围拆分、`Measure.clef`/`navigations`/`slurs`）；slide/slur/tie；多小节休止长横条按格宽比例；staff 弧/滑线候选优先（connectors 75,700→7,419ms）。下文 C4/C1/测试数字均为 12-20 及更早快照。
+> **2026-12-22 最新口径（覆盖下文旧数字）**
+> - C4：**449** 条（skeleton 114 + measure 136 + constexpr 199；decision 387 / pipeline_support 62）；证据分层 measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416；admission 预算（`--freeze` 后）uncalibrated 363、comment_only 17、unmeasured 380、owner 379、selection 379；px 规则 0 + 豁免 18、px legacy 58。B1 的 16 条 new/changed 全为 derivation、非 measured；详见 assessment §6.1。
+> - 测试：**C++ 252 cases / 14,131 assertions、pytest 82 passed**（HEAD 实测；8 个套件全过：measure 85/11,879、assemble 44/442、writers 21/212；health 7/7）。
+> - C3：旧 exe `6e0b32b5…`（12-17）109/109、core 66/66、full 154/156 仅作历史基线；B1 测量 core **65/66**（仅既有 old_man rot0 slide fail）、full 合并覆盖 **135/156**（3 个 fail 均既有；余 21 个 da_shi 条件未重跑，full 未全量重跑），详见 assessment §6.2。
+> - C1：`bass谱.zip` 新增 11 个 ready P + 3 个 PDF-only dev-only；B0 基线 11 ready 全 FAIL，P0 nominal-duration expected 修复后 **1 PASS（`moujiki_natsu`）/ 10 FAIL**（旧 P 5 truth 仍 pass，dev-only 3/3）；S 仍缺。
+> - P2-1 线程：S2 已评估 **NO-GO**（外层 8 + OpenCV 默认保持；见 `20261221_staff_perf_plan.md`）；staff 性能 S1/S3 已落地（BLSME 前快照：verified 23,534→7,249 = 1.33×、staff 墙钟 −22.0%、cross_measure −28.4%、11/11 SHA 一致）。**新基线（HEAD 02e4661）**：11 单元 total 42,972 ms；measure 28.9% / purify 26.0% / staff 21.4%；staff verified/noteheads 8,023/5,404 = 1.48×；下一热点是 measure/rest 读取，见 `docs/reports/20261222_perf_baseline_02e4661.md`。下文 C4/C1/C3/测试/P2-1 旧数字均为 12-21 及更早快照。
 
 ## 已完成（2026-12-17 起，含后续清理）
 

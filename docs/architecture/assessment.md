@@ -70,7 +70,7 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数**：C++ **251 cases / 14,129 assertions**（measure 85/11,879；cli 28/500），pytest **82 passed**，health **7/7**；C4 registry **449 条**（详见 §6.1）。2026-12-19 TEST-DELETE 与历史数字见 git。
+- **当前计数**：C++ **252 cases / 14,131 assertions**（measure 85/11,879；cli 28/500），pytest **82 passed**，health **7/7**；C4 registry **449 条**（详见 §6.1）。2026-12-19 TEST-DELETE 与历史数字见 git。
 - 当前 `check_units.py --strict`：ready=18 / dev-only=7；`make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 82 passed（task-32 P0 后；`gates.log`）。P0 只改 5 个 P 的 expected 与 Python 测试/loader，未改 C++/阈值/registry。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
@@ -195,7 +195,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 - 摘要：head BLSME 6 原型（3 proposal + 6 verifier，资产 `kHeadClassFrames`，`solid_enough` 空/低墨拒绝）；rest BLSME 11 原型（4 proposal + 7 verifier-only，**9 门**：长休止 quarter/eighth 共享 verify `.85/.775/.873`（无 eighth 专属）+ 16/32 short `.90/.66/.80`；整字形、无 hook 派生）；删除旧合成椭圆/环、`compact_templates`、旧 rest 9 门与 `extra_hook_gate`。
 - 代码/数据：生产逻辑 **−116**（head −24、rest **−103**、CLI dump-level `eval` **+11**；rest 在 task-39 后由 −98→−103）；数据 inc 未变（head 56 行/14,163 B；rest 50 行/14,195 B，当前树）；tests +81（新增 CLI review_publish_test）。
-- 验证：8 C++ tests **251 cases/14,129 assertions**、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed；C4 449；C3 见 §6.2。
+- 验证：8 个 C++ 测试套件 **252 cases/14,131 assertions**（HEAD 复跑）、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed；C4 449；C3 见 §6.2。B1 的 C3/truth 测量 exe 为 21:31 `DB753B88…`；其后 `7c9ebf1`/`7806734`/`02e4661` 三个 purify/skeleton 提交未重跑 C3/truth。
 - 已知风险：16 条全为 derivation 非 measured（short `.90` 与长休止 `.775/.873` 来自 C3 dev 回归分离观测，有过拟合/窄区间风险：eighth margin .0026/.0021）；plan_b **rest_f1 .5239→.5249、exact .2985→.306**（+1 TP 8th / +2 FP 8th；fab 70→72；仍 fail）；seiza/eternal/moujiki 不变；C3 余 21 个 da_shi ungated 条件未重跑、da_shi 其余条件未对 B0 全核；16/32 truth/对齐问题仍在（plan_b 无 B0 dump，无合法检测修复）；未改 archive/truth/原图。详见 [B1 结果](../reports/20261222_blsme_b1_result.md)、[shared_gate README](../../build/tmp/rest_design/shared_gate/README.md)。
 
 ### 6.4 P0 评估修正（task-32，2026-12-22）

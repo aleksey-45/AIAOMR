@@ -12,4 +12,4 @@
 - GPBravura 属 Bravura 家族（GP8 渲染参考），不单独计为字体设计；GP8 的记谱证据见 [font_matrix_study.md](../../font_matrix_study.md)。
 - 生成方法、未验证项与复现命令见 [BLSME 模板生成报告](../../../reports/20261222_blsme_template_generation.md)。
 
-注意：这些是 glyph-level、clean、闭集 BLSME 的模板材料，尚未接入产品，也尚未做候选池/负例/退化验证。
+注意：这些是 glyph-level、clean、闭集 BLSME 的模板材料；B1 已将其接入产品（`fc8f084`，head 3 proposal + 6 verifier、rest 4 proposal + 7 verifier-only）。候选池/负例/退化验证与已知风险见 [B1 结果](../../../reports/20261222_blsme_b1_result.md)。

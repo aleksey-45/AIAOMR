@@ -308,7 +308,7 @@ include 白名单（check_layers 强制；DAG）：
    目录，暂不纳入。
 3. **单一严格模式**：默认与 `--strict-submodules`（兼容保留的 no-op 旗标）行为一致——任一越界/只读
    违规 exit 1，`ctest health`/`health_layers` 用默认模式。`MEASURE_SUBMODULE_LEGACY_ALLOWLIST`、
-   legacy/stale 放行分支已删除；**不得重新引入绕过**。当前树 measure 内部 include 边 **141 条**，
+   legacy/stale 放行分支已删除；**不得重新引入绕过**。当前树 measure 内部 include 边 **149 条**，
    全部符合白名单；9 条旧边的迁移记录见 §3.7 与计划附录 T。
 4. **TODO（A12 后续）**：其它层子模块 include DAG 尚未接检查器（先按本表契约评审）；CLI `review`
    的页面 x 单源/重判只靠契约与测试；入口函数级（而非 include 级）约束不在静态检查内。

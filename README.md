@@ -338,7 +338,8 @@ measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、l
 `profile.class == unit.cls` 与 `provider == "stub"`（P0-12；fixtures 在
 `tools/assessment/fixtures/stub/{P,V,S}`）。
 
-当前语料与基线（2026-12-05，`--until measure --formal`）：
+历史语料与基线（2026-12-05，`--until measure --formal`；2026-12-21 新增的 P 语料与当前结果见
+[assessment.md §7](docs/architecture/assessment.md)）：
 
 | 类别 | 单元 | 类型 | 结果 |
 |---|---|---|---|

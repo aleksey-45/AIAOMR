@@ -2,7 +2,7 @@
 
 - 状态：**BLSME B1 实现、review、收尾与 C3 修复完成；最终采用长休止共享 verify `.85/.775/.873`（task-39，无 eighth 专属门/2 常量）；C3 core 65/66（仅既有 old_man slide fail）；full pre-fix 152/156，修复后 hanabi 34/36（仅 2 旧低 DPI）、P_extra 84 0 变化（含 P_jpeg/P_contrast 48）、9 单元 kind 0 变化、quarter 0 新 FP，覆盖 135/156（余 21 个 da_shi ungated 条件未重跑）；truth 冲突审计 + P0 完成（moujiki PASS）；CLI eval dump-level 已启用；hard negatives/acquisition 待完成**
 - 基线：B0 = HEAD `6357acc`（未改动、未保留运行时回退路径）
-- **最终 exe**：`build/ninja/src/cli/aiaomr.exe` sha256 `DB753B88D406F8BD77F81F5EE02C2B9DC20FEA38F1FE8A2A6BC99CA362A8DDB2`（21:31 shared-gate + eval dump-level）；`aiaomr_measure_tests.exe` sha256 `9918CB7F53F2133EA09025CEB7C81A25A2C73FD63279852E8B37C96F385657BA`（21:03 shared-gate）。
+- **B1 测量 exe**：`build/ninja/src/cli/aiaomr.exe` sha256 `DB753B88D406F8BD77F81F5EE02C2B9DC20FEA38F1FE8A2A6BC99CA362A8DDB2`（21:31 shared-gate + eval dump-level）；`aiaomr_measure_tests.exe` sha256 `9918CB7F53F2133EA09025CEB7C81A25A2C73FD63279852E8B37C96F385657BA`（21:03 shared-gate）。其后 `7c9ebf1`/`7806734`/`02e4661` 三个 purify/skeleton 提交未重跑 B1/C3/truth。
 - 历史 exe：B0 6357acc `DFA8F351…`（`build/tmp/b0_tree/...`，task-28 归因）；B1 初版 `68F21919…`；task-29 fixed `91A79BE0…`（18:03）；task-36 `175E6F58…`（20:16）；task-39 验证副本 `BF3F8E55…`。
 - 相关：[计划](../plan/20261222_blsme_template_b1_plan.md)、[模板生成报告](20261222_blsme_template_generation.md)、[task-30 验证记录](../../build/tmp/b1_final_verify/README_t30.md)、[task-39 shared-gate 验证](../../build/tmp/rest_design/shared_gate/README.md)、[task-36 eighth 修复](../../build/tmp/rest_design/dpi_fix/README.md)
 
@@ -82,11 +82,11 @@
 
 - verified 候选（B0→最终）：kletka 480→**490**；night_dancer 702→**591**；staff_gallery 904→**907**；old_man_and_sea 357→**506**；hanabi 365→**396**（与 task-30 相同；5 truth 无新增 FN/FP）。
 - 历史安静计时（task-30，18:03 exe）：head template_* 542.0→113.1 / 1834.7→413.4 / 323.6→66.3 / 1886.2→397.7 / 293.7→52.8 ms；rest sum 1877.7→864.8 / 5736.6→2087.1 / 1077.3→499.2 / 5025.3→1974.9 / 855.7→421.0 ms；当前机器负载高，未做同条件 A/B；shared-gate 仅改门值，无新增扫描/分配，5 truth 功能不退化；详见 [README_t30.md](../../build/tmp/b1_final_verify/README_t30.md)、[shared_gate README](../../build/tmp/rest_design/shared_gate/README.md)。
-- **CLI eval dump-level（f6ff7d9）**：`core` 209 文件 / 2.70 MB → `eval` 79 文件 / 1.92 MB（少 130 个 staff/tab 子图）；78 个共享文件逐字节相同，仅 `dump/purify/report.json` 因计时字段不同；`kletka` 约 **3108→2496 ms**（另一轮 `output_perf2` run.finished 2833→2436 ms；`nodump` 1542 ms）；`dump_eval_check` kletka assessment **pass**；JSON/measure crop 校验不变；旧 exe 自动回退 `core`。证据：`build/tmp/output_perf2/{core,eval}.log`、`build/tmp/dump_eval_check/report_kletka.json`。
+- **CLI eval dump-level（f6ff7d9）**：`core` 209 文件 / 2.70 MB → `eval` 79 文件 / 1.92 MB（少 130 个 staff/tab 子图）；78 个共享文件逐字节相同，仅 `dump/purify/report.json` 因计时字段不同；`kletka` 约 **3108→2496 ms**（另一轮 `output_perf2` run.finished 2833→2436 ms；`nodump` 1542 ms）；`dump_eval_check` kletka assessment **pass**；JSON/measure crop 校验不变；旧 exe 自动回退 `core`。证据：`build/tmp/output_perf2/{core,eval}.log`、`build/tmp/dump_eval_check/report_kletka.json`。**注意**：该 79 文件/耗时基准是 `--no-review` 直跑；assessment 默认 `--review-level full` 时仍需 staff/tab 子图，`dump_eval_check` 的 dump 实为 211 文件（skeleton 196，含 staff/tab）。
 
 ### Hard-negative 现有证据（acceptance-level；不是完整候选级分数集）
 
-- 5 truth 的 accepted heads / hollow 与 B0 **逐项相同**（kletka 480/1、night 352/5、staff_gallery 648/24、old_man 345/4、hanabi 303/19），extra 0、hollow 49/49；没有新增接受级 FP/FN。
+- 5 truth 的 accepted heads / hollow 与 B0 **逐项相同**（kletka 480/1、night 352/5、staff_gallery 648/24、old_man 111/0、hanabi 303/19），extra 0、hollow 49/49；没有新增接受级 FP/FN。
 - `staff_gallery` 的 5 个已知高 coverage 负例（`hollow_analysis.md`）在 B1 下仍未被接受：B1 的 accepted head 集合与 B0 相同（648/648 truth、extra 0），若其中任一被收为头会破坏该集合；hollow 仅接受 24/24 truth。**注意：这只能证明 accepted-level 未新增 FP，不能证明候选分数分布/被拒原因逐项不变。**
 - `tenshi` stress 仍 fail，与 B0 同为非门（结构/extra 等既有问题）；没有因 B1 新增通过或额外失败。
 - 尚未建立：全候选池 hard-negative 分数分布、逐候选 B0/B1 对账、以及非 truth 页面的未标注 hard-negative 集；论文只能按上述 acceptance-level 证据表述。
@@ -98,7 +98,7 @@
 3. 候选召回尚未做“B0 全候选集 vs B1 proposal 集”的逐候选对齐表；当前证据是 verified 候选数接近 B0、5 truth accepted heads 1:1 与 fixture 回归；**C3 core 65/66**（66 runs、0 crash、仅 old_man rot0 slide 既有）；**C3 full pre-fix 152/156**（4 fail=2 旧低 DPI + old_man 既有 + dpi-150_scale-1.40 B1 回归）；task-36/39 后 hanabi 34/36（仅 2 旧低 DPI）、P_extra 84 全 0 变化、9 单元 kind 0 变化、quarter 0 新 FP，合并覆盖 **135/156**（3 个 fail 均既有；**余 21 个无门 da_shi V 条件未重跑，full 未全量重跑**）；hard negatives、C1–C4 acquisition 尚未按 B1 建立；5 truth 的 hard negatives 完整集仍未建立。
 4. 复核 best score 只写 `StaffRest.confidence`；未新增 prototype_id/被拒候选 trace；`hook_boxes` 字段保留但恒空。
 5. `tenshi` 仍 fail（与 B0 同、非门）；新 ready P 中只有 **moujiki 转 PASS**，其余仍因既有 slide/对齐/fabrication 门 fail；plan_b whole 0/62、moujiki cell156 whole、seiza tab_clear 等 truth/对齐问题仍在（另案）。
-6. 已提交：B1 `fc8f084`（docs `897e69e`）；short coverage `e89adfb`；truth 审计 `a06097f`；P0 `75365df`；assessment 压缩 `48d2a07`；eighth 门 `b557ab6`；P_extra 复跑文档 `e1f1299`；CLI eval dump-level `f6ff7d9`；**task-39 shared-gate 源码（`rest_template.cpp` 未提交）与 task-40 registry/docs 未提交**；字体内存 `build/tmp/font_study/fonts`（OFL，未入库）。
+6. 已提交：B1 `fc8f084`（docs `897e69e`）；short coverage `e89adfb`；truth 审计 `a06097f`；P0 `75365df`；assessment 压缩 `48d2a07`；eighth 门 `b557ab6`；P_extra 复跑文档 `e1f1299`；CLI eval dump-level `f6ff7d9`；**task-39 shared-gate 源码与 task-40 registry/docs 已随 `36e45e1` 提交**；字体内存 `build/tmp/font_study/fonts`（OFL，未入库）。
 
 ## 5. 复现/入口
 
