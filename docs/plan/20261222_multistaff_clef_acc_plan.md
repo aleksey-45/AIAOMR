@@ -38,16 +38,16 @@
   bbox 重采样 → coverage/precision/F1（1px 容差），门 `.82/.78/.86`、margin `.02`；♭ vs 八分休止
   复判；再按符头左侧/音高锚点关联。旧模板是真实排版裁片（非 BLSME）。
 
-### 1.3 模板与算法证据
+### 1.3 模板与匹配口径
 
 - 9 个 BLSME 原型（`build/tmp/font_study/clef_acc_templates/`）：K=**高音 2、低音 2、♯ 1、♭ 2、♮ 2**
   （mean，max-min 分区）；BLSME 闭集最差 NCC：.950/.941/.961/.921/.954；♭、bass < .95，全 ≥.95
-  最少 2/3/1/4/2=12（k-medoids 14）。
-- 本书 gClef 与 BLSME：严格 NCC 仿射后仅 .83–.86（Bravura .829、Finale Maestro .855）；但按产品式
-  **1px 容差 coverage/precision** 为 .971/.976/F1 .973（Bravura）、.970/.973/.971（Maestro）→
-  很像 **Bravura / Sebastian / Finale Maestro**。raw NCC 受去谱线（挖掉 35% 墨迹）与严格逐像素
-  影响，不能据此说“不像”。选型统一用 **1px F1 + 谱线 mask**。
-- 旧 accidental 实物裁片 vs 新模板必须 A/B；本书单一字形可另做 book-derived 原型。
+  最少 2/3/1/4/2=12（k-medoids 14）；LOO 最差约 .86/.82/.94/.79/.86 → 只是闭集覆盖，不是未见字体。
+- 字体范围按 BLSME 五字体（Bravura/Leland/Sebastian/Finale Maestro/Finale Engraver）；
+  **不为本书字体做专门适配，不生成 book-derived 原型、不按本书字形调阈值**。
+- 模板匹配统一用 **1px 容差 coverage/precision/F1 + 谱线 mask**，不用 raw NCC 判“像不像”
+  （去谱线与严格逐像素会显著压低 NCC）。
+- 旧 accidental 真实裁片模板 vs 新 BLSME 模板必须 A/B；不先验认为新模板更好。
 
 ### 1.4 head/rest 的 B1 写法（照抄结构）
 
@@ -72,7 +72,7 @@
 2. **所有 staff 都读**，不丢弃：目标轨走 bass+TAB 主链；其它轨 staff-only，走完整 measure/assemble/
    写出，输出到别处。
 3. **模板**：2/2/1/2/2 的 9 个 BLSME 原型；资产/匹配仿 head/rest；默认不留旧模板 fallback（B1 原则），
-   但先有 A/B 无回归证据；旧真实裁片若更好则保留/改预算。
+   但先有 A/B 无回归证据；旧真实裁片若更好则保留/改预算；不以本书字体为调参依据。
 4. **指标**：补 `clef_ok`/`key_ok`/`time_ok` 与 `key_changes`/`clef_changes`/逐轨比较。
 5. **输出**：首版目标轨仍写单轨 `.gp5`；其它轨先写独立 per-track 结果（JSON/独立产物）；多轨 GP5
    或 MusicXML 另立项（GP5 writer 仍单轨）。
@@ -124,12 +124,13 @@
 - `_clef_key_time_ok` 拆子项（保留合并 gate 兼容）：clef 比 `ScoreMeta.clef` + `clef_changes`；key 比
   `meta.key` + 全部 `key_changes`；time 比全部条目；逐行/逐轨比较。P 硬门/V 记录语义不变；报告与
   `gate_summary` 同步展示；修 `validate_expected` 对 `key_changes` 的校验。
-- 为本书建本地 dev-only 页（不提交），检 treble/bass clef、♯/♭/♮、调号变化；不以检测器输出为 truth。
+- 为 songbook 结构建本地 dev-only 页（不提交），只检布局/谱号/调号/临时记号回归，不用于模板/字体
+  选型；不以检测器输出为 truth。
 
 ## 4. 分阶段与验收
 
-- **P0 基线/资产**：冻结现有试跑与 11 ready/3 dev-only 基线；9 原型导出为产品 `.inc`（或 common
-  bank）；记录 BLSME/本书对比；不改判定。
+- **P0 基线/资产**：冻结现有 P/V/S 基线与 staff truth（含新增 ready/dev-only）；9 原型导出为产品
+  `.inc`（或 common bank）；记录 BLSME 闭集/LOO 覆盖；不改判定。
 - **P1 per-system 布局 + 多 staff 不合并**：recognition/manifest per-system rows；purify N-staff band；
   skeleton layout；`--rows staff,staff,tab` 不再 `layout_conflict`/丢 TAB；目标/其它行可区分。
   验收：p7/p8 整页读到 staff+staff+tab，目标 notes 与 bass-only 裁片一致或差异可解释，failures=0；
@@ -148,8 +149,8 @@
 
 ## 5. 风险 / 未决
 
-- 9 模板：cross-font ♭ .921、bass .941 < .95；本书像 Bravura/S/Finale Maestro 但非同一字形；若用
-  book-derived 或加到 12 个需另测；旧真实裁片模板可能更贴本书 → A/B 定。
+- 9 模板闭集 ♭ .921、bass .941 < .95；全 ≥.95 需 12；LOO 明显更低，不能称 open-set 泛化；
+  不为本书字体特调；旧真实裁片模板 A/B 决定保留/预算。
 - staff-only 其它轨的节奏/时值读取是新能力，范围可能膨胀；先做“全部读+每轨产物”，多轨 GP5/
   MusicXML 容器后置；是否写入主 GP5 多轨需确认。
 - per-system recognition 的 AI 可靠性（`--class` 跳过 AI 时靠 `--rows`/manifest）；混合 intro/verse
