@@ -2,7 +2,7 @@
 
 // B6：decision trace 序列化（只观测）。独立写 <dir>/head_decision_trace.json 与
 // <dir>/rest_decision_trace.json（schema_version=2），不改 staff.json / rests.json 的字段与字节。
-// B6-2：顶层 rule_budgets 声明 6 条具名检查/placement/模板规则的观测预算（只监控、
+// B6-2：顶层 rule_budgets 声明 5 条具名检查/placement/模板规则的观测预算（head 4 + rest 1；只监控、
 // enforced=false）；不改默认判定。只允许 measure 层内 include。
 
 #include <cstddef>
@@ -19,7 +19,7 @@ namespace aiaomr::measure::detail {
 // B6-2：保留规则的观测预算（不是判定门）。budget_per_page 取 canonical trace 证据
 // （dev4 + holdout4 + wave14 当前 exe + perturb109）中每页 attempts 的 observed_max；
 // enforced=false 表示只观测、不截断、不改 accept/reject。无结构上界时用 observed_max，
-// 不用手调常数或样本特判；收紧留给后续 C3/B1。head 预算 4 条、rest 2 条，数值/顺序不变。
+// 不用手调常数或样本特判；收紧留给后续 C3/B1。head 预算 4 条、rest 1 条。
 struct RuleBudgetDeclaration {
     const char* scope;
     const char* rule_id;
@@ -38,8 +38,6 @@ inline constexpr RuleBudgetDeclaration kRuleBudgetDeclarations[] = {
     {"head", "head.check.whole_note_geometry", 19, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
     {"rest", "rest.check.tab_unavailable", 1, "observed_max(dev4+holdout4+wave14+perturb109)",
-     false},
-    {"rest", "rest.template.extra_hook_gate", 342, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
 };
 

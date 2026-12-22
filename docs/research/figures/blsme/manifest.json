@@ -1,0 +1,1972 @@
+{
+ "schema": "aiaomr/blsme-font-templates@1",
+ "fonts": [
+  "Bravura",
+  "Leland",
+  "Sebastian",
+  "Finale Maestro",
+  "Finale Engraver"
+ ],
+ "canonical_px": 128,
+ "inner_px": 112,
+ "render_px": 512,
+ "polarity": "black ink on white in preview files; matching uses alpha (ink=1)",
+ "selection_rule": "mean prototype (medoid reported for comparison); choose smallest k in 2..3 whose worst-case in-set NCC reaches the coverage target; cap at 3",
+ "coverage_target": 0.95,
+ "classes": {
+  "solid": {
+   "glyph": "noteheadBlack",
+   "codepoint": "U+E0A4",
+   "selected": {
+    "k": 2,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Leland",
+      "Sebastian",
+      "Finale Maestro"
+     ],
+     [
+      "Finale Engraver"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.990124,
+     "Leland": 0.990869,
+     "Sebastian": 0.979748,
+     "Finale Maestro": 0.990529,
+     "Finale Engraver": 1.0
+    },
+    "in_set_min": 0.979748,
+    "in_set_mean": 0.990254,
+    "loo_scores": {
+     "Bravura": 0.98238,
+     "Leland": 0.983721,
+     "Sebastian": 0.964039,
+     "Finale Maestro": 0.983113,
+     "Finale Engraver": 0.928879
+    },
+    "loo_min": 0.928879,
+    "loo_mean": 0.968426,
+    "silhouette": 0.61867
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.973547,
+      "Leland": 1.0,
+      "Sebastian": 0.948012,
+      "Finale Maestro": 0.993694,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.948012,
+     "in_set_mean": 0.983051,
+     "loo_scores": {
+      "Bravura": 0.967868,
+      "Leland": 0.973547,
+      "Sebastian": 0.948012,
+      "Finale Maestro": 0.967868,
+      "Finale Engraver": 0.930591
+     },
+     "loo_min": 0.930591,
+     "loo_mean": 0.957577,
+     "silhouette": 0.61867
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.990124,
+      "Leland": 0.990869,
+      "Sebastian": 0.979748,
+      "Finale Maestro": 0.990529,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.979748,
+     "in_set_mean": 0.990254,
+     "loo_scores": {
+      "Bravura": 0.98238,
+      "Leland": 0.983721,
+      "Sebastian": 0.964039,
+      "Finale Maestro": 0.983113,
+      "Finale Engraver": 0.928879
+     },
+     "loo_min": 0.928879,
+     "loo_mean": 0.968426,
+     "silhouette": 0.61867
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.973547,
+      "Leland": 1.0,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.993694,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.973547,
+     "in_set_mean": 0.993448,
+     "loo_scores": {
+      "Bravura": 0.973547,
+      "Leland": 0.993694,
+      "Sebastian": 0.970803,
+      "Finale Maestro": 0.993694,
+      "Finale Engraver": 0.930591
+     },
+     "loo_min": 0.930591,
+     "loo_mean": 0.972466,
+     "silhouette": 0.426128
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.987631,
+      "Leland": 0.996284,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.994376,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.987631,
+     "in_set_mean": 0.995658,
+     "loo_scores": {
+      "Bravura": 0.972241,
+      "Leland": 0.993694,
+      "Sebastian": 0.970803,
+      "Finale Maestro": 0.987321,
+      "Finale Engraver": 0.935442
+     },
+     "loo_min": 0.935442,
+     "loo_mean": 0.9719,
+     "silhouette": 0.426128
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Leland",
+     "Sebastian",
+     "Finale Maestro"
+    ],
+    [
+     "Finale Engraver"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.084747,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "solid_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Leland",
+      "Sebastian",
+      "Finale Maestro"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "solid_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.973547,
+     "Sebastian": 0.970803,
+     "Finale Maestro": 0.967868,
+     "Finale Engraver": 0.898568
+    },
+    "Leland": {
+     "Bravura": 0.973547,
+     "Leland": 1.0,
+     "Sebastian": 0.948012,
+     "Finale Maestro": 0.993694,
+     "Finale Engraver": 0.930591
+    },
+    "Sebastian": {
+     "Bravura": 0.970803,
+     "Leland": 0.948012,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.952343,
+     "Finale Engraver": 0.884508
+    },
+    "Finale Maestro": {
+     "Bravura": 0.967868,
+     "Leland": 0.993694,
+     "Sebastian": 0.952343,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.937339
+    },
+    "Finale Engraver": {
+     "Bravura": 0.898568,
+     "Leland": 0.930591,
+     "Sebastian": 0.884508,
+     "Finale Maestro": 0.937339,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     152,
+     128
+    ],
+    "Leland": [
+     167,
+     136
+    ],
+    "Sebastian": [
+     164,
+     142
+    ],
+    "Finale Maestro": [
+     163,
+     133
+    ],
+    "Finale Engraver": [
+     184,
+     137
+    ]
+   }
+  },
+  "half": {
+   "glyph": "noteheadHalf",
+   "codepoint": "U+E0A3",
+   "selected": {
+    "k": 2,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Leland",
+      "Sebastian",
+      "Finale Maestro"
+     ],
+     [
+      "Finale Engraver"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.968865,
+     "Leland": 0.961265,
+     "Sebastian": 0.988683,
+     "Finale Maestro": 0.975772,
+     "Finale Engraver": 1.0
+    },
+    "in_set_min": 0.961265,
+    "in_set_mean": 0.978917,
+    "loo_scores": {
+     "Bravura": 0.944678,
+     "Leland": 0.931118,
+     "Sebastian": 0.979473,
+     "Finale Maestro": 0.957005,
+     "Finale Engraver": 0.874571
+    },
+    "loo_min": 0.874571,
+    "loo_mean": 0.937369,
+    "silhouette": 0.526634
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.961477,
+      "Leland": 0.930356,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.958428,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.930356,
+     "in_set_mean": 0.970052,
+     "loo_scores": {
+      "Bravura": 0.961477,
+      "Leland": 0.930356,
+      "Sebastian": 0.958428,
+      "Finale Maestro": 0.958428,
+      "Finale Engraver": 0.845479
+     },
+     "loo_min": 0.845479,
+     "loo_mean": 0.930834,
+     "silhouette": 0.526634
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.968865,
+      "Leland": 0.961265,
+      "Sebastian": 0.988683,
+      "Finale Maestro": 0.975772,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.961265,
+     "in_set_mean": 0.978917,
+     "loo_scores": {
+      "Bravura": 0.944678,
+      "Leland": 0.931118,
+      "Sebastian": 0.979473,
+      "Finale Maestro": 0.957005,
+      "Finale Engraver": 0.874571
+     },
+     "loo_min": 0.874571,
+     "loo_mean": 0.937369,
+     "silhouette": 0.526634
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.961477,
+      "Leland": 1.0,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.958428,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.958428,
+     "in_set_mean": 0.983981,
+     "loo_scores": {
+      "Bravura": 0.961477,
+      "Leland": 0.930356,
+      "Sebastian": 0.961477,
+      "Finale Maestro": 0.958428,
+      "Finale Engraver": 0.872915
+     },
+     "loo_min": 0.872915,
+     "loo_mean": 0.936931,
+     "silhouette": 0.369975
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.978232,
+      "Leland": 1.0,
+      "Sebastian": 0.991137,
+      "Finale Maestro": 0.976991,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.976991,
+     "in_set_mean": 0.989272,
+     "loo_scores": {
+      "Bravura": 0.951214,
+      "Leland": 0.921739,
+      "Sebastian": 0.963326,
+      "Finale Maestro": 0.948849,
+      "Finale Engraver": 0.872915
+     },
+     "loo_min": 0.872915,
+     "loo_mean": 0.931609,
+     "silhouette": 0.369975
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Leland",
+     "Sebastian",
+     "Finale Maestro"
+    ],
+    [
+     "Finale Engraver"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.149739,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "half_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Leland",
+      "Sebastian",
+      "Finale Maestro"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "half_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.891285,
+     "Sebastian": 0.961477,
+     "Finale Maestro": 0.920618,
+     "Finale Engraver": 0.858867
+    },
+    "Leland": {
+     "Bravura": 0.891285,
+     "Leland": 1.0,
+     "Sebastian": 0.930356,
+     "Finale Maestro": 0.921739,
+     "Finale Engraver": 0.833151
+    },
+    "Sebastian": {
+     "Bravura": 0.961477,
+     "Leland": 0.930356,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.958428,
+     "Finale Engraver": 0.845479
+    },
+    "Finale Maestro": {
+     "Bravura": 0.920618,
+     "Leland": 0.921739,
+     "Sebastian": 0.958428,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.872915
+    },
+    "Finale Engraver": {
+     "Bravura": 0.858867,
+     "Leland": 0.833151,
+     "Sebastian": 0.845479,
+     "Finale Maestro": 0.872915,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     152,
+     128
+    ],
+    "Leland": [
+     167,
+     137
+    ],
+    "Sebastian": [
+     169,
+     142
+    ],
+    "Finale Maestro": [
+     168,
+     137
+    ],
+    "Finale Engraver": [
+     184,
+     138
+    ]
+   }
+  },
+  "whole": {
+   "glyph": "noteheadWhole",
+   "codepoint": "U+E0A2",
+   "selected": {
+    "k": 2,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Sebastian",
+      "Finale Maestro",
+      "Finale Engraver"
+     ],
+     [
+      "Leland"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.967478,
+     "Leland": 1.0,
+     "Sebastian": 0.981347,
+     "Finale Maestro": 0.968793,
+     "Finale Engraver": 0.971005
+    },
+    "in_set_min": 0.967478,
+    "in_set_mean": 0.977725,
+    "loo_scores": {
+     "Bravura": 0.942911,
+     "Leland": 0.782526,
+     "Sebastian": 0.966207,
+     "Finale Maestro": 0.943438,
+     "Finale Engraver": 0.948783
+    },
+    "loo_min": 0.782526,
+    "loo_mean": 0.916773,
+    "silhouette": 0.702056
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Leland"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.940763,
+      "Leland": 1.0,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.945943,
+      "Finale Engraver": 0.9284
+     },
+     "in_set_min": 0.9284,
+     "in_set_mean": 0.963021,
+     "loo_scores": {
+      "Bravura": 0.940763,
+      "Leland": 0.786756,
+      "Sebastian": 0.9284,
+      "Finale Maestro": 0.945943,
+      "Finale Engraver": 0.9284
+     },
+     "loo_min": 0.786756,
+     "loo_mean": 0.906052,
+     "silhouette": 0.702056
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Leland"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.967478,
+      "Leland": 1.0,
+      "Sebastian": 0.981347,
+      "Finale Maestro": 0.968793,
+      "Finale Engraver": 0.971005
+     },
+     "in_set_min": 0.967478,
+     "in_set_mean": 0.977725,
+     "loo_scores": {
+      "Bravura": 0.942911,
+      "Leland": 0.782526,
+      "Sebastian": 0.966207,
+      "Finale Maestro": 0.943438,
+      "Finale Engraver": 0.948783
+     },
+     "loo_min": 0.782526,
+     "loo_mean": 0.916773,
+     "silhouette": 0.702056
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.940763,
+      "Leland": 1.0,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.945943,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.940763,
+     "in_set_mean": 0.977341,
+     "loo_scores": {
+      "Bravura": 0.926999,
+      "Leland": 0.781148,
+      "Sebastian": 0.945943,
+      "Finale Maestro": 0.921902,
+      "Finale Engraver": 0.926999
+     },
+     "loo_min": 0.781148,
+     "loo_mean": 0.900598,
+     "silhouette": 0.033504
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian",
+       "Finale Maestro"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.968537,
+      "Leland": 1.0,
+      "Sebastian": 0.986398,
+      "Finale Maestro": 0.971979,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.968537,
+     "in_set_mean": 0.985383,
+     "loo_scores": {
+      "Bravura": 0.931323,
+      "Leland": 0.794752,
+      "Sebastian": 0.952097,
+      "Finale Maestro": 0.935765,
+      "Finale Engraver": 0.937896
+     },
+     "loo_min": 0.794752,
+     "loo_mean": 0.910367,
+     "silhouette": 0.033504
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Sebastian",
+     "Finale Maestro",
+     "Finale Engraver"
+    ],
+    [
+     "Leland"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.184894,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "whole_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Sebastian",
+      "Finale Maestro",
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "whole_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Leland"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.720928,
+     "Sebastian": 0.940763,
+     "Finale Maestro": 0.896766,
+     "Finale Engraver": 0.926999
+    },
+    "Leland": {
+     "Bravura": 0.720928,
+     "Leland": 1.0,
+     "Sebastian": 0.786756,
+     "Finale Maestro": 0.781148,
+     "Finale Engraver": 0.717725
+    },
+    "Sebastian": {
+     "Bravura": 0.940763,
+     "Leland": 0.786756,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.945943,
+     "Finale Engraver": 0.9284
+    },
+    "Finale Maestro": {
+     "Bravura": 0.896766,
+     "Leland": 0.781148,
+     "Sebastian": 0.945943,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.921902
+    },
+    "Finale Engraver": {
+     "Bravura": 0.926999,
+     "Leland": 0.717725,
+     "Sebastian": 0.9284,
+     "Finale Maestro": 0.921902,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     217,
+     128
+    ],
+    "Leland": [
+     191,
+     139
+    ],
+    "Sebastian": [
+     228,
+     142
+    ],
+    "Finale Maestro": [
+     216,
+     137
+    ],
+    "Finale Engraver": [
+     231,
+     138
+    ]
+   }
+  },
+  "quarter_rest": {
+   "glyph": "restQuarter",
+   "codepoint": "U+E4E5",
+   "selected": {
+    "k": 2,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Leland",
+      "Finale Maestro"
+     ],
+     [
+      "Sebastian",
+      "Finale Engraver"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.960697,
+     "Leland": 0.951522,
+     "Sebastian": 0.955103,
+     "Finale Maestro": 0.956269,
+     "Finale Engraver": 0.954891
+    },
+    "in_set_min": 0.951522,
+    "in_set_mean": 0.955696,
+    "loo_scores": {
+     "Bravura": 0.904422,
+     "Leland": 0.894354,
+     "Sebastian": 0.824038,
+     "Finale Maestro": 0.904257,
+     "Finale Engraver": 0.824038
+    },
+    "loo_min": 0.824038,
+    "loo_mean": 0.870222,
+    "silhouette": 0.415301
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.867477,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.880145,
+      "Finale Engraver": 0.824038
+     },
+     "in_set_min": 0.824038,
+     "in_set_mean": 0.914332,
+     "loo_scores": {
+      "Bravura": 0.880145,
+      "Leland": 0.867477,
+      "Sebastian": 0.824038,
+      "Finale Maestro": 0.880145,
+      "Finale Engraver": 0.824038
+     },
+     "loo_min": 0.824038,
+     "loo_mean": 0.855169,
+     "silhouette": 0.415301
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.960697,
+      "Leland": 0.951522,
+      "Sebastian": 0.955103,
+      "Finale Maestro": 0.956269,
+      "Finale Engraver": 0.954891
+     },
+     "in_set_min": 0.951522,
+     "in_set_mean": 0.955696,
+     "loo_scores": {
+      "Bravura": 0.904422,
+      "Leland": 0.894354,
+      "Sebastian": 0.824038,
+      "Finale Maestro": 0.904257,
+      "Finale Engraver": 0.824038
+     },
+     "loo_min": 0.824038,
+     "loo_mean": 0.870222,
+     "silhouette": 0.415301
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.867477,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.880145,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.867477,
+     "in_set_mean": 0.949524,
+     "loo_scores": {
+      "Bravura": 0.880145,
+      "Leland": 0.867477,
+      "Sebastian": 0.824038,
+      "Finale Maestro": 0.880145,
+      "Finale Engraver": 0.824038
+     },
+     "loo_min": 0.824038,
+     "loo_mean": 0.855169,
+     "silhouette": 0.473743
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.960697,
+      "Leland": 0.951522,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.956269,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.951522,
+     "in_set_mean": 0.973698,
+     "loo_scores": {
+      "Bravura": 0.904422,
+      "Leland": 0.894354,
+      "Sebastian": 0.824038,
+      "Finale Maestro": 0.904257,
+      "Finale Engraver": 0.824038
+     },
+     "loo_min": 0.824038,
+     "loo_mean": 0.870222,
+     "silhouette": 0.473743
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Leland",
+     "Finale Maestro"
+    ],
+    [
+     "Sebastian",
+     "Finale Engraver"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.42834,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "quarter_rest_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Leland",
+      "Finale Maestro"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "quarter_rest_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Sebastian",
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.867477,
+     "Sebastian": 0.770126,
+     "Finale Maestro": 0.880145,
+     "Finale Engraver": 0.75512
+    },
+    "Leland": {
+     "Bravura": 0.867477,
+     "Leland": 1.0,
+     "Sebastian": 0.752119,
+     "Finale Maestro": 0.866917,
+     "Finale Engraver": 0.733524
+    },
+    "Sebastian": {
+     "Bravura": 0.770126,
+     "Leland": 0.752119,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.744026,
+     "Finale Engraver": 0.824038
+    },
+    "Finale Maestro": {
+     "Bravura": 0.880145,
+     "Leland": 0.866917,
+     "Sebastian": 0.744026,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.729752
+    },
+    "Finale Engraver": {
+     "Bravura": 0.75512,
+     "Leland": 0.733524,
+     "Sebastian": 0.824038,
+     "Finale Maestro": 0.729752,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     139,
+     383
+    ],
+    "Leland": [
+     121,
+     376
+    ],
+    "Sebastian": [
+     134,
+     373
+    ],
+    "Finale Maestro": [
+     129,
+     383
+    ],
+    "Finale Engraver": [
+     140,
+     387
+    ]
+   }
+  },
+  "eighth_rest": {
+   "glyph": "rest8th",
+   "codepoint": "U+E4E6",
+   "selected": {
+    "k": 3,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Sebastian"
+     ],
+     [
+      "Leland"
+     ],
+     [
+      "Finale Maestro",
+      "Finale Engraver"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.96509,
+     "Leland": 1.0,
+     "Sebastian": 0.958882,
+     "Finale Maestro": 0.968749,
+     "Finale Engraver": 0.969929
+    },
+    "in_set_min": 0.958882,
+    "in_set_mean": 0.97253,
+    "loo_scores": {
+     "Bravura": 0.851074,
+     "Leland": 0.832312,
+     "Sebastian": 0.851074,
+     "Finale Maestro": 0.879247,
+     "Finale Engraver": 0.879247
+    },
+    "loo_min": 0.832312,
+    "loo_mean": 0.858591,
+    "silhouette": 0.41341
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian"
+      ],
+      [
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.851074,
+      "Leland": 0.832312,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.832312,
+     "in_set_mean": 0.912527,
+     "loo_scores": {
+      "Bravura": 0.851074,
+      "Leland": 0.832312,
+      "Sebastian": 0.851074,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 0.879247
+     },
+     "loo_min": 0.832312,
+     "loo_mean": 0.858591,
+     "silhouette": 0.527875
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Sebastian"
+      ],
+      [
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.938513,
+      "Leland": 0.920218,
+      "Sebastian": 0.953781,
+      "Finale Maestro": 0.968749,
+      "Finale Engraver": 0.969929
+     },
+     "in_set_min": 0.920218,
+     "in_set_mean": 0.950238,
+     "loo_scores": {
+      "Bravura": 0.849604,
+      "Leland": 0.832982,
+      "Sebastian": 0.894395,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 0.879247
+     },
+     "loo_min": 0.832982,
+     "loo_mean": 0.867095,
+     "silhouette": 0.527875
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.851074,
+      "Leland": 1.0,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.851074,
+     "in_set_mean": 0.946064,
+     "loo_scores": {
+      "Bravura": 0.851074,
+      "Leland": 0.832312,
+      "Sebastian": 0.851074,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 0.879247
+     },
+     "loo_min": 0.832312,
+     "loo_mean": 0.858591,
+     "silhouette": 0.41341
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Sebastian"
+      ],
+      [
+       "Leland"
+      ],
+      [
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.96509,
+      "Leland": 1.0,
+      "Sebastian": 0.958882,
+      "Finale Maestro": 0.968749,
+      "Finale Engraver": 0.969929
+     },
+     "in_set_min": 0.958882,
+     "in_set_mean": 0.97253,
+     "loo_scores": {
+      "Bravura": 0.851074,
+      "Leland": 0.832312,
+      "Sebastian": 0.851074,
+      "Finale Maestro": 0.879247,
+      "Finale Engraver": 0.879247
+     },
+     "loo_min": 0.832312,
+     "loo_mean": 0.858591,
+     "silhouette": 0.41341
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Sebastian"
+    ],
+    [
+     "Leland"
+    ],
+    [
+     "Finale Maestro",
+     "Finale Engraver"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.269679,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "eighth_rest_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Sebastian"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "eighth_rest_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Leland"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 2,
+     "file": "eighth_rest_mean_2.png",
+     "kind": "mean",
+     "sources": [
+      "Finale Maestro",
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.772911,
+     "Sebastian": 0.851074,
+     "Finale Maestro": 0.620067,
+     "Finale Engraver": 0.682055
+    },
+    "Leland": {
+     "Bravura": 0.772911,
+     "Leland": 1.0,
+     "Sebastian": 0.832312,
+     "Finale Maestro": 0.658536,
+     "Finale Engraver": 0.730948
+    },
+    "Sebastian": {
+     "Bravura": 0.851074,
+     "Leland": 0.832312,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.62866,
+     "Finale Engraver": 0.667382
+    },
+    "Finale Maestro": {
+     "Bravura": 0.620067,
+     "Leland": 0.658536,
+     "Sebastian": 0.62866,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.879247
+    },
+    "Finale Engraver": {
+     "Bravura": 0.682055,
+     "Leland": 0.730948,
+     "Sebastian": 0.667382,
+     "Finale Maestro": 0.879247,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     127,
+     219
+    ],
+    "Leland": [
+     142,
+     236
+    ],
+    "Sebastian": [
+     144,
+     238
+    ],
+    "Finale Maestro": [
+     136,
+     238
+    ],
+    "Finale Engraver": [
+     138,
+     240
+    ]
+   }
+  },
+  "16th_rest": {
+   "glyph": "rest16th",
+   "codepoint": "U+E4E7",
+   "selected": {
+    "k": 3,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura"
+     ],
+     [
+      "Leland",
+      "Finale Maestro",
+      "Finale Engraver"
+     ],
+     [
+      "Sebastian"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 1.0,
+     "Leland": 0.944778,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.951933,
+     "Finale Engraver": 0.965168
+    },
+    "in_set_min": 0.944778,
+    "in_set_mean": 0.972376,
+    "loo_scores": {
+     "Bravura": 0.747845,
+     "Leland": 0.880558,
+     "Sebastian": 0.856954,
+     "Finale Maestro": 0.891177,
+     "Finale Engraver": 0.885819
+    },
+    "loo_min": 0.747845,
+    "loo_mean": 0.852471,
+    "silhouette": 0.242906
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura"
+      ],
+      [
+       "Leland",
+       "Sebastian",
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.87249,
+      "Sebastian": 0.814972,
+      "Finale Maestro": 0.885819,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.814972,
+     "in_set_mean": 0.914656,
+     "loo_scores": {
+      "Bravura": 0.700691,
+      "Leland": 0.87249,
+      "Sebastian": 0.814972,
+      "Finale Maestro": 0.837049,
+      "Finale Engraver": 0.87249
+     },
+     "loo_min": 0.700691,
+     "loo_mean": 0.819538,
+     "silhouette": 0.47243
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura"
+      ],
+      [
+       "Leland",
+       "Sebastian",
+       "Finale Maestro",
+       "Finale Engraver"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.949215,
+      "Sebastian": 0.917921,
+      "Finale Maestro": 0.931168,
+      "Finale Engraver": 0.953324
+     },
+     "in_set_min": 0.917921,
+     "in_set_mean": 0.950326,
+     "loo_scores": {
+      "Bravura": 0.721954,
+      "Leland": 0.910828,
+      "Sebastian": 0.852521,
+      "Finale Maestro": 0.87696,
+      "Finale Engraver": 0.913647
+     },
+     "loo_min": 0.721954,
+     "loo_mean": 0.855182,
+     "silhouette": 0.47243
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura"
+      ],
+      [
+       "Leland",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.87249,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.885819,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.87249,
+     "in_set_mean": 0.951662,
+     "loo_scores": {
+      "Bravura": 0.747845,
+      "Leland": 0.856954,
+      "Sebastian": 0.856954,
+      "Finale Maestro": 0.885819,
+      "Finale Engraver": 0.885819
+     },
+     "loo_min": 0.747845,
+     "loo_mean": 0.846678,
+     "silhouette": 0.242906
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura"
+      ],
+      [
+       "Leland",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 1.0,
+      "Leland": 0.944778,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.951933,
+      "Finale Engraver": 0.965168
+     },
+     "in_set_min": 0.944778,
+     "in_set_mean": 0.972376,
+     "loo_scores": {
+      "Bravura": 0.747845,
+      "Leland": 0.880558,
+      "Sebastian": 0.856954,
+      "Finale Maestro": 0.891177,
+      "Finale Engraver": 0.885819
+     },
+     "loo_min": 0.747845,
+     "loo_mean": 0.852471,
+     "silhouette": 0.242906
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura"
+    ],
+    [
+     "Leland",
+     "Finale Maestro",
+     "Finale Engraver"
+    ],
+    [
+     "Sebastian"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.241691,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "16th_rest_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "16th_rest_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Leland",
+      "Finale Maestro",
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 2,
+     "file": "16th_rest_mean_2.png",
+     "kind": "mean",
+     "sources": [
+      "Sebastian"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.747845,
+     "Sebastian": 0.700691,
+     "Finale Maestro": 0.639052,
+     "Finale Engraver": 0.682414
+    },
+    "Leland": {
+     "Bravura": 0.747845,
+     "Leland": 1.0,
+     "Sebastian": 0.856954,
+     "Finale Maestro": 0.837049,
+     "Finale Engraver": 0.87249
+    },
+    "Sebastian": {
+     "Bravura": 0.700691,
+     "Leland": 0.856954,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.770252,
+     "Finale Engraver": 0.814972
+    },
+    "Finale Maestro": {
+     "Bravura": 0.639052,
+     "Leland": 0.837049,
+     "Sebastian": 0.770252,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.885819
+    },
+    "Finale Engraver": {
+     "Bravura": 0.682414,
+     "Leland": 0.87249,
+     "Sebastian": 0.814972,
+     "Finale Maestro": 0.885819,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     164,
+     348
+    ],
+    "Leland": [
+     177,
+     365
+    ],
+    "Sebastian": [
+     178,
+     364
+    ],
+    "Finale Maestro": [
+     170,
+     371
+    ],
+    "Finale Engraver": [
+     169,
+     370
+    ]
+   }
+  },
+  "32nd_rest": {
+   "glyph": "rest32nd",
+   "codepoint": "U+E4E8",
+   "selected": {
+    "k": 3,
+    "kind": "mean",
+    "groups": [
+     [
+      "Bravura",
+      "Leland",
+      "Finale Engraver"
+     ],
+     [
+      "Sebastian"
+     ],
+     [
+      "Finale Maestro"
+     ]
+    ],
+    "in_set_scores": {
+     "Bravura": 0.945971,
+     "Leland": 0.958334,
+     "Sebastian": 1.0,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.967581
+    },
+    "in_set_min": 0.945971,
+    "in_set_mean": 0.974377,
+    "loo_scores": {
+     "Bravura": 0.873441,
+     "Leland": 0.911747,
+     "Sebastian": 0.793199,
+     "Finale Maestro": 0.839571,
+     "Finale Engraver": 0.924259
+    },
+    "loo_min": 0.793199,
+    "loo_mean": 0.868443,
+    "silhouette": 0.377775
+   },
+   "candidates": [
+    {
+     "k": 2,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.863411,
+      "Leland": 0.915516,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.852828,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.852828,
+     "in_set_mean": 0.926351,
+     "loo_scores": {
+      "Bravura": 0.863411,
+      "Leland": 0.915516,
+      "Sebastian": 0.799657,
+      "Finale Maestro": 0.852828,
+      "Finale Engraver": 0.915516
+     },
+     "loo_min": 0.799657,
+     "loo_mean": 0.869386,
+     "silhouette": 0.356907
+    },
+    {
+     "k": 2,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Maestro",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.923606,
+      "Leland": 0.946441,
+      "Sebastian": 1.0,
+      "Finale Maestro": 0.90114,
+      "Finale Engraver": 0.970711
+     },
+     "in_set_min": 0.90114,
+     "in_set_mean": 0.94838,
+     "loo_scores": {
+      "Bravura": 0.858683,
+      "Leland": 0.907152,
+      "Sebastian": 0.785414,
+      "Finale Maestro": 0.827521,
+      "Finale Engraver": 0.945227
+     },
+     "loo_min": 0.785414,
+     "loo_mean": 0.864799,
+     "silhouette": 0.356907
+    },
+    {
+     "k": 3,
+     "kind": "medoid",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Maestro"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.863411,
+      "Leland": 0.915516,
+      "Sebastian": 1.0,
+      "Finale Maestro": 1.0,
+      "Finale Engraver": 1.0
+     },
+     "in_set_min": 0.863411,
+     "in_set_mean": 0.955785,
+     "loo_scores": {
+      "Bravura": 0.863411,
+      "Leland": 0.845417,
+      "Sebastian": 0.799657,
+      "Finale Maestro": 0.852828,
+      "Finale Engraver": 0.863411
+     },
+     "loo_min": 0.799657,
+     "loo_mean": 0.844945,
+     "silhouette": 0.377775
+    },
+    {
+     "k": 3,
+     "kind": "mean",
+     "groups": [
+      [
+       "Bravura",
+       "Leland",
+       "Finale Engraver"
+      ],
+      [
+       "Sebastian"
+      ],
+      [
+       "Finale Maestro"
+      ]
+     ],
+     "in_set_scores": {
+      "Bravura": 0.945971,
+      "Leland": 0.958334,
+      "Sebastian": 1.0,
+      "Finale Maestro": 1.0,
+      "Finale Engraver": 0.967581
+     },
+     "in_set_min": 0.945971,
+     "in_set_mean": 0.974377,
+     "loo_scores": {
+      "Bravura": 0.873441,
+      "Leland": 0.911747,
+      "Sebastian": 0.793199,
+      "Finale Maestro": 0.839571,
+      "Finale Engraver": 0.924259
+     },
+     "loo_min": 0.793199,
+     "loo_mean": 0.868443,
+     "silhouette": 0.377775
+    }
+   ],
+   "clusters": [
+    [
+     "Bravura",
+     "Leland",
+     "Finale Engraver"
+    ],
+    [
+     "Sebastian"
+    ],
+    [
+     "Finale Maestro"
+    ]
+   ],
+   "within_cluster_medoid_cost": 0.221073,
+   "prototypes": [
+    {
+     "index": 0,
+     "file": "32nd_rest_mean_0.png",
+     "kind": "mean",
+     "sources": [
+      "Bravura",
+      "Leland",
+      "Finale Engraver"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 1,
+     "file": "32nd_rest_mean_1.png",
+     "kind": "mean",
+     "sources": [
+      "Sebastian"
+     ],
+     "medoid_source": null
+    },
+    {
+     "index": 2,
+     "file": "32nd_rest_mean_2.png",
+     "kind": "mean",
+     "sources": [
+      "Finale Maestro"
+     ],
+     "medoid_source": null
+    }
+   ],
+   "pairwise_ncc": {
+    "Bravura": {
+     "Bravura": 1.0,
+     "Leland": 0.845417,
+     "Sebastian": 0.705978,
+     "Finale Maestro": 0.736795,
+     "Finale Engraver": 0.863411
+    },
+    "Leland": {
+     "Bravura": 0.845417,
+     "Leland": 1.0,
+     "Sebastian": 0.750654,
+     "Finale Maestro": 0.787486,
+     "Finale Engraver": 0.915516
+    },
+    "Sebastian": {
+     "Bravura": 0.705978,
+     "Leland": 0.750654,
+     "Sebastian": 1.0,
+     "Finale Maestro": 0.714595,
+     "Finale Engraver": 0.799657
+    },
+    "Finale Maestro": {
+     "Bravura": 0.736795,
+     "Leland": 0.787486,
+     "Sebastian": 0.714595,
+     "Finale Maestro": 1.0,
+     "Finale Engraver": 0.852828
+    },
+    "Finale Engraver": {
+     "Bravura": 0.863411,
+     "Leland": 0.915516,
+     "Sebastian": 0.799657,
+     "Finale Maestro": 0.852828,
+     "Finale Engraver": 1.0
+    }
+   },
+   "source_bbox_px_at_512": {
+    "Bravura": [
+     186,
+     474
+    ],
+    "Leland": [
+     201,
+     496
+    ],
+    "Sebastian": [
+     195,
+     492
+    ],
+    "Finale Maestro": [
+     204,
+     500
+    ],
+    "Finale Engraver": [
+     199,
+     498
+    ]
+   }
+  }
+ }
+}

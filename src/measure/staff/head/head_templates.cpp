@@ -5,73 +5,54 @@
 #include <map>
 #include <mutex>
 #include <utility>
+#include <vector>
 
 #include <opencv2/imgproc.hpp>
 
+#include "aiaomr/common/glyph_template.hpp"
+
+// BLSME head 原型资产（6 原型 tight 4-bit 位图、tight 物理尺寸、proposal 标记、按类 frame）。
+#include "head_prototype_data.inc"
+
 namespace aiaomr::measure::detail::headscan {
 namespace {
-// 在给定画布上生成一个以 (cx,cy) 为中心、指定长短轴的实心椭圆 mask。
+// 类 frame 取资产 blsme::kHeadClassFrames（产品值 solid 1.32×0.84@-35 / half 1.32×0.96@-35 /
+// whole 1.624×1.072@0；fit_frame_* 仅诊断）：solid 压低高度使附着符干/符尾的实心候选
+// interior ≥0.85；half 收紧后真实页 half 覆盖率实测 .72–.87（原 1.419×.985 为 .74–.78）。
+
+// 几何测量帧 mask（hole/ring/interior 用；不是匹配模板）。
 cv::Mat ellipse_mask_at(int cols, int rows, double cx, double cy, double a_px, double b_px,
                         float angle_deg) {
     cv::Mat mask = cv::Mat::zeros(rows, cols, CV_8U);
-    cv::ellipse(mask, cv::Point(static_cast<int>(std::lround(cx)),
-                                static_cast<int>(std::lround(cy))),
+    cv::ellipse(mask,
+                cv::Point(static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(cy))),
                 cv::Size(std::max(1, static_cast<int>(std::lround(a_px))),
                          std::max(1, static_cast<int>(std::lround(b_px)))),
                 angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED, cv::LINE_AA);
     return mask;
 }
 
-// 实心椭圆模板图：实心符头族用。
-cv::Mat ellipse_template_image(float width_deg, float height_deg, float angle_deg,
-                               double deg) {
-    const double a = 0.5 * width_deg * deg;
-    const double b = 0.5 * height_deg * deg;
-    const double theta = angle_deg * kPi / 180.0;
-    const double c = std::abs(std::cos(theta));
-    const double s = std::abs(std::sin(theta));
-    const int canvas_w = std::max(3, static_cast<int>(std::ceil(2.0 * std::sqrt(
-                                             (a * c) * (a * c) + (b * s) * (b * s)))) + 2);
-    const int canvas_h = std::max(3, static_cast<int>(std::ceil(2.0 * std::sqrt(
-                                             (a * s) * (a * s) + (b * c) * (b * c)))) + 2);
-    cv::Mat canvas = cv::Mat::zeros(canvas_h, canvas_w, CV_32F);
-    cv::ellipse(canvas, cv::Point(canvas_w / 2, canvas_h / 2),
-                cv::Size(std::max(1, static_cast<int>(std::lround(a))),
-                         std::max(1, static_cast<int>(std::lround(b)))),
-                angle_deg, 0.0, 360.0, cv::Scalar(1.0), cv::FILLED, cv::LINE_AA);
-    return canvas;
+// 匹配图：去资产 1px 零边，tight 内区按原型自身物理尺寸重采样（保留 Leland whole 1.49 宽 /
+// Engraver half 1.44 宽的尺度差），再补 1px 零边；画布与导出器 canvas_*_deg 一致。
+cv::Mat prototype_image(const blsme::HeadPrototypeRecord& prototype, double deg) {
+    const common::GlyphTemplate& glyph = prototype.glyph;
+    const std::vector<float> values = common::decode_glyph_template(glyph);
+    const cv::Mat alpha(glyph.height, glyph.width, CV_32F, const_cast<float*>(values.data()));
+    const cv::Rect inner(1, 1, std::max(1, glyph.width - 2), std::max(1, glyph.height - 2));
+    const int width =
+        std::max(3, static_cast<int>(std::lround(static_cast<double>(prototype.width_deg) * deg)));
+    const int height =
+        std::max(3, static_cast<int>(std::lround(static_cast<double>(prototype.height_deg) * deg)));
+    const bool upscale = width > inner.width || height > inner.height;
+    cv::Mat resized;
+    cv::resize(alpha(inner), resized, cv::Size(width, height), 0.0, 0.0,
+               upscale ? cv::INTER_LINEAR : cv::INTER_AREA);
+    cv::Mat bordered;
+    cv::copyMakeBorder(resized, bordered, 1, 1, 1, 1, cv::BORDER_CONSTANT, cv::Scalar(0.0));
+    return bordered;
 }
 
-// 椭圆环模板图：空心（二分/全音符）族用。真空心头是闭合墨环，直接拿实心椭圆去匹配
-// NCC 只有 ~0.55–0.59；按实测内/外半轴比 inner_ratio≈0.55–0.58 画环，NCC 可到 ~0.72–0.76。
-cv::Mat ellipse_ring_template_image(float width_deg, float height_deg, float angle_deg,
-                                    double deg, double inner_ratio) {
-    const double a = 0.5 * width_deg * deg;
-    const double b = 0.5 * height_deg * deg;
-    const double theta = angle_deg * kPi / 180.0;
-    const double c = std::abs(std::cos(theta));
-    const double s = std::abs(std::sin(theta));
-    const int canvas_w = std::max(3, static_cast<int>(std::ceil(2.0 * std::sqrt(
-                                             (a * c) * (a * c) + (b * s) * (b * s)))) + 2);
-    const int canvas_h = std::max(3, static_cast<int>(std::ceil(2.0 * std::sqrt(
-                                             (a * s) * (a * s) + (b * c) * (b * c)))) + 2);
-    cv::Mat canvas = cv::Mat::zeros(canvas_h, canvas_w, CV_32F);
-    const cv::Point center(canvas_w / 2, canvas_h / 2);
-    cv::ellipse(canvas, center,
-                cv::Size(std::max(1, static_cast<int>(std::lround(a))),
-                         std::max(1, static_cast<int>(std::lround(b)))),
-                angle_deg, 0.0, 360.0, cv::Scalar(1.0), cv::FILLED, cv::LINE_AA);
-    const double k = std::clamp(inner_ratio, 0.3, 0.9);
-    cv::ellipse(canvas, center,
-                cv::Size(std::max(1, static_cast<int>(std::lround(a * k))),
-                         std::max(1, static_cast<int>(std::lround(b * k)))),
-                angle_deg, 0.0, 360.0, cv::Scalar(0.0), cv::FILLED, cv::LINE_AA);
-    return canvas;
-}
-
-// 加权 ZNCC 的权重图：模板墨 1.0；1px 过渡带 0.6；外环 2–4px 软带 0.2（必须非零，用来
-// 惩罚梁端/黑块把外圈也填满的假阳）；更外围 0。空心族把环内白洞记 0.5（洞要参与，但
-// 不能像墨一样强），并让洞外环带仍有软权重。
+// 加权 ZNCC 权重图：墨 1.0、1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心族洞内 0.5。
 cv::Mat make_template_weight(const cv::Mat& image, bool hollow) {
     cv::Mat weight = cv::Mat::zeros(image.size(), CV_32F);
     cv::Mat ink;
@@ -95,7 +76,7 @@ cv::Mat make_template_weight(const cv::Mat& image, bool hollow) {
     }
     return weight;
 }
-}  // namespace
+} // namespace
 
 // 椭圆内孤立白洞：findContours 层级里的“洞”（有父轮廓的子轮廓）= 被黑色围住的白区。
 // 取最多两块最大，填成墨后返回（用于按实心模板验收）。
@@ -106,8 +87,7 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
     }
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
-    cv::findContours(patch_bin, contours, hierarchy, cv::RETR_CCOMP,
-                     cv::CHAIN_APPROX_SIMPLE);
+    cv::findContours(patch_bin, contours, hierarchy, cv::RETR_CCOMP, cv::CHAIN_APPROX_SIMPLE);
     struct Pocket {
         int index{0};
         double area{0};
@@ -115,7 +95,7 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
     std::vector<Pocket> pockets;
     for (std::size_t index = 0; index < contours.size(); ++index) {
         if (hierarchy[index][3] < 0) {
-            continue;   // 外轮廓，不是洞
+            continue; // 外轮廓，不是洞
         }
         const cv::Moments moments = cv::moments(contours[index]);
         if (moments.m00 <= 0.0) {
@@ -127,7 +107,7 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
             continue;
         }
         if (ellipse_mask.at<uint8_t>(cy, cx) == 0) {
-            continue;   // 洞中心不在扫描椭圆内
+            continue; // 洞中心不在扫描椭圆内
         }
         const double area = cv::contourArea(contours[index]);
         if (area >= 2.0) {
@@ -139,30 +119,26 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
     if (stats != nullptr) {
         *stats = HollowHoleStats{};
         const cv::Moments mask_moments = cv::moments(ellipse_mask, true);
-        const double mask_cx =
-            mask_moments.m00 > 0.0 ? mask_moments.m10 / mask_moments.m00 : 0.0;
-        const double mask_cy =
-            mask_moments.m00 > 0.0 ? mask_moments.m01 / mask_moments.m00 : 0.0;
+        const double mask_cx = mask_moments.m00 > 0.0 ? mask_moments.m10 / mask_moments.m00 : 0.0;
+        const double mask_cy = mask_moments.m00 > 0.0 ? mask_moments.m01 / mask_moments.m00 : 0.0;
         if (!pockets.empty()) {
             const std::vector<cv::Point>& main = contours[pockets.front().index];
             const cv::Rect bbox = cv::boundingRect(main);
             const double perimeter = cv::arcLength(main, true);
             const cv::Moments moments = cv::moments(main);
             if (moments.m00 > 0.0) {
-                stats->centroid_offset =
-                    std::hypot(moments.m10 / moments.m00 - mask_cx,
-                               moments.m01 / moments.m00 - mask_cy);
+                stats->centroid_offset = std::hypot(moments.m10 / moments.m00 - mask_cx,
+                                                    moments.m01 / moments.m00 - mask_cy);
             }
             stats->aspect = static_cast<double>(std::max(bbox.width, bbox.height)) /
                             std::max(1, std::min(bbox.width, bbox.height));
             if (perimeter > 0.0) {
-                stats->circularity =
-                    4.0 * kPi * pockets.front().area / (perimeter * perimeter);
+                stats->circularity = 4.0 * kPi * pockets.front().area / (perimeter * perimeter);
             }
         }
     }
     if (filled_patch != nullptr) {
-        patch_bin.copyTo(*filled_patch);   // 写入调用方缓冲，不再每次 clone
+        patch_bin.copyTo(*filled_patch); // 写入调用方缓冲，不再每次 clone
     }
     double sum = 0.0;
     for (std::size_t index = 0; index < pockets.size() && index < 2; ++index) {
@@ -175,8 +151,7 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
     return sum;
 }
 
-// 复用椭圆 mask：同格内 (画布, 圆心, 轴, 角度) 完全相同的 mask 只画一次。每个尺度 24 个
-// 模板，最多几十个条目，常驻远小于 1 MB。
+// 复用椭圆 mask：同格内 (画布, 圆心, 轴, 角度) 相同的 mask 只画一次。
 const cv::Mat& cached_ellipse_mask(HeadScanScratch& scratch, int cols, int rows, double cx,
                                    double cy, double a_px, double b_px, float angle_deg) {
     const EllipseMaskKey key{
@@ -196,77 +171,34 @@ const cv::Mat& cached_ellipse_mask(HeadScanScratch& scratch, int cols, int rows,
     return scratch.ellipse_masks.emplace(key, std::move(mask)).first->second;
 }
 
-const std::vector<HeadTemplate>& templates_for_deg(double deg, bool compact) {
-    static std::map<std::pair<int, bool>, std::vector<HeadTemplate>> cache;
-    // 逐格并行时多个 worker 会同时查/建同一 deg 的模板集；map 节点地址稳定，
-    // 锁只保护构建与插入，返回的引用在函数外继续有效。
+const std::vector<HeadTemplate>& templates_for_deg(double deg) {
+    static std::map<int, std::vector<HeadTemplate>> cache;
+    // 逐格并行时锁只保护构建与插入；map 节点地址稳定，返回引用在函数外有效。
     static std::mutex cache_mutex;
     std::lock_guard<std::mutex> lock(cache_mutex);
     const int key = static_cast<int>(std::lround(deg * 1000.0));
-    const auto cache_key = std::make_pair(key, compact);
-    auto found = cache.find(cache_key);
+    const auto found = cache.find(key);
     if (found != cache.end()) {
         return found->second;
     }
+    static_assert(blsme::kHeadPrototypes.size() == 6);
+    static_assert(blsme::kHeadClassFrames.size() == 3);
     std::vector<HeadTemplate> templates;
-    // 实心族：用 (a, e) 参数化——a=半长轴（尺寸，单位 deg=staff spacing），e=离心率（形状，
-    // b=a*sqrt(1-e^2)）。实测 1702 个真实实心 head 按 matcher 同口径拟合：a 0.62/0.66/0.70deg，
-    // b/a≈0.603（e≈0.797），角度中位 -35°。
-    constexpr float kSolidAngle = -35.0f;
-    // M4 聚类：实心 5（a0.62/0.66 保留两档 b/a，a0.70 只留一档）+ 二分 2 + 全音符 1 = 8。
-    for (float a_axis : {0.62f, 0.66f, 0.70f}) {
-        for (float eccentricity : {0.785f, 0.807f}) {
-            if (compact && a_axis == 0.70f && eccentricity == 0.807f) {
-                continue;
-            }
-            const float width = 2.0f * a_axis;
-            const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
-            templates.push_back(
-                HeadTemplate{ellipse_template_image(width, height, kSolidAngle, deg), width, height,
-                             kSolidAngle, false, TemplateGroup::kSolid});
-        }
+    templates.reserve(blsme::kHeadPrototypes.size());
+    for (const blsme::HeadPrototypeRecord& prototype : blsme::kHeadPrototypes) {
+        const int label = prototype.glyph.label;
+        const blsme::HeadClassFrame& frame =
+            blsme::kHeadClassFrames[static_cast<std::size_t>(label)];
+        HeadTemplate head_template;
+        head_template.image = prototype_image(prototype, deg);
+        head_template.weight = make_template_weight(head_template.image, label != 0);
+        head_template.frame = HeadFrame{frame.width_deg, frame.height_deg, frame.angle_deg};
+        head_template.hollow_family = label != 0;
+        head_template.group = label == 0   ? TemplateGroup::kSolid
+                              : label == 1 ? TemplateGroup::kHollowSmall
+                                           : TemplateGroup::kHollowLarge;
+        templates.push_back(std::move(head_template));
     }
-    // 空心族用「椭圆环」模板（不是实心椭圆）：真实空心头是闭合墨环，实心模板对它 NCC 只有
-    // ~0.55–0.59；按实测内/外半轴比画环后 NCC 到 ~0.74–0.76。
-    // 二分：a≈0.68–0.72deg、b/a≈0.60–0.62、angle≈-35°、环比≈0.58；
-    // 全音符：a≈0.89–1.01deg、b/a≈0.50、angle≈0°、环比≈0.55。
-    constexpr double kHalfRingRatio = 0.58;
-    // M4 聚类：二分只留 e=0.807 一档（2 个模板）。
-    for (float a_axis : {0.68f, 0.72f}) {
-        for (float eccentricity : {0.785f, 0.807f}) {
-            if (compact && eccentricity != 0.807f) {
-                continue;
-            }
-            constexpr float angle = -35.0f;
-            const float width = 2.0f * a_axis;
-            const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
-            templates.push_back(HeadTemplate{
-                ellipse_ring_template_image(width, height, angle, deg, kHalfRingRatio), width,
-                height, angle, true, TemplateGroup::kHollowSmall});
-        }
-    }
-    constexpr double kWholeRingRatio = 0.55;
-    const auto push_whole = [&](float a_axis, float eccentricity) {
-        constexpr float angle = 0.0f;
-        const float width = 2.0f * a_axis;
-        const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
-        templates.push_back(HeadTemplate{
-            ellipse_ring_template_image(width, height, angle, deg, kWholeRingRatio), width, height,
-            angle, true, TemplateGroup::kHollowLarge});
-    };
-    if (compact) {
-        push_whole(0.95f, 0.860f);
-    } else {
-        for (float a_axis : {0.89f, 0.95f, 1.01f}) {
-            for (float eccentricity : {0.848f, 0.872f}) {
-                push_whole(a_axis, eccentricity);
-            }
-        }
-    }
-    for (HeadTemplate& head_template : templates) {
-        head_template.weight =
-            make_template_weight(head_template.image, head_template.hollow_family);
-    }
-    return cache.emplace(cache_key, std::move(templates)).first->second;
+    return cache.emplace(key, std::move(templates)).first->second;
 }
-}  // namespace aiaomr::measure::detail::headscan
+} // namespace aiaomr::measure::detail::headscan

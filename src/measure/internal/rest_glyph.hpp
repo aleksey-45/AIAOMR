@@ -1,6 +1,10 @@
 #pragma once
 
-// 八分休止的真实字形模板（deg=17 基础尺寸）；临时记号候选用它排除与休止字形相近的 ♭。
+#include <span>
+
+#include "aiaomr/measure/api.hpp"
+
+// BLSME 休止原型：初筛每类 1 个 proposal（bank[0]），候选再对同类 2–3 个原型复核。
 // 数据与访问器实现在 staff.rest（模板数据路径/行号由 C4 registry 引用）；声明显式共享给 marks。
 
 namespace aiaomr::measure::detail::rest {
@@ -11,6 +15,10 @@ struct RestGlyphTemplate {
     const char* const* rows{nullptr};
 };
 
+// 每类：[0]=proposal（初筛唯一模板），全部项=复核原型；无原型类型返回空 span。
+std::span<const RestGlyphTemplate> rest_prototypes(RestKind kind);
+
+// marks/accidental_scan 兼容：eighth proposal（rest_prototypes(RestKind::kEighth)[0]）。
 const RestGlyphTemplate& eighth_rest_glyph();
 
 } // namespace aiaomr::measure::detail::rest

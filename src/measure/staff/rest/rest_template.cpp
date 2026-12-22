@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -12,115 +14,124 @@
 #include "../../internal/template_match.hpp"
 #include "../rest_internal.hpp"
 
-// measure/staff：休止符模板路径。模板是“纯谱线像素已擦、字形跨线厚笔保留”的真实字形；
-// 目标用原始二值（不擦谱线），1px 容差内做形状评分。四分/八分只由这里产出，
-// 形态学钩族（四/八/十六分）已在 rests.cpp 删除。
+// measure/staff：休止符模板路径（BLSME 统计原型）。模板是“纯谱线像素已擦、字形跨线厚笔保留”
+// 的真实字形；目标用原始二值（不擦谱线），1px 容差内做形状评分。初筛每类 1 个 proposal，
+// 候选再对同类 2–3 个原型复核取最高分；quarter/eighth/16th/32nd 都由这里产出。
 
 namespace aiaomr::measure::detail::rest {
 
+namespace {
+
+std::array<RestGlyphTemplate, blsme::kRestPrototypeCount> make_rest_bank() {
+    // compact 导出是 flat row-major；resample/score 仍按 rows[sy][sx] 索引，这里把每原型
+    // 切成持久行指针（行宽=width，无 NUL 需求）。row_storage 与 kBank 同生命周期。
+    static std::array<std::vector<const char*>, blsme::kRestPrototypeCount> row_storage;
+    std::array<RestGlyphTemplate, blsme::kRestPrototypeCount> bank{};
+    for (std::size_t index = 0; index < bank.size(); ++index) {
+        const blsme::RestPrototypeRecord& record = blsme::kRestPrototypes[index];
+        std::vector<const char*>& rows = row_storage[index];
+        rows.resize(static_cast<std::size_t>(record.height));
+        for (int y = 0; y < record.height; ++y) {
+            rows[static_cast<std::size_t>(y)] = record.data + y * record.width;
+        }
+        bank[index] = RestGlyphTemplate{record.width, record.height, rows.data()};
+    }
+    return bank;
+}
+
+} // namespace
+
+std::span<const RestGlyphTemplate> rest_prototypes(RestKind kind) {
+    static const std::array<RestGlyphTemplate, blsme::kRestPrototypeCount> kBank = make_rest_bank();
+    const std::span<const RestGlyphTemplate> bank(kBank);
+    switch (kind) {
+    case RestKind::kQuarter:
+        return bank.subspan(blsme::kQuarterRestBegin, blsme::kQuarterRestCount);
+    case RestKind::kEighth:
+        return bank.subspan(blsme::kEighthRestBegin, blsme::kEighthRestCount);
+    case RestKind::kSixteenth:
+        return bank.subspan(blsme::kSixteenthRestBegin, blsme::kSixteenthRestCount);
+    case RestKind::kThirtySecond:
+        return bank.subspan(blsme::kThirtySecondRestBegin, blsme::kThirtySecondRestCount);
+    default:
+        return {};
+    }
+}
+
 const RestGlyphTemplate& eighth_rest_glyph() {
-    static const RestGlyphTemplate kTemplate{kEighthW, kEighthH, kEighthRows};
-    return kTemplate;
+    // marks/accidental_scan 兼容：eighth proposal（库内第一原型的紧 bbox 行）。
+    return rest_prototypes(RestKind::kEighth).front();
 }
 
 namespace {
 
-StaffRest make_rest(RestKind kind, const templ::TemplateScore& hit, const cv::Mat& image,
-                    const std::vector<float>& lines, double confidence) {
-    StaffRest rest;
-    rest.kind = kind;
-    rest.box = common::Rect{hit.x, hit.y, hit.w, hit.h};
-    rest.x_ratio = image.cols > 0 ? static_cast<float>((hit.x + hit.w / 2.0) / image.cols) : 0.0f;
-    rest.line_index = nearest_line_index(hit.y + hit.h / 2.0, lines);
-    rest.confidence = confidence;
-    return rest;
-}
+// 形状门（coverage / precision / score，均 0..1）：proposal 只负责召回，必须比 verify 松。
+// 16/32 整字形跨 2–4 条谱线，precision/score 档低于 quarter/eighth。数值待 BLSME dev 标定。
+constexpr double kRestProposalMinCoverage = 0.80;
+constexpr double kRestProposalMinPrecisionRatio = 0.62;
+constexpr double kRestProposalMinScore = 0.78;
+constexpr double kRestVerifyMinCoverage = 0.85;
+constexpr double kRestVerifyMinPrecisionRatio = 0.78;
+constexpr double kRestVerifyMinScore = 0.88;
+constexpr double kRestShortVerifyMinPrecisionRatio = 0.66;
+constexpr double kRestShortVerifyMinScore = 0.80;
+constexpr templ::ShapeGate kRestProposalGate{kRestProposalMinCoverage,
+                                             kRestProposalMinPrecisionRatio, kRestProposalMinScore};
+constexpr templ::ShapeGate kRestVerifyGate{kRestVerifyMinCoverage, kRestVerifyMinPrecisionRatio,
+                                           kRestVerifyMinScore};
+constexpr templ::ShapeGate kRestShortVerifyGate{
+    kRestVerifyMinCoverage, kRestShortVerifyMinPrecisionRatio, kRestShortVerifyMinScore};
 
-// 16/32：八分模板的脚贴 lowest_line（十六/三十二分的最底钩），再沿斜干向上
-// 数“额外钩”（贴着上一根谱线、x 略右移）。2 钩=十六分，3 钩=三十二分。
-std::vector<TemplatedRest> find_multi_rests(const cv::Mat& binary,
-                                            const std::vector<std::vector<uint8_t>>& eighth,
-                                            const std::vector<float>& lines, double deg,
-                                            std::vector<DecisionTrace>* trace, int cell) {
-    std::vector<TemplatedRest> out;
-    if (lines.size() < 5 || eighth.empty() || eighth.front().empty()) {
+// 某类：bank[0] 单模板初筛 -> 候选框内全部原型重采样到同一框评分、取最高分复核。
+std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector<float>& lines,
+                                        double deg, RestKind kind, int line_index,
+                                        bool center_anchor) {
+    std::vector<StaffRest> out;
+    const std::span<const RestGlyphTemplate> prototypes = rest_prototypes(kind);
+    if (prototypes.empty() || line_index < 0 ||
+        static_cast<std::size_t>(line_index) >= lines.size()) {
         return out;
     }
-    const int eighth_h = static_cast<int>(eighth.size());
-    const int reach = std::max(4, static_cast<int>(std::lround(0.6 * deg)));
-    const int lowest = static_cast<int>(std::lround(lines.back()));
-    for (const templ::TemplateScore& hit : templ::scan_line(binary, eighth, lowest, false, true)) {
-        std::vector<common::Rect> extra;
-        std::vector<int> trace_indexes;
-        int top_y = hit.y;
-        int left = hit.x;
-        int right = hit.x + hit.w;
-        int prev_x = hit.x;
-        for (int step = 1; step <= 2; ++step) {
-            const std::size_t line_index = lines.size() - 1 - static_cast<std::size_t>(step);
-            const int anchor = static_cast<int>(std::lround(lines[line_index]));
-            const int hook_y = anchor - (eighth_h - 1);
-            templ::TemplateScore best;
-            bool found = false;
-            for (int x = prev_x - reach; x <= prev_x + reach; ++x) {
-                const templ::TemplateScore score = templ::score_at(binary, eighth, x, hook_y);
-                if (score.h <= 0) {
-                    continue;
-                }
-                if (!found || score.score > best.score) {
-                    best = score;
-                    found = true;
-                }
+    const double scale = static_cast<double>(deg) / 17.0;
+    const RestGlyphTemplate& proposal = prototypes.front();
+    const auto proposal_rows = templ::resample_template(
+        proposal.rows, proposal.width, proposal.height,
+        std::max(3, static_cast<int>(std::lround(proposal.width * scale))),
+        std::max(3, static_cast<int>(std::lround(proposal.height * scale))));
+    const bool short_rest = kind == RestKind::kSixteenth || kind == RestKind::kThirtySecond;
+    const templ::ShapeGate& verify = short_rest ? kRestShortVerifyGate : kRestVerifyGate;
+    const int anchor_y = static_cast<int>(std::lround(lines[static_cast<std::size_t>(line_index)]));
+    for (const templ::TemplateScore& hit :
+         templ::scan_line(binary, proposal_rows, anchor_y, center_anchor, kRestProposalGate)) {
+        templ::TemplateScore best;
+        for (const RestGlyphTemplate& prototype : prototypes) {
+            const auto rows = templ::resample_template(prototype.rows, prototype.width,
+                                                       prototype.height, hit.w, hit.h);
+            const templ::TemplateScore score = templ::score_at(binary, rows, hit.x, hit.y);
+            if (score.score > best.score) {
+                best = score;
             }
-            if (!found) {
-                break;
-            }
-            // 16/32 额外钩门（保留规则）：通过/失败都记 trace；失败是负样例（accepted 恒 false）。
-            const bool hook_passed = templ::accepts_hook(best);
-            if (trace != nullptr) {
-                const common::Rect hook_box{best.x, best.y, best.w, best.h};
-                trace->push_back(
-                    rest_trace(RestRule::kExtraHookGate, best.score, hook_passed, false,
-                               hook_passed ? "extra_hook_gate_passed" : "extra_hook_gate_failed",
-                               cell, &hook_box));
-                if (hook_passed) {
-                    trace_indexes.push_back(static_cast<int>(trace->size()) - 1);
-                }
-            }
-            if (!hook_passed) {
-                break;
-            }
-            extra.push_back(common::Rect{best.x, best.y, best.w, best.h});
-            top_y = std::min(top_y, best.y);
-            left = std::min(left, best.x);
-            right = std::max(right, best.x + best.w);
-            prev_x = best.x;
         }
-        if (extra.empty()) {
-            continue; // 只有底钩、没有额外钩：不是 16/32
+        if (!templ::passes(best, verify)) {
+            continue;
         }
-        TemplatedRest item;
-        item.trace_indexes = std::move(trace_indexes);
-        item.rest.kind = extra.size() == 1 ? RestKind::kSixteenth : RestKind::kThirtySecond;
-        const int bottom = hit.y + hit.h - 1;
-        item.rest.box = common::Rect{left, top_y, right - left, bottom - top_y + 1};
-        item.rest.x_ratio =
-            binary.cols > 0 ? static_cast<float>((left + right) / 2.0 / binary.cols) : 0.0f;
-        item.rest.line_index = nearest_line_index(static_cast<double>(lowest), lines);
-        item.rest.confidence = hit.score;
-        item.rest.hook_boxes = std::move(extra);
-        out.push_back(std::move(item));
+        StaffRest rest;
+        rest.kind = kind;
+        rest.box = common::Rect{hit.x, hit.y, hit.w, hit.h};
+        rest.x_ratio =
+            binary.cols > 0 ? static_cast<float>((hit.x + hit.w / 2.0) / binary.cols) : 0.0f;
+        rest.line_index = nearest_line_index(hit.y + hit.h / 2.0, lines);
+        rest.confidence = best.score;
+        out.push_back(std::move(rest));
     }
     return out;
 }
 
 } // namespace
 
-std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& crop,
-                                                const StaffSymbols* symbols,
-                                                const cv::Mat& ink_rich,
-                                                std::vector<DecisionTrace>* trace) {
-    std::vector<TemplatedRest> rests;
+std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
+                                            const StaffSymbols* symbols, const cv::Mat& ink_rich) {
+    std::vector<StaffRest> rests;
     if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
         return rests;
     }
@@ -156,66 +167,45 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
             clear(common::Rect{min_x, min_y, max_x - min_x + 1, max_y - min_y + 1});
         }
     }
-    const double scale = static_cast<double>(crop.deg) / 17.0;
-    const int quarter_w = std::max(3, static_cast<int>(std::lround(kQuarterW * scale)));
-    const int quarter_h = std::max(3, static_cast<int>(std::lround(kQuarterH * scale)));
-    const int eighth_w = std::max(3, static_cast<int>(std::lround(kEighthW * scale)));
-    const int eighth_h = std::max(3, static_cast<int>(std::lround(kEighthH * scale)));
-    const auto quarter =
-        templ::resample_template(kQuarterRows, kQuarterW, kQuarterH, quarter_w, quarter_h);
-    const auto eighth =
-        templ::resample_template(kEighthRows, kEighthW, kEighthH, eighth_w, eighth_h);
     const std::vector<float>& lines = crop.staff_lines;
-    const int middle = static_cast<int>(std::lround(lines[lines.size() / 2]));
-    const int second_lowest = static_cast<int>(std::lround(lines[lines.size() - 2]));
-    // 先认 16/32 的整组钩，再扫第二低线的八分：16/32 的“上钩”形状和八分一样，
-    // 若先扫第二低线会把它当八分；这里用整组 bbox 抑制这类同字形重复。
-    std::vector<TemplatedRest> multi =
-        find_multi_rests(binary, eighth, lines, crop.deg, trace, crop.index);
-    std::vector<common::Rect> multi_boxes;
-    multi_boxes.reserve(multi.size());
-    for (const TemplatedRest& item : multi) {
-        multi_boxes.push_back(item.rest.box);
-    }
-    for (const templ::TemplateScore& hit : templ::scan_line(binary, quarter, middle, true, false)) {
-        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
-        if (template_suppressed_by_multi_group(box, multi_boxes)) {
-            continue;
+    const int middle = static_cast<int>(lines.size() / 2);
+    const int second_lowest = static_cast<int>(lines.size() - 2);
+    const int lowest = static_cast<int>(lines.size() - 1);
+    // 长休止先入列：32nd 压制 16th，16/32 压制 quarter/eighth。短模板的 precision 不计
+    // 框外墨迹，长字形上短原型仍可能高分，不能只靠 confidence 排序。
+    std::vector<common::Rect> longer_boxes;
+    const auto append = [&rests, &longer_boxes](std::vector<StaffRest> candidates,
+                                                bool track_longer) {
+        for (StaffRest& item : candidates) {
+            if (template_suppressed_by_longer_rest(item.box, longer_boxes)) {
+                continue;
+            }
+            if (track_longer) {
+                longer_boxes.push_back(item.box);
+            }
+            rests.push_back(std::move(item));
         }
-        TemplatedRest item;
-        item.rest = make_rest(RestKind::kQuarter, hit, binary, lines, hit.score);
-        rests.push_back(std::move(item));
-    }
-    for (const templ::TemplateScore& hit :
-         templ::scan_line(binary, eighth, second_lowest, false, false)) {
-        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
-        if (template_suppressed_by_multi_group(box, multi_boxes)) {
-            continue;
+    };
+    append(match_rest_class(binary, lines, crop.deg, RestKind::kThirtySecond, lowest, false), true);
+    append(match_rest_class(binary, lines, crop.deg, RestKind::kSixteenth, lowest, false), true);
+    append(match_rest_class(binary, lines, crop.deg, RestKind::kQuarter, middle, true), false);
+    append(match_rest_class(binary, lines, crop.deg, RestKind::kEighth, second_lowest, false),
+           false);
+    std::sort(rests.begin(), rests.end(), [](const StaffRest& left, const StaffRest& right) {
+        if (left.box.x != right.box.x) {
+            return left.box.x < right.box.x;
         }
-        TemplatedRest item;
-        item.rest = make_rest(RestKind::kEighth, hit, binary, lines, hit.score);
-        rests.push_back(std::move(item));
-    }
-    for (TemplatedRest& item : multi) {
-        rests.push_back(std::move(item));
-    }
-    std::sort(rests.begin(), rests.end(),
-              [](const TemplatedRest& left, const TemplatedRest& right) {
-                  if (left.rest.box.x != right.rest.box.x) {
-                      return left.rest.box.x < right.rest.box.x;
-                  }
-                  return left.rest.box.y < right.rest.box.y;
-              });
+        return left.box.y < right.box.y;
+    });
     return rests;
 }
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
-                          const StaffSymbols* symbols, const cv::Mat& ink_rich,
-                          std::vector<DecisionTrace>* trace) {
-    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, ink_rich, trace);
+                          const StaffSymbols* symbols, const cv::Mat& ink_rich) {
+    std::vector<StaffRest> templated = match_rest_templates(crop, symbols, ink_rich);
     // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
     order_template_candidates(templated);
-    merge_template_candidates(rests, templated, trace);
+    merge_template_candidates(rests, templated);
 }
 
 } // namespace aiaomr::measure::detail::rest

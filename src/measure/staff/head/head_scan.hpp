@@ -19,11 +19,11 @@ struct RawNoteHead {
     double width_deg{0};
     double height_deg{0};
     double angle_deg{0};
-    // 命中的模板椭圆（全轴长，deg）；review 用它画椭圆。
+    // 命中类的几何 frame 椭圆（全轴长，deg；与匹配图解耦）；review 用它画椭圆。
     double template_width_deg{0};
     double template_height_deg{0};
     double aspect{0};
-    // 诊断：候选生成用的 raw NCC 与观察阶段测得的加权 ZNCC（B1 起对全部候选测量）。
+    // 诊断：复核 prototype_score（2 个 verifier 原型 max NCC）与 accepted 后测得的 WZNCC。
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
     bool extended{false}; // B1 决策表扩展结果：raw 主门之外经具名检查放行（dump 诊断用）
@@ -34,12 +34,12 @@ struct RawNoteHead {
     NoteHeadFill fill_kind{NoteHeadFill::kFilled};
 };
 
-// 模板扫描各段耗时（ms）与候选计数，只用于性能观测。
+// 初筛/复核各段耗时（ms）与候选计数，只用于性能观测；模板计时按 3 个 proposal 类累加。
 struct HeadScanStats {
     double prefilter_ms{0.0};        // 内容 bbox（findNonZero + boundingRect）
-    double solid_ms{0.0};            // 实心符头模板 matchTemplate
-    double hollow_small_ms{0.0};     // 小号空心模板 matchTemplate
-    double hollow_large_ms{0.0};     // 大号空心模板 matchTemplate
+    double solid_ms{0.0};            // 实心 proposal matchTemplate
+    double hollow_small_ms{0.0};     // 二分 proposal matchTemplate
+    double hollow_large_ms{0.0};     // 全音符 proposal matchTemplate
     double candidates_ms{0.0};       // 命中点复核（补洞/覆盖率/实心度/局部极大）
     int thresholded{0};              // 过 NCC 阈值的候选点（按模板累加）
     int local_max{0};                // 通过稀疏局部极大与边界检查的点

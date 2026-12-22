@@ -21,6 +21,14 @@ struct TemplateScore {
     double score{0.0};
 };
 
+// 形状门（coverage / precision / score，均 0..1）：proposal/verify 的阈值由调用方
+// （staff.rest）按 BLSME 原型分布给出；内核只做比较。
+struct ShapeGate {
+    double min_coverage{1.0};
+    double min_precision{1.0};
+    double min_score{1.0};
+};
+
 // 把 deg=17 基准模板按目标宽度/高度最近邻缩放。
 std::vector<std::vector<uint8_t>> resample_template(const char* const* rows, int base_w, int base_h,
                                                     int width, int height);
@@ -46,20 +54,13 @@ struct RestResponse {
 RestResponse build_rest_response(const cv::Mat& binary,
                                  const std::vector<std::vector<uint8_t>>& tmpl);
 
-// 严格形状门（coverage/precision/score）。
-bool accepts(const TemplateScore& score);
-
-// 16/32 的“额外钩”门：额外钩与底钩共用同一字形，precision 会被上方钩的墨迹压低。
-bool accepts_hook(const TemplateScore& score);
-
-// 16/32 的“最底钩”门：底钩和普通字形一样严格，只略微放宽 precision，
-// 因为底钩旁边往往紧贴音符/符尾的墨迹。
-bool accepts_low_hook(const TemplateScore& score);
+// 形状门：coverage/precision/score 是否都过 gate。
+bool passes(const TemplateScore& score, const ShapeGate& gate);
 
 // 固定在 anchor_y 锚点、x 全宽扫描；center_anchor=false 表示模板底边贴锚点线。
-// low_hook=true 时用 accepts_low_hook 而不是 accepts。
+// gate 是初筛门（比复核门松）；粗筛用同一门减 kResponseMargin 预筛，终审用精确 score_at。
 std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                                      const std::vector<std::vector<uint8_t>>& tmpl, int anchor_y,
-                                     bool center_anchor, bool low_hook = false);
+                                     bool center_anchor, const ShapeGate& gate);
 
 } // namespace aiaomr::measure::detail::templ

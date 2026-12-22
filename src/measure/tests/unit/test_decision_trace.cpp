@@ -200,7 +200,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     // rests.json 同样保持旧 schema/字段；rest trace 独立文件按 index 排序。
     measure::MeasureResult result;
     result.cells.push_back(
-        make_rest_cell(2, {make_trace("rest.template.extra_hook_gate", true, true),
+        make_rest_cell(2, {make_trace("rest.check.tab_unavailable", true, true),
                            make_trace("rest.check.tab_unavailable", true, false)}));
     result.cells.push_back(make_rest_cell(1, {}));
     CHECK_FALSE(measure::to_json(*result.cells[0].rests).contains("decision_trace"));

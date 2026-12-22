@@ -194,17 +194,27 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 - 16×24 归一化字形模板统一为 `common::GlyphTemplate{width,height,label,encoding,hex}` +
   `common::decode_glyph_template`（`include/aiaomr/common/glyph_template.hpp` /
   `src/common/glyph_template.cpp`）。编码只描述存储：`kBinaryPacked`（skeleton 印刷数字、拍号主/补充）、
-  `kSoftNibble`（skeleton 计数粗衬线软模板）、`kSoft6Bit`（TAB 数字/闷音软模板）。
+  `kSoftNibble`（skeleton 计数粗衬线软模板、staff BLSME 符头原型）、`kSoft6Bit`（TAB 数字/闷音软模板）。
 - 各域仍保留自己的归一化/匹配/阈值：TAB 用 `GlyphClassifier` 的 letterbox + blur5 + L2 + cosine
   + margin + 5/6、6/8 签名；skeleton 用 `normalize_mask`/`canvas_cosine` 与主/文字/备选模板取最高分。
   不强行合并签名与阈值。
 - TAB 去重后 31 张：0–9 每类 1 中心 + 2 特殊（D4/D9 各 1 张逐字节重复已删）+ 闷音 X 3 张；
   skeleton：印刷数字 10、拍号主 2、拍号补充 7、计数软 7。
-- 不属于该格式：staff 符头不存位图，`head_templates.cpp::templates_for_deg` 按 deg 从
-  `(a, e, angle, ring_ratio)` 现场生成椭圆/环图 + 权重图（16 模板 / compact 8），用加权 ZNCC；
-  rest（ASCII 二值，quarter 18×51、eighth 17×28，按 `deg/17` 重采样，16/32 由额外钩派生）与
-  accidental（ASCII 二值 sharp/flat/natural，按候选框重采样）共用 `template_match` 的 1px 容差
-  coverage/precision/score（F1）。这些是变尺寸形状/参数化几何匹配，强行套 16×24 记录会改行为。
+- 不属于该格式：staff 符头/休止使用 BLSME 真实字形资产的变尺寸匹配，不套 16×24 统一记录：
+  - **head（2026-12-22 B1）**：`src/measure/staff/head/head_prototype_data.inc`（compact hex 资产，
+    56 行 / 14,163 B）保存 6 个 `common::GlyphTemplate` soft-nibble 原型（solid0/1、half0/1、
+    whole0/1；每类偶数下标为 proposal，共 3 个初筛模板；复核每类对 2 个原型取 max NCC）及产品
+    `kHeadClassFrames`（solid 1.32×0.84@−35°、half 1.32×0.96@−35°、whole 1.624×1.072@0°）。
+    `head_templates.cpp::templates_for_deg` 按 deg 重采样匹配图 + 权重图（不旋转，不再现场生成
+    合成椭圆/环；`compact_templates` 与 `kCoarseNccMin` 已删）；`HeadFrame` 与匹配图解耦，只供
+    几何 mask/audit/review 椭圆与 stem 锚点。细节见 §4。
+  - **rest**：`src/measure/staff/rest/rest_template_data.inc` 为 compact 扁平 ASCII
+    （'#'=ink、'.'=paper；11 原型：quarter 2 / eighth 3 / 16th 3 / 32nd 3，每类首个为 proposal，
+    共 4 proposal + 7 verifier；按 `deg/17` 重采样）。16/32 走整字形模板，**不再由 eighth+hooks
+    派生**；`rest_template.cpp` 做单模板初筛 + 同类多原型复核，`rest_template_match.cpp` 仍是
+    shared 1px 容差评分内核（coverage/precision/score）。
+  - accidental（ASCII 二值 sharp/flat/natural，按候选框重采样）仍共用 `template_match` 内核。
+  这些是变尺寸字形匹配，强行套 16×24 记录会改行为。
 
 ### 3.3 列归一
 
@@ -241,34 +251,43 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 2. 连通域候选（带内、不抹弦线）→ 尺寸/面积/弦距过滤 → 括号剥离 → 两位数合并 →
    滑弦斜线剔除 → 数字/X 分类（双闸；X 走 §3.2 评分门控）；
 3. 按 x 分列（§3.3），每列内按弦号排序；不可读块/越界块只进 evidence（原因码），不猜；
-4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：实心符头模板用 (a, e) 参数化
-   （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴（deg=staff spacing）、e=离心率；a/e/角度/
-   孔比取自真实符头测量，不再用固定 px 网格）。**模板尺寸以 deg 表达**：实心 a 0.62/0.66/0.70、
-   e 0.785/0.807（16 模板默认）；`HeadScanScratch` 另有 M4 聚类档 `compact_templates=true`
-   时 ≤8 模板（实心 5 + 二分 2 + 全音符 1，A/B 见表；默认关闭作回滚开关）。
-   候选生成仍用 raw NCC 低门 0.35；家族复核门保留旧行为（实心 0.72、空心 0.55）以保证
-   gallery/hanabi 逐字节不变。**加权 ZNCC（WZNCC）** 仍计算：
-   WZNCC = Σw(I−μIw)(T−μTw)/√(Σw(I−μIw)²·Σw(T−μTw)²)，模板预生成权重图（墨 1.0、
-   1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心族洞内 0.5），谱线行再降权 0.25，
-   候选附近 ±2px 做局部对齐取最大；它只作 off-staff 容差证据（`off_staff_min_evidence=0.78`）
-   与 `RawNoteHead.weighted_ncc`/`notehead_score` 诊断，B6-2 起不再是实心/空心判定放行门。
-   head 具名检查规则（6 条保留规则中的 4 条）：实心 `head.check.solid_interior` = raw NCC≥0.58
-   且模板椭圆内部实心墨≥0.85；离谱线弱模板（raw 更低）无独立放行路径，只按主族门判定。
-   空心入口 raw NCC≥0.40 进 `head.check.whole_note_geometry`（只收 HollowLarge 的几何检查：
-   覆盖率≥0.82、洞比例≥0.18、宽高比 1.2–2.6、洞圆度≥0.65、质心偏移
-   ≤max(1.3px, 0.10×实测头宽)）；`head.check.hollow_coverage_narrow` 为填洞覆盖率
-   [0.78,0.80) 且环洞形状干净的窄带检查（raw 通过候选）。诊断：
-   `RawNoteHead.raw_ncc/weighted_ncc` 保留在内部结构；扩展判定符头（`extended`，accepted &&
-   !raw）的分数写
-   staff.json evidence `notehead_score`（label `raw=… wz=…`），raw 通过符头不额外写 evidence
-   （保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
+4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：**BLSME 真实原型匹配（2026-12-22 B1）**。
+   `src/measure/staff/head/head_prototype_data.inc` 保存 6 个 soft-nibble 原型
+   `[solid0, solid1, half0, half1, whole0, whole1]`；每类偶数下标为 proposal（共 3 个初筛模板），
+   复核对同类 2 个原型取 max NCC。`head_templates.cpp::templates_for_deg(deg)` 按 deg 重采样
+   匹配图 + 权重图（不旋转、不再现场生成合成椭圆/环）；每类共享 `HeadFrame{width_deg,height_deg,
+   angle_deg}`，几何 mask/audit/review 椭圆与 stem 锚点只读 frame，与匹配图解耦。
+   **初筛**只扫 3 个 proposal：B1 新 3 个 class-specific floor `kProposalSolidNccMin=0.53`、
+   `kProposalHalfNccMin=0.50`、`kProposalWholeNccMin=0.35`，分别是复核入口
+   `kSolidCheckNccMin=.58`、`kHollowNccMin=.55`、`kHollowGeometryCheckNccMin=.40` 减 .05 的跨
+   verifier 召回余量（outlier 字体 Leland whole / Engraver half 的 proposal0 可能弱于 verifier1；
+   只影响初筛召回、不改变接受/拒绝）；coarse/refine/full-res 共用该 floor。**复核**在峰值附近 ±2px 对同类 2 个原生尺寸 verifier 原型
+   各做一次 `matchTemplate`，取 max NCC 为 `prototype_score`（写 `HeadObservation.raw_ncc`/
+   `RawNoteHead.raw_ncc`；不再是旧合成模板 raw NCC），并用类 frame 算实心墨/覆盖率/洞比/形状等
+   观察量。家族硬门仍为 solid `kSolidNccMin=0.72`、hollow `kHollowNccMin=0.55`（本轮沿用旧值，
+   C4 仍记 legacy，待 dev/C3 measured 重标）。`head.check.solid_interior` = prototype_score≥0.58
+   且 frame 椭圆内部实心墨≥0.85；离谱线弱匹配（分数更低）无独立放行路径，只按主族门判定。
+   空心入口 prototype_score≥0.40 进 `head.check.whole_note_geometry`（只收 HollowLarge：
+   覆盖率≥0.82、洞比例≥0.18、实测宽高比 1.2–2.6、洞圆度≥0.65、质心偏移≤max(1.3px,0.10×实测头宽)）；
+   `head.check.hollow_coverage_narrow` 为填洞覆盖率 [0.68,0.70) 且主洞形状干净的窄带检查。
+   **B1 改动的 4 个阈值**：`kHalfHoleRatioMax` .62→.72、`kWholeHoleRatioMax` .48→.60、
+   `kHollowCoverageMin` .80→.70、`kHollowCoverageCheckMin` .78→.68（BLSME frame 实测：half 原型
+   洞比 .41–.67/真实页 .32–.41、whole .41–.55/真实页 .38、真实页 half 覆盖率 .72–.87；旧 .80 会漏
+   .72–.79）；源码注释观测不是 p25/median/n_pos/n_neg 分布，C4 以 derivation 记录、非 measured。
+   **加权 ZNCC（WZNCC）** 仍按 Σw(I−μIw)(T−μTw)/√(Σw(I−μIw)²·Σw(T−μTw)²) 计算（权重图：墨 1.0、
+   1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心洞内 0.5；谱线行降权 0.25，±2px 对齐取最大），
+   但只在 decision accepted 后计算，供 `off_staff_min_evidence=0.78` placement/证据与
+   `RawNoteHead.weighted_ncc`/`notehead_score` 诊断，不是实心/空心判定放行门。`RawNoteHead.raw_ncc`
+   与 `weighted_ncc` 保留；扩展判定符头（`extended`，accepted && !raw）的分数写 staff.json evidence
+   `notehead_score`（label `raw=… wz=…`），raw 通过符头不额外写 evidence。
    **B1 head 决策表（OCVDE 试点，2026-12-16）**：`src/measure/staff/head/decision.cpp` 把候选复核
    改为 `Observation → Candidate → Verification → Decision → Evidence`：`HeadObservation` 只放
-   观察量（raw NCC/WZNCC、椭圆内实心墨、覆盖率/洞面积比/最大洞形状、实测头尺寸、凸包实心度、
-   外圈白比例/侧白、豁免区位置）；`evaluate_head` 对固定表一次执行、不短路（4 行具名
+   观察量（prototype_score、椭圆内实心墨、覆盖率/洞面积比/最大洞形状、实测头尺寸、凸包实心度
+   `solid_shape_ok`、外圈白比例/侧白、豁免区位置；WZNCC 不属于 `HeadObservation`，只在 accepted
+   后用于 placement/证据与诊断）；`evaluate_head` 对固定表一次执行、不短路（4 行具名
    检查：族硬门 `head.gate.family_ncc` + 上列 3 条表内检查规则（solid_interior /
    hollow_coverage_narrow / whole_note_geometry），每行 `rule_id/score/threshold/passed/reason`；
-   不适用行 `passed=true` 且 reason `not_applicable`），并同批求值后置 gate（覆盖率 ≥0.80 或窄带、
+   不适用行 `passed=true` 且 reason `not_applicable`），并同批求值后置 gate（覆盖率 ≥0.70 或 [0.68,0.70) 窄带、
    洞比例/形状、实心凸包、豁免区/外圈白环/横向两侧白），产出 `Decision{accepted,extended,hollow,
    rule_id,reason}`（被拒取旧检查顺序第一道未过门）。4 条表内/placement 保留规则带 B6 trace 元数据并按旧触发
    条件写 trace；gate 行只进 Decision、不写 trace。
@@ -276,10 +295,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    `head.gate.grid_tolerance` 或 `head.placement.offstaff_tolerance` 行与放宽后容差。旧
    `gate_family`/`accept_hollow_candidate`/逐条 `record_trace` 分支、`CandidateEval` 及未读字段
    （`Hit.raw_ncc`、`HollowHoleStats.count/area/width/height`、`RingSides.total`、
-   `CandidateContext.scratch`）已删除；阈值与判定结果不变。
-   hollow 宽门：`refine_head` 对空心候选要求宽 ∈[1.05,2.05]deg（真实 hollow 实测 1.12–2.05；
-   detect-systems 的 deg30.5 下高音符尾湾 0.92–0.95 会被拒，避免多出 hollow 假符头；实心/洞闸
-   与其它门不变）。
+   `CandidateContext.scratch`）已删除；决策表结构/rule_id 不变（BLSME 阈值与观察量见上）。
+   实心凸包实心度 `solid_enough`（candidate.cpp）：只看 frame 椭圆内墨迹；无面积 >1 轮廓/低墨 →
+   `best_solidity=0` → 拒绝（不再默认放行），阈值沿用既有 `.62`（非新增 C4 规则）；有墨但凸包
+   实心度低于 `.62` 同样拒绝。
    `score_split_no_blank`（skeleton 未给 staff/tab 子图）时按 `tab_lines` 从整格兜底切出
    staff 带再读符号。
    谱线擦除（M6，`staff/staff_common.*`）：不再固定 `tol_px=1/max_thickness=3`。先实测
@@ -294,15 +313,21 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    顶缘梁/连音线残片：谱表上方、距裁片顶 y=0 ≤3.3deg、高<0.80deg、宽高比>1.30 的候选过滤并记
    `notehead_top_edge_fragment`（不再用 `0.20×image.height` 比例；近顶真实高音/远离顶扁形保留）。
    休止分两条路径：**whole/half 是线位锚定的小矩形**（`rest_decision.hpp`，hang/top_line=1 →
-   whole，sit/bottom_line=2 → half，共用 `kRect*` 常量）；**四/八/十六/三十二分走模板匹配**
-   （shared 内核 `internal/template_match.hpp`，实现 `rest_template_match.cpp`；普通档用于
-   quarter/eighth，extra hook 与 low hook 用于 16th/32nd，接受门显式化为 `kRest*` 常量）。
+   whole，sit/bottom_line=2 → half，共用 `kRect*` 常量）；**四/八/十六/三十二分走 BLSME 原型**
+   （`rest_template_data.inc` 11 原型：quarter 2 / eighth 3 / 16th 3 / 32nd 3；`rest_template.cpp`
+   每类取首原型单模板初筛，再对同类全部原型复核取最高分；`rest_template_match.cpp` 仍是 shared
+   1px 容差评分内核 `internal/template_match.hpp`）。16/32 直接走整字形模板，**不再由 eighth+hooks
+   派生，旧 `find_multi_rests`/`accepts_hook`/`accepts_low_hook` 与 9 条旧 constexpr 门已删
+   （`rest.template.extra_hook_gate` 随之删除）**。
    64th 当前只有枚举/名称，没有检测产出；`RestTypeSpec` 与 84 个类型槽位已删除（§4.4）。
-   模板只用 1px 容差形状门（coverage/precision/score）产出
-   四/八/十六/三十二分休止；B6-2 已净删 raw 门失败后的 WZNCC 补收规则
-    （历史名称 `rest.rescue.template_wzncc`；canonical 52,154 次尝试 0 passed、最高 WZNCC
-    0.714<0.82；all-archived 179,290 次尝试 0 passed），raw 不过即拒收、不再补收。16/32 额外钩门
-   `rest.template.extra_hook_gate` 保留并声明预算。
+   模板只用 1px 容差形状门（coverage/precision/score）产出四/八/十六/三十二分休止；B6-2 已净删
+   raw 门失败后的 WZNCC 补收规则（历史名称 `rest.rescue.template_wzncc`；canonical 52,154 次
+   尝试 0 passed、最高 WZNCC 0.714<0.82；all-archived 179,290 次尝试 0 passed），raw 不过即拒收、
+   不再补收。B1 新 8 个门：proposal `kRestProposalMinCoverage=.80`/`PrecisionRatio=.62`/`Score=.78`
+   （只负责召回的松门）；verify `kRestVerifyMinCoverage=.85`/`PrecisionRatio=.78`/`Score=.88`
+   （沿用旧严格模板门）；16/32 verify `kRestShortVerifyMinPrecisionRatio=.66`/`Score=.80`
+   （沿用旧 extra-hook 门，coverage 用公共 .85）；源码注释写明数值待 BLSME dev 标定，C4 记
+   derivation、**非 measured**（见 §4.4）。
    谱线外符头（加线/延伸音）：网格按五线边缘间距外推，但外推位与实际印刷位仍有 2–6px 误差，
    旧 `notehead_off_staff` 容差 0.20–0.22deg 会把合法高音/低音判出界。现对“离谱外线
    ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤4.0deg”的候选把容差放宽到
@@ -319,7 +344,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    “0.5·deg 去重框内没有已接受符头”时回全分辨率小 ROI 复核，通过后与主候选同走 finalize。
    原因：全局 top-64 截断会让梁/符干/谱线等非符头峰把真符头峰挤出（contrast_p10 bar23
    漏 7 头并连带丢 ♯ 关联、jpeg_q50 bar76 漏 3 头；两份裁片见 `src/measure/tests/fixtures/`）；
-   补漏只在主候选没覆盖的位置生效，因此 baseline 5 单元与其余 C3 条件逐字节不变；补漏被拒
+  补漏只在主候选没覆盖的位置生效，因此在 B0 的 baseline 5 单元与其余 C3 条件上逐字节不变（B1 起
+  head 候选/模板已改，不再宣称逐字节不变）；补漏被拒
    候选不写 trace（观察预算仍只覆盖主候选）。`test_head_coarse_overflow.cpp` 锁这两条回归。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
@@ -427,10 +453,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   缺内容框用裁片中心并记 `full_bar_fallback_crop_center` 诊断）均为 `rest_decision` 的显式条目，
   只进内部 Decision、不恢复 B6-2 已删的 5 条 trace-only 规则。TAB 不可用检查
   `rest.check.tab_unavailable` 的行为在 `evaluate_rest_glyph` 的 tab_clear gate
-  （`RestGlyphContext.tab_abstain`；`rests.cpp::tab_clear` 只做重叠观察）；trace 保留上表 2 条
-  rest 规则（`rest.check.tab_unavailable` 由 `evaluate_tab_unavailable`、
-  `rest.template.extra_hook_gate` 由 `find_multi_rests` 经 `rest_trace` 写出）；
-  模板 1px 形状门内核与 B6 `rule_budgets` 声明不改。
+  （`RestGlyphContext.tab_abstain`；`rests.cpp::tab_clear` 只做重叠观察）；trace 保留上表 1 条
+  rest 规则（`rest.check.tab_unavailable` 由 `evaluate_tab_unavailable` 写出）；B1 已删除
+  `rest.template.extra_hook_gate` 与 `find_multi_rests`（16/32 改 BLSME 整字形模板）。
+  模板 1px 形状门内核不变；B6 `rule_budgets` 更新为 head 4 条 + rest 1 条（见下表）。
 - B6-2 新增顶层 `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`：
   **只声明保留规则**；`enforced=false` 表示只观测、不截断、不改 accept/reject。
   预算值取 canonical trace 证据（B6 7 单元 dev4+holdout3、wave14 当前 exe 5 单元、
@@ -446,10 +472,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 | `head.check.hollow_coverage_narrow` | 249/87/87 | 55 |
 | `head.check.whole_note_geometry` | 38/38/38 | 19 |
 | `rest.check.tab_unavailable` | 1/1/0（all-archived 62/62/10） | 1 |
-| `rest.template.extra_hook_gate` | 1689/929/929 | 342 |
 
   说明：实心扩展检查的 765 个 accepted 全部过 `solid_interior`（235 个同时过 WZNCC、0 个仅靠
-  WZNCC）。
+  WZNCC）。B1（2026-12-22）删除 `rest.template.extra_hook_gate`（原 1689/929/929、budget 342）：
+  16/32 改由 BLSME 整字形模板复核替代，不是无替代删除；其余 5 条保留规则/预算数值不变。
 - B6-2 净删（全量 trace 无独立保留贡献或 0 命中；helper 真删，不改观测输出；旧名见
   `assessment.md`/历史证据）：`head.rescue.solid_wzncc`、`head.rescue.hollow_wzncc`、
   `head.rescue.hollow_geometry_fallback`、`head.rescue.hollow_aspect`、
@@ -460,8 +486,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   部分声明=partial；无声明仍 not_declared）。
 - **DE-RESCUE（2026-12-17）**：消融开关 `AIAOMR_RESCUE_ABLATION`（`src/measure/internal/
   rescue_ablation.hpp`）、`test_rescue_ablation.cpp`、`tools/assessment/protocols/
-  rescue_ablation.py` 与 `common.run_cli_measure(env_extra=...)` 专用注入已删除；6 条保留规则
-  改名为普通 check/placement/template（上表）；trace `rescue_kind`→`check_kind`、
+  rescue_ablation.py` 与 `common.run_cli_measure(env_extra=...)` 专用注入已删除；DE-RESCUE 当时
+  保留的 6 条规则改名为普通 check/placement/template（上表）；B1（2026-12-22）删除
+  `rest.template.extra_hook_gate` 后当前为 **5 条**（head 4 + rest 1）。trace `rescue_kind`→`check_kind`、
   `schema_version 1→2`；内部 `rescued`→`extended`、`HeadRescueState`/`head_rescue_state`→
   `HeadCheckState`/`head_check_state`、`override_passed`/`override_check`→
   `placement_passed`/`placement_check`、`*Rescue*` 常量→`*Check*`、reason
@@ -585,17 +612,28 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   width 0.8–1.6deg、height 0.18–0.60deg、fill≥0.82、aspect 1.8–8.0、area 0.10–0.95deg²、
   hooks=0；`hang(top_line=1)` 选 whole，`sit(bottom_line=2)` 选 half。原 `RestTypeSpec`
   whole/half 两行数值相同，已逐项保留为常量；不再有按类型的 12 字段槽位。
-- **quarter/eighth（模板）**：`rest_template_match.cpp` 普通档三门
-  `kRestGlyphMinCoverage=0.85`、`kRestGlyphMinPrecisionRatio=0.78`、`kRestGlyphMinScore=0.88`；
-  quarter 贴中线、eighth 贴第二低线，均在原始二值图（不擦谱线）上做 1px 容差评分。
-- **16th/32nd（模板 + 钩）**：eighth 模板底钩贴最低线，向上数额外钩（1 个=16th，2 个=32nd）；
-  额外钩门 `0.90/0.66/0.80`、最底钩门 `0.95/0.72/0.85`，均为显式 constexpr 并登记 C4 derived。
+- **quarter/eighth/16th/32nd（BLSME 模板，2026-12-22 B1）**：`rest_template.cpp` 每类先扫 1 个
+  proposal（`rest_template_data.inc` 中该 kind 的首原型；quarter 2、eighth/16th/32nd 各 3 个原型），
+  候选再对同类全部原型重采样到同一框评分取最高；`rest_template_match.cpp` 仅保留 shared 1px
+  容差形状内核。8 个门：
+  - proposal（只负责召回，松于 verify）：`kRestProposalMinCoverage=0.80`、
+    `kRestProposalMinPrecisionRatio=0.62`、`kRestProposalMinScore=0.78`；
+  - verify（沿用旧严格模板门）：`kRestVerifyMinCoverage=0.85`、
+    `kRestVerifyMinPrecisionRatio=0.78`、`kRestVerifyMinScore=0.88`；
+  - 16/32 verify（沿用旧 extra-hook 门；coverage 用公共 .85）：
+    `kRestShortVerifyMinPrecisionRatio=0.66`、`kRestShortVerifyMinScore=0.80`。
+  quarter 贴中线、eighth 贴第二低线、16/32 贴最低线，均在原始二值图（不擦谱线）上做 1px 容差
+  评分；旧 `kRestGlyphMin*`/`kRestExtraHookMin*`/`kRestLowHookMin*` 9 条已删，16/32 **不再由
+  eighth+hooks 派生**（`find_multi_rests`/`accepts_hook`/`accepts_low_hook` 已删）。
 - **64th**：当前无检测器，不产出。
 - **`RestThresholds::global`（9 项）**：结构候选的带/碎片合并/全局尺寸/TAB 重叠/附点窗口；
   不参与模板 scorer。原 `types`、`RestTypeSpec` 与 `[measure.rests.types.*]` 已删除。
-- 证据：上述 18 个新 constexpr 进入 C4 registry（owner=`measure.staff.rest`，逐项 derivation）；
-  模板门选择方法为 `legacy_template_gate_preserved`，仅在源码注释确有实测范围时引用；
-  low-hook score 注释无实测范围，只记旧字面量保留；不编造 p25/median 分布。
+- 证据：rest 侧 C4 derived = `rest_decision` 9 项 + `rest_template` 8 项 = **17 条**（owner=
+  `measure.staff.rest`，逐项 derivation；selection_method：verify 为 `legacy_verify_gate_preserved`、
+  16/32 为 `legacy_short_verify_gate_preserved`、proposal 为 `b1_proposal_margin_from_verify`）。
+  源码注释写明“数值待 BLSME dev 标定”，verify/short 沿用旧门值、proposal 为初筛松门；**均非
+  measured**，不编造 p25/median 分布。B1 5 truth rest counts 通过只作 dev 验证，不等于 C4
+  measured 或泛化证明。
 
 ### 4.5 二值化原语与复用（2026-12-20）
 
@@ -877,8 +915,11 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
 （`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
 也不做“只接一半”的 half-config。C4 registry 已登记其中 136 个可解析字段；`RestThresholds`
-只有 9 个全局字段，无按类型槽位；whole/half 小矩形门与模板接受门是 18 个 C4 derived
-constexpr。
+只有 9 个全局字段，无按类型槽位；whole/half 小矩形门 9 项 + BLSME rest 模板门 8 项 = 17 条
+C4 derived constexpr（B1 head 另有 4 个改值阈值 + 3 个 proposal floor 共 7 条 derivation；
+`kSolidNccMin`/`kHollowNccMin` 仍为 legacy）。B1 后 registry 共 **448** 条（skeleton 114 +
+measure 136 + constexpr 198）；measured 2 / derived 66 / legacy 380；相对 B0 的 new/changed=15
+（3 新 proposal + 8 rest 新门 + 4 head 改值），全部 derivation、非 measured。
 
 | 结构 | 字段数 | 现状与原因 |
 |---|---|---|

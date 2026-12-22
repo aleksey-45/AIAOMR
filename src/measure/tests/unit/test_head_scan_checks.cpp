@@ -13,6 +13,7 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../staff/head/head_templates.hpp"
 #include "../../staff/symbols/internal.hpp"
 
 namespace common = aiaomr::common;
@@ -218,14 +219,16 @@ TEST_CASE("head scan: 16 分休止钩形不被实心扩展检查误判成符头"
 }
 
 TEST_CASE("head scan: 粗环二分与拆洞全音符仍能检出", "[measure][staff][hollow]") {
-    SECTION("粗环二分：内/外半轴比约 0.56、洞占比约 0.31（旧下限 0.35 会漏）") {
+    // 合成环按 BLSME 二分原型外轮廓（比旧扁椭圆更圆、倾角更缓）；旧扁环与 BLSME mean
+    // 原型 NCC 只有 ~0.51–0.73，不代表真实字形。
+    SECTION("粗环二分：内/外半轴比约 0.56、洞占比约 0.38") {
         common::Image image = blank_image();
         draw_staff(image);
         const double cx = 90.0;
         const double cy = kStaffTop + 2 * kDeg + 10.0;
-        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.56);
+        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.47 * kDeg, -25.0, true, 0.56);
         for (int y = static_cast<int>(cy) - 4; y <= static_cast<int>(cy) + 30; ++y) {
-            plot(image, static_cast<int>(cx) + 11, y);
+            plot(image, static_cast<int>(cx) + 10, y);
         }
         const auto read = read_symbols(std::move(image));
         REQUIRE(read);
@@ -236,7 +239,7 @@ TEST_CASE("head scan: 粗环二分与拆洞全音符仍能检出", "[measure][st
         draw_staff(image);
         const double cx = 190.0;
         const double cy = kStaffTop + 2 * kDeg + 10.0;
-        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.52);
+        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.47 * kDeg, -25.0, true, 0.56);
         for (int t = -10; t <= 10; ++t) {
             plot(image, static_cast<int>(cx) + t, static_cast<int>(cy) + t * 7 / 20);
         }
@@ -317,5 +320,48 @@ TEST_CASE("head scan: 顶缘 deg 门只滤顶缘梁残片，不误杀真实高�
             CHECK(result.evidence[0].box.width == c.ink_w);
             CHECK(result.evidence[0].box.height == c.ink_h);
         }
+    }
+}
+
+TEST_CASE("head templates: 6 BLSME 原型/3 proposal 与产品类 frame 契约",
+          "[measure][staff][checks]") {
+    const std::vector<headscan::HeadTemplate>& templates = headscan::templates_for_deg(20.0);
+    REQUIRE(templates.size() == 6);
+    struct Expected {
+        int group;
+        bool hollow;
+        float width;
+        float height;
+        float angle;
+        int cols;
+        int rows;
+    };
+    // 偶数下标=proposal（solid0/half0/whole0），相邻两个=verifier；frame 按类共享（产品值）。
+    const Expected expected[] = {
+        {0, false, 1.32f, 0.84f, -35.0f, 27, 23}, // solid0
+        {0, false, 1.32f, 0.84f, -35.0f, 31, 23}, // solid1
+        {1, true, 1.32f, 0.96f, -35.0f, 28, 23},  // half0
+        {1, true, 1.32f, 0.96f, -35.0f, 31, 24},  // half1
+        {2, true, 1.624f, 1.072f, 0.0f, 37, 23},  // whole0
+        {2, true, 1.624f, 1.072f, 0.0f, 32, 24},  // whole1
+    };
+    for (std::size_t index = 0; index < templates.size(); ++index) {
+        INFO("prototype " << index);
+        const headscan::HeadTemplate& head_template = templates[index];
+        CHECK(static_cast<int>(head_template.group) == expected[index].group);
+        CHECK(head_template.hollow_family == expected[index].hollow);
+        CHECK(head_template.frame.width_deg == Catch::Approx(expected[index].width));
+        CHECK(head_template.frame.height_deg == Catch::Approx(expected[index].height));
+        CHECK(head_template.frame.angle_deg == Catch::Approx(expected[index].angle));
+        CHECK(head_template.image.cols == expected[index].cols);
+        CHECK(head_template.image.rows == expected[index].rows);
+        CHECK_FALSE(head_template.weight.empty());
+    }
+    for (std::size_t pair = 0; pair < 3; ++pair) {
+        const headscan::HeadTemplate& first = templates[pair * 2];
+        const headscan::HeadTemplate& second = templates[pair * 2 + 1];
+        CHECK(first.frame.width_deg == second.frame.width_deg);
+        CHECK(first.frame.height_deg == second.frame.height_deg);
+        CHECK(first.frame.angle_deg == second.frame.angle_deg);
     }
 }

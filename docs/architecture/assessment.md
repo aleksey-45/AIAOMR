@@ -989,14 +989,22 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 
 ## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
-> 计数注（2026-12-21 最新）：当前 registry **449** 条（skeleton 114 + measure 137 +
+> 计数注（2026-12-22 B1 最新）：当前 registry **448** 条（skeleton 114 + measure 136 +
 > constexpr 198）、`StaffSymbolOptions` **106** 字段（`Stems` 9、`Beams` 20、`Flags` 16）、
-> derived 60；raw uncalibrated 416 / comment 31 / calibrated 2，admission 预算 uncalibrated 368、
-> unmeasured 387、owner/selection 386、px 规则 0 + 豁免 18、px legacy 58。`RestThresholds`
-> 只剩 global 9 键，`types` 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门
-> 与模板门为 18 个 derived constexpr。悬空符干合成救援与 `Stems::rescue_*` 2 字段已删除
-> （2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套 Stems 门。
-> 下文 414/125/95/391/411/292 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，保留作当时记录。
+> measured 2 / derived 66 / legacy 380；raw evidence calibrated 2 / comment_only 31 / uncalibrated 415；
+> admission 预算（`--freeze` 后）uncalibrated 363、comment_only 17、unmeasured 380、
+> owner/selection 379、px 规则 0 + 豁免 18、px legacy 58。B1（2026-12-22）：head 改 BLSME 6 原型
+> （3 proposal + 6 复核，frame 与匹配图分离、资产 `kHeadClassFrames`、`solid_enough` 空/低墨拒绝）、
+> rest 改 BLSME 11 原型（4 proposal + 7 verifier，
+> 16/32 整字形模板、无 hook）；删除旧 rest 9 条 + `kCoarseNccMin`/`kNccMin` + `compact_templates`，
+> 新增 rest 8 条模板门、改 4 个 head 阈值、加 3 个 head proposal floor（`.53/.50/.35` = 入口
+> `.58/.55/.40` − .05；B1 总 new/changed=15，全部 derivation、非 measured）；
+> `kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。`RestThresholds` 只剩 global 9 键，`types`
+> 84 槽位与 `RestTypeSpec` 已删除（2026-12-20）；whole/half 小矩形门 9 项 + rest 模板门 8 项
+> 为 17 条 rest derived（B1 另有 head 4 个改值 + 3 个 proposal derived）。悬空符干合成救援与 `Stems::rescue_*`
+> 2 字段已删除（2026-12-20，`Stems` 11→9），Otsu 未命中时改用已有 hysteresis 二值图重试同一套
+> Stems 门。下文 414/125/95/391/411/292 等数字为 2026-12-16 至 2026-12-19 早段的历史快照，
+> 保留作当时记录；历史段中的 `compact_templates`、`rest.template.extra_hook_gate` 等已在 B1 删除。
 
 - 目的与边界：按 `docs/plan/20261214_architecture_algorithm_plan.md` C4 先冻结统计口径并登记
   阈值/样本引用的 provenance；**不改阈值/算法/判定**，registry 是离线数据/文档，不参与运行。
@@ -1169,7 +1177,8 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
     与 `rest.override.tab_unavailable`（trace+行为保留，canonical 0/archived 10）。
   - **keep** 未 trace guard（已在 `rest_decision.hpp` 单表；full_bar 触发 flags，其余 5 个矩阵
     0 触发但为行为保护，保留且不恢复 trace/预算）。
-  - 保留 trace 规则 6 条（head 4 + rest 2）；head `rule_budgets` 6→4（offstaff 679/narrow 55/
+  - 保留 trace 规则 6 条（head 4 + rest 2；B1 2026-12-22 删除 `rest.template.extra_hook_gate` 后
+    当前为 5 条 = head 4 + rest 1）；head `rule_budgets` 6→4（offstaff 679/narrow 55/
     solid_interior 24326/whole 19；rest 2 条不变）；trace 元数据除删/折行外相对顺序不变。
 - 验证（final root build，exe sha `E8B39657…`；20-run 矩阵在仅差内部计数常量改名/重链的
   `3444008B…`、`8BDA6C45…` 上跑；root 最终 exe 的 baseline5 与 C3 12 相对 before **仅
@@ -1182,7 +1191,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   12 cases 失败（均为断言默认行为的用例：test_decision_trace 2、test_head_decision、
   test_head_scan_rescue、test_multi_row_keep、test_rescue_ablation；预期，非产品回归）。
   final `all` 复跑（20 runs）与 before disable-all 同结构损失（-39 heads / -2 hollow /
-  -245 rests / -44 full_bar），剩余 6 条规则 trace 的 accepted 贡献：solid_interior -36、
+  -245 rests / -44 full_bar），剩余 6 条规则（B1 后 5 条）trace 的 accepted 贡献：solid_interior -36、
   whole_note_geometry -2、narrow -7、offstaff_tolerance -1（+C3 -1 head）、extra_hook -269；
   tab_unavailable 本矩阵 0 触发（canonical 0/archived 10）。`check_format`/`check_layers`
   （default+strict）/`cl /Zs` 8 TU 通过；协议 pytest 27 passed。全量 pytest：
@@ -1198,7 +1207,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 ## DE-RESCUE：删除消融开关，清理 measure 的 rescue/override 概念（2026-12-17）
 
 - **为什么删开关**：`AIAOMR_RESCUE_ABLATION` 是 RESCUE-1 的一次性内部实验开关（只由 env 注入；
-  非 CLI/配置/产品功能），只服务 disable-all 与逐条消融；证据已产出（上节），6 条保留规则均有
+  非 CLI/配置/产品功能），只服务 disable-all 与逐条消融；证据已产出（上节），6 条保留规则（B1 后 5 条）均有
   真实命中，不能为净行数删除。开关已无消费者，继续留在生产只会增加分支/环境变量/“救援”概念
   漂移，因此**从生产、测试、协议彻底删除**（不保留 131 行实验机制）。
 - **删除**：`src/measure/internal/rescue_ablation.hpp`、`test_rescue_ablation.cpp`、
@@ -1211,7 +1220,8 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   `head.check.hollow_coverage_narrow`；`head.rescue.whole_note_geometry`→
   `head.check.whole_note_geometry`；`head.override.offstaff_tolerance`→
   `head.placement.offstaff_tolerance`；`rest.override.tab_unavailable`→
-  `rest.check.tab_unavailable`；`rest.template.extra_hook_gate` 不变。
+  `rest.check.tab_unavailable`；`rest.template.extra_hook_gate` 不变（B1 2026-12-22 已删除，
+  由 BLSME 16/32 整字形模板复核替代）。
 - **内部命名**：`HeadRescueState`→`HeadCheckState`、`head_rescue_state`→`head_check_state`、
   `solid_rescue`→`solid_extended`、`hollow_rescue`→`hollow_extended`、`rescued`→`extended`、
   `override_passed`→`placement_passed`、`override_check`→`placement_check`、

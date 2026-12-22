@@ -11,10 +11,11 @@ namespace aiaomr::measure::detail::headscan {
 // 统计洞面积/覆盖率，并用填洞后椭圆内墨迹外接框修正实际头尺寸。
 void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate& head_template,
                              const cv::Rect& patch_rect, HeadObservation& observation) {
-    const double a_px = std::max(
-        1.0, static_cast<double>(std::lround(0.5 * head_template.width_deg * context.deg)));
-    const double b_px = std::max(
-        1.0, static_cast<double>(std::lround(0.5 * head_template.height_deg * context.deg)));
+    const HeadFrame& frame = head_template.frame;
+    const double a_px =
+        std::max(1.0, static_cast<double>(std::lround(0.5 * frame.width_deg * context.deg)));
+    const double b_px =
+        std::max(1.0, static_cast<double>(std::lround(0.5 * frame.height_deg * context.deg)));
     const double ellipse_area = kPi * a_px * b_px;
     const int exp_w = std::max(3, static_cast<int>(std::lround(head_template.image.cols * 1.25)));
     const int exp_h = std::max(3, static_cast<int>(std::lround(head_template.image.rows * 1.25)));
@@ -33,13 +34,13 @@ void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate
     cv::Mat filled_patch = context.filled_buf(local_rect);
     const cv::Mat& exp_mask =
         cached_ellipse_mask(context.masks, exp_rect.width, exp_rect.height, ecx, ecy, 1.25 * a_px,
-                            1.25 * b_px, head_template.angle_deg);
+                            1.25 * b_px, frame.angle_deg);
     // 最多两个被墨围住白洞的面积和；洞面积比与形状统计都从这里来。
     const double enclosed_area =
         enclosed_whites_in_ellipse(exp_bin, exp_mask, &filled_patch, &observation.hole_stats);
     observation.hole_ratio = enclosed_area / std::max(1.0, ellipse_area);
     const cv::Mat& orig_mask = cached_ellipse_mask(context.masks, exp_rect.width, exp_rect.height,
-                                                   ecx, ecy, a_px, b_px, head_template.angle_deg);
+                                                   ecx, ecy, a_px, b_px, frame.angle_deg);
     // 覆盖率 = 1 − 填洞后原椭圆内剩余白 / 椭圆面积。
     cv::Mat white_after = context.white_buf(local_rect);
     cv::compare(filled_patch, 0, white_after, cv::CMP_EQ);

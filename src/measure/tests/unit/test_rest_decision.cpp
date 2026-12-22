@@ -168,11 +168,11 @@ TEST_CASE("B1 rest decision: 模板合并 guard（替换/阻断）与钩组压�
         CHECK(d.keep);
         CHECK(d.replace.empty());
     }
-    SECTION("16/32 钩组压制 quarter/eighth 命中") {
-        const std::vector<common::Rect> multi{{10, 10, 20, 40}};
-        CHECK(rest::template_suppressed_by_multi_group(common::Rect{10, 20, 10, 10}, multi));
-        CHECK_FALSE(rest::template_suppressed_by_multi_group(common::Rect{40, 20, 10, 10}, multi));
-        CHECK_FALSE(rest::template_suppressed_by_multi_group(common::Rect{0, 0, 5, 5}, {}));
+    SECTION("长休止压制短候选（16/32 与 32nd→16th 同用）") {
+        const std::vector<common::Rect> longer{{10, 10, 20, 40}};
+        CHECK(rest::template_suppressed_by_longer_rest(common::Rect{10, 20, 10, 10}, longer));
+        CHECK_FALSE(rest::template_suppressed_by_longer_rest(common::Rect{40, 20, 10, 10}, longer));
+        CHECK_FALSE(rest::template_suppressed_by_longer_rest(common::Rect{0, 0, 5, 5}, {}));
     }
 }
 
@@ -292,46 +292,46 @@ TEST_CASE("B1 rest decision: 模板候选按 confidence 降序合并（高分 qu
     SECTION("高分 quarter 先入列，低分 8th 因异类型重叠被阻断（hanabi m2×0.70 cell44）") {
         // 真实候选：8th 误配 x=220 score=0.880463；quarter 真命中 x=222 score=0.970128。
         // 旧 x 顺序让 8th 先入列并把 quarter 阻断；按 score 降序后 quarter 先入列、8th 被阻断。
-        std::vector<rest::TemplatedRest> hits(2);
-        hits[0].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
-        hits[0].rest.confidence = 0.880463;
-        hits[1].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
-        hits[1].rest.confidence = 0.970128;
+        std::vector<measure::StaffRest> hits(2);
+        hits[0] = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
+        hits[0].confidence = 0.880463;
+        hits[1] = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
+        hits[1].confidence = 0.970128;
         rest::order_template_candidates(hits);
         REQUIRE(hits.size() == 2);
-        CHECK(hits[0].rest.kind == measure::RestKind::kQuarter);
-        CHECK(hits[1].rest.kind == measure::RestKind::kEighth);
+        CHECK(hits[0].kind == measure::RestKind::kQuarter);
+        CHECK(hits[1].kind == measure::RestKind::kEighth);
 
         std::vector<measure::StaffRest> rests;
-        rest::merge_template_candidates(rests, hits, nullptr);
+        rest::merge_template_candidates(rests, hits);
         REQUIRE(rests.size() == 1);
         CHECK(rests[0].kind == measure::RestKind::kQuarter);
         CHECK(rests[0].box.x == 222);
         CHECK(rests[0].box.y == 24);
     }
     SECTION("同分保持 x/y 原顺序（不回退旧行为），重叠时仍由先入列者占位") {
-        std::vector<rest::TemplatedRest> hits(2);
-        hits[0].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
-        hits[0].rest.confidence = 0.9;
-        hits[1].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
-        hits[1].rest.confidence = 0.9;
+        std::vector<measure::StaffRest> hits(2);
+        hits[0] = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
+        hits[0].confidence = 0.9;
+        hits[1] = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
+        hits[1].confidence = 0.9;
         rest::order_template_candidates(hits);
-        CHECK(hits[0].rest.kind == measure::RestKind::kEighth);
+        CHECK(hits[0].kind == measure::RestKind::kEighth);
         std::vector<measure::StaffRest> rests;
-        rest::merge_template_candidates(rests, hits, nullptr);
+        rest::merge_template_candidates(rests, hits);
         REQUIRE(rests.size() == 1);
         CHECK(rests[0].kind == measure::RestKind::kEighth);
     }
     SECTION("无重叠时两者都保留，顺序只影响先入列") {
-        std::vector<rest::TemplatedRest> hits(2);
-        hits[0].rest = rest_at(measure::RestKind::kEighth, 125, 71, 12, 20);
-        hits[0].rest.confidence = 0.9248;
-        hits[1].rest = rest_at(measure::RestKind::kQuarter, 160, 60, 13, 36);
-        hits[1].rest.confidence = 0.9468;
+        std::vector<measure::StaffRest> hits(2);
+        hits[0] = rest_at(measure::RestKind::kEighth, 125, 71, 12, 20);
+        hits[0].confidence = 0.9248;
+        hits[1] = rest_at(measure::RestKind::kQuarter, 160, 60, 13, 36);
+        hits[1].confidence = 0.9468;
         rest::order_template_candidates(hits);
-        CHECK(hits[0].rest.kind == measure::RestKind::kQuarter);
+        CHECK(hits[0].kind == measure::RestKind::kQuarter);
         std::vector<measure::StaffRest> rests;
-        rest::merge_template_candidates(rests, hits, nullptr);
+        rest::merge_template_candidates(rests, hits);
         REQUIRE(rests.size() == 2);
         CHECK(rests[0].kind == measure::RestKind::kQuarter);
         CHECK(rests[1].kind == measure::RestKind::kEighth);

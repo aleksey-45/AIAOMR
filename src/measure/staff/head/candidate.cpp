@@ -23,14 +23,15 @@ void locate_measured_center(const CandidateContext& context, const HeadTemplate&
     if (!extended) {
         return;
     }
-    const double a_px = std::max(
-        1.0, static_cast<double>(std::lround(0.5 * head_template.width_deg * context.deg)));
-    const double b_px = std::max(
-        1.0, static_cast<double>(std::lround(0.5 * head_template.height_deg * context.deg)));
+    const HeadFrame& frame = head_template.frame;
+    const double a_px =
+        std::max(1.0, static_cast<double>(std::lround(0.5 * frame.width_deg * context.deg)));
+    const double b_px =
+        std::max(1.0, static_cast<double>(std::lround(0.5 * frame.height_deg * context.deg)));
     const cv::Mat& ellipse =
         cached_ellipse_mask(context.masks, head_template.image.cols, head_template.image.rows,
                             head_template.image.cols / 2.0, head_template.image.rows / 2.0, a_px,
-                            b_px, head_template.angle_deg);
+                            b_px, frame.angle_deg);
     const cv::Mat patch = context.binary(patch_rect);
     double sum_x = 0.0;
     double sum_y = 0.0;
@@ -50,30 +51,6 @@ void locate_measured_center(const CandidateContext& context, const HeadTemplate&
         observation.measured_cx = patch_rect.x + sum_x / count;
         observation.measured_cy = patch_rect.y + sum_y / count;
     }
-}
-
-// 负形：四分休止是细折线，墨迹填不满其凸包；实心符头应接近实心。
-bool solid_enough(const cv::Mat& binary, const cv::Rect& patch_rect) {
-    const cv::Mat patch_bin = binary(patch_rect);
-    std::vector<std::vector<cv::Point>> contours;
-    cv::findContours(patch_bin, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-    double best_solidity = 0.0;
-    for (const auto& contour : contours) {
-        const double area = cv::contourArea(contour);
-        if (area <= 1.0) {
-            continue;
-        }
-        std::vector<cv::Point> hull;
-        cv::convexHull(contour, hull);
-        const double hull_area = cv::contourArea(hull);
-        if (hull_area > 1.0) {
-            best_solidity = std::max(best_solidity, area / hull_area);
-        }
-    }
-    if (best_solidity > 0.0 && best_solidity < 0.62) {
-        return false;
-    }
-    return true;
 }
 
 // 已提前检出的 ♯/♭/♮ 字形框内不再出符头：♭ 的碗心也是“被墨围住的圆洞”，
@@ -108,7 +85,8 @@ HeadObservation observe_candidate(const CandidateContext& context,
     if (!head_template.hollow_family) {
         observation.interior_ink =
             solid_interior_ink_ratio(context.binary, patch_rect, head_template, context.deg);
-        observation.solid_shape_ok = solid_enough(context.binary, patch_rect);
+        observation.solid_shape_ok =
+            solid_enough(context.binary, patch_rect, head_template.frame, context.deg);
     }
     const HeadCheckState checks = head_check_state(observation);
     locate_measured_center(context, head_template, patch_rect, observation,
@@ -124,7 +102,7 @@ HeadObservation observe_candidate(const CandidateContext& context,
     observation.ring_white_ratio = outer_ring_white_ratio(
         context.binary, context.line_mask, context.ring_exemption, observation.measured_cx,
         observation.measured_cy, observation.measured_width, observation.measured_height,
-        head_template.angle_deg, context.options.outer_ring_scale, &sides);
+        head_template.frame.angle_deg, context.options.outer_ring_scale, &sides);
     observation.ring_side_min = std::min(sides.white[0], sides.white[1]);
     observation.ring_position_ok = ring_position_allowed(context, observation);
     return observation;
@@ -148,6 +126,37 @@ void emit_head_traces(const CandidateContext& context, const HeadTemplate& head_
 
 } // namespace
 
+// 负形：四分休止是细折线，墨迹填不满其凸包；实心符头应接近实心。只看 frame 椭圆内墨迹：
+// 谱线/符干/连音弧穿过 patch 会拉长外接轮廓，使凸包实心度假性跌破门（BLSME patch 更大）。
+// 无墨/低墨（无面积 >1 的轮廓）→ best_solidity=0 → 拒绝，不再默认放行。
+bool solid_enough(const cv::Mat& binary, const cv::Rect& patch_rect, const HeadFrame& frame,
+                  double deg) {
+    const cv::Mat patch_bin = binary(patch_rect);
+    cv::Mat mask = cv::Mat::zeros(patch_bin.size(), CV_8U);
+    cv::ellipse(mask, cv::Point(patch_rect.width / 2, patch_rect.height / 2),
+                cv::Size(std::max(1, static_cast<int>(std::lround(0.5 * frame.width_deg * deg))),
+                         std::max(1, static_cast<int>(std::lround(0.5 * frame.height_deg * deg)))),
+                frame.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+    cv::Mat inside;
+    cv::bitwise_and(patch_bin, mask, inside);
+    std::vector<std::vector<cv::Point>> contours;
+    cv::findContours(inside, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+    double best_solidity = 0.0;
+    for (const auto& contour : contours) {
+        const double area = cv::contourArea(contour);
+        if (area <= 1.0) {
+            continue;
+        }
+        std::vector<cv::Point> hull;
+        cv::convexHull(contour, hull);
+        const double hull_area = cv::contourArea(hull);
+        if (hull_area > 1.0) {
+            best_solidity = std::max(best_solidity, area / hull_area);
+        }
+    }
+    return best_solidity >= 0.62;
+}
+
 std::string_view target_name(TemplateGroup group) {
     switch (group) {
     case TemplateGroup::kSolid:
@@ -160,26 +169,61 @@ std::string_view target_name(TemplateGroup group) {
     return "notehead";
 }
 
-bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_template,
-                      const cv::Rect& patch_rect, float score, Hit* hit) {
+bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
+                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit) {
+    const std::size_t base = 2 * static_cast<std::size_t>(group);
+    // 复核：中心 ±2px 内对 2 个原生尺寸 verifier 原型各 matchTemplate 一次，取 max 为
+    // prototype_score（各原型绝对尺度不同，不能 resize 到同一 patch 再比）。
+    const int cx = patch_rect.x + patch_rect.width / 2;
+    const int cy = patch_rect.y + patch_rect.height / 2;
+    int best_index = -1;
+    double best_score = -1.0;
+    cv::Rect best_patch;
+    for (int index = 0; index < 2; ++index) {
+        const HeadTemplate& prototype = templates[base + static_cast<std::size_t>(index)];
+        const int width = prototype.image.cols;
+        const int height = prototype.image.rows;
+        const int x0 = std::clamp(cx - width / 2 - 2, 0, std::max(0, context.ink.cols - width));
+        const int y0 = std::clamp(cy - height / 2 - 2, 0, std::max(0, context.ink.rows - height));
+        const int x1 = std::min(context.ink.cols, x0 + width + 4);
+        const int y1 = std::min(context.ink.rows, y0 + height + 4);
+        if (x1 - x0 < width || y1 - y0 < height) {
+            continue; // 贴裁片边放不下更大原型：跳过该原型（proposal 原型仍可放）
+        }
+        cv::Mat response;
+        cv::matchTemplate(context.ink(cv::Rect(x0, y0, x1 - x0, y1 - y0)), prototype.image,
+                          response, cv::TM_CCOEFF_NORMED);
+        double score = 0.0;
+        cv::Point location;
+        cv::minMaxLoc(response, nullptr, &score, nullptr, &location);
+        if (score > best_score) {
+            best_index = index;
+            best_score = score;
+            best_patch = cv::Rect(x0 + location.x, y0 + location.y, width, height);
+        }
+    }
+    if (best_index < 0) {
+        return false;
+    }
+    const HeadTemplate& head_template = templates[base + static_cast<std::size_t>(best_index)];
     const HeadObservation observation =
-        observe_candidate(context, head_template, patch_rect, score);
+        observe_candidate(context, head_template, best_patch, static_cast<float>(best_score));
     const HeadDecision decision = evaluate_head(observation, context.options);
-    emit_head_traces(context, head_template, decision, patch_rect);
+    emit_head_traces(context, head_template, decision, best_patch);
     if (!decision.accepted) {
         return false;
     }
     // 加权 ZNCC 只被 accepted 后的 placement / evidence 消费；拒绝的候选不必付 25 次代价。
     const double weighted_ncc =
         weighted_zncc_best(context.ink, head_template.image, head_template.weight,
-                           context.line_mask, patch_rect, kWzLineWeight);
+                           context.line_mask, best_patch, kWzLineWeight);
     *hit = Hit{static_cast<float>(observation.measured_cx),
                static_cast<float>(observation.measured_cy),
                static_cast<float>(decision.hollow ? observation.coverage : observation.raw_ncc),
                static_cast<float>(observation.raw_ncc),
-               head_template.angle_deg,
-               head_template.width_deg,
-               head_template.height_deg,
+               head_template.frame.angle_deg,
+               head_template.frame.width_deg,
+               head_template.frame.height_deg,
                decision.hollow,
                decision.extended,
                observation.measured_width,

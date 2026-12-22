@@ -2,9 +2,9 @@
 
 // B1：rest 决策表/证据统一入口（Observation → Decision → Evidence）。
 // rests.cpp / rest_template*.cpp 只做观察、候选与装配；小矩形 guard、模板合并与整小节
-// 回退统一在这里一次求值并给出 Decision/Evidence。trace 只保留 B6-2 的 2 条规则，
-// 元数据/顺序/字节不变；其余 guard 只进内部 Decision（不写 trace、不新增 JSON 字段），
-// B6 预算声明仍在 evidence/trace_json.hpp。只允许 src/measure/staff/ 内 include。
+// 回退统一在这里一次求值并给出 Decision/Evidence。trace 只保留 TAB 不可用规则；
+// 其余 guard 只进内部 Decision（不写 trace、不新增 JSON 字段），
+// 预算声明仍在 evidence/trace_json.hpp。只允许 src/measure/staff/ 内 include。
 
 #include <algorithm>
 #include <cmath>
@@ -19,49 +19,6 @@
 
 namespace aiaomr::measure::detail::rest {
 
-// ---- 保留的 trace 规则（B6-2 仅 2 条）：元数据与旧 trace 逐字一致 ----
-enum class RestRule : std::size_t { kTabUnavailable = 0, kExtraHookGate, kCount };
-
-struct RestRuleRow {
-    const char* rule_id;
-    const char* rule;
-    const char* target;
-    const char* evidence;
-    const char* check_kind;
-    double threshold;
-};
-
-inline constexpr RestRuleRow kRestRuleRows[static_cast<std::size_t>(RestRule::kCount)] = {
-    {"rest.check.tab_unavailable", "TAB abstained -> drop TAB-clear constraint for rest acceptance",
-     "rest.glyph", "tab_abstain", "tab_abstain", 0.0},
-    {"rest.template.extra_hook_gate",
-     "16th/32nd extra hook: accepts_hook gate (coverage>=0.90, precision>=0.66, score>=0.80)",
-     "rest.multi_hook", "shape_score_hook_gate", "hook_gate", 0.80},
-};
-
-inline DecisionTrace rest_trace(RestRule rule, double score, bool passed, bool accepted,
-                                const char* reason, int cell, const common::Rect* box = nullptr) {
-    const RestRuleRow& row = kRestRuleRows[static_cast<std::size_t>(rule)];
-    DecisionTrace trace;
-    trace.rule_id = row.rule_id;
-    trace.rule = row.rule;
-    trace.scope = "rest";
-    trace.target = row.target;
-    trace.evidence = row.evidence;
-    trace.check_kind = row.check_kind;
-    trace.score = score;
-    trace.threshold = row.threshold;
-    trace.passed = passed;
-    trace.accepted = accepted;
-    trace.reason = reason;
-    trace.cell = cell;
-    trace.page = -1;
-    if (box != nullptr) {
-        trace.box = *box;
-    }
-    return trace;
-}
-
 // TAB abstain → 放弃 TAB-clear 约束（行为在 evaluate_rest_glyph 的 tab_clear gate 内；本函数
 // 只写 cell 级 trace 观测：accepted = 是否有休止输出）。
 inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
@@ -70,8 +27,19 @@ inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
         return std::nullopt;
     }
     const bool accepted = rest_count > 0;
-    return rest_trace(RestRule::kTabUnavailable, 0.0, true, accepted,
-                      accepted ? "tab_abstain_drop_tab_clear" : "tab_abstain_no_rest_output", cell);
+    DecisionTrace trace;
+    trace.rule_id = "rest.check.tab_unavailable";
+    trace.rule = "TAB abstained -> drop TAB-clear constraint for rest acceptance";
+    trace.scope = "rest";
+    trace.target = "rest.glyph";
+    trace.evidence = "tab_abstain";
+    trace.check_kind = "tab_abstain";
+    trace.passed = true;
+    trace.accepted = accepted;
+    trace.reason = accepted ? "tab_abstain_drop_tab_clear" : "tab_abstain_no_rest_output";
+    trace.cell = cell;
+    trace.page = -1;
+    return trace;
 }
 
 // ---- 结构法候选（全/二休止）小矩形 guard；失败给首个未过 guard 的 evidence（kind/label） ----
@@ -210,11 +178,12 @@ inline TemplateMergeDecision evaluate_template_merge(const StaffRest& hit,
     return d;
 }
 
-// quarter/eighth 命中与 16/32 钩组重叠 >= 0.25 即压制（钩组先占位）。
-inline bool template_suppressed_by_multi_group(const common::Rect& box,
-                                               const std::vector<common::Rect>& multi_boxes) {
-    for (const common::Rect& multi : multi_boxes) {
-        if (staff::rect_overlap_ratio(box, multi) >= kTemplateOverlapBlockMin) {
+// 长休止压制短候选：16/32 整字形模板框与 quarter/eighth 重叠 >= 0.25 即压制（长休止先占位）。
+// 32nd 另压制 16th：短模板的 precision 不计框外墨迹，不能只靠 confidence 排序。
+inline bool template_suppressed_by_longer_rest(const common::Rect& box,
+                                               const std::vector<common::Rect>& longer_boxes) {
+    for (const common::Rect& longer : longer_boxes) {
+        if (staff::rect_overlap_ratio(box, longer) >= kTemplateOverlapBlockMin) {
             return true;
         }
     }
@@ -254,43 +223,34 @@ inline FullBarDecision evaluate_full_bar(RestKind kind, const common::Rect& box,
 // 会被 evaluate_template_merge 的异类型重叠 guard 当成重复而阻断。按模板 score
 // （rest.confidence）降序处理，同分保持 x/y 升序（同分同位置保持原顺序）；之后仍由同一
 // guard 决定保留/阻断，不改变任何阈值与重叠口径。
-inline void order_template_candidates(std::vector<TemplatedRest>& templated) {
-    std::stable_sort(templated.begin(), templated.end(),
-                     [](const TemplatedRest& left, const TemplatedRest& right) {
-                         if (left.rest.confidence > right.rest.confidence) {
+inline void order_template_candidates(std::vector<StaffRest>& candidates) {
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const StaffRest& left, const StaffRest& right) {
+                         if (left.confidence > right.confidence) {
                              return true;
                          }
-                         if (left.rest.confidence < right.rest.confidence) {
+                         if (left.confidence < right.confidence) {
                              return false;
                          }
-                         if (left.rest.box.x != right.rest.box.x) {
-                             return left.rest.box.x < right.rest.box.x;
+                         if (left.box.x != right.box.x) {
+                             return left.box.x < right.box.x;
                          }
-                         return left.rest.box.y < right.rest.box.y;
+                         return left.box.y < right.box.y;
                      });
 }
 
-// 按给定顺序把模板候选并入 rests：合并 guard 仍由 evaluate_template_merge 判定；
-// trace 非空时把最终保留候选的 hook-gate trace 回填 accepted（与旧装配逻辑一致）。
+// 按给定顺序把模板候选并入 rests：合并 guard 由 evaluate_template_merge 判定。
 inline void merge_template_candidates(std::vector<StaffRest>& rests,
-                                      const std::vector<TemplatedRest>& templated,
-                                      std::vector<DecisionTrace>* trace) {
-    for (const TemplatedRest& hit : templated) {
-        const TemplateMergeDecision decision = evaluate_template_merge(hit.rest, rests);
+                                      const std::vector<StaffRest>& candidates) {
+    for (const StaffRest& hit : candidates) {
+        const TemplateMergeDecision decision = evaluate_template_merge(hit, rests);
         for (auto it = decision.replace.rbegin(); it != decision.replace.rend(); ++it) {
             rests.erase(rests.begin() + static_cast<std::ptrdiff_t>(*it));
         }
         if (!decision.keep) {
             continue;
         }
-        if (trace != nullptr) {
-            for (const int index : hit.trace_indexes) {
-                if (index >= 0 && static_cast<std::size_t>(index) < trace->size()) {
-                    (*trace)[index].accepted = true;
-                }
-            }
-        }
-        rests.push_back(hit.rest);
+        rests.push_back(hit);
     }
 }
 

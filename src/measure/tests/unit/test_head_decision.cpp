@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -66,7 +67,6 @@ headscan::HeadObservation solid(double raw_ncc, double interior_ink = 0.90) {
     headscan::HeadObservation o;
     o.group = Group::kSolid;
     o.raw_ncc = raw_ncc;
-    o.weighted_ncc = raw_ncc;
     o.interior_ink = interior_ink;
     o.solid_shape_ok = true;
     o.ring_position_ok = true;
@@ -80,7 +80,6 @@ headscan::HeadObservation hollow(Group group, double raw_ncc) {
     o.group = group;
     o.hollow_family = true;
     o.raw_ncc = raw_ncc;
-    o.weighted_ncc = raw_ncc;
     o.coverage = 0.90;
     o.hole_ratio = group == Group::kHollowSmall ? 0.35 : 0.30;
     o.hole_stats.aspect = 1.60;
@@ -179,9 +178,9 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
     CHECK(row(d, Rule::kWholeNoteGeometry).passed);
     CHECK(has_reason(d, Rule::kWholeNoteGeometry, "not_required_raw_passed"));
 
-    // 覆盖率 [0.78,0.80) 窄带：干净环洞通过；脏洞形按 coverage gate 拒绝。
+    // 覆盖率 [0.68,0.70) 窄带：干净环洞通过；脏洞形按 coverage gate 拒绝。
     headscan::HeadObservation narrow = hollow(Group::kHollowSmall, 0.60);
-    narrow.coverage = 0.79;
+    narrow.coverage = 0.69;
     d = decide(narrow);
     CHECK(d.accepted);
     CHECK_FALSE(d.extended); // raw 已过空心族门，不走扩展
@@ -197,7 +196,7 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
     CHECK(has_reason(d, Rule::kHollowCoverageNarrow, "hole_shape_not_clean"));
 
     headscan::HeadObservation low = hollow(Group::kHollowLarge, 0.60);
-    low.coverage = 0.70;
+    low.coverage = 0.60;
     expect_rejected(decide(low), "head.gate.hollow_coverage", "coverage_below_check_min");
 
     // 洞面积比例超家族区间 / 洞过于细长。
@@ -245,4 +244,21 @@ TEST_CASE("B1 head decision table: placement 容差与 off-staff placement 查�
     d = headscan::evaluate_head_placement(0.60, 12, 2.0, 0.90, kOptions);
     CHECK(d.placement_passed);
     CHECK_FALSE(d.accepted);
+}
+
+TEST_CASE("head solid_enough: 空/低墨 frame 椭圆拒绝、实心通过", "[measure][staff][decision]") {
+    const headscan::HeadFrame frame{1.32f, 0.84f, -35.0f};
+    const cv::Rect rect(0, 0, 27, 21);
+    const cv::Mat empty = cv::Mat::zeros(rect.size(), CV_8U);
+    CHECK_FALSE(headscan::solid_enough(empty, rect, frame, kDeg));
+    cv::Mat low = cv::Mat::zeros(rect.size(), CV_8U);
+    low.at<uint8_t>(10, 13) = 255; // 低墨：无面积 >1 的轮廓
+    CHECK_FALSE(headscan::solid_enough(low, rect, frame, kDeg));
+    cv::Mat solid = cv::Mat::zeros(rect.size(), CV_8U);
+    for (int y = 3; y < 18; ++y) {
+        for (int x = 4; x < 23; ++x) {
+            solid.at<uint8_t>(y, x) = 255;
+        }
+    }
+    CHECK(headscan::solid_enough(solid, rect, frame, kDeg));
 }

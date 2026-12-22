@@ -117,9 +117,9 @@ struct CoarseCandidates {
 CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
                                            const HeadTemplate& head_template,
                                            const cv::Mat& ink_half, const cv::Mat& ink_sum,
-                                           const cv::Rect& content, int window, double* match_ms) {
+                                           const cv::Rect& content, int window,
+                                           double proposal_floor, double* match_ms) {
     CoarseCandidates collected;
-    constexpr double kCoarseNccMin = 0.45;
     constexpr int kMaxCoarsePeaks = 64;
     cv::Mat templ_half;
     cv::resize(head_template.image, templ_half,
@@ -137,7 +137,7 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
             .count();
 
     cv::Mat thresholded;
-    cv::compare(response, cv::Scalar(kCoarseNccMin), thresholded, cv::CMP_GT);
+    cv::compare(response, cv::Scalar(proposal_floor), thresholded, cv::CMP_GT);
     const int half = std::max(1, window / 2);
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(half | 1, half | 1));
     cv::Mat dilated;
@@ -202,7 +202,7 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
         double max_score = 0.0;
         cv::Point max_loc;
         cv::minMaxLoc(refined, nullptr, &max_score, nullptr, &max_loc);
-        if (max_score < 0.50) {
+        if (max_score < proposal_floor) {
             continue;
         }
         HeadCandidate candidate{cv::Rect(sx + max_loc.x, sy + max_loc.y, w, h),
@@ -221,7 +221,6 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const cv::Rect& content, ScanBuffers& buffers) {
     std::vector<Hit> hits;
     CandidateContext candidate_context = context; // 每候选 trace 收集器不同
-    constexpr double kNccMin = 0.45;
     const bool use_coarse = ink_roi.cols >= 64 && ink_roi.rows >= 48;
     cv::Mat ink_half;
     cv::Mat ink_sum;
@@ -232,24 +231,32 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         cv::integral(context.ink, ink_sum, CV_64F);
     }
     struct PendingCandidate {
-        std::size_t template_index{0};
+        TemplateGroup group{TemplateGroup::kSolid};
         HeadCandidate candidate;
     };
     std::vector<PendingCandidate> primary_candidates;
-    std::vector<std::pair<std::size_t, HeadCandidate>> overflow_candidates;
-    for (std::size_t template_index = 0; template_index < templates.size(); ++template_index) {
+    std::vector<std::pair<TemplateGroup, HeadCandidate>> overflow_candidates;
+    // 初筛只扫每类 1 个 proposal（偶数下标）；verifier 6 原型只在复核时用。
+    for (const TemplateGroup group :
+         {TemplateGroup::kSolid, TemplateGroup::kHollowSmall, TemplateGroup::kHollowLarge}) {
+        const std::size_t template_index = 2 * static_cast<std::size_t>(group);
         const HeadTemplate& head_template = templates[template_index];
+        // 初筛按类低门（只召回；接受/拒绝由决策表）：比复核入口低 .05–.10 留跨 verifier 余量。
+        const double proposal_floor = group == TemplateGroup::kSolid         ? kProposalSolidNccMin
+                                      : group == TemplateGroup::kHollowSmall ? kProposalHalfNccMin
+                                                                             : kProposalWholeNccMin;
         if (head_template.image.rows >= ink_roi.rows || head_template.image.cols >= ink_roi.cols) {
             continue;
         }
         std::vector<HeadCandidate> candidates;
         if (use_coarse) {
             double match_ms = 0.0;
-            CoarseCandidates coarse = collect_coarse_candidates(
-                context, head_template, ink_half, ink_sum, content, buffers.window, &match_ms);
+            CoarseCandidates coarse =
+                collect_coarse_candidates(context, head_template, ink_half, ink_sum, content,
+                                          buffers.window, proposal_floor, &match_ms);
             candidates = std::move(coarse.primary);
             for (HeadCandidate& candidate : coarse.overflow) {
-                overflow_candidates.emplace_back(template_index, std::move(candidate));
+                overflow_candidates.emplace_back(group, std::move(candidate));
             }
             if (head_template.group == TemplateGroup::kSolid) {
                 buffers.solid_ms += match_ms;
@@ -275,7 +282,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                 buffers.hollow_large_ms += match_ms;
             }
             cv::Mat mask = buffers.mask_buf(out_rect);
-            cv::threshold(response, mask, kNccMin, 255, cv::THRESH_BINARY);
+            cv::threshold(response, mask, proposal_floor, 255, cv::THRESH_BINARY);
             buffers.points.clear();
             cv::findNonZero(mask, buffers.points);
             if (context.stats != nullptr) {
@@ -307,16 +314,15 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             }
         }
         for (HeadCandidate& candidate : candidates) {
-            primary_candidates.push_back(PendingCandidate{template_index, std::move(candidate)});
+            primary_candidates.push_back(PendingCandidate{group, std::move(candidate)});
         }
     }
-    // 实心符头数量占绝对多数，且最终的 Hit 排序键就是 raw NCC（实心 accepted 的 ncc=raw）。
-    // 按 raw 降序复核后，同位置的较低分实心候选会被现有 duplicate 门跳过；空心头保持原
-    // 模板顺序，因为它们的 finalize 排序键是复核后才得到的 coverage，不能按 raw 重排。
+    // 实心符头数量占绝对多数，先按 proposal NCC 降序复核；空心头保持类顺序。重复候选
+    // 统一交给 finalize 按 prototype_score（Hit.ncc）排序后做 0.5·deg 去重。
     std::vector<PendingCandidate> solids;
     std::vector<PendingCandidate> hollows;
     for (PendingCandidate& entry : primary_candidates) {
-        if (templates[entry.template_index].group == TemplateGroup::kSolid) {
+        if (entry.group == TemplateGroup::kSolid) {
             solids.push_back(std::move(entry));
         } else {
             hollows.push_back(std::move(entry));
@@ -335,40 +341,15 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         ordered.push_back(std::move(entry));
     }
     for (const PendingCandidate& entry : ordered) {
-        const HeadTemplate& head_template = templates[entry.template_index];
         const HeadCandidate& candidate = entry.candidate;
         const cv::Rect& patch_rect = candidate.patch;
         if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
             patch_rect.br().y > context.ink.rows) {
             continue;
         }
-        const float score = candidate.ncc;
         const cv::Mat patch = context.ink(patch_rect);
         const double ink_fraction = cv::mean(patch)[0];
         if (!candidate_ink_fraction_ok(ink_fraction)) {
-            continue;
-        }
-        // family gate 以下必被拒（实心只有 raw>=0.58 才可能走 interior 救回）；这类候选
-        // 不再占用 verified 名额。
-        const double family_floor =
-            head_template.hollow_family ? kHollowGeometryCheckNccMin : kSolidCheckNccMin;
-        if (score < family_floor) {
-            continue;
-        }
-        // 空间去重：同一物理符头会被多个模板各命中一次，若附近已有同分或更高分的
-        // 已接受候选，复核它也只会被 finalize 按 dedup 距离丢掉，直接跳过。
-        const double dedup = 0.5 * context.deg;
-        const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
-        const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
-        bool duplicate = false;
-        for (const Hit& accepted : hits) {
-            if (accepted.ncc >= score && std::abs(accepted.cx - candidate_cx) <= dedup &&
-                std::abs(accepted.cy - candidate_cy) <= dedup) {
-                duplicate = true;
-                break;
-            }
-        }
-        if (duplicate) {
             continue;
         }
         if (context.stats != nullptr) {
@@ -377,7 +358,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         std::vector<DecisionTrace> candidate_trace;
         candidate_context.trace = &candidate_trace;
         Hit hit;
-        if (!verify_candidate(candidate_context, head_template, patch_rect, score, &hit)) {
+        if (!verify_candidate(candidate_context, templates, entry.group, patch_rect, &hit)) {
             if (context.trace != nullptr) {
                 // B6：复核被拒的检查尝试保留 accepted=false 负样例。
                 for (DecisionTrace& trace : candidate_trace) {
@@ -398,7 +379,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     // 因此不会改写主候选的胜负/排序，只补主候选漏掉的符头。补漏通过后仍走同一 finalize；
     // 补漏被拒的候选不写 trace（观察预算仍只覆盖主候选），避免改变既有负样例。
     for (const auto& entry : overflow_candidates) {
-        const HeadTemplate& head_template = templates[entry.first];
+        const TemplateGroup group = entry.first;
         const HeadCandidate& candidate = entry.second;
         const cv::Rect& patch_rect = candidate.patch;
         if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
@@ -425,7 +406,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         std::vector<DecisionTrace> candidate_trace;
         candidate_context.trace = &candidate_trace;
         Hit hit;
-        if (!verify_candidate(candidate_context, head_template, patch_rect, candidate.ncc, &hit)) {
+        if (!verify_candidate(candidate_context, templates, group, patch_rect, &hit)) {
             continue;
         }
         hit.traces = std::move(candidate_trace);
@@ -434,10 +415,10 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     return hits;
 }
 
-// 候选排序用同一量纲的模板 NCC；再按 deg 距离去重成 RawNoteHead。
+// 候选排序用复核 prototype_score（Hit.ncc）；再按 deg 距离去重成 RawNoteHead。
 std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
-    // 候选排序用同一量纲的模板 NCC：实心验收分是 NCC、空心是 coverage，
-    // 若混用再给空心加 bonus，弱空心候选会压过真实实心头。
+    // 排序键统一为 prototype_score（max verifier NCC）：实心验收分也是 NCC、空心是
+    // coverage；若混用验收分再给空心加 bonus，弱空心候选会压过真实实心头。
     std::sort(hits.begin(), hits.end(), [](const Hit& left, const Hit& right) {
         if (left.ncc != right.ncc) {
             return left.ncc > right.ncc;
@@ -490,7 +471,7 @@ std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::M
                                                  HeadScanStats* stats, HeadScanScratch* scratch,
                                                  const cv::Mat* ring_exemption, int cell,
                                                  std::vector<DecisionTrace>* trace) {
-    const std::vector<HeadTemplate>& templates = templates_for_deg(deg, options.compact_templates);
+    const std::vector<HeadTemplate>& templates = templates_for_deg(deg);
     const cv::Mat line_mask =
         ::aiaomr::measure::detail::staff::pure_staff_line_mask(binary, staff_lines);
     HeadScanScratch local_scratch;

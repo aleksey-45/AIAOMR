@@ -1834,79 +1834,149 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "area_max_deg2=0.95 (~274.6px^2 at deg17)"
         ),
     },
-    # Rest 模板接受门：原 accepts* 字面量显式化，三档形状评分值不变；不声称独立 measured 分布。
-    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinCoverage": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    # B1 head BLSME（2026-12-22）：新 6 原型（3 proposal + 6 verifier）替换旧合成椭圆/环，
+    # frame 与匹配图分离。下面 4 个阈值随 BLSME frame/覆盖率源码实测注释改动；3 个 proposal
+    # floor 为“入口 − .05”的召回余量（只影响初筛、不改变接受/拒绝）。只有零散 dev 观测（源码
+    # 注释），没有 p25/median/n_pos/n_neg 分布，故全部用显式 derivation，不标 measured。
+    # kSolidNccMin=0.72 / kHollowNccMin=0.55 未改：仍是 legacy，待 C3/dev measured 重标。
+    "cal.ce.measure.staff.head.internal.kHalfHoleRatioMax": {
+        "owner": "measure.staff.head",
+        "selection_method": "blsme_frame_hole_ratio_upper_bound",
         "derivation": (
-            "existing accepts() literal preserved (coverage>=0.85); source comment reports "
-            "measured true glyphs (scan/video) coverage=1.0; not a new fitted threshold"
+            "BLSME half frame (1.32x0.96) dev observation in internal.hpp comment: half "
+            "prototype hole ratio .41-.67, real-page half .32-.41; old .62 was fitted to the "
+            "removed synthetic frame. .72 leaves margin above the prototype max. Not a C4 "
+            "measured distribution (only source comment observation)"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinPrecisionRatio": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kWholeHoleRatioMax": {
+        "owner": "measure.staff.head",
+        "selection_method": "blsme_frame_hole_ratio_upper_bound",
         "derivation": (
-            "existing accepts() literal preserved (precision>=0.78); source comment reports "
-            "true glyphs precision 0.84-0.97 and video down to 0.78; not a new fit"
+            "BLSME whole frame dev observation in internal.hpp comment: whole prototype hole "
+            "ratio .41-.55, real-page whole .38; old .48 was fitted to the removed synthetic "
+            "frame. .60 leaves margin above the prototype max. Not a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestGlyphMinScore": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kHollowCoverageMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "blsme_frame_coverage_lower_bound",
         "derivation": (
-            "existing accepts() literal preserved (score>=0.88); source comment reports true "
-            "glyphs score 0.91-0.97 and video >=0.88; not a new fit"
+            "BLSME half frame (1.32x0.96) dev observation in internal.hpp comment: real-page "
+            "half filled-hole coverage .72-.87; old frame (1.419x.985) gave .74-.78 and old .80 "
+            "missed most half heads. Hard gate set to .70. Not a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinCoverage": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kHollowCoverageCheckMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "blsme_frame_coverage_narrow_band_lower",
         "derivation": (
-            "existing accepts_hook() literal preserved (coverage>=0.90); source comment reports "
-            "true 16th/32nd extra hooks coverage=1.0; also reused as the loose low-hook prefilter"
+            "narrow-band check lower bound under the B1 hard gate kHollowCoverageMin=.70; "
+            "current source comment says measured coverage can fall to .72-.79 and [0.68,0.70) "
+            "is a conservative fallback band (no observed samples in it); requires clean "
+            "ring-hole shape (aspect 1.31-2.00, circularity .66-.73). Old .78 belonged to the "
+            "removed synthetic frame; not measured"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinPrecisionRatio": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kProposalSolidNccMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "proposal_entry_minus_005_margin",
         "derivation": (
-            "existing accepts_hook() literal preserved (precision>=0.66); source comment "
-            "reports extra-hook precision 0.75-0.77 (video down to 0.67-0.70); reused as the "
-            "loose low-hook prefilter"
+            "proposal recall floor = solid interior-check entry kSolidCheckNccMin .58 - .05 = "
+            ".53; leaves cross-verifier headroom when proposal0 is weaker than verifier1 "
+            "(outlier fonts: Leland whole / Engraver half). Proposal only recalls; acceptance "
+            "is unchanged. Not a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestExtraHookMinScore": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kProposalHalfNccMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "proposal_entry_minus_005_margin",
         "derivation": (
-            "existing accepts_hook() literal preserved (score>=0.80); source comment reports "
-            "extra-hook score 0.86-0.87; reused as the loose low-hook prefilter"
+            "proposal recall floor = hollow family entry kHollowNccMin .55 - .05 = .50; leaves "
+            "cross-verifier headroom when proposal0 is weaker than verifier1 (outlier fonts: "
+            "Leland whole / Engraver half). Proposal only recalls; acceptance unchanged. Not "
+            "a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinCoverage": {
-        "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+    "cal.ce.measure.staff.head.internal.kProposalWholeNccMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "proposal_entry_minus_005_margin",
         "derivation": (
-            "existing accepts_low_hook() literal preserved (coverage>=0.95); source comment "
-            "reports true lowest hook coverage=1.0; not a new fit"
+            "proposal recall floor = whole geometry entry kHollowGeometryCheckNccMin .40 - .05 "
+            "= .35; leaves cross-verifier headroom when proposal0 is weaker than verifier1 "
+            "(outlier fonts: Leland whole / Engraver half). Proposal only recalls; acceptance "
+            "unchanged. Not a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinPrecisionRatio": {
+    # B1 rest BLSME（2026-12-22）：旧 accepts()/accepts_hook()/accepts_low_hook() 9 条规则删除；
+    # 新 11 原型（4 proposal + 7 verifier，16/32 走整字形模板、无 hook 派生）用 8 条显式门：
+    # verify 沿用旧严格/16-32 门值，proposal 放宽作初筛。源码注明“数值待 BLSME dev 标定”，
+    # 只有 5 truth counts 通过（B1 dev run），没有 measured 分布，故全部为 derivation、不标 measured。
+    "cal.ce.measure.staff.rest.rest_template.kRestProposalMinCoverage": {
         "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+        "selection_method": "b1_proposal_margin_from_verify",
         "derivation": (
-            "existing accepts_low_hook() literal preserved (precision>=0.72); source comment "
-            "reports worst true lowest hook precision 0.749 beside adjacent ink; not a new fit"
+            "proposal-stage recall floor, intentionally looser than verify. coverage .80 = "
+            "verify .85 - .05 margin. Source comment says values await BLSME dev calibration; "
+            "not a C4 measured distribution"
         ),
     },
-    "cal.ce.measure.staff.rest.rest_template_match.kRestLowHookMinScore": {
+    "cal.ce.measure.staff.rest.rest_template.kRestProposalMinPrecisionRatio": {
         "owner": "measure.staff.rest",
-        "selection_method": "legacy_template_gate_preserved",
+        "selection_method": "b1_proposal_margin_from_verify",
         "derivation": (
-            "existing accepts_low_hook() literal preserved (score>=0.85); the source comment "
-            "states no measured lowest-hook score range, so this is legacy-gate preservation "
-            "only, not measured evidence"
+            "proposal-stage precision floor, loose recall gate; .62 is below verify .78 so "
+            "16th/32nd multi-line glyphs are not dropped before verifier scoring. Provisional "
+            "BLSME value, not measured"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestProposalMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "b1_proposal_margin_from_verify",
+        "derivation": (
+            "proposal-stage score floor; .78 = verify .88 - .10 margin. Provisional BLSME "
+            "value, not a C4 measured distribution"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinCoverage": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_verify_gate_preserved",
+        "derivation": (
+            "BLSME multi-prototype verifier gate preserves the legacy strict template "
+            "coverage >=0.85 (old kRestGlyphMinCoverage); not a new measured fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_verify_gate_preserved",
+        "derivation": (
+            "BLSME verifier gate preserves the legacy strict template precision >=0.78 "
+            "(old kRestGlyphMinPrecisionRatio); not a new measured fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestVerifyMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_verify_gate_preserved",
+        "derivation": (
+            "BLSME verifier gate preserves the legacy strict template score >=0.88 "
+            "(old kRestGlyphMinScore); not a new measured fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinPrecisionRatio": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_short_verify_gate_preserved",
+        "derivation": (
+            "16th/32nd whole-glyph verify preserves legacy accepts_hook() precision >=0.66 "
+            "(old kRestExtraHookMinPrecisionRatio); coverage uses the common verify .85. "
+            "Not a new measured fit"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "legacy_short_verify_gate_preserved",
+        "derivation": (
+            "16th/32nd whole-glyph verify preserves legacy accepts_hook() score >=0.80 "
+            "(old kRestExtraHookMinScore); not a new measured fit"
         ),
     },
 }
@@ -2394,7 +2464,14 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "fraction/tolerance`→ratio；`accept_min/margin_min/score_min`→score；`max_layers/"
         "max_dots_per_note`→count；`slope_tol/outer_ring_scale/"
         "outer_ring_white_min/off_staff_min_evidence`→ratio（注释：放大倍数/白像素比例/实心墨"
-        "占比）。仍无依据的 `compact_templates`（bool 开关）与 `precision_min` 记 `unrecorded`。")
+        "占比）。仍无依据的 `precision_min` 记 `unrecorded`（M4 的 `compact_templates` 已在 "
+        "B1 删除，不再登记）。")
+    add("")
+    add("资产边界：`src/measure/staff/head/head_prototype_data.inc`（BLSME head 6 原型 + "
+        "产品 `kHeadClassFrames`）与 `src/measure/staff/rest/rest_template_data.inc`（BLSME rest 11 原型）"
+        "是 `tools/font_template_export.py` 生成的 `.inc` 模板数据，不在 constexpr/px 阈值"
+        "扫描范围；原型选择与 frame 是资产/几何数据，不登记为可调阈值规则。运行期阈值仍是 "
+        "`head/internal.hpp`、`rest_template.cpp` 等处的 constexpr（已登记）。")
     add("")
     add("配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取"
         "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 127 键为结构"

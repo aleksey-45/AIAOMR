@@ -16,36 +16,44 @@
 
 namespace aiaomr::measure::detail::headscan {
 
-// 空心头验收：洞面积占模板椭圆面积的比例区间（二分/全音符分别标定）+ 填洞后覆盖率下限。
-// 二分下限取 0.25：理想环模板自身洞占比约 0.34，真实粗环二分（V 视频帧实测）跌到
-// 0.27；旧值 0.35 会把粗环二分整类漏掉。洞面积是“最多两个被墨围住白洞”之和，
-// 斜线把洞切成两半时两半都计入。
+// 空心头验收：洞面积/椭圆面积区间 + 覆盖了下限。BLSME half frame（1.32×0.96）下实测
+// 洞占比：half 原型 .41–.67、真实页 half .32–.41；whole 原型 .41–.55、真实页 .38。
+// 上限 .72/.60（旧 .62/.48 为旧合成 frame 标定）；洞面积=最多两块被墨围住白洞之和。
 inline constexpr double kHalfHoleRatioMin = 0.25;
-inline constexpr double kHalfHoleRatioMax = 0.62;
+inline constexpr double kHalfHoleRatioMax = 0.72;
 inline constexpr double kWholeHoleRatioMin = 0.20;
-inline constexpr double kWholeHoleRatioMax = 0.48;
-inline constexpr double kHollowCoverageMin = 0.80;
-// 家族 NCC 门：实心椭圆模板 / 空心环模板。空心环 NCC 实测真值 p25≈0.73、med≈0.76，
-// 取 0.55 作下限，后面还有洞比例/覆盖率/形状闸兜底。
+inline constexpr double kWholeHoleRatioMax = 0.60;
+// BLSME half frame（1.32×0.96）实测真实页 half 覆盖率 .72–.87；旧 frame（1.419×.985）为
+// .74–.78，旧 .80 门会把大多 half 漏掉。硬门 .70 覆盖全部实测真头。
+inline constexpr double kHollowCoverageMin = 0.70;
+// 家族 NCC 门：复核 prototype_score（该类 2 个 BLSME verifier 原型的 max NCC）。
+// 实心 0.72 / 空心 0.55 先沿用旧门（BLSME 阈值待 dev/C3 measured 后重标）；
+// 后面还有洞比例/覆盖率/形状闸兜底。
 inline constexpr double kSolidNccMin = 0.72;
 inline constexpr double kHollowNccMin = 0.55;
-// 细/淡空心头的填洞覆盖率会略低于硬门（实测 0.78–0.80）；只在这个 0.02 窄带里由
-// hollow_coverage_narrow 检查放行，
-// 并要求主洞形状是干净的椭圆环（梁隙/旗湾形状不满足，实测 aspect<=2.2、circularity>=0.68）。
-inline constexpr double kHollowCoverageCheckMin = 0.78;
+// proposal 初筛低门（按类；只召回，接受/拒绝由决策表）：比复核入口低 .05–.10 留跨 verifier
+// 余量（outlier 字体 proposal0 可能偏弱而 verifier1 更强：Leland whole / Engraver half）。
+// 统一入口分 −.05 余量：solid .53（内部墨扩展入口 .58）、half .50（raw 门 .55）、whole
+// .35（几何入口 .40）。
+inline constexpr double kProposalSolidNccMin = 0.53;
+inline constexpr double kProposalHalfNccMin = 0.50;
+inline constexpr double kProposalWholeNccMin = 0.35;
+// 细/淡空心头兜底：覆盖率 [0.68,0.70)（当前实测无样本落在该带，仅保守兜底）且主洞是干净
+// 椭圆环才放行；梁隙/旗湾形状不满足（实测干净环 aspect 1.31–2.00、circularity .66–.73）。
+inline constexpr double kHollowCoverageCheckMin = 0.68;
 inline constexpr double kHollowShapeAspectMax = 2.2;
 inline constexpr double kHollowShapeCircularityMin = 0.65;
 // 梁间/梁端白隙的主洞是细长条/碎边（aspect 3–5、circularity 0.3–0.45）。
 inline constexpr double kHollowMaxHoleAspect = 3.0;
 inline constexpr double kHollowMinHoleCircularity = 0.55;
-// 加权 ZNCC 权重：候选生成仍用 raw NCC 低门 0.35；WZNCC 保留为 off-staff 证据与诊断，
-// 不再作为实心/空心的独立放行分支（B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
+// 加权 ZNCC 权重：WZNCC 保留为 off-staff 证据与诊断，不再作为实心/空心的独立放行分支
+// （B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
 inline constexpr double kWzLineWeight = 0.25;
-// 实心内部墨检查（head.check.solid_interior）：raw≥0.58 且椭圆内部实心墨≥0.85；
-// 离谱线弱模板（raw 更低）只按主族门判定，无独立放行路径。
+// 实心内部墨检查（head.check.solid_interior）：prototype_score≥0.58 且 frame 椭圆内部
+// 实心墨≥0.85；离谱线弱匹配（分数更低）只按主族门判定，无独立放行路径。
 inline constexpr double kSolidCheckNccMin = 0.58;
 inline constexpr double kSolidInteriorInkMin = 0.85;
-// 空心几何检查入口：raw≥0.40 的空心候选进入 whole_note_geometry 检查。
+// 空心几何检查入口：prototype_score≥0.40 的空心候选进入 whole_note_geometry 检查。
 inline constexpr double kHollowGeometryCheckNccMin = 0.40;
 inline constexpr double kHollowCheckMinMeasuredAspect = 1.2;
 inline constexpr double kHollowCheckMaxMeasuredAspect = 2.6;
@@ -64,14 +72,14 @@ inline constexpr double kWholeNoteGeometryMinCircularity = 0.65;
 // 相对头宽的偏移上限；不再叠加固定 px 下限（窄符头也按比例判）。
 inline constexpr double kWholeNoteGeometryMaxCentroidFraction = 0.10;
 
-// 模板命中点（复核前的候选；字段顺序/类型与旧实现一致，输出只经由 RawNoteHead）。
+// 模板命中点（复核后的候选；字段顺序/类型与旧实现一致，输出只经由 RawNoteHead）。
 struct Hit {
     float cx{0};
     float cy{0};
-    float score{0}; // 验收分：实心=NCC，空心=coverage
-    float ncc{0};   // 模板原始 NCC（两族同一量纲，用于候选排序/去重）
-    float angle_deg{0};
-    float template_width{0}; // 命中模板全轴长（deg）
+    float score{0};          // 验收分：实心=NCC，空心=coverage
+    float ncc{0};            // 复核 prototype_score（2 个 verifier 原型 max NCC；排序/去重键）
+    float angle_deg{0};      // 类 frame 角（stem 锚点/audit/review）
+    float template_width{0}; // 类 frame 椭圆全轴长（deg），不是匹配图尺寸
     float template_height{0};
     bool hollow{false};
     bool extended{false};
@@ -115,8 +123,7 @@ enum class HeadRule : std::size_t {
 struct HeadObservation {
     TemplateGroup group{TemplateGroup::kSolid};
     bool hollow_family{false};
-    double raw_ncc{0.0};
-    double weighted_ncc{0.0};
+    double raw_ncc{0.0};      // 复核 prototype_score：该类 2 个 verifier 原型的 max NCC
     double interior_ink{0.0}; // 实心族：模板椭圆内实心墨占比
     bool off_staff_position{false};
     double coverage{0.0};       // 空心族：填洞覆盖率
@@ -195,6 +202,10 @@ double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const 
 double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
                                 const HeadTemplate& templ, double deg);
 
+// 实心形状门：只看 frame 椭圆内墨迹的凸包实心度；空/低墨椭圆与实心度 <0.62 都拒绝。
+bool solid_enough(const cv::Mat& binary, const cv::Rect& patch_rect, const HeadFrame& frame,
+                  double deg);
+
 // 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）。
 struct RingSides {
     double white[4]{1.0, 1.0, 1.0, 1.0};
@@ -207,8 +218,9 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
                               double height, double angle_deg, double scale, RingSides* sides);
 
 // 复核一个 NCC 命中点；通过时填 *hit（观察→决策表→trace→Hit）。
-bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_template,
-                      const cv::Rect& patch_rect, float score, Hit* hit);
+// templates 为 templates_for_deg 的 6 原型；group 决定 verifier 原型对 [2g, 2g+1]。
+bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
+                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit);
 
 // 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);

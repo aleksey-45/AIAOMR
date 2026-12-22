@@ -172,10 +172,10 @@ assemble）。
 |---|---|---|---|---|---|---|---|
 | `api`（api/readers） | `api/` | 唯一层入口与编排：单格 readers、整曲 cells（多小节休止/无 TAB/audit 调度/失败占位/相邻对）、TAB 列与证据装配、汇总/JSON | `read_measure`、`read_staff_symbols`、`read_rests`、`audit_measure`、`read_measure_cells`、`read_staff_cells`、`summarize`、`cell_failures_json`、`to_json(MeasureData/MeasureResult)` | `MeasureInput` + `MeasureContext`/options（+ `MeasureCellInput`/`StaffSymbols`）→ `MeasureData`/`MeasureResult` 等 | 全部模块 | 不做检测判定（委托）；不读 `page/system/printed/header_clipped/tab_box`；不判时值/不拼 ScoreDocument | `api/{read_measure,cells,tab_columns,tab_slide_binding,crop_input,json,summary,parallel_cells}.cpp`、`api/internal.hpp` |
 | `config` | `config.cpp` | TOML/JSON → 读取/休止参数；缺键/坏类型回退默认 | `load_options`、`load_rest_options` | `Json` → `ReadOptions`/`RestOptions` | config（仅 public 类型） | 算法/阈值调参、检测 | `config.cpp` |
-| `shared` | `internal.hpp`、`internal/`、`staff/{staff_common,staff_grid,wzncc}.*`；映射 TU：`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp` | 层内低层共享：裁片选图、TAB 线位校验、warning JSON、灰度/二值/谱线 mask、NoteGrid、加权 ZNCC、模板匹配内核、附点候选、rest 字形/名称、evidence 语义表与行帧 | `detail::{staff_input,tab_input,row_input,check_line_geometry,warning_json}`、`detail::templ::*`、`detail::staff::*`（含 `DotCandidate`）、`detail::wzncc::*`、`detail::rest::{kind_name,eighth_rest_glyph}` | 图/线位/几何/deg/模板 → 图、标量、校验/匹配结果 | shared | 业务判据；不产出 evidence/decision | `internal.hpp`、`internal/{image,evidence_semantics,row_frame,rest_kind,rest_glyph,template_match,dot_scan}.*`、`staff/{staff_common,staff_grid,wzncc}.*`、`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp`（选图实现暂在 `api/crop_input.cpp`） |
+| `shared` | `internal.hpp`、`internal/`、`staff/{staff_common,staff_grid,wzncc}.*`；映射 TU：`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp` | 层内低层共享：裁片选图、TAB 线位校验、warning JSON、灰度/二值/谱线 mask、NoteGrid、加权 ZNCC、模板匹配内核、附点候选、rest 字形/名称、evidence 语义表与行帧 | `detail::{staff_input,tab_input,row_input,check_line_geometry,warning_json}`、`detail::templ::*`（含 `ShapeGate`/`passes`/`scan_line`）、`detail::staff::*`（含 `DotCandidate`）、`detail::wzncc::*`、`detail::rest::{kind_name,rest_prototypes,eighth_rest_glyph}` | 图/线位/几何/deg/模板 → 图、标量、校验/匹配结果 | shared | 业务判据；不产出 evidence/decision | `internal.hpp`、`internal/{image,evidence_semantics,row_frame,rest_kind,rest_glyph,template_match,dot_scan}.*`、`staff/{staff_common,staff_grid,wzncc}.*`、`staff/rest/rest_template_match.cpp`（shared 1px 形状内核）、`staff/marks/dot_scan.cpp`（选图实现暂在 `api/crop_input.cpp`） |
 | `tab` | `tab/`（`digits/`） | TAB 数字块扫描、字形分类（0-9/括号/闷音）、弦号/品位、滑音斜线、TAB 线位/弦距几何 | `scan_tab_digits`、`detect_tab_slides`、`check_line_geometry` | TAB 读取图 + `tab_lines` + deg + options → `TabScan`/`TabBlock`/`TabSlide`/`LineGeometry` | tab、shared | 列分组/证据/Abstain（api 装）；不判时值/对齐 | `tab/**`（`tab_digits*`、`tab_glyphs*`、`tab_slides*`、`geometry.cpp`、`digits/*`） |
-| `staff.head` | `staff/head/` | 符头模板扫描（实心/空心/全音符）与候选复核/去重，产出候选与候选级具名检查评估；不落最终接受 | `find_template_noteheads`、`head_templates` | staff 墨图/二值/线位/deg/options → `RawNoteHead[]`（含 `traces`） | staff.head、shared | 最终接受/placement（symbols）、符干/梁/尾、休止 | `staff/head/{scan,candidate,hollow,verify,head_templates}.*` |
-| `staff.rest` | `staff/rest/`、`staff/rest_internal.hpp` | 休止候选/结构签名、模板流程（四/八分；匹配内核在 shared）、合并全/二/多小节条/附点；产出 `RestData`（含 evidence/warnings/trace/abstain） | `read_rests`（实现于 `rests.cpp`）、`match_rest_templates`、`merge_template_rests` | `MeasureInput` + `MeasureData` + `RestOptions` + `StaffSymbols*` + deg → `RestData` | staff.rest、shared | 符头/符干/梁/尾/临时记号本体；不改 TAB 结论 | `staff/rest/**`（`rests`、`rest_candidates`、`rest_template*` 流程、`rest_config`、`rest_dots`；匹配实现 `rest_template_match.cpp` 归 shared） |
+| `staff.head` | `staff/head/` | BLSME 符头：3 个 proposal 单模板初筛（`kProposalSolidNccMin=.53`/`kProposalHalfNccMin=.50`/`kProposalWholeNccMin=.35`）+ 6 原型复核（每类 2 个取 max NCC），资产 `kHeadClassFrames` 提供几何帧并与匹配图分离；`solid_enough` 拒绝空/低墨椭圆；候选复核/去重与具名检查评估；不落最终接受 | `find_template_noteheads`、`head_templates` | staff 墨图/二值/线位/deg/options → `RawNoteHead[]`（含 `traces`） | staff.head、shared | 最终接受/placement（symbols）、符干/梁/尾、休止 | `staff/head/{scan,candidate,decision,hollow,verify,head_templates}.*`、`head_prototype_data.inc`（compact 生成原型 + `kHeadClassFrames`） |
+| `staff.rest` | `staff/rest/`、`staff/rest_internal.hpp` | 休止候选/结构签名、BLSME 模板流程（四/八/十六/三十二分：每类 1 proposal 初筛 + 同类 2–3 原型复核；匹配内核在 shared）、合并全/二/多小节条/附点；产出 `RestData`（含 evidence/warnings/trace/abstain） | `read_rests`（实现于 `rests.cpp`）、`match_rest_templates`、`merge_template_rests` | `MeasureInput` + `MeasureData` + `RestOptions` + `StaffSymbols*` + deg → `RestData` | staff.rest、shared | 符头/符干/梁/尾/临时记号本体；不改 TAB 结论 | `staff/rest/**`（`rests`、`rest_candidates`、`rest_template`/`rest_template_data.inc`、`rest_config`、`rest_dots`；共享评分内核 `rest_template_match.cpp` 归 shared；无 hook 派生） |
 | `staff.beam` | `staff/beam/` | 从 stem 自由端检测横梁、分层/成对/跨 stem 合并；回写 `stem.beam_layers`、产出 `BeamMark` | `detect_beams` | 二值/`ink_float` + 线位 + stems + options → beams（+ stem 派生字段） | staff.beam、shared | 符干/符尾/符头；不判时值 | `staff/beam/{scan,band,pair,adaptive,beam_geometry}.*` |
 | `staff.marks` | `staff/marks/` | 小节内临时记号（模板+关联）、附点关联、tie/slur 弧、staff 侧滑音斜线；产出标记与对应 evidence | `find_accidental_glyphs`/`associate_accidentals`、`detect_dots`（候选/实现在 shared `dot_scan`）、`detect_connectors`、`detect_staff_slides` | 二值/墨图 + 线位 + deg + options（+ heads/stems/beams/flags）→ `Accidental`/`DotMark`/`ConnectorMark`/`StaffSlide`/`Evidence` | staff.marks、shared | 符头/符干/梁/尾本体；休止；不判时值 | `staff/marks/{accidental_*,connector_scan,slide_scan,slide_lines,slide_fusion,mark_ink,geometry}.*`、`accidental_templates.*`（`dot_scan` 归 shared） |
 | `staff.symbols` | `staff/symbols/`、`staff/cross_measure.cpp` | staff 合并/编排：预处理 ink、逐行 head→stems→beams→flags→marks、关联/去重/精修，产出最终 `StaffSymbols`（evidence/warnings/traces/timings/counts）；多行合并；跨小节 connector 补检 | `read_staff_symbols`、`merge_staff_rows`、`complete_cross_measure_connectors` | `MeasureInput` + `StaffSymbolOptions` + `MeasureNeighbor[]` → `StaffSymbols` | staff.symbols、staff.head、staff.rest、staff.beam、staff.marks、shared | 休止/审计/写文件；不读 TAB；不重判 head 候选（接受证据归属见 §3.5） | `staff/symbols/**`、`staff/cross_measure.cpp` |
@@ -242,7 +242,7 @@ include 白名单（check_layers 强制；DAG）：
 |---|---|---|
 | `tab` | 数字/滑音观测与原因码 | 只产观察（`TabBlock`/`TabSlide`）；由 `api`（`read_measure`/`tab_columns`）转成 public `Evidence`（`tab_digit/tab_tie/tab_mute/tab_slide` + 原因码）与 `TabColumn`；不写 `DecisionTrace` |
 | `staff.head` | 符头候选 + 候选级具名检查评估 | 候选与 `head.check.*`（solid/hollow/whole）`DecisionTrace` 在此产生（`accepted` 由 symbols 回填）；最终接受/拒绝与 `head.placement.offstaff_tolerance` 由 `staff.symbols` 落定：accepted `notehead_score`（仅 extended 候选）与 rejected（`notehead_top_edge_fragment` 等）写进 `StaffSymbols.evidence` |
-| `staff.rest` | 休止候选/结构签名/模板匹配/合并 | 自己产出最终 `RestData` 的 `rests`/`evidence`（多为 rejected/diagnostic，如 `rest_near_note`、`rest_shape_unknown`、`rest_content_box_missing`）/`rest.*` `DecisionTrace`/`Abstain`；`rest.check.tab_unavailable`、`rest.template.extra_hook_gate` 只观测 |
+| `staff.rest` | 休止候选/结构签名/BLSME 模板匹配/合并 | 自己产出最终 `RestData` 的 `rests`/`evidence`（多为 rejected/diagnostic，如 `rest_near_note`、`rest_shape_unknown`、`rest_content_box_missing`）/`rest.*` `DecisionTrace`/`Abstain`；仅 `rest.check.tab_unavailable` 只观测（B1 2026-12-22 删除 `rest.template.extra_hook_gate`，16/32 改由 BLSME 整字形模板复核） |
 | `staff.beam` / `staff.marks` | 梁/尾/临时记号/附点/连音弧/滑音斜线观测 | 由 `staff.symbols` 合并进 `StaffSymbols`（列表 + 必要 evidence/warnings）；无 `DecisionTrace` |
 | `staff.symbols` | 合并/接受/去重/精修/多行合并/跨小节补检 | `StaffSymbols` 的唯一最终产出者（含 evidence、warnings、trace、timings/counts）；下游不得改 |
 | `audit` | 只读审计 | 只产出 `CoverageAudit`（metrics + audit warnings）；只把 **accepted** evidence 当已解释墨迹；不改输入、不改阈值/判定、不补检测 |
@@ -275,8 +275,9 @@ include 白名单（check_layers 强制；DAG）：
 - **A12-3 legacy 清零（已达成，0 条 legacy 边）**：9 条旧边去向：
   1. `evidence/rest_dump.cpp → staff/rest_internal.hpp`：`kind_name` 移到 shared
      `internal/rest_kind.hpp`；`kind_index` 删除（`rests.cpp` 直接用 `RestKind` 枚举序，`kUnknown` 已先拦）。
-  2. `marks/accidental_scan.cpp → rest/rest_template.hpp`：`RestGlyphTemplate`/`eighth_rest_glyph`
-     声明移到 shared `internal/rest_glyph.hpp`（定义/数据仍在 staff.rest）。
+  2. `marks/accidental_scan.cpp → rest/rest_template.hpp`：`RestGlyphTemplate`/`rest_prototypes`/
+     `eighth_rest_glyph` 声明移到 shared `internal/rest_glyph.hpp`（BLSME 定义/数据仍在 staff.rest；
+     `eighth_rest_glyph` 返回 eighth proposal）。
   3. `marks/accidental_scan.cpp → rest/rest_template_match.hpp`（2 条 include）：模板匹配内核移到
      shared `internal/template_match.hpp`，命名空间 `detail::templ`；实现 `staff/rest/rest_template_match.cpp`
      保留原路径并按 shared 映射（C4 registry 行引用锁定）。
@@ -289,7 +290,9 @@ include 白名单（check_layers 强制；DAG）：
   迁移后 audit 是纯只读 sink、evidence 不 include 生产者内部头；`--strict-submodules` 与默认模式均 exit 0。
 - **共享核心路径映射**：`rest_template_match.cpp`、`dot_scan.cpp` 与 `rest_template_data.inc` 不搬目录，
   以稳定 C4 calibration registry 的 constexpr/源码行引用；两者由 `MEASURE_SHARED_SOURCES` 显式归属
-  shared（不按目录名猜）。新增共享 helper 一律放 `internal/`，不再加映射例外。
+  shared（不按目录名猜）。`head_prototype_data.inc` 是 staff.head 的生成资产（同目录 include，不归
+  shared）；这两个 `.inc` 均不参与 C4 constexpr/px 阈值扫描（生成资产/几何 frame，不是阈值）。
+  新增共享 helper 一律放 `internal/`，不再加映射例外。
 
 ## 4. 检查器规则与严格模式
 

@@ -107,13 +107,14 @@ double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rec
     if (patch_rect.width < 3 || patch_rect.height < 3) {
         return 0.0;
     }
-    const double a = std::max(1.0, 0.5 * static_cast<double>(templ.width_deg) * deg);
-    const double b = std::max(1.0, 0.5 * static_cast<double>(templ.height_deg) * deg);
+    const HeadFrame& frame = templ.frame;
+    const double a = std::max(1.0, 0.5 * static_cast<double>(frame.width_deg) * deg);
+    const double b = std::max(1.0, 0.5 * static_cast<double>(frame.height_deg) * deg);
     cv::Mat mask = cv::Mat::zeros(patch_rect.size(), CV_8U);
     cv::ellipse(mask, cv::Point(patch_rect.width / 2, patch_rect.height / 2),
                 cv::Size(std::max(1, static_cast<int>(std::lround(a))),
                          std::max(1, static_cast<int>(std::lround(b)))),
-                templ.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+                frame.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
     const int total = cv::countNonZero(mask);
     if (total < 20) {
         return 0.0;
