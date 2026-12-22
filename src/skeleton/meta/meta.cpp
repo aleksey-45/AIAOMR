@@ -34,11 +34,12 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     const int fallback_right =
         fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg, lines,
                               thresholds, true, fallback_pad, fallback_window);
+    // header 窗覆盖谱号+调号；拍号（尤其 4 升号 + 6/8）可能落在窗外，再留一个
+    // 拍号最大字宽，避免 time_unknown 被直接按 4/4 写出。
     const int item_x1 = std::min(
         gray.width,
-        (fallback_right >= 0 ? fallback_right
-                             : x_left + header_window_px(gray, x_left, deg, thresholds)) +
-            3);
+        std::max(fallback_right, x_left + header_window_px(gray, x_left, deg, thresholds)) +
+            static_cast<int>(std::lround(thresholds.header.timesig_run_max_width_deg * deg)) + 3);
     const InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, lines,
                                   common::kLineRowPadPx, true);
     if (band.empty()) {

@@ -331,20 +331,33 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
             const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
             const double gap = static_cast<double>(item.abs_x0 - cursor);
             if (gap > thresholds.header.join_gap_deg * deg) {
-                chain_end = static_cast<int>(index);
-                break;
+                // 调号与拍号之间可能因排版留白超过串内 join gap；拍号几何明确时仍收入 header 链。
+                // 否则有调号的系统会把 6/8 等拍号截掉，误报 time_unknown 并按 4/4 写出。
+                if (!is_timesig_geometry(item, deg, thresholds)) {
+                    chain_end = static_cast<int>(index);
+                    break;
+                }
             }
             const double page_top = band.origin_y + item.run.top;
             const double page_bottom = band.origin_y + item.run.bottom;
             if (page_top < staff_top - thresholds.header.item_staff_tol_deg * deg ||
                 page_bottom > staff_bottom + thresholds.header.item_staff_tol_deg * deg) {
-                chain_end = static_cast<int>(index);
-                break; // 伸出谱表带：内容字形
+                // 调号/拍号会自然伸出谱表（4 升号常高 0.7deg）；只有非签名字形才在
+                // 这里截断 header 链，避免把正文内容字形收入。
+                const bool signature_like =
+                    is_timesig_geometry(item, deg, thresholds) ||
+                    !stroke_kinds(glyph_strokes(band, item.run, deg, thresholds), deg, thresholds)
+                         .empty();
+                if (!signature_like) {
+                    chain_end = static_cast<int>(index);
+                    break;
+                }
             }
             if (width_deg >= thresholds.header.barline_like_width_deg &&
-                height_deg >= thresholds.header.barline_like_height_deg) {
+                height_deg >= thresholds.header.barline_like_height_deg &&
+                width_deg <= thresholds.header.key_run_max_width_deg) {
                 chain_end = static_cast<int>(index);
-                break; // |: 的粗线
+                break; // |: 的粗线；调号粘连簇更宽，不能当小节线结束 header 链
             }
             cursor = item.abs_x1;
         }
