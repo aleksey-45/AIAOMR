@@ -35,7 +35,7 @@ INTERNAL_EXEMPTIONS: tuple[InternalExemption, ...] = (
         header="include/aiaomr/skeleton/api.hpp",
         structs=("Header",),
         multiplier=1,
-        fields=28,
+        fields=33,
         reason="D6：谱号/调号/拍号与 header 链路阈值保留 api.hpp 默认常量，不扩 TOML；C4 registry 已登记",
         spec="docs/spec/skeleton_spec.md",
     ),

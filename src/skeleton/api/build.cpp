@@ -38,6 +38,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
     // 输入尺度归一化/容忍行恢复只对 V 截图域启用；P/S 扫描页保留原尺度与原行检测。
     const bool v_domain = set.report.cls == purify::PurifyClass::kV;
     bool polish_warned = false;
+    detail::TargetState targets; // T15：跨 system 目标轨/staff 与轨道形状一致性
     std::vector<detail::HeaderRef> headers;
     // 系统内换调/换谱号/换拍号字形：用于补 meta.clef_changes/key_changes。
     std::vector<SignatureGlyph> mid_measure_glyphs;
@@ -97,9 +98,13 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 const int neighbor_bottom = system_pos + 1 < page_plans.size()
                                                 ? page_plans[system_pos + 1].consumed.core.top
                                                 : runtime.gray.height;
-                detail::process_system_plan(
-                    page_plans[system_pos], runtime, neighbor_top, neighbor_bottom, options, result,
-                    headers, mid_measure_glyphs, system_index, measure_index, expected_printed);
+                if (auto processed = detail::process_system_plan(
+                        page_plans[system_pos], runtime, neighbor_top, neighbor_bottom, options,
+                        result, headers, mid_measure_glyphs, targets, system_index, measure_index,
+                        expected_printed);
+                    !processed) {
+                    return processed.error();
+                }
             }
             continue;
         }
@@ -122,9 +127,9 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         for (detail::SystemPlan& plan : plans) {
             const detail::PageRuntime& page =
                 page_runtime[static_cast<std::size_t>(plan.page_index)];
-            detail::ensure_plan_boxes(plan, page, options, result);
             const detail::SystemHeader header = detail::detect_system_header(
                 page.gray, plan.consumed.core, page.cut, options.thresholds);
+            detail::ensure_plan_boxes(plan, page, options, result, header);
             detail::ensure_plan_printed(plan, page, options, result, &header);
             detail::SystemPlanKey key;
             key.first_printed = plan.first_printed;
@@ -178,9 +183,12 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                     neighbor_bottom = next.consumed.core.top;
                 }
             }
-            detail::process_system_plan(plan, page, neighbor_top, neighbor_bottom, options, result,
-                                        headers, mid_measure_glyphs, system_index, measure_index,
-                                        expected_printed);
+            if (auto processed = detail::process_system_plan(
+                    plan, page, neighbor_top, neighbor_bottom, options, result, headers,
+                    mid_measure_glyphs, targets, system_index, measure_index, expected_printed);
+                !processed) {
+                return processed.error();
+            }
         }
     }
     if (result.meta.systems.empty()) {
@@ -203,6 +211,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
     detail::propagate_time_signatures(result, headers);
     detail::finalize_meta(result, headers);
     detail::apply_signature_meta_changes(result, mid_measure_glyphs);
+    detail::propagate_effective_meta(result, mid_measure_glyphs);
     return result;
 }
 

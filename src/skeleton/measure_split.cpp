@@ -415,7 +415,8 @@ std::vector<common::Rect> split_build_measure_boxes(const Gray& gray, const Syst
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
                                              const common::Rect& content, double cut,
                                              std::vector<SkeletonWarning>& warnings,
-                                             const SkeletonThresholds& thresholds) {
+                                             const SkeletonThresholds& thresholds,
+                                             const std::vector<int>* shared_barlines) {
     std::vector<common::Rect> boxes;
     if (gray.empty()) {
         return boxes;
@@ -463,6 +464,31 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
                                  staff_thin_right_candidates.end());
     split_extend_runs_to_right_edge(runs, right_edge_candidates, right_edge, system.deg,
                                     thresholds);
+    // T14：shared_barlines 补入整带扫描（只看得到起始线）；legacy/空列表旧路径不变。
+    if (shared_barlines != nullptr && !shared_barlines->empty()) {
+        const int tol = std::max(
+            2, static_cast<int>(std::lround(thresholds.split.bar_cluster_gap_deg * system.deg)));
+        std::vector<Run> merged = runs;
+        for (const int x : *shared_barlines) {
+            if (x < x0 || x > x1)
+                continue;
+            const bool covered = std::any_of(runs.begin(), runs.end(), [x, tol](const Run& run) {
+                return x >= run.first - tol && x <= run.last + tol;
+            });
+            if (!covered)
+                merged.push_back(Run{x, x});
+        }
+        const int first_shared = shared_barlines->front(); // 无起始 run 时补 x0 左界
+        bool has_left = false;
+        for (const Run& run : runs)
+            if (run.first < first_shared - tol)
+                has_left = true;
+        if (!has_left)
+            merged.push_back(Run{x0, x0});
+        std::sort(merged.begin(), merged.end(),
+                  [](const Run& a, const Run& b) { return a.first < b.first; });
+        runs = std::move(merged);
+    }
     if (runs.size() < 2) {
         warnings.push_back({"no_barlines", "fewer than two consistent barlines", std::nullopt});
         boxes.push_back(common::Rect{x0, system.top, x1 - x0, system.bottom - system.top});
@@ -471,5 +497,4 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     return split_build_measure_boxes(gray, system, content, runs, x0, x1, cut, thresholds,
                                      warnings);
 }
-
 } // namespace aiaomr::skeleton::detail

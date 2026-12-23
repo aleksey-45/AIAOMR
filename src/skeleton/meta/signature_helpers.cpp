@@ -323,13 +323,24 @@ std::optional<SignatureGlyph> stroke_key_cluster(const InkBand& band, const Head
 }
 
 BandKeyChain scan_band_key_chain(const InkBand& band, const std::vector<HeaderItem>& items,
-                                 int clef_index, int chain_end, double deg,
-                                 const SkeletonThresholds& thresholds, BandHeader& result) {
+                                 int clef_index, int chain_end, const std::vector<float>& lines,
+                                 double deg, const SkeletonThresholds& thresholds,
+                                 BandHeader& result) {
     BandKeyChain chain;
     if (clef_index < 0) {
         return chain;
     }
-    int cursor = items[static_cast<std::size_t>(clef_index)].abs_x1;
+    const auto union_key_box = [&](const common::Rect& item_box) {
+        if (result.key_box.empty()) {
+            result.key_box = item_box;
+            return;
+        }
+        const int union_x0 = std::min(result.key_box.x, item_box.x);
+        const int union_y0 = std::min(result.key_box.y, item_box.y);
+        const int union_x1 = std::max(result.key_box.x1(), item_box.x1());
+        const int union_y1 = std::max(result.key_box.y1(), item_box.y1());
+        result.key_box = common::Rect{union_x0, union_y0, union_x1 - union_x0, union_y1 - union_y0};
+    };
     for (std::size_t index = static_cast<std::size_t>(clef_index) + 1;
          index < static_cast<std::size_t>(chain_end); ++index) {
         const HeaderItem& item = items[index];
@@ -343,45 +354,37 @@ BandKeyChain scan_band_key_chain(const InkBand& band, const std::vector<HeaderIt
             width_deg > thresholds.header.key_run_max_width_deg ||
             height_deg <= thresholds.header.key_min_height_deg ||
             height_deg > thresholds.header.key_max_height_deg) {
-            cursor = item.abs_x1; // 谱号圆点等小字形：跳过但不断链
+            continue; // 谱号圆点等小字形：跳过但不断链
+        }
+        // T21：调号字形必须过 T01/T02 模板门（sharp/flat/natural binary F1 + 谱线 mask）。
+        // 旧单笔/双笔启发会把正文符干（单竖笔、2.4–2.7deg 高）计成降号（night_dancer m73、
+        // tenshi 5 处）；模板门把真调号（0.98–1.00）与符干（0.44–0.50）分开。
+        const KeyGlyphMatch match = classify_key_glyph(band, lines, item, deg, thresholds);
+        if (match.accepted) {
+            chain.kinds.push_back(match.kind);
+            chain.key_right = item.abs_x1;
+            const common::Rect item_box{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
+                                        item.run.bottom - item.run.top + 1};
+            union_key_box(item_box);
             continue;
         }
-        const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg, thresholds);
-        const std::vector<AccidentalKind> item_kinds = stroke_kinds(strokes, deg, thresholds);
-        if (!item_kinds.empty()) {
-            chain.kinds.insert(chain.kinds.end(), item_kinds.begin(), item_kinds.end());
+        // 已有确认调号后的非调号字形（符干/符梁等正文）：断链，不扩 key_box/key_right，
+        // 否则 header_right 会切进正文并把后续符干继续当调号。
+        if (!chain.kinds.empty()) {
+            break;
+        }
+        // 还没有任何确认调号：保留旧竖笔兜底，只用于 header 切线/告警，不猜 fifths。
+        if (!glyph_strokes(band, item.run, deg, thresholds).empty()) {
             chain.key_right = item.abs_x1;
             const common::Rect item_box{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
                                         item.run.bottom - item.run.top + 1};
-            if (result.key_box.empty()) {
-                result.key_box = item_box;
-            } else {
-                const int union_x0 = std::min(result.key_box.x, item_box.x);
-                const int union_y0 = std::min(result.key_box.y, item_box.y);
-                const int union_x1 = std::max(result.key_box.x1(), item_box.x1());
-                const int union_y1 = std::max(result.key_box.y1(), item_box.y1());
-                result.key_box =
-                    common::Rect{union_x0, union_y0, union_x1 - union_x0, union_y1 - union_y0};
-            }
-        } else if (!strokes.empty()) {
-            chain.key_right = item.abs_x1;
-            const common::Rect item_box{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
-                                        item.run.bottom - item.run.top + 1};
-            if (result.key_box.empty()) {
-                result.key_box = item_box;
-            } else {
-                const int union_x0 = std::min(result.key_box.x, item_box.x);
-                const int union_y0 = std::min(result.key_box.y, item_box.y);
-                const int union_x1 = std::max(result.key_box.x1(), item_box.x1());
-                const int union_y1 = std::max(result.key_box.y1(), item_box.y1());
-                result.key_box =
-                    common::Rect{union_x0, union_y0, union_x1 - union_x0, union_y1 - union_y0};
-            }
+            union_key_box(item_box);
             result.warnings.push_back(
                 {"key_region_uncertain",
-                 "vertical-stroke glyph in key signature area; kind unresolved", std::nullopt});
+                 "key-signature glyph did not match sharp/flat/natural prototypes; key unresolved",
+                 std::nullopt});
         }
-        cursor = item.abs_x1;
+        break;
     }
     return chain;
 }
@@ -421,27 +424,23 @@ int resolve_band_time_right(const Gray& gray, double cut, const std::vector<floa
     return timesig_right;
 }
 
-void resolve_band_key(const std::vector<AccidentalKind>& kinds,
-                      const SkeletonThresholds& thresholds, BandHeader& result) {
-    const bool has_flat = std::any_of(kinds.begin(), kinds.end(), [](AccidentalKind kind) {
-        return kind == AccidentalKind::kFlat;
-    });
-    const bool has_sharp = std::any_of(kinds.begin(), kinds.end(), [](AccidentalKind kind) {
-        return kind == AccidentalKind::kSharp;
-    });
-    const double accidental_count = static_cast<double>(kinds.size());
-    if (has_flat && has_sharp) {
-        result.warnings.push_back(
-            {"key_uncertain", "mixed flat/sharp strokes at key signature", std::nullopt});
-    } else if (accidental_count > thresholds.header.key_max_accidentals) {
-        result.warnings.push_back(
-            {"key_uncertain", "too many accidentals at key signature", std::nullopt});
-    } else if (accidental_count > 0.0) {
-        result.key_fifths = static_cast<int>(has_sharp ? accidental_count : -accidental_count);
-        // 调号升降号个数只给出 fifths；同调号可对应关系大小调，本层没有音符/调式证据，
-        // 不猜 minor，key_major 保持默认 true（已知 limitation）。
-        result.key_explicit = true;
+void resolve_band_key(const std::vector<KeyGlyphKind>& kinds, const SkeletonThresholds& thresholds,
+                      BandHeader& result) {
+    // T21：♯/♭/♮ 序列 → fifths（♮ 先取消旧号，再计新号；仅 ♮ 取消到 0 = 已知 C/Am，写 0 并
+    // explicit；空序列/混合/超上限 = unknown，不写 0）。关系大小调无法据此区分，不猜 minor，
+    // key_major 保持默认 true（已知 limitation）。
+    const KeySequenceResult sequence = resolve_key_sequence(kinds, thresholds);
+    if (sequence.uncertain) {
+        result.warnings.push_back({"key_uncertain",
+                                   "mixed or excessive sharp/flat/natural key-signature glyphs",
+                                   std::nullopt});
+        return;
     }
+    if (!sequence.explicit_ok) {
+        return;
+    }
+    result.key_fifths = sequence.fifths;
+    result.key_explicit = true;
 }
 
 } // namespace aiaomr::skeleton::detail

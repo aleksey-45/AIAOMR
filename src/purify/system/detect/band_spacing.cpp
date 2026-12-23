@@ -326,16 +326,17 @@ std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spa
     return merged;
 }
 
-// 结构判定路径的带：staff 块 + 可选 tab 块（TAB-only 带只有 tab 块）。
-std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBlock* staff,
+// 结构判定路径的带：N 个 staff 块 + 可选 tab 块（TAB-only 带只有 tab 块）。
+std::optional<SystemBand> make_typed_band(const GrayImage& gray,
+                                          std::span<const TypedBlock*> staff_blocks,
                                           const TypedBlock* tab, const BandMargins& margins,
                                           const SystemDetectParams& params, int spacing) {
-    if (staff == nullptr && tab == nullptr) {
+    if (staff_blocks.empty() && tab == nullptr) {
         return std::nullopt;
     }
     int top = std::numeric_limits<int>::max();
     int bottom = 0;
-    if (staff != nullptr) {
+    for (const TypedBlock* staff : staff_blocks) {
         top = std::min(top, staff->begin());
         bottom = std::max(bottom, staff->end());
     }
@@ -347,12 +348,16 @@ std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBloc
     band.y0 = std::max(0, top - margins.top);
     band.y1 = std::min(gray.height, bottom + margins.bottom);
     band.first_line = top;
-    band.staff_lines = staff != nullptr ? staff->lines() : 0;
+    band.staff_lines = staff_blocks.empty() ? 0 : staff_blocks.front()->lines();
     band.tab_lines = tab != nullptr ? tab->lines() : 0;
-    if (staff != nullptr) {
-        band.first_line_centers = staff->centers;
+    for (const TypedBlock* staff : staff_blocks) {
+        band.blocks.push_back(SystemBandBlock{common::RowKind::kStaff, staff->centers});
+    }
+    if (!staff_blocks.empty()) {
+        band.first_line_centers = staff_blocks.front()->centers;
     }
     if (tab != nullptr) {
+        band.blocks.push_back(SystemBandBlock{common::RowKind::kTab, tab->centers});
         band.second_line_centers = tab->centers;
     }
     const int min_band_height =

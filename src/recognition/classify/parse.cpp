@@ -16,12 +16,13 @@ using common::make_error;
 constexpr const char* kClassKey = "class";
 constexpr const char* kInstrumentKey = "instrument";
 constexpr const char* kRowsKey = "rows";
+constexpr const char* kSystemsKey = "systems";
 
 Error schema_error(std::string message) {
     return make_error(ErrorCode::kVlmSchema, "vlm response schema: " + std::move(message));
 }
 
-}  // namespace
+} // namespace
 
 std::optional<InputClass> parse_input_class(std::string_view name) {
     if (name == "P") {
@@ -40,16 +41,19 @@ std::optional<InputClass> parse_input_class(std::string_view name) {
 }
 
 std::optional<Instrument> parse_instrument(std::string_view name) {
-    if (name == "bass") {
-        return Instrument::kBass;
+    // AI 页面级 instrument 仍只接受旧三值；子类型用于 RowSpec/CLI/其它轨。
+    const auto instrument = common::parse_instrument(name);
+    if (!instrument.has_value()) {
+        return std::nullopt;
     }
-    if (name == "guitar") {
-        return Instrument::kGuitar;
+    switch (*instrument) {
+    case Instrument::kBass:
+    case Instrument::kGuitar:
+    case Instrument::kUnknown:
+        return instrument;
+    default:
+        return std::nullopt;
     }
-    if (name == "unknown") {
-        return Instrument::kUnknown;
-    }
-    return std::nullopt;
 }
 
 std::optional<RowKind> parse_row_kind(std::string_view name) {
@@ -120,12 +124,48 @@ Result<ParsedResponse> parse_response(std::string_view json_text) {
         }
     }
 
+    if (root.contains(kSystemsKey)) {
+        if (!root[kSystemsKey].is_array()) {
+            return schema_error("field 'systems' must be an array");
+        }
+        for (const Json& entry : root[kSystemsKey]) {
+            if (!entry.is_array()) {
+                return schema_error("field 'systems' must contain arrays of row kinds");
+            }
+            if (entry.empty()) {
+                return schema_error("field 'systems' entries must contain at least one row");
+            }
+            std::vector<RowKind> system;
+            system.reserve(entry.size());
+            for (const Json& kind_json : entry) {
+                if (!kind_json.is_string()) {
+                    return schema_error("field 'systems' must contain row kind strings only");
+                }
+                const auto kind = parse_row_kind(kind_json.get<std::string>());
+                if (!kind.has_value()) {
+                    return schema_error("field 'systems' contains an unknown row kind");
+                }
+                system.push_back(*kind);
+            }
+            auto system_check = validate_system_rows(system);
+            if (!system_check) {
+                return system_check.error();
+            }
+            for (std::string& warning : system_check.take()) {
+                parsed.warnings.push_back(std::move(warning));
+            }
+            parsed.systems.push_back(std::move(system));
+        }
+    }
+
     auto rows_check = validate_rows(parsed.rows);
     if (!rows_check) {
         return rows_check.error();
     }
-    parsed.warnings = rows_check.take();
+    for (std::string& warning : rows_check.take()) {
+        parsed.warnings.push_back(std::move(warning));
+    }
     return parsed;
 }
 
-}  // namespace aiaomr::recognition::internal
+} // namespace aiaomr::recognition::internal

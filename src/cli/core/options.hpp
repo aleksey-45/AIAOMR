@@ -25,6 +25,15 @@ const char* review_level_name(ReviewLevel level);
 std::optional<DumpLevel> parse_dump_level(const std::string& text);
 std::optional<ReviewLevel> parse_review_level(const std::string& text);
 
+// --write-tracks：target=仅目标轨（默认）；all=全部轨；ids=显式 TrackId 列表（不自动补 target）。
+enum class WriteTracksMode { kTarget, kAll, kIds };
+
+struct WriteTrackSelection {
+    WriteTracksMode mode{WriteTracksMode::kTarget};
+    std::vector<std::string> track_ids; // 仅 kIds：按给出顺序、去重后校验（重复报错）
+    bool operator==(const WriteTrackSelection&) const = default;
+};
+
 struct RunOptions {
     std::vector<std::string> input; // 目录（按文件名自然序）或多个文件（按给定顺序）
     std::filesystem::path out;
@@ -39,8 +48,11 @@ struct RunOptions {
     // 默认 deepseek（无 key 回落 P + warning）；stub 必须显式给 --stub-path 或 config
     // [recognition] stub_path，避免把仓库内 fixture 当成默认结果。
     std::string provider{"deepseek"};
-    std::filesystem::path stub_path; // --stub-path：provider=stub 的回放文件或目录
-    std::string rows_arg;            // --rows：单个小节的垂直结构，逗号分隔 staff|tab|number
+    std::filesystem::path stub_path;         // --stub-path：provider=stub 的回放文件或目录
+    std::string rows_arg;                    // --rows 原值；run_cli 解析到 row_plan
+    std::optional<common::RowPlan> row_plan; // --rows 有效计划：覆盖 recognition 观察
+    std::string write_tracks_arg{"target"};  // --write-tracks 原值
+    WriteTrackSelection write_tracks;        // 解析结果（T19B 写轨阶段消费）
     std::string review_group{"single"};
     int strings{0};
     int measure_index{-1}; // >=0：额外输出该显示单小节的 staff review 图
@@ -72,8 +84,18 @@ struct RunOptions {
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text);
 
-// --rows 解析：逗号分隔的 staff/tab/number；有非法项或超过 8 项返回 nullopt。
+// 旧 flat rows 兼容包装（pipeline.cpp 旧校验用）：解析成功返回首 pattern 的 kind 列表；
+// 非法返回 nullopt。新代码用 parse_row_plan。
 std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text);
+
+// --rows 新语法（T11）：`;` 分 pattern；行 token `[~]kind[:instrument][@track][*]` 逗号分隔；
+// pattern 可加 `@page.system:` 绑定（1 起）。每 system 最多 16 行。旧 `staff,tab` 等价一个
+// 未绑定 pattern（keep/unknown/无显式目标）。sax/other/drums/显式 unknown 不可作 kept 轨
+// （CLI 无 transpose 语法；显式移调量走 RowSpec/API/manifest）。
+common::Result<common::RowPlan> parse_row_plan(std::string_view text);
+
+// --write-tracks：target|all|<TrackId,...>；显式 ids 不自动补 target（不静默漏写）。
+common::Result<WriteTrackSelection> parse_write_tracks(std::string_view text);
 
 // ---- review 清理安全策略（P0-1）----
 // 受控生成根以 base（CLI 取当前工作目录）为基准：

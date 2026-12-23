@@ -14,6 +14,7 @@
 #include "../mask/overlay.hpp"
 #include "../page_finalize.hpp"
 #include "../warnings.hpp"
+#include "cut.hpp"
 #include "layout.hpp"
 #include "restack.hpp"
 
@@ -75,17 +76,22 @@ void attach_merge_evidence(PurifiedPage& page) {
     }
 }
 
-void detect_page_systems(PurifiedPage& page, std::span<const common::RowKind> declared,
-                         const SystemLayoutParams& params, int& next_index,
-                         std::vector<PurifyWarning>& warnings) {
-    page.layout.assign(declared.begin(), declared.end());
-    page.systems = build_systems(to_gray(page.image), declared, params, warnings);
+Result<void> detect_page_systems(PurifiedPage& page, const common::RowPlan& plan,
+                                 const SystemLayoutParams& params, int& next_index,
+                                 std::vector<PurifyWarning>& warnings) {
+    page.layout = common::legacy_rows(plan);
+    auto systems = build_systems(to_gray(page.image), plan, params, warnings, page.index);
+    if (!systems) {
+        return systems.error();
+    }
+    page.systems = systems.take();
     attach_merge_evidence(page);
     for (ScoreSystem& system : page.systems) {
         system.index = next_index++;
         system.page = page.index;
         system.source_page = page.index; // 重排前的来源页，重排后保持不变
     }
+    return {};
 }
 
 // 重排前原页只在 dump/review 时需要；写盘后即丢弃，不常驻 PurifiedSet。
@@ -138,7 +144,7 @@ std::string restacked_source_id(const PurifiedSet& original,
 
 std::vector<PurifiedPage> build_restacked_pages(const PurifiedSet& original,
                                                 std::vector<RestackedPage> restacked,
-                                                std::span<const common::RowKind> declared,
+                                                const common::RowPlan& plan,
                                                 const PurifyOptions& options,
                                                 std::vector<PurifyWarning>& warnings) {
     std::vector<PurifiedPage> pages;
@@ -155,7 +161,7 @@ std::vector<PurifiedPage> build_restacked_pages(const PurifiedSet& original,
         }
         page.systems = std::move(source.systems);
         page.restacked = true;
-        page.layout.assign(declared.begin(), declared.end());
+        page.layout = common::legacy_rows(plan);
         page.source_id = restacked_source_id(original, page.systems);
         // 重排页也按内容框裁白边：systems 的 band/core/rows 跟随平移到裁剪后页坐标。
         crop_page_to_content(page, options.content_margin, warnings);
@@ -176,7 +182,7 @@ void number_restacked_systems(std::vector<PurifiedPage>& pages) {
 
 } // namespace
 
-Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKind> declared,
+Result<void> apply_system_layout(PurifiedSet& set, const common::RowPlan& plan,
                                  const PurifyOptions& options) {
     if (!options.detect_systems || set.pages.empty()) {
         return {};
@@ -186,8 +192,23 @@ Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKi
     std::size_t total_systems = 0;
     int next_index = 1;
     for (PurifiedPage& page : set.pages) {
-        detect_page_systems(page, declared, params, next_index, warnings);
+        if (auto detected = detect_page_systems(page, plan, params, next_index, warnings);
+            !detected) {
+            append_warnings(set.report.warnings, warnings);
+            return detected.error();
+        }
         total_systems += page.systems.size();
+    }
+    // 绑定页号超出输出页数：显式报缺失（页内 system 越界已在 build_systems 报）。
+    for (const common::SystemRowPattern& pattern : plan.patterns) {
+        if (pattern.binding.has_value() &&
+            pattern.binding->page > static_cast<int>(set.pages.size())) {
+            add_warning(warnings, "row_plan_binding_missing",
+                        "bound row pattern @" + std::to_string(pattern.binding->page) + "." +
+                            std::to_string(pattern.binding->system) + " targets missing page " +
+                            std::to_string(pattern.binding->page) + " (" +
+                            std::to_string(set.pages.size()) + " page(s))");
+        }
     }
     if (options.restack && total_systems > 0) {
         write_original_pages(set, options);
@@ -201,18 +222,21 @@ Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKi
             return restacked.error();
         }
         std::vector<PurifiedPage> pages =
-            build_restacked_pages(set, restacked.take(), declared, options, warnings);
+            build_restacked_pages(set, restacked.take(), plan, options, warnings);
         if (!pages.empty()) {
             number_restacked_systems(pages);
             set.pages = std::move(pages);
         }
     }
+    // T14：restack/编号完成后（坐标为最终净化页坐标）做行归属/切割与 kDrop 丢弃。
+    for (PurifiedPage& page : set.pages) {
+        cut_row_ownership(page);
+    }
     append_warnings(set.report.warnings, warnings);
     return {};
 }
 
-Result<void> apply_system_layout_to_page(PurifiedPage& page,
-                                         std::span<const common::RowKind> declared,
+Result<void> apply_system_layout_to_page(PurifiedPage& page, const common::RowPlan& plan,
                                          const PurifyOptions& options, int first_index,
                                          std::vector<PurifyWarning>& warnings) {
     if (!options.detect_systems) {
@@ -223,7 +247,12 @@ Result<void> apply_system_layout_to_page(PurifiedPage& page,
             common::ErrorCode::kPurifyFailed,
             "purify_append: restack needs all pages at once; use the batch purify() entry for V/S");
     }
-    detect_page_systems(page, declared, layout_params(options), first_index, warnings);
+    if (auto detected =
+            detect_page_systems(page, plan, layout_params(options), first_index, warnings);
+        !detected) {
+        return detected.error();
+    }
+    cut_row_ownership(page);
     return {};
 }
 

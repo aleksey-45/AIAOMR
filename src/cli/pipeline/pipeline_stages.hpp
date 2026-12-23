@@ -54,6 +54,8 @@ struct PipelineContext {
     purify::PurifiedSet purified;
     std::optional<skeleton::SkeletonResult> skeleton;
     std::vector<measure::StaffSymbols> staff_symbols;
+    // T19B：T17 read_measure_rows 逐 kept staff 行（含非目标轨；legacy rows 空则为空）。
+    std::vector<measure::StaffRowSymbols> staff_rows;
     // 只由 review 路径（write_page_review/write_single_measure_review）的公开统计累计：
     // dump 内部渲染不计入，--no-review 时保持 0（P0-10/A8）。
     common::ReviewRenderStats review_stats;

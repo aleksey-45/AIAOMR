@@ -1,14 +1,20 @@
 #pragma once
 
-// P0-13/P0-14 共用：多行系统行是否可读、staff 行计数，以及单行符号的帧换算。
-// keep_crop_sub_images=false 时 skeleton 只填 rows[].local_box、row.image 为空；行读取必须
-// 以 local_box（或已有 row.image）为准，不能以 row.image 非空作为“多行”门槛。
-// 多行合并门槛与 writers/review 的 count_staff_rows>1 坐标帧约定一致：
-//   - >1 个可读 staff 行：逐行读取后换算回 crop.image 帧；
-//   - 单 staff 行：staff 符号在 staff_input 子图帧，rests 直接读 crop.image 帧。
+// P0-13/P0-14/T16 共用：多行系统行是否可读、目标 staff 行选择、单行子裁片构造与帧换算。
+// 行可用性只看 rows[].local_box / row.image：keep_crop_sub_images=false 时 T15 仍为多行
+// 填 row.image（T14 RowCrop 清洗后行图）；legacy 单 staff+TAB 的 rows[] 为空，走旧路径。
+//
+// T16 帧契约（T15 确认）：
+//   - 目标符号 = 目标 staff 子图帧（legacy 单行=staff_input；多行=目标 row image 的
+//     row-local 帧）；每行 StaffRowSymbols.symbols 在各自行图的 row-local 帧；
+//   - rests 目标链在 crop.image 帧（多行目标行读完后平移回 crop 帧）；
+//   - TAB 仍在 tab_input（目标 TAB 行）帧；audit symbols_frame=目标 staff 帧、rests=crop 帧。
 
 #include <cstddef>
+#include <optional>
+#include <vector>
 
+#include "../internal.hpp"
 #include "aiaomr/measure/api.hpp"
 
 namespace aiaomr::measure::detail {
@@ -24,14 +30,132 @@ inline bool is_symbol_staff_row(const skeleton::MeasureRow& row) {
            row_payload_available(row);
 }
 
-inline int count_symbol_staff_rows(const skeleton::MeasureInput& crop) {
-    int count = 0;
-    for (const skeleton::MeasureRow& row : crop.rows) {
-        if (is_symbol_staff_row(row)) {
-            ++count;
+// T16 目标 staff 行选择（crop.rows 下标）：
+//   - rows 为空（legacy 单 staff+TAB）→ -1，调用方走旧 staff_input 路径；
+//   - rows 非空只看可读 staff 行：恰 1 个 → 目标（兼容手工 crop）；>1 个必须恰一个
+//     row.target；0 个 target → target_row_missing；>1 个 target → target_row_ambiguous；
+//     没有可读 staff 行 → 报错。不猜、不合并。
+inline common::Result<int> target_staff_row_index(const std::vector<skeleton::MeasureRow>& rows) {
+    if (rows.empty()) {
+        return -1;
+    }
+    int sole = -1;
+    int first_target = -1;
+    int staff_count = 0;
+    int target_count = 0;
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const skeleton::MeasureRow& row = rows[index];
+        if (!is_symbol_staff_row(row)) {
+            continue;
+        }
+        ++staff_count;
+        sole = static_cast<int>(index);
+        if (row.target) {
+            ++target_count;
+            if (first_target < 0) {
+                first_target = static_cast<int>(index);
+            }
         }
     }
-    return count;
+    if (staff_count == 0) {
+        return common::make_error(common::ErrorCode::kMeasureFailed,
+                                  "measure/staff: no readable staff row in crop rows");
+    }
+    if (target_count > 1) {
+        return common::make_error(common::ErrorCode::kMeasureFailed,
+                                  "measure/staff: multiple target staff rows");
+    }
+    if (target_count == 1) {
+        return first_target;
+    }
+    if (staff_count == 1) {
+        return sole;
+    }
+    return common::make_error(common::ErrorCode::kMeasureFailed,
+                              "measure/staff: multiple staff rows but no target row");
+}
+
+inline common::Result<int> target_staff_row_index(const skeleton::MeasureInput& crop) {
+    return target_staff_row_index(crop.rows);
+}
+
+// 单行（row-local）子裁片：image 优先 row.image，缺图时按 local_box 从 crop.image 现裁；
+// staff_lines=row.lines；glyph_exclusions 从 crop.image 帧平移到行图帧。返回的 sub 走单行
+// reader（staff_input→sub.image；不读 rows）。空图由 reader 报错。
+inline skeleton::MeasureInput make_row_subcrop(const skeleton::MeasureInput& crop,
+                                               const skeleton::MeasureRow& row,
+                                               common::Image& scratch) {
+    skeleton::MeasureInput sub;
+    sub.index = crop.index;
+    sub.deg = crop.deg;
+    sub.box = row.box;
+    const common::Image& row_image = row_input(crop, row, scratch);
+    if (!row_image.empty()) {
+        sub.image = row_image;
+    }
+    sub.staff_lines = row.lines;
+    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
+    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        sub.glyph_exclusions.push_back(
+            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
+    }
+    return sub;
+}
+
+// T16 阶段级目标校验（read_staff_cells/read_measure_cells 入口）：目标选择失败或目标行
+// track 与 meta.target_track 不一致 → 返回 Error（不猜、不回退合并）。legacy rows 空跳过。
+inline std::optional<common::Error> validate_target_rows(const skeleton::SkeletonResult& skeleton) {
+    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        const auto target = target_staff_row_index(crop.rows);
+        if (!target) {
+            return target.error();
+        }
+        if (target.value() < 0) {
+            continue;
+        }
+        const skeleton::MeasureRow& row = crop.rows[static_cast<std::size_t>(target.value())];
+        if (skeleton.meta.target_track.has_value() && row.track != *skeleton.meta.target_track) {
+            return common::make_error(common::ErrorCode::kMeasureFailed,
+                                      "measure target: row track '" + row.track +
+                                          "' != meta.target_track '" + *skeleton.meta.target_track +
+                                          "'");
+        }
+    }
+    return std::nullopt;
+}
+
+// legacy 单 staff+TAB（rows 空）：目标行元数据由 ScoreMeta 合成（目标轨=bass、-12、meta
+// clef/key 初值）；T23 前 key 只作初值透传。
+inline StaffRowSymbols legacy_row_meta(const skeleton::ScoreMeta& meta, int index) {
+    StaffRowSymbols row;
+    row.index = index;
+    row.target = true;
+    row.track = meta.target_track.value_or(std::string{});
+    row.instrument = common::Instrument::kBass;
+    row.transpose_semitones = common::default_transpose_semitones(common::Instrument::kBass);
+    row.clef = meta.clef;
+    if (meta.key.has_value()) {
+        row.key_fifths = meta.key->fifths;
+        row.key_explicit = true;
+    }
+    return row;
+}
+
+// 多行 MeasureRow → StaffRowSymbols 元数据（符号/rests 由调用方填）。
+inline StaffRowSymbols row_meta(const skeleton::MeasureRow& row, int index) {
+    StaffRowSymbols entry;
+    entry.index = index;
+    entry.row_index = row.row_index;
+    entry.staff = row.staff;
+    entry.track = row.track;
+    entry.instrument = row.instrument;
+    entry.transpose_semitones = row.transpose_semitones;
+    entry.clef = row.clef;
+    entry.key_fifths = row.key_fifths;
+    entry.key_explicit = row.key_explicit;
+    entry.target = row.target;
+    return entry;
 }
 
 // 单行 staff 符号（staff 子图帧）→ crop.image 帧：read_rests 的重叠否决/模板擦除读的是

@@ -40,7 +40,7 @@ struct TempFileGuard {
     }
 };
 
-}  // namespace
+} // namespace
 
 std::string image_fingerprint(const common::Image& image) {
     std::vector<uint8_t> material;
@@ -84,6 +84,7 @@ Json profile_to_json(const ImageProfile& profile) {
     json["instrument"] = std::string(instrument_name(profile.instrument));
     json["string_count"] = profile.string_count;
     json["rows"] = std::move(rows);
+    json["row_plan"] = common::row_plan_to_json(profile.row_plan);
     json["confidence"] = profile.confidence;
     json["provider"] = profile.provider;
     json["model"] = profile.model;
@@ -123,7 +124,7 @@ Result<ImageProfile> profile_from_json(const Json& json) {
     if (!cls.has_value()) {
         return make_error(ErrorCode::kVlmSchema, "cached profile has unknown class");
     }
-    const auto instrument = parse_instrument(instrument_name_value.value());
+    const auto instrument = common::parse_instrument(instrument_name_value.value());
     if (!instrument.has_value()) {
         return make_error(ErrorCode::kVlmSchema, "cached profile has unknown instrument");
     }
@@ -135,6 +136,9 @@ Result<ImageProfile> profile_from_json(const Json& json) {
     }
     if (!json.contains("rows") || !json["rows"].is_array()) {
         return make_error(ErrorCode::kVlmSchema, "cached profile missing rows array");
+    }
+    if (!json.contains("row_plan") || !json["row_plan"].is_object()) {
+        return make_error(ErrorCode::kVlmSchema, "cached profile missing row_plan object");
     }
 
     ImageProfile profile;
@@ -161,6 +165,12 @@ Result<ImageProfile> profile_from_json(const Json& json) {
         }
         profile.rows.push_back(*kind);
     }
+    auto row_plan = common::row_plan_from_json(json["row_plan"]);
+    if (!row_plan) {
+        return make_error(ErrorCode::kVlmSchema,
+                          "cached profile row_plan: " + row_plan.error().message);
+    }
+    profile.row_plan = row_plan.take();
     if (auto valid = validate_profile(profile); !valid) {
         return make_error(ErrorCode::kVlmSchema,
                           "cached profile failed validation: " + valid.error().message);
@@ -180,11 +190,11 @@ Result<std::optional<ImageProfile>> load_cached_profile(const std::filesystem::p
     }
     auto parsed = common::parse_json_file(file);
     if (!parsed) {
-        return std::optional<ImageProfile>{};  // 损坏当 miss
+        return std::optional<ImageProfile>{}; // 损坏当 miss
     }
     auto profile = profile_from_json(parsed.value());
     if (!profile) {
-        return std::optional<ImageProfile>{};  // 损坏/旧 schema 当 miss
+        return std::optional<ImageProfile>{}; // 损坏/旧 schema 当 miss
     }
     return std::optional<ImageProfile>{profile.take()};
 }
@@ -204,8 +214,7 @@ Result<void> store_cached_profile(const std::filesystem::path& cache_dir, const 
     std::error_code fs_error;
     std::filesystem::create_directories(cache_dir, fs_error);
     if (fs_error) {
-        return make_error(ErrorCode::kToolError,
-                          "cannot create cache dir: " + cache_dir.string());
+        return make_error(ErrorCode::kToolError, "cannot create cache dir: " + cache_dir.string());
     }
     const Json json = profile_to_json(profile);
     const std::string text = common::write_json_string(json, false) + "\n";
@@ -237,4 +246,4 @@ Result<void> store_cached_profile(const std::filesystem::path& cache_dir, const 
     return Result<void>{};
 }
 
-}  // namespace aiaomr::recognition::internal
+} // namespace aiaomr::recognition::internal

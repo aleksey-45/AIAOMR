@@ -70,8 +70,8 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数**：C++ **252 cases / 14,131 assertions**（measure 85/11,879；cli 28/500），pytest **82 passed**，health **7/7**；C4 registry **449 条**（详见 §6.1）。2026-12-19 TEST-DELETE 与历史数字见 git。
-- 当前 `check_units.py --strict`：ready=18 / dev-only=7；`make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 82 passed（task-32 P0 后；`gates.log`）。P0 只改 5 个 P 的 expected 与 Python 测试/loader，未改 C++/阈值/registry。
+- **当前计数（T31 快照，2026-12-23，T21/T23 后）**：C++ 8 套件 **352 cases / 16,443 assertions**（common 4/25、recognition 27/310、purify 46/983、skeleton 45/711、measure 97/12,121、assemble 65/1,127、writers 30/407、cli 38/759；串行全量运行时 measure 两个 gallery 重负载 case 曾因环境内存不足失败，单独复跑 97/12,121 通过；lead 最终 CP4 复跑为准）；pytest **104 passed**；health **7/7**；C4 registry **473 条**（T24 重建：calibrated=2、derived=92、legacy=379；thresholds 120/120 keys、measure 4/4 structures/136 keys；strict-evidence PASS，含 471 条缺 measured 分布/378 条 owner 未分配的基线 WARN）。2026-12-19 TEST-DELETE 与历史数字见 git。
+- T31 运行 `make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当前 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
 ## 3. 评分流程
@@ -164,6 +164,38 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 1. 跑目标层 `--dump` 导出；2. 人工看 `dump/` 确认无回归；3. `python tools/assessment/make_expected.py --freeze-measure [--unit <id>]` 写 `expected/measure.json` 并更新 `expected/manifest.json` sha256（skeleton 不自动改写，人工更新后可 `--check` 对账）；4. `expected_version` +1 并写变更理由；5. 未经人工确认不得自动覆盖 expected。
 
+### 3.5.1 签名子项与 per-track/staff expected（T03/T30，2026-12-23）
+
+- **T03 签名子项**（`python/aiaomr_assess/core/report_c6.py` 的 `clef_ok/key_ok/time_ok` 及
+  `clef_changes/key_changes` 明细）：`clef_ok` 比较逐 staff/track 有效谱号 + 全部
+  `clef_changes`；`key_ok` 比较逐 staff/track 写谱 key 的 `fifths` + 全部 `key_changes`
+  （`key unknown` 不视为 0，`major` 只冻结 truth 不参与准确率）；`time_ok` 比较 shared
+  的全量 `time_signatures`；`clef_changes`/`key_changes` 明细为 record-only（不一致时
+  对应 `clef_ok`/`key_ok` fail）。旧 `clef_key_time_ok` 仍为 P 硬门、V 只记录；旧全局
+  `meta.clef/key/clef_changes/key_changes` 仅 legacy fallback。
+- **T30 expected/truth 迁移**：16 个单元的 `expected/skeleton.json` 从旧全局 meta 迁为
+  per-track/staff `meta.tracks=[{track,staves:[{staff,clef,key,clef_changes,
+  key_changes}]}]`（shared `time_signatures` 留顶层）；旧全局字段删除，manifest sha256
+  刷新（`expected_version` 仍 1）。`key_changes` 清理为纯 change（m1 初始声明不算）；
+  `go_go_maniac` 9→8，其余 11 个仅 m1 的单元 1→0。`validate_expected` 调
+  `signature_meta.validate_expected_signature_meta` 全量核 key（初值/变化多重集/顺序/重复/
+  冗余/unknown/major）与 shared time；clef_changes 做结构/语义校验（truth 当前无逐小节
+  clef changes，缺口显式）；多 track scope 但 truth 仅 track 0 时显式报错（`truth.py`
+  增 `track_count/track_names` 只读元信息，不扩 truth 数据）。
+- 判定边界：`night_dancer` 的 m73/m76 与 `tenshi` 的 m34/38/... 额外 `key_changes` 为
+  检测端多报（truth 全曲同调），由 T21 修检测；expected/truth 不据此改脏。当前 truth 5/5
+  仍以 bass 目标链为准；多轨真实 truth 未就绪（缺口显式）。
+- T21 最终：night_dancer/tenshi `key_changes=[]` 已与 truth 一致；go_go_maniac 的“首音
+  临时号不进调号”守门实测使初始调号从 -4 变 +2、key_changes 27→18 且破坏合成测试，已回退；
+  当前 go_go 初始 -4、残留 **27 条** `key_changes`（含 -5/-3/+3 假读与显示格索引偏移；
+  truth 8 条真实换调），作为已知 gap 保留；无调号印刷保持 unknown 不推断 C/Am；p12
+  system4 4♭读数可能只到 -1（非 truth 硬门）。T23 生效 meta (`meta.tracks`) 与 T30
+  expected 对齐口径（`meta.tracks` 初始=首个已知值；canonical `Staff` 初始=首物理小节
+  生效值，leading unknown 时故意不同，T03 对账 skeleton dump）。
+- 验证（T30）：pytest 104 passed；`make_expected.py --check` skeleton=16/measure=16/failed=0；
+  expected 迁移单测 `test_expected_tracks.py` 6 例。详见
+  `docs/reports/20261223_t30_expected_truth.md`。
+
 ## 4. 人工审核
 
 - 计划见 [manual_review.md](../archive/architecture/manual_review.md)，颜色/线型见 [manual_review_spec.md](../spec/manual_review_spec.md)。
@@ -231,6 +263,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 - 基线结论：旧 B0（`build/tmp/bass_import/eval_report.md`）11 个新 ready 全 FAIL；P0 新 expected 后 **1 pass（moujiki_natsu）/10 fail**；旧 P 5 truth 仍 pass；`slur_tie_slide_stress` 仍既有一项 purify fail；dev-only 3/3 pass。旧报告：`eval_report.md`、`eval/final_table.md`、`eval/diag.json`；P0 新复评：`build/tmp/rest_truth_fix/comparison.md`。
 - 失败主因（诊断，不改门/truth 迁就）：slide 召回/方向最大单门（10/11）；skeleton cell/bar 对齐与 multi-rest/印号/尾页截断（black_shout、aitsura、yuushinron、plan_b、go_go、doukoukai、tenkyuu）；whole-rest 漏检和 rest_tab_clear；dead note(X)/grace 漏检；合成渲染仅作 baseline。black_shout 的 PDF 未编号 pickup 与 GP 空 anacrusis 的收录策略未定；plan_b 仍 whole 0/62、cell166/167 一格对齐；seiza cell21 raw ticks/duration 不一致（truth 采集侧另核）。
 - 限制：新 P 无 `staff_truth`/writers 回写评分；`expected/skeleton.json` 新单元 `layout_pending=true`（布局未冻结）；`expected/measure.json` 的 `frozen_at` 沿用构建固定值；tenkyuu/seiza 的 mid-piece 拍号/tempo 只在 truth/structure 记录，不硬门。证据/生成脚本未入库（`build/tmp/bass_import/`；`eval_report.md`、`staged/gp_truth_report.md`）。
+- **plan_b / target=bass 已知缺口（T31/CP3）**：`plan_b` 是 ready P 中唯一的 guitar 目标谱（treble 谱号 staff + TAB；T30 expected `track="guitar"`）；T15 目标规则锁定 **bass 目标**（无 TAB 时唯一 bass / 有 TAB 时上方最近 kept staff 须 bass 或省略），故当前产品链对 plan_b 报 `target_unknown`（非 bass 目标 `target_not_bass`），不能作为 CP3 target-bass 通过样本。expected/truth 保持不变、不隐藏；若需支持 guitar 目标，需另行评审“显式 `*` 非 bass 目标 / legacy guitar target”规则，不在本轮暗中放宽。
 - P0 修复后剩余：aitsura cell120 nominal 8th×2 vs actual 16th×2（既有对齐/识别）、doukoukai cell120 1 格对齐、plan_b whole 0/62、seiza tab_slide_notes/rest_tab_clear、black_shout pickup；均非 B1 检测器问题。
 
 ## 8. 相关文档

@@ -7,13 +7,15 @@
 #include "aiaomr/recognition/api.hpp"
 #include "../test_helpers.hpp"
 
+namespace common = aiaomr::common;
+
 namespace {
 
-using aiaomr::common::DumpOptions;
 using aiaomr::recognition::ImageProfile;
 using aiaomr::recognition::InputClass;
 using aiaomr::recognition::Instrument;
 using aiaomr::recognition::RowKind;
+using common::DumpOptions;
 
 ImageProfile make_profile(InputClass cls = InputClass::kP, double confidence = 1.0) {
     ImageProfile profile;
@@ -21,15 +23,16 @@ ImageProfile make_profile(InputClass cls = InputClass::kP, double confidence = 1
     profile.instrument = Instrument::kBass;
     profile.string_count = 4;
     profile.rows = {RowKind::kStaff, RowKind::kTab};
+    profile.row_plan = common::row_plan_from_kinds(profile.rows);
     profile.confidence = confidence;
     profile.provider = "stub";
     profile.model = "stub";
-    profile.prompt_version = "recognition-classify-1";
-    profile.schema_version = "2";
+    profile.prompt_version = "recognition-classify-3";
+    profile.schema_version = "3";
     return profile;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("dump writes profile json only", "[recognition][dump]") {
     const auto dir = aiaomr::test::temp_dir("dump_profile_only");
@@ -50,8 +53,12 @@ TEST_CASE("dump writes profile json only", "[recognition][dump]") {
     REQUIRE(json["rows"].size() == 2);
     REQUIRE(json["rows"][0] == "staff");
     REQUIRE(json["rows"][1] == "tab");
+    REQUIRE(json["row_plan"]["patterns"].size() == 1);
+    REQUIRE(json["row_plan"]["patterns"][0]["rows"].size() == 2);
+    REQUIRE(json["row_plan"]["patterns"][0]["rows"][0]["kind"] == "staff");
+    REQUIRE(json["row_plan"]["patterns"][0]["rows"][0]["disposition"] == "keep");
     REQUIRE(json["confidence"] == Catch::Approx(1.0));
     REQUIRE(json["provider"] == "stub");
-    REQUIRE(json["prompt_version"] == "recognition-classify-1");
-    REQUIRE(json["schema_version"] == "2");
+    REQUIRE(json["prompt_version"] == "recognition-classify-3");
+    REQUIRE(json["schema_version"] == "3");
 }

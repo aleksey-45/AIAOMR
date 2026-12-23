@@ -41,8 +41,16 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                           const StaffSymbolOptions& options, const StaffInk& ink,
                           StaffSymbols& result);
 
-// 多行系统（如 staff+staff）：逐 staff 行读符号，再把框换算回裁片坐标合并。
-common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureInput& crop,
-                                              const StaffSymbolOptions& options);
+// 单行读取核心（T16）：crop 是单行裁片（legacy 整格单 staff 或 make_row_subcrop 的行子裁片）；
+// 不读 crop.rows、不合并。staff 符号在 staff_input(crop) 帧（legacy=目标 staff 子图；行子裁片=
+// 行图 row-local 帧）。
+common::Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& crop,
+                                                       const StaffSymbolOptions& options);
+
+// 逐行读取一个 kept staff 行（T16）：row 必须来自 crop.rows 且 is_symbol_staff_row；返回符号
+// 在该行 row-local 帧；不合并、不改其它行。失败原样返回 Error（阶段编排负责隔离非目标行）。
+common::Result<StaffSymbols> read_staff_symbol_row(const skeleton::MeasureInput& crop,
+                                                   const skeleton::MeasureRow& row,
+                                                   const StaffSymbolOptions& options);
 
 } // namespace aiaomr::measure::detail::staff

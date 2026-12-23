@@ -72,11 +72,6 @@
     "navigations": null
   },
   "meta": {
-    "clef": "treble",
-    "key": {
-      "fifths": 0,
-      "major": true
-    },
     "time_signatures": [
       {
         "measure": 1,
@@ -89,12 +84,21 @@
         "beat_type": 4
       }
     ],
-    "clef_changes": [],
-    "key_changes": [
+    "tracks": [
       {
-        "measure": 1,
-        "fifths": 0,
-        "major": true
+        "track": "guitar",
+        "staves": [
+          {
+            "staff": 0,
+            "clef": "treble",
+            "key": {
+              "fifths": 0,
+              "major": true
+            },
+            "clef_changes": [],
+            "key_changes": []
+          }
+        ]
       }
     ],
     "string_count": 6

@@ -31,36 +31,136 @@ std::vector<SystemBand> bands_from_centers(const GrayImage& gray, const std::vec
     const BandMargins margins = proportional_margins(gray.height, params, spacing);
     const double max_band_gap = params.max_band_line_spacings * spacing;
     std::vector<SystemBand> bands;
-    for (std::size_t index = 0; index < blocks.size();) {
-        const TypedBlock& block = blocks[index];
-        if (block.kind == BlockKind::kStaff) {
-            // 一个 staff 型块 + 紧随其后的 tab 型块 = 一条系统；下一块若是 staff 型则另起系统。
+    const auto usable_staff = [&params](const TypedBlock& block) {
+        return block.kind == BlockKind::kStaff && block.lines() >= params.min_first_block_lines &&
+               block.lines() <= kMaxSingleStaffBlockLines;
+    };
+    const auto oversized_staff = [](const TypedBlock& block) {
+        return block.kind == BlockKind::kStaff && block.lines() > kMaxSingleStaffBlockLines;
+    };
+    const auto within_band_gap = [max_band_gap](const TypedBlock& upper, const TypedBlock& lower) {
+        return static_cast<double>(lower.begin() - upper.end()) <= max_band_gap;
+    };
+    const auto close_band = [&](std::span<const TypedBlock*> staffs, const TypedBlock* tab) {
+        if (auto band = make_typed_band(gray, staffs, tab, margins, params, spacing)) {
+            bands.push_back(std::move(*band));
+        }
+    };
+    const bool page_has_tab =
+        std::any_of(blocks.begin(), blocks.end(),
+                    [](const TypedBlock& block) { return block.kind == BlockKind::kTab; });
+    if (page_has_tab) {
+        // 有 TAB 锚点：连续 staff 块 + 其后的 TAB = 一条系统（旧 1 staff + TAB 是一条的特例）。
+        for (std::size_t index = 0; index < blocks.size();) {
+            const TypedBlock& block = blocks[index];
+            if (block.kind == BlockKind::kTab) {
+                // 没有 staff 的 tab 块独立成带：TAB-only 页/残 tab 才能产出 rows=[kTab]。
+                if (block.lines() >= params.min_first_block_lines) {
+                    close_band(std::span<const TypedBlock*>{}, &block);
+                }
+                ++index;
+                continue;
+            }
+            if (block.kind != BlockKind::kStaff) {
+                ++index; // 判不出型的块（页边残线等）丢弃。
+                continue;
+            }
+            if (oversized_staff(block)) {
+                // 粘连块沿用旧两槽行为：只与紧随其后的 TAB 配对，不并入邻系统。
+                const TypedBlock* tab = nullptr;
+                std::size_t cursor = index + 1;
+                if (cursor < blocks.size() && blocks[cursor].kind == BlockKind::kTab &&
+                    within_band_gap(block, blocks[cursor])) {
+                    tab = &blocks[cursor];
+                    ++cursor;
+                }
+                const TypedBlock* only = &block;
+                close_band(std::span<const TypedBlock*>(&only, 1), tab);
+                index = cursor;
+                continue;
+            }
+            if (!usable_staff(block)) {
+                ++index; // 过短的 staff 残块不并入邻系统。
+                continue;
+            }
+            std::vector<const TypedBlock*> staffs{&block};
+            std::size_t cursor = index + 1;
+            while (cursor < blocks.size() && usable_staff(blocks[cursor]) &&
+                   within_band_gap(*staffs.back(), blocks[cursor])) {
+                staffs.push_back(&blocks[cursor]);
+                ++cursor;
+            }
             const TypedBlock* tab = nullptr;
-            const std::size_t next = index + 1;
-            if (next < blocks.size() && blocks[next].kind == BlockKind::kTab &&
-                static_cast<double>(blocks[next].begin() - block.end()) <= max_band_gap) {
-                tab = &blocks[next];
+            if (cursor < blocks.size() && blocks[cursor].kind == BlockKind::kTab &&
+                within_band_gap(*staffs.back(), blocks[cursor])) {
+                tab = &blocks[cursor];
+                ++cursor;
             }
-            if (block.lines() >= params.min_first_block_lines) {
-                if (auto band = make_typed_band(gray, &block, tab, margins, params, spacing)) {
-                    bands.push_back(std::move(*band));
-                }
-            }
-            index = tab != nullptr ? next + 1 : index + 1;
-            continue;
+            close_band(staffs, tab);
+            index = cursor;
         }
-        if (block.kind == BlockKind::kTab) {
-            // 没有 staff 的 tab 块独立成带：TAB-only 页要能产出 rows=[kTab]。
-            if (block.lines() >= params.min_first_block_lines) {
-                if (auto band = make_typed_band(gray, nullptr, &block, margins, params, spacing)) {
-                    bands.push_back(std::move(*band));
-                }
+    } else {
+        // 无 TAB 页没有锚点：纯 staff 声明能整除页内可用 staff 块数时每 K 块一条系统（例如
+        // 2×11）；不整除时不猜，退回间距分组，由 layout 的 undeclared/mismatch 与歧义 warning
+        // 暴露。粘连/残块按旧行为单独成带或丢弃，不参与 K 计数。
+        std::size_t usable_count = 0;
+        for (const TypedBlock& block : blocks) {
+            if (usable_staff(block)) {
+                ++usable_count;
             }
+        }
+        std::size_t per_system = 0;
+        if (params.declared_staff_rows > 0 &&
+            usable_count >= static_cast<std::size_t>(params.declared_staff_rows) &&
+            usable_count % static_cast<std::size_t>(params.declared_staff_rows) == 0) {
+            per_system = static_cast<std::size_t>(params.declared_staff_rows);
+        }
+        std::vector<const TypedBlock*> pending;
+        const auto flush = [&]() {
+            if (pending.empty()) {
+                return;
+            }
+            close_band(std::span<const TypedBlock*>(pending), nullptr);
+            pending.clear();
+        };
+        for (std::size_t index = 0; index < blocks.size();) {
+            const TypedBlock& block = blocks[index];
+            if (block.kind != BlockKind::kStaff) {
+                ++index;
+                continue;
+            }
+            if (oversized_staff(block)) {
+                flush();
+                const TypedBlock* only = &block;
+                close_band(std::span<const TypedBlock*>(&only, 1), nullptr);
+                ++index;
+                continue;
+            }
+            if (!usable_staff(block)) {
+                ++index;
+                continue;
+            }
+            pending.push_back(&block);
             ++index;
-            continue;
+            bool close_pending = false;
+            if (per_system > 0) {
+                close_pending = pending.size() == per_system;
+            } else {
+                const TypedBlock* next_staff = nullptr;
+                for (std::size_t peek = index; peek < blocks.size(); ++peek) {
+                    if (blocks[peek].kind == BlockKind::kStaff) {
+                        next_staff = &blocks[peek];
+                        break;
+                    }
+                }
+                close_pending = next_staff == nullptr || !usable_staff(*next_staff) ||
+                                !within_band_gap(*pending.back(), *next_staff);
+            }
+            if (close_pending) {
+                flush();
+            }
         }
-        // 判不出型的块（页边残线等）丢弃。
-        ++index;
+        flush();
     }
     drop_half_bands(bands, params);
     return bands;
@@ -129,6 +229,11 @@ void append_short_bottom_band(const GrayImage& gray, double dark_cut,
         }
         for (int& center : band.second_line_centers) {
             center += crop_top;
+        }
+        for (SystemBandBlock& block : band.blocks) {
+            for (int& center : block.centers) {
+                center += crop_top;
+            }
         }
         bands->push_back(std::move(band));
     }

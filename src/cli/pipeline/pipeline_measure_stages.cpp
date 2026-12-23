@@ -279,6 +279,20 @@ int run_measure_stage(PipelineContext& context) {
             }
         }
     }
+    if (run.until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget) {
+        // T19B：T17 逐 kept staff 行（含非目标轨；legacy rows 空→空）供 assemble 写多轨内容。
+        // 默认 target 不写非目标轨：不读（保持默认路径开销/文档与旧行为一致）；all/ids 才读。
+        // 非目标行读取失败只进 failures（T17 隔离）；写轨是否可承载由 assemble/writer 判。
+        const std::vector<measure::MeasureCellInput> cell_inputs = measure_cell_inputs(skeleton);
+        auto rows_stage = measure::read_measure_rows(skeleton, cell_inputs,
+                                                     measure::StaffSymbolOptions{}, rest_options);
+        if (!rows_stage) {
+            return fail(rows_stage.error(), run.json);
+        }
+        measure::StaffRowsReadResult rows = rows_stage.take();
+        report_cell_failures(rows.failures);
+        context.staff_rows = std::move(rows.rows);
+    }
     const bool audit_skipped = !(run.dump || run.review);
     Json summary = measure_summary(counts, audit_skipped);
     // A2：整格/子步骤失败项进入事件汇总（仅非空时出现，旧事件字段集保持兼容）。
@@ -324,8 +338,8 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     emit_event(run.json, "write.started",
                Json{{"out", output_path.string()}, {"strict", run.strict}});
 
-    auto staged =
-        write_score(skeleton, measures, metadata, output_path, run.strict, context.staff_symbols);
+    auto staged = write_score(skeleton, measures, metadata, output_path, run.strict,
+                              context.staff_symbols, context.staff_rows, run.write_tracks);
     if (!staged) {
         return fail(staged.error(), run.json);
     }

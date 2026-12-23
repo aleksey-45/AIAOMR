@@ -1,6 +1,6 @@
 #pragma once
 
-// VLM 响应解析：严格 nlohmann::json::parse，只接受 class/instrument/rows。
+// VLM 响应解析：严格 nlohmann::json::parse，只接受 class/instrument/rows/systems。
 // 规范见 docs/spec/recognition_spec.md §6 与 docs/spec/prompt_spec.md §5。
 
 #include <optional>
@@ -15,7 +15,8 @@ namespace aiaomr::recognition::internal {
 struct ParsedResponse {
     InputClass cls{InputClass::kUnknown};
     Instrument instrument{Instrument::kUnknown};
-    std::vector<RowKind> rows;
+    std::vector<RowKind> rows;                 // 旧 flat rows（≤8）
+    std::vector<std::vector<RowKind>> systems; // per-system rows（每 system ≤16）
     std::vector<std::string> warnings;
 };
 
@@ -27,4 +28,4 @@ std::optional<InputClass> parse_input_class(std::string_view name);
 std::optional<Instrument> parse_instrument(std::string_view name);
 std::optional<RowKind> parse_row_kind(std::string_view name);
 
-}  // namespace aiaomr::recognition::internal
+} // namespace aiaomr::recognition::internal

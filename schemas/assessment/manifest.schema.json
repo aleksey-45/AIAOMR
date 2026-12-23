@@ -48,10 +48,10 @@
       "maximum": 12
     },
     "rows": {
-      "description": "单个小节的垂直结构；assessment 跑 CLI 时原样传 --rows（dev-only 单元用）",
+      "description": "旧 flat 行列表；assessment 跑 CLI 时按逗号拼成 --rows（legacy grammar，等价于一个未绑定 pattern，单 pattern 最多 16 行）",
       "type": "array",
       "minItems": 1,
-      "maxItems": 8,
+      "maxItems": 16,
       "items": {
         "enum": [
           "staff",
@@ -59,6 +59,11 @@
           "number"
         ]
       }
+    },
+    "write_tracks": {
+      "description": "写轨选择：target|all|<TrackId,...>（与 CLI --write-tracks 同值；缺省=target，仅写目标轨）",
+      "type": "string",
+      "minLength": 1
     },
     "staff_truth": {
       "description": "staff 子阶段 truth 门：带该键的单元在 --until measure 下走 staff 模式",

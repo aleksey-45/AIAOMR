@@ -20,6 +20,8 @@ std::string clef_label(skeleton::Clef clef) {
     switch (clef) {
     case skeleton::Clef::kBass:
         return "B";
+    case skeleton::Clef::kTreble:
+        return "T";
     case skeleton::Clef::kUnknown:
         return "?";
     }

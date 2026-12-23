@@ -243,7 +243,7 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
   lossy（排在 `validate_score` 检出项之前；`write_score` 再把装配 lossy 放最前，对外 code/warning
   顺序与改前一致）。strict 下该 lossy 由 `write_gp5` 按“文件有损”拒绝（`E_WRITE`、不落盘）；
   GP5 字节不变。
-- `assemble::validate_score`（`src/assemble/layout/validate.cpp`，`write_gp5` 写出前调用）**只做
+- `assemble::validate_score`（`src/assemble/layout/tracks/validate.cpp`，`write_gp5` 写出前调用）**只做
   模型不变量/合法性**（measures 空/超过 10000、measure.index 连续、`source_index` 单调、
   `time_beats`/`time_beat_type`、`key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、
   `slide_pending`、slur span 范围等）。其“可写出但不完整”经 `write_gp5` 统一进
@@ -294,3 +294,70 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
 - 文本不静默截断：title/artist/tabber/beat text 超 255 字节在编码前 `E_WRITE`；
   `ByteWriter` 的 byte-size/int-byte-size helper 遇到超长只置 overflow 标记，
   `encode_gp5` 末尾统一返回 `E_WRITE`，不写“长度字段说谎”的坏文件。
+
+## 12. 多轨与其它轨写出（T19D/T19B，2026-12-23）
+
+实现与验证详见 [`20261223_t19d_gp5_multitrack.md`](../reports/20261223_t19d_gp5_multitrack.md)、
+`20261223_cp2_checkpoint.md` 与 T19B 验证记录；本节为格式/接线契约摘要。
+
+### 12.1 多轨容器与投影（T19D）
+
+- `write_gp5(document, path, options)` 的 `options.tracks`：空=默认 target-only
+  （`document.tracks` 为空走旧 legacy 单轨路径；非空仅写 `document.target` 轨，行为/字节
+  与旧单轨 golden 相同）；非空=按给定 TrackId 顺序写一份多轨 GP5（去重保序；允许任意
+  子集/不含 target，不自动补 target；未知 id → `E_WRITE`）。模型校验：空选择走
+  `validate_score(document)`（保留旧目标单轨 warning/lossy 文案）；显式选择走
+  `validate_score(document, selection)`（errors 全轨；warnings/lossy 汇总所选轨）。
+- 写出布局：全曲一份共享 `MeasureHeader`（实调 key/time/barline/repeat）；轨道区首轨前
+  1 字节占位，N 个 track block（`flags1=0x08`、name cp936 ≤40B、string_count/tuning、
+  port=1/channel/effect、fret_count、`flags2` TAB `0x43` / staff-only `0x02`、
+  clefTranspose/Secondary 等）；全部轨后 1 字节；measure bodies 时间优先
+  `m1t1..m1tN, m2t1..m2tN, ...`，每轨每小节必有 body（缺席见 §12.3）。
+- 通道对（首 16 通道相邻成对并避开打击乐通道 9）：`(0,1)(2,3)(4,5)(6,7)(10,11)(12,13)
+  (14,15)` → 最多 **7 轨**，>7 → `E_WRITE`。MIDI 通道表 64 项按所选轨 program 写；
+  `TrackHeader.program` 显式优先（0..127），缺省按乐器表（bass 33、guitar 25、vocal 53、
+  keys 4、piano 0、trombone 57、trumpet 56、sax 65 等；unknown/drums 由 assemble
+  validate 拒绝）。
+- **非吉他 staff-only 轨**（`string_count==0`）：`flags2=0x02` notation-only，不写
+  TAB/和弦图；虚拟 7 弦网格高→低 `[108,90,72,54,36,18,0]`、fret 0..36；写谱音高
+  `sounding = written_pitch.midi + transpose_semitones` 单音取高→低第一条满足
+  `0<=sounding-tuning<=36` 的弦；和弦按音高升序贪心占未用弦，无解 → `E_WRITE`；
+  tie 沿用前拍弦位；staff-only 滑音在虚拟网格无确定弦位 → `E_WRITE`。
+- **实音/实调投影**：每物理小节对所选轨 present 的 `StaffMeasure.key` 按
+  `transpose_key_fifths_shift(transpose_semitones)` 换算实调；所选轨实调 key 必须一致
+  （fifths+major），冲突/越界 `E_WRITE`；写谱 key 缺失（nullopt）不算冲突，记
+  `key_unknown` lossy + warning，实调取其它已知轨或前一小节/C 大调占位，strict 拒绝。
+  GP5 无乐器半音移调字段 → 非目标轨写谱面为**实音**（非原印刷移调谱；MusicXML 后置
+  再保留写谱）；`song.key` 恒写 C 与旧 golden 一致；clefTranspose 取
+  `TrackHeader.clef_transpose`（T18B 非目标 0），canonical `kBass/kTreble` 不单独投影
+  （T05 未验证 per-track 谱号显示）。
+
+### 12.2 CLI 写轨接线（T19B）
+
+- `aiaomr run --write-tracks target|all|<TrackId,...>`（默认 `target`）：CLI 解析为
+  `RunOptions.write_tracks`，写阶段映射到 `writers::WriteOptions.tracks`：
+  - `target`（`WriteTrackSelection::kTarget`）→ `options.tracks` 空，走旧默认目标单轨
+    路径；默认字节与 `--write-tracks target` 相同（Hello/p12 实测 target 字节一致）。
+  - `all` → 展开为装配后 `document.tracks` 的 TrackId 列表（文档顺序），写一份多轨 GP5；
+    无轨文档报 `E_WRITE`。
+  - 显式 ids → 按给出顺序（重复在解析期报错，空/保留字 `target/all` 解析期报错）；
+    未知 id 在装配后校验并报 `E_WRITE`（message `write_tracks: unknown track id 'x'
+    (available: ...)`），不落盘；不自动补 target。
+- 写阶段对非 `target` 选择调用 `measure::read_measure_rows`（T17）读取全部 kept staff
+  行，经 `PipelineContext.staff_rows` 传给 `cli::write_score` → `writers::write_score`
+  → `assemble_layout(..., staff_rows)`；`--until write` 默认 target 不读 T17 行（保持
+  默认路径开销/文档/字节）。T17 行失败仅 stderr 报告（不阻断目标）；选中轨无可读内容
+  时由 writer `empty_measure` lossy / strict `E_WRITE` 显式暴露，不静默漏轨。
+- 证据：Hello page-01 `--write-tracks "bass,trombone,keys"` → 3-track GP5 2129B、8 小节，
+  PyGuitarPro 读回 Bass/33、trombone/57、keys/4；未知 id `E_WRITE` 退出码 2；CLI 38/759
+  通过。
+
+### 12.3 限制 / 未验证
+
+- 多谱表轨（一轨 >1 staff）未验证：T19D 对多 staff track 显式 `E_WRITE`，未承诺双谱表
+  写 GP5（T05 结论）。
+- 钢琴双谱表跨 staff 归属、非吉他真实曲目的音高/节奏准确率未验（T17 只提供内容读取；
+  无其它轨 truth）；GP5 全局实调 key 要求所有所选轨兼容，不同写谱调经移调换算后冲突
+  会拒绝写出。
+- `--write-tracks all/ids` 对不存在的轨道/无内容轨依赖 writer `E_WRITE`/lossy；未对
+  跨端口 channel≥16、轨道数 >7、双谱表做支持承诺。

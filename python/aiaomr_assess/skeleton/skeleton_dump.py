@@ -86,6 +86,8 @@ def load_dump(dump_dir: Path) -> SkeletonDump | None:
             or bool(_as_list(meta.get("time_signatures")))
             or bool(_as_list(meta.get("clef_changes")))
             or bool(_as_list(meta.get("key_changes")))
+            or bool(_as_list(meta.get("tracks")))
+            or bool(_as_list(meta.get("staves")))
         ),
         "marks": any(bool(_as_list(meta.get(name))) for name in
                      ("barlines", "repeat_counts", "endings", "multi_rests", "navigations")),
@@ -101,7 +103,7 @@ def load_dump(dump_dir: Path) -> SkeletonDump | None:
     if not wired["clef_key_time"]:
         pending.append(
             "clef_key_time_ok: dump meta 为默认值（clef=unknown/key=null/time_signatures=[]），"
-            "C++ S4 未接线")
+            "C++ S4 未接线；tracks/staves 也为空")
     if not wired["marks"]:
         pending.append(
             "structure_f1: dump meta.barlines/repeat_counts/endings/multi_rests/navigations 全空，"

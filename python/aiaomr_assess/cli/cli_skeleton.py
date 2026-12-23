@@ -35,6 +35,8 @@ def _truth_info(expected: dict[str, Any], truth_source: truth_loader.TruthSource
         "gp5_measures": truth_source.gp5_measures,
         "tempo": truth_source.tempo,
         "string_count": truth_source.string_count,
+        "track_count": truth_source.track_count,
+        "track_names": truth_source.track_names,
         "empty_runs": truth_source.empty_runs,
         "scope_kind": scope.get("kind"),
         "scope_note": scope.get("note"),

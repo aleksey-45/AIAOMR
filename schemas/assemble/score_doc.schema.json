@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiaomr.local/schemas/assemble/score_doc.schema.json",
+  "title": "AIAOMR assemble score_doc.json (canonical track container)",
+  "description": "schema_version 2（T18A）：曲级共享结构 + Track/Staff/写谱 Pitch/可选 TAB 位置。tracks 为权威；旧 writer 兼容目标投影（header/measures clef/key/beats）不写进 v2，只由 from_json 在内存重建。from_json 另接受旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器；旧 v1 不再写出。缺席小节用 present=false + 空 staves 显式表示（不是休止/空拍，不重排全局小节号）。key=null 表示 unknown（≠ fifths 0）。clef 支持 bass/treble/unknown（treble 由 T20 增补）。T23：每 staff 的 clef/key 初始值与纯 changes（显示格 index）按 source_index 传播成每小节 StaffMeasure 生效值；key_changes 的 fifths 缺省/null = unknown 变化（≠ 0），fifths=0 是合法 C/Am 真实换调。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "layer", "header", "target", "measures", "tracks", "navigations"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "layer": {"const": "writers"},
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "artist", "tabber", "tempo"],
+      "properties": {
+        "title": {"type": "string"},
+        "artist": {"type": "string"},
+        "tabber": {"type": "string"},
+        "tempo": {"type": "integer"}
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track", "staff"],
+      "properties": {
+        "track": {"type": "string", "minLength": 1},
+        "staff": {"type": "integer", "minimum": 0}
+      }
+    },
+    "measures": {
+      "description": "共享物理小节序列（多小节休止已展开）；time/barline/repeat/ending 只在这里一份。",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "source_index", "time", "barline", "repeat_open", "repeat_close", "repeat_alternative"],
+        "properties": {
+          "index": {"type": "integer", "minimum": 1},
+          "source_index": {"type": "integer", "minimum": 0},
+          "time": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["beats", "beat_type"],
+            "properties": {
+              "beats": {"type": "integer", "minimum": 1, "maximum": 32},
+              "beat_type": {"enum": [1, 2, 4, 8, 16, 32, 64]}
+            }
+          },
+          "barline": {"enum": ["single", "double", "final"]},
+          "repeat_open": {"type": "boolean"},
+          "repeat_close": {"type": "integer"},
+          "repeat_alternative": {"type": "integer"}
+        }
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/track"}
+    },
+    "navigations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["measure", "kind"],
+        "properties": {
+          "measure": {"type": "integer"},
+          "kind": {"enum": ["segno", "coda", "fine", "dc", "ds", "to_coda"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "instrument": {
+      "enum": ["unknown", "bass", "guitar", "vocal", "keys", "piano", "trombone", "trumpet",
+               "soprano_sax", "alto_sax", "tenor_sax", "baritone_sax", "sax", "drums", "other"]
+    },
+    "clef": {"enum": ["bass", "treble", "unknown"]},
+    "key": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fifths", "major"],
+          "properties": {
+            "fifths": {"type": "integer", "minimum": -7, "maximum": 7},
+            "major": {"type": "boolean"}
+          }
+        }
+      ]
+    },
+    "pitch": {
+      "description": "写谱音高；midi = (octave+1)*12 + 自然音半音 + alter，且 0..127。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step", "alter", "octave", "midi"],
+      "properties": {
+        "step": {"enum": ["C", "D", "E", "F", "G", "A", "B"]},
+        "alter": {"type": "integer"},
+        "octave": {"type": "integer"},
+        "midi": {"type": "integer", "minimum": 0, "maximum": 127}
+      }
+    },
+    "tab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["string", "fret"],
+      "properties": {
+        "string": {"type": "integer", "minimum": 1},
+        "fret": {"type": "integer", "minimum": 0}
+      }
+    },
+    "slide": {
+      "enum": ["shiftSlideTo", "legatoSlideTo", "outDownwards", "outUpwards",
+               "intoFromBelow", "intoFromAbove"]
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staff", "pitch", "type", "ghost"],
+      "properties": {
+        "staff": {"type": "integer", "minimum": 0},
+        "pitch": {"$ref": "#/$defs/pitch"},
+        "tab": {"$ref": "#/$defs/tab"},
+        "type": {"enum": ["normal", "tie", "dead"]},
+        "ghost": {"type": "boolean"},
+        "slides": {"type": "array", "items": {"$ref": "#/$defs/slide"}}
+      }
+    },
+    "beat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration", "dotted", "kind", "notes"],
+      "properties": {
+        "duration": {"enum": ["whole", "half", "quarter", "eighth", "sixteenth",
+                              "thirty_second", "sixty_fourth"]},
+        "dotted": {"type": "boolean"},
+        "kind": {"enum": ["normal", "rest", "empty"]},
+        "text": {"type": "string"},
+        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+      }
+    },
+    "slur": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from_beat", "to_beat", "kind"],
+      "properties": {
+        "from_beat": {"type": "integer", "minimum": 0},
+        "to_beat": {"type": "integer", "minimum": 0},
+        "kind": {"enum": ["slur", "hammerOn", "pullOff"]}
+      }
+    },
+    "staff_measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clef", "key", "beats", "slurs"],
+      "properties": {
+        "clef": {"$ref": "#/$defs/clef"},
+        "key": {"$ref": "#/$defs/key"},
+        "beats": {"type": "array", "items": {"$ref": "#/$defs/beat"}},
+        "slurs": {"type": "array", "items": {"$ref": "#/$defs/slur"}}
+      }
+    },
+    "track_measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["measure_index", "present", "staves"],
+      "properties": {
+        "measure_index": {"type": "integer", "minimum": 1},
+        "present": {"type": "boolean"},
+        "staves": {
+          "description": "present=true 时长度 = track.staves；present=false 时必须为空（显式缺席，无 beats）",
+          "type": "array",
+          "items": {"$ref": "#/$defs/staff_measure"}
+        }
+      }
+    },
+    "staff": {
+      "description": "每 staff 的写谱谱号/调号初始值与变化（T23：逐轨/逐 staff 独立；初始=首小节生效值，change.measure 为显示格 index（1 起，与 skeleton meta.tracks/T03/T30 对齐）。key=null 为 unknown；known fifths=0 是合法 C/Am。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "clef", "key", "clef_changes", "key_changes"],
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "clef": {"$ref": "#/$defs/clef"},
+        "key": {"$ref": "#/$defs/key"},
+        "clef_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["measure", "clef"],
+            "properties": {
+              "measure": {"type": "integer", "minimum": 1},
+              "clef": {"$ref": "#/$defs/clef"}
+            }
+          }
+        },
+        "key_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["measure", "major"],
+            "properties": {
+              "measure": {"type": "integer", "minimum": 1},
+              "fifths": {
+                "description": "T23：真实换调 fifths；缺省/null = unknown（≠ 0）；0 = C/Am。",
+                "type": ["integer", "null"], "minimum": -7, "maximum": 7
+              },
+              "major": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "track_header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "instrument", "transpose_semitones", "string_count",
+                   "tuning", "fret_count", "clef_transpose"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "instrument": {"$ref": "#/$defs/instrument"},
+        "transpose_semitones": {
+          "description": "sounding_midi = written_midi + transpose_semitones；与 clef_transpose 分开",
+          "type": "integer"
+        },
+        "string_count": {"type": "integer", "minimum": 0},
+        "tuning": {"type": "array", "items": {"type": "integer"}},
+        "fret_count": {"type": "integer", "minimum": 0},
+        "clef_transpose": {"type": "integer"},
+        "program": {"type": "integer"}
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "instrument", "transpose_semitones", "string_count",
+                   "tuning", "fret_count", "clef_transpose", "staves", "measures"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "instrument": {"$ref": "#/$defs/instrument"},
+        "transpose_semitones": {"type": "integer"},
+        "string_count": {"type": "integer", "minimum": 0},
+        "tuning": {"type": "array", "items": {"type": "integer"}},
+        "fret_count": {"type": "integer", "minimum": 0},
+        "clef_transpose": {"type": "integer"},
+        "program": {"type": "integer"},
+        "staves": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/staff"}
+        },
+        "measures": {
+          "description": "dense，与顶层 measures 等长：measure_index = 位置+1；track 缺席的小节 present=false。",
+          "type": "array",
+          "items": {"$ref": "#/$defs/track_measure"}
+        }
+      }
+    }
+  }
+}

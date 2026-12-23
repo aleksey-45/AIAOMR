@@ -120,12 +120,26 @@ bool align_results_after_first_box_drop(std::size_t boxes_before_cut,
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                       SkeletonResult& result) {
+                       SkeletonResult& result, const SystemHeader& header) {
     if (plan.boxes_ready) {
         return;
     }
+    // T14 shared_barlines 在 header 区内可能是谱号/拍号竖笔（Hello 4/4 的竖线）：只保留
+    // x > 全系统 header 切线的内部小节线；legacy/空列表仍走旧竖线扫描。
+    std::vector<int> shared;
+    const std::vector<int>* shared_ptr = nullptr;
+    if (!plan.consumed.shared_barlines.empty()) {
+        const int header_right = header.max_header_right();
+        shared.reserve(plan.consumed.shared_barlines.size());
+        for (const int x : plan.consumed.shared_barlines) {
+            if (x > header_right) {
+                shared.push_back(x);
+            }
+        }
+        shared_ptr = &shared;
+    }
     plan.boxes = detail::find_measure_boxes(page.gray, plan.consumed.core, page.content, page.cut,
-                                            result.warnings, options.thresholds);
+                                            result.warnings, options.thresholds, shared_ptr);
     // UI 竖线被当小节线切出的窄伪格：并入相邻真小节。M6 起不再按 video_scale 分支：
     // purify 页 UI mask 可用时用 mask 覆盖率/重叠作证据，不可用时回退彩色几何判据；
     // 干净谱面（无 UI mask、无彩色暗像素）自然 no-op。
@@ -161,13 +175,16 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
     }
 }
 
-// 处理一个 system 行：layout/detection/cells/记号映射/header 回填。顺序与旧单页循环一致；
+// 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
-void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor_top,
-                         int neighbor_bottom, const SkeletonOptions& options,
-                         SkeletonResult& result, std::vector<detail::HeaderRef>& headers,
-                         std::vector<SignatureGlyph>& mid_measure_glyphs, int& system_index,
-                         int& measure_index, int& expected_printed) {
+// T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
+common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& page,
+                                         int neighbor_top, int neighbor_bottom,
+                                         const SkeletonOptions& options, SkeletonResult& result,
+                                         std::vector<detail::HeaderRef>& headers,
+                                         std::vector<SignatureGlyph>& mid_measure_glyphs,
+                                         TargetState& targets, int& system_index,
+                                         int& measure_index, int& expected_printed) {
     const int page_index = page.page_index;
     const detail::Gray& gray = page.gray;
     const SkeletonThresholds& thresholds = options.thresholds;
@@ -207,7 +224,10 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
                         std::to_string(result.meta.string_count),
                     layout.band);
     }
-    ensure_plan_boxes(plan, page, options, result);
+    // header 检测先于 boxes：shared_barlines 需按全系统 header 右缘过滤（见 ensure_plan_boxes）。
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, system, page.cut, thresholds);
+    ensure_plan_boxes(plan, page, options, result, header);
     if (plan.boxes.empty()) {
         if (system.staff_lines.empty()) {
             // TAB-only 系统不猜小节切分：显式报根因，整页 TAB-only 时由 build 的
@@ -219,11 +239,17 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
                             "system skipped",
                         layout.band);
         }
-        return;
+        return common::Result<void>{};
     }
-    // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
-    const detail::SystemHeader header =
-        detail::detect_system_header(gray, system, page.cut, thresholds);
+    // T15：目标选择 + 轨道/staff/transpose 解析（就地写入 core.rows；失败硬错误中止）。
+    if (auto assigned = detail::assign_system_tracks(plan.consumed.core, header, targets, result,
+                                                     system_index, page_index);
+        !assigned) {
+        return assigned.error();
+    }
+    // header 逐行证据回填 core.rows，并同步到已 push 的 SystemLayout（含 T15 元数据）。
+    detail::apply_row_headers(plan.consumed.core.rows, header);
+    result.meta.systems.back().rows = plan.consumed.core.rows;
     detail::StructureMarks marks =
         detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
     ensure_plan_printed(plan, page, options, result, &header);
@@ -259,7 +285,6 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
     const std::vector<std::vector<SignatureGlyph>> box_signatures =
         detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds);
-    detail::apply_row_headers(result.meta.systems.back(), header);
     const detail::CellContext cell{
         gray,
         page.page->image,
@@ -276,6 +301,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
         neighbor_bottom,
         options.keep_crop_sub_images,
         &box_signatures,
+        plan.consumed.row_crops.empty() ? nullptr : &plan.consumed.row_crops,
     };
     std::vector<int> box_global;
     box_global.reserve(plan.boxes.size());
@@ -318,6 +344,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
         }
     }
     headers.push_back(detail::HeaderRef{box_global.empty() ? 0 : box_global.front(), header});
+    return {};
 }
 
 } // namespace aiaomr::skeleton::detail

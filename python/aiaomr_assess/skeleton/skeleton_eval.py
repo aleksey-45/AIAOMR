@@ -15,13 +15,13 @@ from .skeleton_dump import (
 )
 from .skeleton_metrics import (
     _check_crops,
-    _clef_key_time_ok,
     _deterministic,
     _fatal_free,
     _multirest_counts,
     _multirest_metric,
     _printed_metric,
     _scope_measures,
+    _signature_metrics,
     _structure_f1,
 )
 
@@ -101,7 +101,7 @@ def evaluate_skeleton(expected: dict[str, Any], *,
                         f"({item['delta']:+d})" for item in mismatches[:8])))
 
     metrics["structure_f1"] = _structure_f1(dump, expected)
-    metrics["clef_key_time_ok"] = _clef_key_time_ok(dump, expected, gate=is_p_class)
+    metrics.update(_signature_metrics(dump, expected, gate=is_p_class))
     metrics["multirest_exact"] = _multirest_metric(dump, expected, scope_measures, truth_source)
     metrics["crop_ok"] = _check_crops(dump, pages)
     metrics["deterministic"] = _deterministic(dump, second_dump_dir, deterministic_enabled)

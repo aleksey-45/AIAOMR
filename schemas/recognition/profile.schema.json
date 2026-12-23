@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiaomr.local/schemas/recognition/profile.schema.json",
+  "title": "AIAOMR recognition ImageProfile (page_XXX.profile.json / cache entry)",
+  "description": "schema_version 3：row_plan 为有效行计划；rows 保留为旧 flat 兼容投影（= row_plan.patterns[0].rows[].kind，无 pattern 时为空）。校验器（validate_profile）另强制 rows 与 row_plan 投影一致。旧 schema_version 1/2 一律拒绝。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "class",
+    "instrument",
+    "string_count",
+    "rows",
+    "row_plan",
+    "confidence",
+    "provider",
+    "model",
+    "prompt_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "3"
+    },
+    "class": {
+      "enum": ["P", "V", "S", "Unknown"]
+    },
+    "instrument": {
+      "description": "页面级 instrument（AI 仍只回 bass/guitar/unknown；profile API 可携带 common::Instrument 其它值）",
+      "enum": [
+        "unknown",
+        "bass",
+        "guitar",
+        "vocal",
+        "keys",
+        "piano",
+        "trombone",
+        "trumpet",
+        "soprano_sax",
+        "alto_sax",
+        "tenor_sax",
+        "baritone_sax",
+        "sax",
+        "drums",
+        "other"
+      ]
+    },
+    "string_count": {
+      "description": "0=未知；4..12 显式弦数；来自 --strings，不由 AI 填",
+      "oneOf": [
+        {"const": 0},
+        {"type": "integer", "minimum": 4, "maximum": 12}
+      ]
+    },
+    "rows": {
+      "description": "旧 flat rows 兼容投影：row_plan.patterns[0].rows 的全部 kind（含 disposition=drop，供布局/切割前消费）；无 pattern 时为空数组",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "enum": ["staff", "tab", "number"]
+      }
+    },
+    "row_plan": {
+      "$ref": "#/$defs/row_plan"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "provider": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "prompt_version": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "row_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patterns"],
+      "properties": {
+        "patterns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pattern"
+          }
+        }
+      }
+    },
+    "pattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/row"
+          }
+        },
+        "binding": {
+          "description": "可选页/页内 system 绑定（1 起）；仅 CLI --rows 的 @p.s: 产生。未绑定的 pattern 按 band 行数 + kind 序列 + 块类型证据匹配",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["page", "system"],
+          "properties": {
+            "page": {"type": "integer", "minimum": 1},
+            "system": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "instrument", "disposition", "target"],
+      "properties": {
+        "kind": {
+          "enum": ["staff", "tab", "number"]
+        },
+        "instrument": {
+          "enum": [
+            "unknown",
+            "bass",
+            "guitar",
+            "vocal",
+            "keys",
+            "piano",
+            "trombone",
+            "trumpet",
+            "soprano_sax",
+            "alto_sax",
+            "tenor_sax",
+            "baritone_sax",
+            "sax",
+            "drums",
+            "other"
+          ]
+        },
+        "track": {
+          "description": "显式 TrackId（@track）；同乐器多声部/拆轨必须显式",
+          "type": "string",
+          "minLength": 1
+        },
+        "disposition": {
+          "description": "keep=保留；drop=~ 行（参与布局/匹配/归属/切割，切后丢弃，不进 measure/track/writers）",
+          "enum": ["keep", "drop"]
+        },
+        "target": {
+          "description": "仅显式 `*` 目标；每 pattern 最多一个且必须 kept staff",
+          "type": "boolean"
+        },
+        "transpose_semitones": {
+          "description": "显式移调覆盖（other/sax/未知变体必须给）；写谱→实音 = +transpose_semitones",
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

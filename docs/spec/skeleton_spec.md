@@ -34,15 +34,52 @@
 - `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）；
   `MeasureCrop.box` 是**裁片框**（= `crop.image` 左上角，已含横向裁剪/纵向外扩/左切），
   不是切分网格框。
-- **小节垂直结构**：`SkeletonOptions.layout_rows`（来自 recognition rows / `--rows`；仅用于与
-  purify `systems[].rows` 做 `layout_conflict` 检查，以 purify 为准）；
+- **小节垂直结构**：`SkeletonOptions.layout_rows` 仅保留 legacy 单 pattern 声明一致性提示
+  （与 purify `systems[].rows` 做 `layout_conflict` 检查，以 purify 为准；CLI 多 pattern
+  不传，避免伪冲突）；行结构真源是 purify 消费有效 `RowPlan` 后的 `systems[].rows`
+  （T13；见 `row_plan_spec.md` / `purify_system_contract_spec.md` §11）。
   `SystemLayout.rows` 与 `MeasureCrop.rows` 按自上而下记录每一行：
   - `RowKind = kStaff | kTab | kNumber`；TAB 的弦数是 tab 行内部属性，不是行类型。
   - `SystemRow.lines` 是页面坐标；`MeasureRow.box/image/lines` 是行裁片，`lines` 相对行裁片左上角。
-  - staff 可以多行（如钢琴双谱表）；tab 行内部由 M3 按 `tab_lines` 弦距读数字。
+  - staff 可以多行（多轨/钢琴等）；tab 行内部由 M3 按 `tab_lines` 弦距读数字。
+- **逐行轨/目标元数据（T15）**：`SystemRow` 与 `MeasureRow` 都带 `track`（有效
+  TrackId）、`staff`（轨内 staff 下标，0 起；TAB 行复用目标 staff）、`instrument`
+  （有效 instrument）、`transpose_semitones`（有效写谱→实音移调；目标 bass=-12）、
+  `target`（本系统目标行；每系统恰一个 kept staff；TAB/kNumber=false）。
+  `MeasureRow` 另带 `row_index`（SystemLayout.rows 下标）、`clef/clef_explicit/
+  key_fifths/key_explicit`。**T23 起这四项是生效写谱值**（不再只是 header 证据）：
+  `MeasureRow`=本显示格生效值；`SystemRow`=该行本系统首显示格生效值；`clef_explicit`/
+  `key_explicit` 表示**已知**（bass/treble 或有效 fifths，含继承/首值；`fifths=0` 是
+  合法 C/Am；`false`=unknown≠0）；原始 header 证据只留在 skeleton 内部 `RowHeader`/
+  `HeaderRef`（T15 目标选择在传播前用它）。下游按行读 `MeasureRow` 值，不得用全局
+  `meta.clef/key` 覆盖。`ScoreMeta.target_track/target_staff` 记录全曲目标轨与目标
+  staff 下标。
+- **目标选择（T15**，`src/skeleton/api/targets.cpp`）：TAB 存在时目标=TAB 上方最近 kept
+  staff，必须 instrument bass 或省略（省略→bass）且 clef kBass；显式 `*` 必须就是该行；
+  无 TAB 时 bass 候选=kept staff（instrument bass/省略且 clef kBass），恰一即目标，
+  多个须显式 `*`，零个报错；旧兼容：系统恰 1 个 kept staff 且 clef unknown 时选它并记
+  `target_clef_unknown_legacy`。硬错误 `E_SKELETON_FAILED`，message 以稳定 code 开头：
+  `target_unknown`、`target_ambiguous`、`target_not_bass`、`target_not_nearest`、
+  `target_track_conflict`、`multiple_tab_rows`、`track_layout_invalid`（默认分组失败：
+  非目标 unknown/sax 无显式移调/隐式重复/显式冲突）、`track_staff_layout_mismatch`
+  （同 TrackId 的 kept-staff 形状跨系统不一致）。轨道默认分组用
+  `common::resolve_track_layout`（keys/piano 相邻同乐器行同 track、staff 0/1；显式
+  `@track` 分轨；transform/transpose 用表/显式）；整轨跨系统缺席允许，再出现时形状须
+  一致；目标 track/staff 跨系统必须一致。kNumber 无 track/staff=0/instrument unknown/
+  transpose 空/target=false。
 - `MeasureCrop.staff_lines/tab_lines`、`deg` 相对**裁片左上角**；M3 不回查 meta。
-  兼容字段只放**首个** staff 行 / 首个 tab 行；多 staff 行由 measure/staff 逐 `rows` 行读；
-  `MeasureRow.local_box` 是行框相对 `measure.image` 的位置（measure 多行合并只读它，不读 `crop.box`）。
+  兼容字段 `staff_*` **始终指向目标 staff 行**，`tab_*` 指向目标轨 TAB 行（T15/T16）；
+  多 staff 行由 measure 逐 `rows` 行读。**T14 multi-staff crop**：`fill_multi_row_crops`
+  对多 staff（非 legacy pair）使用 `ConsumedSystem.row_crops`：有 crop 的 staff/TAB
+  行以 `crop.box.y..y1` 为权威行界（不做空白行切分；kNumber 等无几何行排除在
+  all_cropped/切分之外，仅保留零高占位 MeasureRow）；行页框 x 先按逐行 header/
+  signature/TAB 谱号切线裁，再与 measure 列相交，从 `crop.image` 切出 `MeasureRow.image`
+  （即使 `keep_crop_sub_images=false` 也填，保证 measure 读去外来墨迹的行）；`row.lines`
+  相对行图；`row.local_box` 相对 `measure.image`。legacy 1 staff+TAB 路径保持不变
+  （`MeasureCrop.rows` 为空、用页图裁 `staff_image/tab_image`）。
+- `staff_frame_offset` 恒返回 `staff_local_box` 左上角（T15 起多 staff 也用目标 staff 行
+  子图/裁片帧，不再对多行返回 `{0,0}`）；`staff_page_x`/`tab_*` 同源。`MeasureRow.local_box`
+  是行框相对 `measure.image` 的位置。
 - **A4 坐标/投影**：`skeleton::measure_crop_input(crop)` 显式投影（`MeasureInput`）只含 measure
   契约字段（`box/image/.../rows/glyph_exclusions/time_*/multi_rest_count`，不含页面视图）；
   `measure_neighbor(left, right)` 给相邻对几何（同 page/system、gap、纵向重叠、较小高度），
@@ -53,7 +90,8 @@
   `row.image` 为空、仅 `local_box`，仍按多行）。
 - `MeasureCrop.glyph_exclusions`：系统内已识别、但没有从裁片里切掉的字形 bbox（如行末 courtesy 拍号），
   相对 `measure.image`；measure 层检测（休止/符头/符干/横梁）跳过这些像素。系统内换调/换谱号/换拍号
-  已在骨架层从小节左缘切掉（见 §3.2），不再进 `glyph_exclusions`。
+  已在骨架层从小节左缘切掉（见 §3.2），不再进 `glyph_exclusions`。多行 T16 行读取时
+  glyph_exclusions 由调用方按 `row.local_box` 平移到行帧。
 - 裁片：切分框先**横向裁掉左右边界装饰**（小节线；反复记号按 `marks` 边界类型补足圆点宽度），
   再**纵向**外扩 `crop_margin_deg=0.5`、横向不外扩；系统首格 x0 提到 header 右缘
   （`header_clipped=true`）；裁片超 `max_crop_px` 只 warning（M2 不缩放）。
@@ -173,9 +211,44 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
 - 检测结果写 `meta.signature_glyphs[] = {measure, page, system, row_index, kind, box,
 clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显式读到的换调/换谱号
 会补进 `meta.clef_changes/key_changes`（与 header 变更按 measure 合并、去重连续同值）。
-谱号枚举只保留 `kBass`/`kUnknown`（无 Treble 生产者，`kTreble` 已删除）；调号只能给出
-`fifths`，`key_major` 默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待有可靠
-调式/音符证据再修）；V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
+谱号枚举 T20 起为 `kBass`/`kTreble`/`kUnknown`：高谱号（G 谱号）在独立“高谱号带”
+（半高 `clef_max_height_deg/2 + band_pad_deg`）用 T02 soft NCC 原型（2 treble + 2 bass，
+观测墨浓度 `1-gray/255`，谱线 mask 排除线行）分类；仅 top=treble 且
+score ≥ `clef_match_accept`(0.65)、margin ≥ `clef_match_min_margin`(0.45) 才写
+`kTreble` + `clef_explicit=true`，否则保留原 warning 与 `kUnknown`（模糊不猜）。多 staff
+系统逐行用自身线距中位数（首行沿用 purify `system.deg`）；F 圆点对/谱号几何仍为 bass
+主路径，treble 候选返回未确认时保留原 `clef_not_found`/`clef_dots_missing`。T20 坐标/
+阈值/证据见 `docs/reports/20261223_t20_treble.md`。调号只能给出 `fifths`，`key_major`
+默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待可靠调式/音符证据再修）；
+V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
+
+**调号/换调（T21，2026-12-23）**：header 与系统内 mid-measure 调号段共用
+`classify_key_glyph` + `resolve_key_sequence`（`src/skeleton/meta/key_match.cpp`）：
+- 候选列 run 紧框二值目标与 T01 `sharp/flat/natural` 原型做 **binary F1（1px 容差）**；
+  模板谱线行墨迹先清零；3 类全原型取 max 得 top/second/margin；过门
+  `key_match_accept=0.80`、`key_match_min_margin=0.03`、`key_match_min_width_deg=0.45`
+  （T01 合法最窄 ♮ 原型 0.668deg×0.70≈0.468；纯符干 0.21–0.35deg 被宽度门排除）。
+- 已确认的 ♯/♭ 计入 fifths 并入 `key_box`/`key_right`；确认后遇不过门的字形（符干/符梁
+  等正文）**立即断链**，不再扩 `key_box`/`header_right`；尚无确认调号且有笔画候选时仅保留
+  旧 header 切线兜底并记 `key_region_uncertain`（message 说明未匹配 sharp/flat/natural
+  原型），不猜 fifths。旧实现把首音符干（单竖笔）当第 3 枚 ♭，是 night_dancer m73/m76 与
+  tenshi 10 处额外 `key_changes` 的根因。
+- 序列语义：`♯` 已见 ♭ / `♭` 已见 ♯ / |fifths|>7 或混合 → unknown（`key_uncertain`）；
+  `♮` 抵消一个已有升降号，当前 0 时的 ♮ 视为取消旧调的开头（忽略），之后的新 ♯/♭ 计数；
+  仅 ♮ 或 ♮+新号且到 0 → **已知 `fifths=0`**（`key_explicit=true`，不是 unknown≠0）；
+  空序列 → unknown。`key_major` 仍恒 true（无调式证据，不猜关系大小调）。
+- mid-measure 同分类器，确认字形产出已知 `kKey` glyph `confidence=1.0`（含 `fifths=0`）；
+  宽簇/混合/超上限仅 `confidence=0.4`（unknown，仅裁切，不记 change）。T23 以
+  `confidence>=0.5` 为 known 门（1.0 已知 / 0.4 未知）；全局 `meta.key_changes` 为纯 change
+  （初始声明不算），T21 新增阈值 C4 登记见 `calibration_registry.md`（T24 重建）。
+- 验证结果（lead 2026-12-23 22:18 回填）：night_dancer/tenshi `key_changes` 已为 `[]`、
+  与 T30 truth 一致；`go_go_maniac` 的“首音临时号不进调号”守门实测反而使初始调号 -4→+2、
+  key_changes 27→18 并破坏 3 个合成测试，**已回退**；当前 go_go 初始 -4、仍残留 27 条
+  `key_changes`（含 -5/-3/+3 假读，且与 truth 8 条真实换调之间有显示格索引偏移），记为
+  已知 residual，不隐藏/不当作通过。`p12` system4（4♭深擦线 pad2）读数可能只到 -1，
+  非 truth 硬门（p12 e2e 正常）；无调号印刷保持 unknown、不推断 C/Am；仅取消部分旧号的
+  ♮ 记法会读成 0 而非保留调（限制见 `20261223_t21_key.md` §6）。最终 skeleton **45 cases /
+  711 assertions**、assemble **65 cases / 1127 assertions**、truth **5/5**。
 
 ### 3.3 消费 purify systems[]（唯一系统来源）
 
@@ -191,7 +264,20 @@ clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显�
 - `polish_system_lines=true`（默认）：在 band 内对每条行线做 ±2 px 墨迹行精修，只更新
   `rows[].lines`（并同步 `SystemCore.staff_lines/tab_lines`），不改 band/index/deg；
   找不到墨迹行时保留 purify 线位并记一次 `line_polish_failed`。
-- `layout_rows`（CLI `--rows`）与 `systems[].rows` 不一致时记 `layout_conflict`，以 purify 为准。
+- `layout_rows`（legacy 单 pattern/旧 flat rows 投影）与 `systems[].rows` 不一致时记
+  `layout_conflict`，以 purify 为准；多 pattern CLI 不再传 `layout_rows`（T15/T19B），由
+  T13 的 per-system pattern 绑定/匹配保证真源，不产生伪冲突。
+- **T14 `shared_barlines` 接入小节切分（T15）**：`ConsumedSystem.shared_barlines` 拷贝自
+  purify `ScoreSystem.shared_barlines`（内部共享小节线 x，升序；不含最左起始线/brace）。
+  `ensure_plan_boxes` 先检测系统 header，将 `shared_barlines` 中 `x <= header.max_header_right()`
+  的项丢弃（header 区内的拍号/谱号竖笔可能被 ownership 误判；Hello page-01 的 4/4 竖笔
+  513 在 header_right=541 内被丢弃），其余补入 `find_measure_boxes` 的整带竖线 run 集合
+  （已有 scan run 在 `bar_cluster_gap_deg*deg` 容差内覆盖的 x 不重复；无起始 run 时以 x0
+  补左界，header 切分再裁）。Hello page-01：起始 run 360..363 + 共享 730,1094,1498,1831,
+  2202,2544,2950,3317 → 9 个分界 → **8 个显示格**；legacy/空列表逐位保持旧扫描。
+  `detect_structure_marks` 的 barline/反复证据仍走自身五线带扫描，尚未消费 shared 列表。
+- **T14 RowCrop 消费**：见 §2（多行 `MeasureRow.image` 来自 per-row owned crop；`kNumber`
+  无 crop 仅零高占位）；legacy 1staff(+TAB) 不进入 ownership，行为不变。
 - V 行模式页的容错行兜底（`api/recover.cpp`）保留：只在已有 purify systems 的空档里用
   `detect_spurious_tolerant_row` 补回带跨帧合并证据的行，补回行 `from_purify=false` 并记
   `system_row_recovered`；页面 systems 为空时不跑兜底。
@@ -223,10 +309,11 @@ struct SkeletonOptions {
 
 - 配置面只保留 24 键：`[skeleton]` 的 `max_pages/max_measures`，以及
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
-- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 92 字段），
+- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 97 字段：
+  header 33（T20/T21 新增 treble/key 门）+ marks 33 + printed 17 + count 14），
   默认值在 `include/aiaomr/skeleton/api.hpp`，不再从 TOML 覆盖；在
   `tools/check_config_defaults_lib/exemptions.py` 显式豁免并校验结构/字段数（C4 registry 已登记
-  全部 114 字段），不是遗漏的配置项。
+  全部 120 阈值字段），不是遗漏的配置项。
 - 五线谱固定 5 条谱线（`kStaffLineCount`）；TAB 行数由输入决定，不在这里配置。
 - V 的差异只保留在 purify 的额外净化；skeleton 不再有 `video_scale` 分支。
 - `load_options`：`[skeleton.<module>]` 子段优先，旧扁平 `[skeleton]` 同名键 fallback；
@@ -311,14 +398,30 @@ struct SkeletonOptions {
 `dump(result, DumpOptions{dir, json, images})`：
 
 ```
-skeleton.json                 # schema_version=1；meta(systems/clef/key/time/time_sig_events/
-                              #  signature_glyphs/barlines/repeat_counts/endings/navigations/
-                              #  multi_rests) + measures(+time+glyph_exclusions) + warnings
+skeleton.json                 # schema_version=1；meta(string_count/clef/key/target_track/
+                              #  target_staff/time_signatures/time_sig_events/clef_changes/
+                              #  key_changes/signature_glyphs/barlines/repeat_counts/endings/
+                              #  navigations/multi_rests/systems?) + systems[] + measures[] + warnings
 measure_XXX.crop.png          # 每个显示格裁片
 ```
 
-- `systems[] = {index, page, band, deg, rows[]}`：行线位只在 `rows[].lines`（不再复制首行
-  `staff_lines/tab_lines`）；`rows[]` 的 header 字段是检测/复核视图，语义真相在 `meta.*`。
+- `systems[] = {index, page, band, deg, [contract 四字段], rows[]}`：行线位只在
+  `rows[].lines`（不再复制首行 `staff_lines/tab_lines`）；`rows[]` 的 header 字段是
+  检测/复核视图，语义真相在 `meta.*`。
+  - T15 逐行元数据（所有行）：`track`（string；kNumber 为空串）、`staff`、`instrument`
+    （`instrument_name`）、`transpose_semitones`（int 或 null）、`target`（bool；仅目标
+    kept staff 行 true）。行序与 purify/T14 kept rows 一致（kDrop 已由 T14 移除；
+    legacy pair 行结构仍 staff,tab）。
+  - staff 行另带 header 证据：`clef`（`bass|treble|unknown`）、`clef_explicit`、
+    `key_fifths`、`key_explicit`、`beats`、`beat_type`、`time_explicit`、
+    `clef_key_right`、`time_right`、`header_right`（仅 staff 行；TAB/kNumber 保持默认）。
+  - `meta.target_track`（string 或 null）、`meta.target_staff`（int 或 null）：全曲目标轨/
+    目标 staff 下标（`ScoreMeta.target_track/target_staff`）；legacy 单 staff 也填
+    `bass`/`0`。`meta.clef/key` 仍是全局旧视图，逐行有效值见 `rows[]`/T23 `meta.tracks`
+    （T23 落地后以 per-track 为下游准；T15 的 MeasureRow clef/key 是初始 header 证据）。
+  - **T14 多行 crop**：`MeasureCrop.rows[]` 对 multi-staff 系统含全部 kept staff+TAB 行
+    （按系统行序；TAB 属于目标 track/staff 表示行，不新建 Staff），`row.image` 为清理后
+    的行图（header/signature/TAB 左切后）；legacy pair 路径 `MeasureCrop.rows=[]`。
 - **purify systems 契约字段（只增不改）**：本次 build 至少有一条 system 来自 purify
   （`from_purify=true`）时，顶层带 `"contract": "purify_systems_v1"`，且 `systems[]` 的
   **所有**条目都带 `from_purify`(bool)、`deg_estimated`(bool)、`merged_from[]`(frame/y0/y1)、
@@ -334,6 +437,42 @@ measure_XXX.crop.png          # 每个显示格裁片
   `multi_rest_count`/`time_*` 是 measure 的真实契约（经 `MeasureCellInput`/`MeasureInput`
   显式传入；assemble 经 `MeasureData.time`/`ScoreMeta` 取得）；`page/system` 只经 skeleton 的
   `measure_neighbor`/页面 x helper 消费，measure 层不直接读 `MeasureCrop.page/system/box`。
+  - `rows[] = {kind, box, lines, track, staff, instrument, transpose_semitones, target,
+    row_index, clef, clef_explicit, key_fifths, key_explicit}`（T15 追加；每行一份，
+    `row_index` 指向 `systems[].rows` 下标；legacy pair 路径为空数组）；T23 起
+    `clef/clef_explicit/key_fifths/key_explicit` 为生效写谱值（见 §5.1）。
+
+### 5.1 T23 逐轨/逐 staff 有效 meta 与 `meta.tracks`
+
+- `ScoreMeta.tracks[]`（新 API `TrackMeta{track, staves[]}` / `StaffMeta{staff, clef,
+  key?, clef_changes[], key_changes[]}`）：按 `(track, staff)` 独立传播；轨道/staff
+  顺序 = `systems[].rows` 首次出现自上而下（仅 `kind=staff` 且非空 track 的行；TAB/
+  kNumber 不进 tracks）。`meta.tracks[]` 的 `clef/key` = **首个已知生效值**（不是
+  change）；之后与当前生效值不同才记纯 change（显示格 index；courtesy/未知/低置信/
+  同值不记；同格多次变化折叠为最终值）。系统首格用 `RowHeader`（`clef_explicit`/
+  `key_explicit` 才更新），系统内变化用 `signature_glyphs` 的 `kClef`/`kKey`
+  （`row_index` 归属、x 序应用）；T21 已知字形门 `confidence >= 0.5`（1.0=已读出，
+  含 ♮ 抵消的 `fifths=0`；0.4=几何命中不可读→不参与）；`kKey` 合法 -7..7（含 0），
+  `kClef` 只接受 bass/treble（unknown 不改状态）；后续系统无 explicit header 继承。
+  `MeasureRow` 回填每显示格生效值、`SystemRow` 回填本系统首显示格生效值。
+- JSON（`skeleton.json` `schema_version` 仍 1，additive）：`meta.tracks = [{track,
+  staves:[{staff, clef, key, clef_changes, key_changes}]}]`；`key` 为 `{fifths,major}` 或
+  `null`（unknown≠0；0 合法）；`key_changes` 为 `[{measure,fifths,major}]`（纯变化，
+  可出现 fifths=0）；`clef_changes` 为 `[{measure,clef}]`（bass/treble）；`time_signatures`
+  仍是顶层 shared，不按轨各存。旧全局 `meta.clef/key/clef_changes/key_changes` **保留**
+  （legacy 目标路径/旧评估 fallback/兼容视图，多轨时仍按旧首行规则取，不是逐轨真值）；
+  下游用 `meta.tracks` 与 `measures[].rows`/`systems[].rows` 生效字段。
+- legacy 单 staff+TAB（`crop.rows` 全空）：`meta.tracks` 由全局 `meta.clef/key/
+  clef_changes/key_changes` 合成一轨一 staff；旧目标路径字节/行为不变。T17 行
+  `StaffRowSymbols.clef/key_fifths/key_explicit` 复制生效值（measure 不再读全局）；
+  T18B-Consumer 非目标行按生效值传播（`key_explicit=false`→unknown，变化可含 null）；
+  canonical `Staff` 初始=首物理小节生效值（leading unknown 保留，首个已知处记变化）；
+  `meta.tracks` 初始=首个已知值（已知边界，T03 比较 skeleton dump 的 meta.tracks）。
+- 证据：`src/skeleton/tests/unit/effective_meta_test.cpp` 4 cases（逐 staff 传播/首已知
+  初始/从未读出/legacy 合成）+ `src/assemble/tests/unit/effective_meta_dump_test.cpp`
+  2 cases（canonical 校验/JSON/roundtrip/dump）；详见
+  `docs/reports/20261223_t23_effective_meta.md`。T21 调号模板与 night_dancer/tenshi
+  extra changes 修复见 T21 报告；T20 treble 见 §3.2。
 
 `review_dump` 已删除：人工审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
 
@@ -362,3 +501,25 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 6. `meta.multi_rests.first_measure` 是印刷号（无印刷号时退回显示格 index）；与
    `BarlineMark.measure`（显示格 index）语义不同，api.hpp 有注释。
 7. hanabi 拼接页 sys4 的裁片只有 2 根 TAB 弦（purify 选帧缺陷，见 M2 review §5）。
+
+### 7.1 T15/T16 目标/轨道与多行相关 warning / error（2026-12-23）
+
+- 目标/轨道硬错误统一 `E_SKELETON_FAILED`，message 以稳定 code 开头（`src/skeleton/api/
+  targets.cpp`）：`target_unknown`、`target_ambiguous`、`target_not_bass`、
+  `target_not_nearest`、`target_track_conflict`、`multiple_tab_rows`、
+  `track_layout_invalid`、`track_staff_layout_mismatch`。规则与 legacy 例外见 §2。
+- `target_clef_unknown_legacy`：系统恰 1 个 kept staff 且 header clef unknown（有/无 TAB）
+  时选为目标并记 warning（旧 1 staff 页兼容）；多 kept staff 不适用。
+- **plan_b 已知缺口**：`plan_b`（ready P，guitar 目标、treble staff+TAB）在 target=bass
+  规则下报 `target_unknown`（非 bass 情形 `target_not_bass`）；T30 expected 仍按 truth
+  `track="guitar"`，不修改 truth/规则。支持 guitar 目标需另评审“显式 `*` 非 bass /
+  legacy guitar target”，不在本轮。
+- 新 warning：`crop_boundary_ink`（多行空白切分后仍有墨）、`score_split_no_blank`（staff/TAB
+  间无空白行，既有）、`target_clef_unknown_legacy`。`layout_conflict` 仅 legacy 单
+  pattern/flat rows 检查；多 pattern 不再产生。
+- 多 staff 多 TAB（>1 kept TAB 行）→ `multiple_tab_rows` 硬错误；kNumber 行不进目标/track/
+  几何，MeasureRow 零高占位（空 lines/image/local_box）。
+- 切分：`no_barlines` 仍用于扫描不足两条一致竖线（legacy/无 shared）；multi-staff T14
+  `shared_barlines` 在 header-zone 过滤后补入（§3.3），Hello page-01 8 格无 `no_barlines`。
+- T16/T17 measure 侧每行读取/错误码见 `measure_spec.md` §4.1；T23 per-track effective
+  meta/`meta.tracks` 已输出（见 §5.1）；T21 调号模板/key_changes 修复状态见 T21 报告。

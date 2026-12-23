@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -195,4 +196,51 @@ TEST_CASE("skeleton: skeleton.json 输出 contract 与 purify 系统证据字段
     CHECK(system.contains("deg_estimated"));
     CHECK(system.contains("merged_from"));
     CHECK(system.contains("merge_confidence"));
+}
+
+TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼容字段",
+          "[skeleton][target]") {
+    purify::PurifiedSet set;
+    set.pages.push_back(make_page(0, /*with_systems=*/true));
+    const auto built = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
+    REQUIRE(built.ok());
+    const skeleton::SkeletonResult& result = built.value();
+    CHECK(result.meta.target_track == std::optional<std::string>{"bass"});
+    CHECK(result.meta.target_staff == 0);
+    // 合成图没有谱号字形 → 唯一 kept staff 走 legacy clef unknown 选择 + warning。
+    CHECK(aiaomr::test_support::result_has_warning(result, "target_clef_unknown_legacy"));
+    REQUIRE(result.meta.systems.size() == 1);
+    const skeleton::SystemLayout& layout = result.meta.systems.front();
+    REQUIRE(layout.rows.size() == 2);
+    CHECK(layout.rows[0].target);
+    CHECK(layout.rows[0].track == "bass");
+    CHECK(layout.rows[0].staff == 0);
+    CHECK(layout.rows[0].instrument == common::Instrument::kBass);
+    CHECK(layout.rows[0].transpose_semitones == -12);
+    CHECK_FALSE(layout.rows[1].target);
+    CHECK(layout.rows[1].track == "bass");
+    CHECK(layout.rows[1].staff == 0);
+    CHECK(layout.rows[1].instrument == common::Instrument::kBass);
+
+    REQUIRE_FALSE(result.measures.empty());
+    const skeleton::MeasureCrop& measure = result.measures.front();
+    // legacy pair 路径保持 rows 为空；compat staff_*/tab_* 仍指向目标 staff/TAB 行。
+    CHECK(measure.rows.empty());
+    CHECK_FALSE(measure.staff_local_box.empty());
+    CHECK_FALSE(measure.staff_image.empty());
+    CHECK_FALSE(measure.tab_image.empty());
+    CHECK(measure.staff_lines.size() == 5);
+    CHECK(measure.tab_lines.size() == 4);
+    const skeleton::StaffFrame frame = skeleton::staff_frame_offset(measure);
+    CHECK(frame.x == measure.staff_local_box.x);
+    CHECK(frame.y == measure.staff_local_box.y);
+
+    const common::Json json = skeleton::to_json(result);
+    CHECK(json["meta"]["target_track"] == "bass");
+    CHECK(json["meta"]["target_staff"] == 0);
+    CHECK(json["systems"][0]["rows"][0]["target"] == true);
+    CHECK(json["systems"][0]["rows"][0]["track"] == "bass");
+    CHECK(json["systems"][0]["rows"][0]["instrument"] == "bass");
+    CHECK(json["systems"][0]["rows"][1]["target"] == false);
+    CHECK(json["measures"][0]["rows"].empty());
 }

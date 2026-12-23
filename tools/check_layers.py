@@ -68,8 +68,28 @@ MEASURE_ALLOWED_FIELDS = frozenset(
      "staff_local_box", "tab_local_box", "staff_lines", "tab_lines", "deg", "index",
      "glyph_exclusions"}
 )
-# rows[] 元素（MeasureRow）允许读取的结构字段；页面/全局字段不得经 rows[] 读取。
-MEASURE_ROW_ALLOWED_FIELDS = frozenset({"kind", "box", "local_box", "image", "lines"})
+# rows[] 元素（MeasureRow）允许读取的字段；页面/全局字段不得经 rows[] 读取。
+# T16：多 staff/多轨按行读取需要结构字段 + T15 行身份/目标/初始 header 元数据（T23 前只作
+# 透传；页面坐标/printed/header_clipped 等仍禁止）。
+MEASURE_ROW_ALLOWED_FIELDS = frozenset(
+    {
+        "kind",
+        "box",
+        "local_box",
+        "image",
+        "lines",
+        "track",
+        "staff",
+        "instrument",
+        "transpose_semitones",
+        "target",
+        "row_index",
+        "clef",
+        "clef_explicit",
+        "key_fifths",
+        "key_explicit",
+    }
+)
 
 # A4 已迁移：`cross_measure` 相邻对改读 skeleton::measure_neighbor 显式投影，当前无已知越界
 # 豁免。机制保留：新增豁免必须是评审过的 TODO 并在迁移后删除；--verbose 报未命中豁免。
@@ -80,12 +100,20 @@ CONTRACT_EXEMPTIONS: dict[tuple[str, str], str] = {}
 # 只剩 GP5 writer API），新增 assemble 基线 167。均 +约 15% 余量并向上取整到 10。
 # D3 决定不拆公共头；调整预算属评审事项（先把新增类型迁出或说明必要性）。
 PUBLIC_HEADER_BUDGETS: dict[str, int] = {
-    "include/aiaomr/assemble/api.hpp": 200,
+    # T18A (2026-12-23): canonical Track/TrackHeader/Staff/Pitch/Note/共享结构 + 写谱音高/
+    # 移调/缺席语义/validate 选择/JSON v2；279 非空行，+约 15% 余量向上取整到 10。
+    "include/aiaomr/assemble/api.hpp": 320,
     "include/aiaomr/common/api.hpp": 270,
-    "include/aiaomr/measure/api.hpp": 780,
+    # T16 (2026-12-23): per-row StaffRowSymbols + StaffReadResult.rows/row_failures +
+    # read_staff_rows（多 staff/多轨目标行读取）；805 非空行，+约 4% 余量取整到 10。
+    "include/aiaomr/measure/api.hpp": 840,
     "include/aiaomr/purify/api.hpp": 230,
     "include/aiaomr/recognition/api.hpp": 70,
-    "include/aiaomr/skeleton/api.hpp": 460,
+    # T15/T16 (2026-12-23): per-row track/staff/instrument/transpose/clef/key for multi-staff.
+    # T20 (2026-12-23): high clef band + gClef soft NCC gates（3 个 Header 阈值）；477 非空行取 490。
+    # T23 (2026-12-23): meta.tracks（TrackMeta/StaffMeta + ScoreMeta.tracks)+逐行生效口径注释；
+    # 498 非空行，+约 2% 余量取 510。
+    "include/aiaomr/skeleton/api.hpp": 510,
     "include/aiaomr/writers/api.hpp": 80,
 }
 

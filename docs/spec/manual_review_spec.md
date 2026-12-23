@@ -88,7 +88,7 @@
 | `0` | 成功；`--help`/`--version` 也为 0 |
 | `1` | 输入/处理失败（读图/识别/净化/骨架/measure 运行期错误） |
 | `2` | 写出/工具失败（`E_WRITE`/`E_TOOL`，含 `--strict` 因 lossy 拒绝写出，以及 `--review` 下 `review_errors` 非空） |
-| `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--dump-level`/`--review-level`/`--review-group`/`--provider`）、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；语义参数错误在 JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS`，CLI11 解析失败与无子命令不发事件（见 event_schema_spec §5） |
+| `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--write-tracks`/`--dump-level`/`--review-level`/`--review-group`/`--provider`）、非法 `--rows` 语法/kept instrument、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；语义参数错误在 JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS`，CLI11 解析失败与无子命令不发事件（见 event_schema_spec §5） |
 
 - 事件：每个事件信封为 `{"event","schema_version":1,"data"}`（A10；旧事件流无 `schema_version` 按 1 处理）。
   `run.started` → 各层 `*.done`（`recognition.done`、`purify.done`、`skeleton.started/done`、

@@ -70,7 +70,6 @@ enum class MeasureFrame {
 struct CropFrame {
     std::vector<float> staff_lines; // crop.image 帧；多行时包含全部 staff 行的线
     std::vector<float> tab_lines;   // crop.image 帧；多行时包含全部 tab 行的线
-    bool multi_staff_row{false};    // >1 个可读 staff 行：符号/休止均已合并到 crop.image 帧
     MeasureFrame symbols_frame{MeasureFrame::kCropImage};
     MeasureFrame rests_frame{MeasureFrame::kCropImage};
     int symbols_offset_x{0}; // 仅 symbols_frame=kStaffFrame 时非 0

@@ -45,17 +45,16 @@ CropFrame resolve_crop_frame(const skeleton::MeasureInput& crop) {
     frame.staff_lines =
         lines_in_crop(crop, crop.staff_lines, skeleton::RowKind::kStaff, staff_local);
     frame.tab_lines = lines_in_crop(crop, crop.tab_lines, skeleton::RowKind::kTab, tab_local);
-    frame.multi_staff_row = count_symbol_staff_rows(crop) > 1;
-    // 单 staff 行：符号读自 staff_input（staff_image 或 staff_local_box 现裁），在 staff 子图帧；
-    // 多行（>1 staff 行）：逐行读后已按 local_box 换算回 crop.image 帧，不能再加偏移。
-    if (!frame.multi_staff_row && staff_local.has_value()) {
+    // T16：目标符号读自目标 staff 子图（legacy=staff_input；多行=目标行 row image），恒在
+    // 目标 staff 子图帧；偏移=目标 staff_local_box 原点。多行不再合并到 crop.image 帧。
+    if (staff_local.has_value()) {
         frame.symbols_frame = MeasureFrame::kStaffFrame;
         frame.symbols_offset_x = staff_local->x;
         frame.symbols_offset_y = staff_local->y;
     } else {
         frame.symbols_frame = MeasureFrame::kCropImage;
     }
-    // rests 直接读 crop.image；多行合并时逐行框已加 local_box 换算回 crop.image。
+    // rests 直接读 crop.image（多行目标行已平移回 crop.image 帧）。
     frame.rests_frame = MeasureFrame::kCropImage;
     // TAB evidence 在 tab_input（tab_image 或 tab_local_box 裁片）帧。
     frame.tab_offset_x = tab_local.has_value() ? tab_local->x : 0;

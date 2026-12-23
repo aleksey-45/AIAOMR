@@ -6,21 +6,6 @@
 // 相邻对几何与页面 x 统一从这里/公开 helper 取；数值口径见 docs/spec/measure_spec.md §1。
 
 namespace aiaomr::skeleton {
-namespace {
-
-// 可读 staff 行：keep_crop_sub_images=false 时 row.image 为空、只有 local_box，不能只看 image。
-int readable_staff_rows(const MeasureCrop& crop) {
-    int count = 0;
-    for (const MeasureRow& row : crop.rows) {
-        if (row.kind == RowKind::kStaff && row.lines.size() >= 2 &&
-            (!row.local_box.empty() || !row.image.empty())) {
-            ++count;
-        }
-    }
-    return count;
-}
-
-} // namespace
 
 MeasureInput measure_crop_input(const MeasureCrop& crop) {
     MeasureInput input;
@@ -56,7 +41,8 @@ MeasureNeighbor measure_neighbor(const MeasureCrop& left, const MeasureCrop& rig
 }
 
 StaffFrame staff_frame_offset(const MeasureCrop& crop) {
-    if (readable_staff_rows(crop) > 1 || crop.staff_local_box.empty()) {
+    // T15/T16：staff_local_box / staff_image 恒为目标 staff 行；多 staff 也用目标行子图帧。
+    if (crop.staff_local_box.empty()) {
         return StaffFrame{};
     }
     return StaffFrame{crop.staff_local_box.x, crop.staff_local_box.y};

@@ -1,6 +1,7 @@
 #include "accidental_scan.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -8,7 +9,7 @@
 
 #include <opencv2/imgproc.hpp>
 
-#include "accidental_templates.hpp"
+#include "aiaomr/common/glyph_match/clef_acc_match.hpp"
 #include "../../internal/rest_glyph.hpp"
 #include "../../internal/template_match.hpp"
 #include "../staff_common.hpp"
@@ -18,6 +19,8 @@
 // 关联输出才是 accidentals；预处理找到的字形不直接当结果。
 namespace aiaomr::measure::detail::staff {
 namespace {
+
+namespace gm = aiaomr::common::glyph_match;
 
 struct ComponentBox {
     common::Rect box;
@@ -30,6 +33,29 @@ struct TemplateHit {
     double precision{0.0};
     double score{0.0};
 };
+
+// BLSME 临时记号模板门（T22，2026-12-23）：初值来自 T01 合成验证集（BLSME 5 字体×5 尺度×
+// mild 条件 clean/noise/blur_08/dilate/jpeg/rotate；LOO held-out-font 是未见字体下界；
+// erode/blur_15 等 stress 不作门校准依据）。T24 负责 measured/derivation 登记与 freeze。
+// proposal 只做召回：closed moderate 正样本 proposal 最低 coverage .660 / precision .734 /
+// F1 .714（flat .660、natural .734/.714），故取 .60/.65/.68。
+constexpr double kAccidentalProposalMinCoverage = 0.60;
+constexpr double kAccidentalProposalMinPrecision = 0.65;
+constexpr double kAccidentalProposalMinScore = 0.68;
+// verify 全原型取 max：LOO mild 正样本最低 coverage .811（flat）/ precision .858（natural）/
+// F1 .874（flat）/ top-vs-second margin .031（natural）；取 .80/.80/.85/.025。
+// 旧值 .82/.78/.86/.02 不复用；真实页无 synthetic 同分布，只做回归与失败分析。
+constexpr double kAccidentalVerifyMinCoverage = 0.80;
+constexpr double kAccidentalVerifyMinPrecision = 0.80;
+constexpr double kAccidentalVerifyMinScore = 0.85;
+constexpr double kAccidentalVerifyMinMargin = 0.025;
+// 保留旧 ♭/八分休止复判：rest 模板分 ≥ top + .02 时当休止。T01 硬负：flat 银行在
+// eighth-rest 上 F1 ≤ .525，同条件 flat 正样本 ≥ .940；新门已能分开，复判仍作形状保护。
+constexpr double kAccidentalRestOutscoreMargin = 0.02;
+
+// T22：T01 银行 5 原型顺序 sharp(1)/flat(2)/natural(2)；与 kAccidentalCandidateKinds 同步。
+constexpr std::array<AccidentalKind, 3> kAccidentalKindByCandidate = {
+    AccidentalKind::kSharp, AccidentalKind::kFlat, AccidentalKind::kNatural};
 
 bool size_accepted(const ComponentBox& component, double deg,
                    const StaffSymbolOptions::Accidentals& options) {
@@ -47,20 +73,38 @@ bool size_accepted(const ComponentBox& component, double deg,
     return aspect >= options.aspect_min && aspect <= options.aspect_max;
 }
 
-TemplateHit match_template(const cv::Mat& binary, const GlyphTemplate& tmpl, AccidentalKind kind,
-                           const common::Rect& box) {
+gm::BinaryImageView binary_view(const cv::Mat& binary) {
+    return gm::BinaryImageView{binary.ptr<std::uint8_t>(), binary.cols, binary.rows,
+                               static_cast<int>(binary.step)};
+}
+
+// 单个 BLSME 原型重采样到候选 bbox 后做 1px 容差 binary F1（common::glyph_match 内核）。
+TemplateHit score_prototype(const gm::BinaryImageView& binary, int prototype_index,
+                            AccidentalKind kind, const common::Rect& box) {
     TemplateHit hit;
     hit.kind = kind;
     if (box.width < 3 || box.height < 4) {
         return hit;
     }
-    const std::vector<std::vector<uint8_t>> rows =
-        templ::resample_template(tmpl.rows, tmpl.width, tmpl.height, box.width, box.height);
-    const templ::TemplateScore score = templ::score_at(binary, rows, box.x, box.y);
+    const auto bank = gm::clef_acc_binary_prototypes();
+    const gm::BinaryTemplate& base = bank[static_cast<std::size_t>(prototype_index)];
+    const gm::BinaryTemplate scaled = gm::resample_binary_template(base, box.width, box.height);
+    const gm::TemplateScore score = gm::score_binary_at(binary, scaled, box.x, box.y);
     hit.coverage = score.coverage;
     hit.precision = score.precision;
     hit.score = score.score;
     return hit;
+}
+
+bool proposal_passes(const TemplateHit& hit) {
+    return hit.coverage >= kAccidentalProposalMinCoverage &&
+           hit.precision >= kAccidentalProposalMinPrecision &&
+           hit.score >= kAccidentalProposalMinScore;
+}
+
+bool verify_passes(const TemplateHit& hit) {
+    return hit.coverage >= kAccidentalVerifyMinCoverage &&
+           hit.precision >= kAccidentalVerifyMinPrecision && hit.score >= kAccidentalVerifyMinScore;
 }
 
 double anchor_y(const common::Rect& box, AccidentalKind kind, double deg,
@@ -133,7 +177,7 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
     }
 }
 
-}  // namespace
+} // namespace
 
 std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat glyph_ink, double deg,
                                                int max_line_thickness_px,
@@ -156,6 +200,7 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
     const int count =
         cv::connectedComponentsWithStats(glyph_ink(roi), labels, stats, centroids, 8, CV_32S);
     const rest::RestGlyphTemplate& rest_glyph = rest::eighth_rest_glyph();
+    const gm::BinaryImageView binary_image = binary_view(binary);
     for (int index = 1; index < count; ++index) {
         ComponentBox component;
         component.box = common::Rect{ink_bounds.x + stats.at<int>(index, cv::CC_STAT_LEFT),
@@ -166,29 +211,57 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
         if (!size_accepted(component, deg, options)) {
             continue;
         }
-        const TemplateHit sharp =
-            match_template(binary, sharp_template(), AccidentalKind::kSharp, component.box);
-        const TemplateHit flat =
-            match_template(binary, flat_template(), AccidentalKind::kFlat, component.box);
-        const TemplateHit natural =
-            match_template(binary, natural_template(), AccidentalKind::kNatural, component.box);
-        const TemplateHit* top = &sharp;
-        for (const TemplateHit* hit : {&flat, &natural}) {
-            if (hit->score > top->score) {
-                top = hit;
+        // BLSME 5 原型：每类 proposal（0 号）先做召回初筛，再对同类全部原型取 max verify；
+        // 跨候选 kind 取 top/second 得 margin（sharp 1 / flat 2 / natural 2）。
+        static_assert(gm::kAccidentalCandidateKinds.size() == kAccidentalKindByCandidate.size());
+        constexpr std::size_t kNoKind = gm::kAccidentalCandidateKinds.size();
+        std::array<TemplateHit, kNoKind> kind_hits{};
+        std::array<bool, kNoKind> kind_active{};
+        for (std::size_t candidate = 0; candidate < kNoKind; ++candidate) {
+            const gm::ClefAccKind kind = gm::kAccidentalCandidateKinds[candidate];
+            const AccidentalKind accidental_kind = kAccidentalKindByCandidate[candidate];
+            const int begin = common::glyph_templates::clef_acc_kind_begin(kind);
+            const int prototype_count = common::glyph_templates::clef_acc_kind_count(kind);
+            if (prototype_count <= 0) {
+                continue;
+            }
+            TemplateHit best = score_prototype(binary_image, begin, accidental_kind, component.box);
+            if (!proposal_passes(best)) {
+                continue;
+            }
+            for (int offset = 1; offset < prototype_count; ++offset) {
+                const TemplateHit hit =
+                    score_prototype(binary_image, begin + offset, accidental_kind, component.box);
+                if (hit.score > best.score) {
+                    best = hit;
+                }
+            }
+            kind_hits[candidate] = best;
+            kind_active[candidate] = true;
+        }
+        std::size_t top_index = kNoKind;
+        std::size_t second_index = kNoKind;
+        for (std::size_t candidate = 0; candidate < kNoKind; ++candidate) {
+            if (!kind_active[candidate]) {
+                continue;
+            }
+            if (top_index == kNoKind || kind_hits[candidate].score > kind_hits[top_index].score) {
+                second_index = top_index;
+                top_index = candidate;
+            } else if (second_index == kNoKind ||
+                       kind_hits[candidate].score > kind_hits[second_index].score) {
+                second_index = candidate;
             }
         }
-        if (top->coverage < options.coverage_min || top->precision < options.precision_min ||
-            top->score < options.score_min) {
+        if (top_index == kNoKind) {
             continue;
         }
-        double second = 0.0;
-        for (const TemplateHit* hit : {&sharp, &flat, &natural}) {
-            if (hit != top && hit->score > second) {
-                second = hit->score;
-            }
+        const TemplateHit& top = kind_hits[top_index];
+        if (!verify_passes(top)) {
+            continue;
         }
-        if (top->score - second < options.margin_min) {
+        const double second = second_index == kNoKind ? 0.0 : kind_hits[second_index].score;
+        if (top.score - second < kAccidentalVerifyMinMargin) {
             continue;
         }
         // ♭ 与八分休止字形相近：休止模板在同一框内更高分时当休止，不参与符头豁免。
@@ -197,16 +270,16 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
                                      component.box.width, component.box.height);
         const templ::TemplateScore rest_score =
             templ::score_at(binary, rest_rows, component.box.x, component.box.y);
-        if (rest_score.score >= top->score + 0.02) {
+        if (rest_score.score >= top.score + kAccidentalRestOutscoreMargin) {
             continue;
         }
         Accidental glyph;
         glyph.box = component.box;
-        glyph.kind = top->kind;
+        glyph.kind = top.kind;
         glyph.notehead_index = -1;
         glyph.center_x = component.box.x + component.box.width / 2.0f;
         glyph.center_y = component.box.y + component.box.height / 2.0f;
-        glyph.confidence = static_cast<float>(top->score);
+        glyph.confidence = static_cast<float>(top.score);
         glyphs.push_back(glyph);
     }
     std::stable_sort(
@@ -310,4 +383,4 @@ void associate_accidentals(const std::vector<Accidental>& glyphs, double deg,
     accidentals = std::move(kept);
 }
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::staff

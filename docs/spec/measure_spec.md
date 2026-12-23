@@ -27,7 +27,7 @@
 | `deg` | 谱线间距 px（尺度归一基准之一） |
 | `index` | 报告编号 |
 | `glyph_exclusions` | 本格内已识别字形的局部排除区（系统内拍号变更等），裁片坐标；检测跳过 |
-| `box` / `staff_local_box` / `tab_local_box` / `rows` | 裁片框、子图/行局部框、行结构（多行 staff/rest） |
+| `box` / `staff_local_box` / `tab_local_box` / `rows` | 裁片框、子图/行局部框、行结构（多行 staff/rest；T15 元数据 + T14 清理行图） |
 | `slide_margin_left` / `slide_margin_right` | TAB 滑线跨格邻域条（仅 `read_measure`） |
 | `time_beats` / `time_beat_type` | 本格生效拍号（0=未知）；只透传，不参与判定 |
 | `multi_rest_count` | >1：多小节休止格（阶段编排按契约跳过读取） |
@@ -41,15 +41,30 @@ tab_box`）；measure 生产代码不得 include/读取 `skeleton::MeasureCrop`�
 `complete_cross_measure_connectors(crops, neighbors, symbols)`。该契约由
 `tools/check_layers.py`（静态扫描）约束；旧 measure seam 测试已随 2026-12-19 测试清理删除。
 多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `image`），不读 `box`。
-子图帧与多行：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应 `*_local_box` 从
-`image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
-`row.image` 为空，按 `row.local_box` 从 `image` 现裁，与 keep=true 同源），合并时逐行框按
-`local_box` 换算回 `image` 帧。
+子图帧与多行（T15/T16）：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应
+`*_local_box` 从 `image` 现裁。**多行系统（T14 multi-staff）`MeasureRow.image` 恒为清理后的
+per-row crop 行图**（`keep_crop_sub_images=false` 也填；`row.lines` 相对行图；`local_box` 相对
+`crop.image`），不是从未清理的 `crop.image` 现裁；T16 读目标行 `row.image`、T17 读全部 kept
+行 `row.image`（不合并）。`staff_image/staff_local_box/staff_lines` 兼容字段始终指向目标 staff 行，
+`tab_image/tab_local_box/tab_lines` 指向目标轨 TAB 行；legacy 1staff+TAB 路径 `rows=[]`，
+`staff_image` 仍为页图裁片（旧行为不变）。
+
+`MeasureRow` 元数据（T15 生成、T16/T17 透传；T23 起 clef/key 为生效值）：
+`kind/box/local_box/image/lines` 之外带 `track/staff/instrument/transpose_semitones/target/
+row_index/clef/clef_explicit/key_fifths/key_explicit`；`row_index` 是 `SystemLayout.rows`
+下标；`target` 每系统恰一个 kept staff 行（TAB/kNumber=false）；`track/staff/instrument/
+transpose` 为已解析的有效值（keys/piano 同轨不同 staff、目标 bass 省略 instrument→bass、
+transpose=-12）。`clef/clef_explicit/key_fifths/key_explicit` 从 T15 header 证据经 T23
+逐格传播为生效写谱值（`explicit=false`=unknown≠0；`key_fifths=0` 为合法 C/Am）。
+`MeasureInput.rows` 原样拷贝 `MeasureRow`（A4 投影；含上述元数据）；目标缺失/多 target/
+track 与 meta 不一致由 measure 的 `validate_target_rows` 报 `E_MEASURE_FAILED`。
 
 补充（多行小节）：`MeasureInput.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
 TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，
-只记 `tab_row_missing` warning（不画红 X、不影响 staff/rests）；staff 行由 measure/staff 子阶段
-按 `rows` 逐行读，多 staff 行的框换算回裁片坐标后合并。
+只记 `tab_row_missing` warning（不画红 X、不影响 staff/rests）。T16 起 **不再合并多 staff 行**：
+`read_staff_symbols`/`read_staff_cells.symbols` 只读 target 行（T16 目标链），`read_staff_rows`
+逐 kept staff 行独立返回 row-local `StaffRowSymbols`；T17 `read_measure_rows` 逐 kept 行读
+symbols+rests（见 §4.1）。
 
 A2/A12-2 阶段编排（`read_measure_cells(skeleton, inputs, options, staff_symbols)` /
 `read_staff_cells(skeleton, inputs, options)`）：多小节休止、无 TAB 行、audit 调度、staff 行选择与
@@ -415,10 +430,35 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   格数为 0 时（没有任何格产出 measure 数据；多小节休止格仍产空 `MeasureData`，计入 cells）
   CLI 仍 `run.failed(E_MEASURE_FAILED)` exit 1，run.failed.message 带逐格失败项/原因，并把
   逐格失败原因写 stderr。
-- `read_staff_cells(skeleton, inputs, options)`：多小节休止格跳过（不读图、不记 `cell_ms`）；逐格失败
-  不阻断整曲：失败项进 `failures`（stage=`staff`）并向该格 `symbols.warnings` 追加
-  `staff_symbols_failed`（旧口径），再按显式相邻对补跨小节 tie/slur。staff 行选择仍由
-  `read_staff_symbols` 按 `crop.rows` 完成（多行逐行读后合并、非 staff 行忽略）。
+- `read_staff_cells(skeleton, inputs, options)`（T16 目标链）：多小节休止格跳过（不读图、
+  不记 `cell_ms`）；返回 `StaffReadResult{symbols, rows, failures, row_failures, cell_ms}`：
+  - `symbols` 与 crops 一一对应，只含**目标** staff 行（多行不合并）；`read_staff_symbols`
+    按 `row.target` 选目标（多 staff 0/>1 target、row 元数据 track/staff 与
+    `meta.target_track/target_staff` 不一致或缺失 → `E_MEASURE_FAILED`）。
+  - `rows` 为全部 kept staff 行（cell-major、行自上而下）的 `StaffRowSymbols`
+    `{index,row_index,staff,track,instrument,transpose_semitones,clef,key_fifths,
+    key_explicit,target,symbols,rests?}`；target 行也出现在 `rows`（内容与目标链一致）；
+    clef/key 为 T23 生效值（`key_explicit=true` 含继承/首值/0；false=unknown≠0）。
+  - 目标行整格失败不阻断整曲：失败项进 `failures`（stage=`staff`）并向该格
+    `symbols.warnings` 追加 `staff_symbols_failed`；非目标行读失败只进 `row_failures`
+    （stage=`staff_row`/`rest_row`）并在对应 `rows[].symbols.warnings` 记
+    `staff_row_failed`，不阻断目标。逐行读用 `read_staff_rows(crop, options)`，每行
+    row-local 帧（`row.image`，T14 clean crop）+ 元数据；目标行跨小节 tie/slur 由
+    `complete_cross_measure_connectors` 补齐（按相邻对）。
+- `read_measure_rows(skeleton, inputs, staff_options, rest_options)`（T17 其它 kept 轨；
+  `src/measure/api/row_cells.cpp`）：入参与 `read_staff_cells` 同形（`MeasureCellInput`
+  显式传 time/multi_rest_count），返回 `StaffRowsReadResult{rows, failures}`：
+  - 遍历每格 `crop.rows` 的全部 symbol staff 行（不读 TAB；staff-only 空 `MeasureData`
+    约束下读 rests；`rests` 在 `crop.image` 帧，不合并）；`rows` 为 cell-major、每格
+    行自上而下（含 target 行；legacy `crop.rows` 空 → `rows` 为空，目标链不变）。
+  - 多小节休止格（`multi_rest_count>1`）不读图，保留空 symbols 占位行；非目标行失败进
+    `failures`（stage=`staff_row`/`rest_row`，不阻断其余行/目标）；跨小节 tie/slur 按
+    `(track,staff)` 跨格匹配逐行补齐（target 行仍以 T16 目标链为准）。
+  - 消费者（T18B-Consumer/T19B）：`rows` 传入 `assemble_layout(..., staff_rows)`；
+    assemble 跳过 `row.target`，用非目标行生成 StaffMeasure 的 beats/slurs/写谱 pitch；
+    per-row `clef/key/key_explicit` 已是 T23 生效值，直接作为该格 StaffMeasure 生效值
+    （known/unknown 变化均记 change，`key_explicit=false`→unknown/null，不再读 global
+    meta）；空/缺行保持 present 空占位并按 writer lossy/校验暴露。
 - 汇总单源：`measure::summarize(result)` 产出 `MeasureSummary{cells,columns,notes,abstained,rests,
   failures,audit_warnings}`；TAB 四计数沿用 `detail::summarize`（`tab/geometry.cpp`），`rests`/
   `failures`/`audit_warnings` 在同一函数补齐。`measure.json.summary` 只写前四项（旧字节不变）；

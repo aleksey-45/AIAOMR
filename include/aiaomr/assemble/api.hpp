@@ -6,12 +6,18 @@
 // 结构化 lossy 原因随 LayoutResult 返回。GP5 等目标格式由 writers 层消费这些值类型；
 // 本层不依赖任何目标格式。
 //
-// 模型 JSON（schema_version=1）只用于只读消费者与 --dump 诊断，逐字节稳定；不进 GP5。
+// 模型 JSON（schema_version=2，canonical track 容器）只用于只读消费者与 --dump 诊断，逐字节稳定；
+// 不进 GP5。from_json 兼容旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器。
 
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/instrument.hpp"
+#include "aiaomr/common/pitch.hpp"
+#include "aiaomr/common/row_spec.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
@@ -55,6 +61,11 @@ struct Note {
     NoteKind kind{NoteKind::kNormal};
     bool ghost{false};             // 括号/幽灵音：不重新弹，但不是延音
     std::vector<SlideKind> slides; // 同侧可多枚，GP5 用位掩码
+    // canonical track 字段（JSON v2）：string/fret 作为旧 writer/测试的 TAB 兼容镜像保留；
+    // canonical Note 以 written_pitch 为写谱音高、tab 为可选 TAB 位置；非 TAB 轨 tab 为空。
+    int staff{0};                               // 轨道内 staff 下标（0 起）
+    std::optional<common::Pitch> written_pitch; // 写谱音高；canonical 轨必填
+    std::optional<common::TabPosition> tab;     // TAB 位置；有 TAB 网格的轨必填
 };
 
 // 一拍的性格：normal 有音符，rest 是明确休止，empty 是“没读出来”的占位。
@@ -163,12 +174,92 @@ struct MeasureAlignment {
     std::vector<AlignedColumn> columns;
 };
 
+// 写谱调号（canonical per-staff/per-measure）；fifths -7..7，major 当前恒 true（已知限制）。
+struct KeySignature {
+    int fifths{0};
+    bool major{true};
+
+    bool operator==(const KeySignature&) const = default;
+};
+
+// 调号变化：measure 为显示格 index（与 skeleton meta/T03/T23 对齐）；fifths 空 = unknown
+// （≠ 0）。major 当前生产端恒 true。
+struct KeyChange {
+    int measure{0};
+    std::optional<int> fifths;
+    bool major{true};
+};
+
+// 一个 staff 的写谱谱号/调号初始值与变化（measure=显示格 index，升序）。clef 用 skeleton
+// 的枚举（treble 由 T20 增加）；key 为空 = unknown；changes 的 measure 从 1 起。
+struct Staff {
+    int index{0}; // 轨道内 0 起，自上而下；跨 system 稳定
+    skeleton::Clef clef{skeleton::Clef::kUnknown};
+    std::optional<KeySignature> key;
+    std::vector<skeleton::ClefChange> clef_changes;
+    std::vector<KeyChange> key_changes;
+};
+
+// 单个 staff 在一个物理小节内的内容；clef/key 是该小节生效的写谱值（由 Staff 初始+变化
+// 按 source_index 传播，validate 校验一致）。
+struct StaffMeasure {
+    skeleton::Clef clef{skeleton::Clef::kUnknown};
+    std::optional<KeySignature> key;
+    std::vector<Beat> beats;
+    std::vector<SlurSpan> slurs;
+};
+
+// 一个 track 在一个全局物理小节内的内容。dense 对齐全局 measures（measure_index = 1..N）；
+// present=false = 该轨在这一小节缺席（不伪装成休止/空拍，不能有 staves/beats）；
+// present=true 且 beats 为空 = 该轨存在但未读出（旧 empty_measure lossy 口径）。
+struct TrackMeasure {
+    int measure_index{0};
+    bool present{true};
+    std::vector<StaffMeasure> staves; // present 时长度 = Track.staves.size()
+};
+
+// 轨道头：身份用 TrackId（不按 instrument）；transpose_semitones 是乐器移调
+// （sounding = written + transpose）；clef_transpose 只是谱面/谱号显示参数。
+// 有 TAB 网格的轨（目标 bass/TAB 等）string_count/tuning/fret_count 有效；staff-only 轨
+// string_count=0、tuning 空、tab 空，由 T19D 做虚拟网格投影。program 空 = 由 writer 按乐器
+// 默认（不静默当 0）。
+struct TrackHeader {
+    common::TrackId id;
+    std::string name;
+    common::Instrument instrument{common::Instrument::kUnknown};
+    int transpose_semitones{0};
+    int string_count{0};
+    std::vector<int> tuning; // MIDI，低音弦在前；长度 = string_count（string_count>0 时）
+    int fret_count{24};
+    int clef_transpose{0}; // 显示/谱号八度参数，不是乐器移调；目标 bass 为 -12
+    std::optional<int> program;
+};
+
+struct Track {
+    TrackHeader header;
+    std::vector<Staff> staves;
+    std::vector<TrackMeasure> measures; // dense，与 ScoreDocument.measures 等长对齐
+};
+
+// 目标引用：目标轨 + 目标 staff（显式 @track 可能让目标轨含多行 staff；目标行不一定 staff 0）。
+struct TargetRef {
+    common::TrackId track;
+    int staff{0};
+};
+
 struct ScoreDocument {
+    // 曲级共享结构 + 旧目标投影：header（shared 字段 + 目标 TAB 兼容字段）、measures（共享
+    // 物理小节序列 + 目标 staff 旧投影字段）、navigations。T18B 起由同一份 canonical 数据
+    // 生成；T19 切换前旧 writer 继续只读这里。
     ScoreHeader header;
     std::vector<Measure> measures;
     // 反复导航记号（segno/coda/fine/D.C./D.S./to-coda）：measure 沿用 skeleton 的显示格
     // index 语义（多小节展开不改写）；GP5 不写导航，由 GP5 writer 记 navigation_dropped。
     std::vector<skeleton::NavigationMark> navigations;
+    // canonical track 容器（T18A）：tracks 为空 = 旧单轨内存文档（legacy validate 路径）；
+    // 非空时 tracks 为权威，header/measures 的目标投影须与 target 轨一致（validate 校验）。
+    std::vector<Track> tracks;
+    std::optional<TargetRef> target;
 };
 
 struct LayoutResult {
@@ -191,12 +282,22 @@ struct ScoreValidation {
 
 // 校验 ScoreDocument 的结构/范围/时值合计/空拍/连音范围等模型不变量，只消费值对象；
 // 输出顺序固定可复现（GP5 可表示范围由 writers/gp5 另行校验）。
+// tracks 非空时：errors 检查全部 track/staff 的结构与内容不变量；warnings/lossy_reasons/
+// incomplete_beats 默认只统计 target 轨的 target staff（保持旧目标-only 输出不变，非目标轨
+// 的 present/empty 占位不计为目标 lossy）。tracks 为空 = 旧单轨 legacy 校验（行为不变）。
 ScoreValidation validate_score(const ScoreDocument& document);
 
-// 中间导出：schema_version=1 的 score_doc.json（不含路径/时间，逐字节稳定）。
+// 多轨写出选择（T19D）：errors 仍全轨检查；warnings/lossy_reasons/incomplete_beats 汇总所选
+// track 的全部 staff。空列表等价默认 target 选择；未知 TrackId 报错。
+ScoreValidation validate_score(const ScoreDocument& document,
+                               std::span<const common::TrackId> write_tracks);
+
+// 中间导出：schema_version=2 的 canonical score_doc.json（不含路径/时间，逐字节稳定）。
+// tracks 为空时按旧单轨投影现场合成 target-only canonical 再写出，不修改 document。
 common::Json to_json(const ScoreDocument& document);
 
-// 从 score_doc.json 读回；未知键忽略，缺字段/类型或未知枚举名返回 E_WRITE。
+// 从 score_doc.json 读回；v2 canonical 或 v1/缺失 schema_version 的旧单轨 JSON（迁移成
+// target-only 容器）；未知键忽略，缺字段/类型/未知枚举/坏 Pitch 返回 E_WRITE。
 Result<ScoreDocument> from_json(const common::Json& json);
 
 // 把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument，并从 staff 符号
@@ -204,10 +305,15 @@ Result<ScoreDocument> from_json(const common::Json& json);
 // 只有一侧有证据时也写音符：TAB 列没有符头→按默认四分音符补写；符头没有 TAB 列→用
 // staff 音高（谱号+调号+临时记号）经调弦换算成弦/品。判不出音高/时值的拍保留 empty
 // 占位；所有兜底逐条进 warnings + lossy_reasons（strict 写层据此拒绝）。
+// staff_rows（T18B-Consumer）：T17 read_measure_rows 的非目标 kept staff 行；提供时由
+// assemble 单源生成非目标轨 StaffMeasure 的 beats/slurs/写谱 pitch（staff-only，无 TAB；
+// per-row clef/key，不读 global meta）。空 = 非目标轨保持 present 空占位（T18B 行为）。
+// 目标轨内容始终来自 target chain（staff_symbols + TAB），不受 staff_rows 影响。
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
                                      const WriterMetadata& metadata,
-                                     const std::vector<measure::StaffSymbols>& staff_symbols = {});
+                                     const std::vector<measure::StaffSymbols>& staff_symbols = {},
+                                     const std::vector<measure::StaffRowSymbols>& staff_rows = {});
 
 // 写 <dir>/score_doc.json；options.json=false 时不写。
 common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options);

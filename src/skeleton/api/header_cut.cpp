@@ -219,9 +219,9 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
     return out;
 }
 
-void apply_row_headers(SystemLayout& layout, const SystemHeader& header) {
-    for (std::size_t row_index = 0; row_index < layout.rows.size(); ++row_index) {
-        SystemRow& layout_row = layout.rows[row_index];
+void apply_row_headers(std::vector<SystemRow>& rows, const SystemHeader& header) {
+    for (std::size_t row_index = 0; row_index < rows.size(); ++row_index) {
+        SystemRow& layout_row = rows[row_index];
         if (layout_row.kind != RowKind::kStaff) {
             continue;
         }

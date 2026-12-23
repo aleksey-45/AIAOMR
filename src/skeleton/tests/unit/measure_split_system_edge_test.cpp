@@ -11,12 +11,14 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
+#include "../../api/internal.hpp"
 #include "../../measure_split_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace detail = aiaomr::skeleton::detail;
 namespace skeleton = aiaomr::skeleton;
 namespace test_support = aiaomr::skeleton::test_support;
+namespace purify = aiaomr::purify;
 
 namespace {
 
@@ -81,6 +83,96 @@ std::vector<common::Rect> boxes_of(const detail::Gray& gray, const detail::Syste
 }
 
 } // namespace
+
+TEST_CASE("T15 split: multi-staff 共享小节线补入整带扫描（起始线/brace-only 两形态）",
+          "[skeleton][split][target]") {
+    detail::SystemCore system;
+    system.deg = 17.0f;
+    system.top = 20;
+    system.bottom = 240;
+    system.staff_lines = {40.0f, 57.0f, 74.0f, 91.0f, 108.0f};
+    skeleton::SystemRow upper;
+    upper.kind = skeleton::RowKind::kStaff;
+    upper.lines = system.staff_lines;
+    skeleton::SystemRow lower;
+    lower.kind = skeleton::RowKind::kStaff;
+    lower.lines = {150.0f, 167.0f, 184.0f, 201.0f, 218.0f};
+    system.rows = {upper, lower};
+
+    const common::Rect content{0, 0, 800, 260};
+    const std::vector<int> shared{150, 300, 520, 700};
+    {
+        // 只有贯穿整组谱带的起始线（整带 0.90 扫描唯一能看到的 run）+ T14 内部/末线。
+        detail::Gray gray = test_support::blank_page(800, 260, 255);
+        draw_bar(gray, 20, 3, 38, 211);
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            detail::find_measure_boxes(gray, system, content, kCut, warnings, {}, &shared);
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 4);
+        CHECK(is_rect(boxes[0], 21, 20, 129, 220));
+        CHECK(is_rect(boxes[1], 150, 20, 150, 220));
+        CHECK(is_rect(boxes[2], 300, 20, 220, 220));
+        CHECK(is_rect(boxes[3], 520, 20, 180, 220));
+    }
+    {
+        // p12 形态：没有起始 run（brace 未入扫描）→ 用 x0 补左界，不丢首格。
+        const detail::Gray gray = test_support::blank_page(800, 260, 255);
+        const std::vector<int> interior{100, 260, 480};
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            detail::find_measure_boxes(gray, system, content, kCut, warnings, {}, &interior);
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 3);
+        CHECK(is_rect(boxes[0], 0, 20, 100, 220));
+        CHECK(is_rect(boxes[1], 100, 20, 160, 220));
+        CHECK(is_rect(boxes[2], 260, 20, 220, 220));
+    }
+}
+
+TEST_CASE("T15 split: shared_barlines 落在 header 区（如 4/4 竖笔）被丢弃",
+          "[skeleton][split][target]") {
+    detail::SystemCore system;
+    system.deg = 17.0f;
+    system.top = 20;
+    system.bottom = 240;
+    system.staff_lines = {40.0f, 57.0f, 74.0f, 91.0f, 108.0f};
+    skeleton::SystemRow upper;
+    upper.kind = skeleton::RowKind::kStaff;
+    upper.lines = system.staff_lines;
+    skeleton::SystemRow lower;
+    lower.kind = skeleton::RowKind::kStaff;
+    lower.lines = {150.0f, 167.0f, 184.0f, 201.0f, 218.0f};
+    system.rows = {upper, lower};
+
+    detail::Gray gray = test_support::blank_page(1600, 260, 255);
+    draw_bar(gray, 20, 3, 38, 211);
+    detail::SystemPlan plan;
+    plan.consumed.core = system;
+    // 80 是 header 区内的拍号竖笔（<= header_right=100，必须丢弃）；200/500/900/1400 是真小节线。
+    plan.consumed.shared_barlines = {80, 200, 500, 900, 1400};
+    purify::PurifiedPage purified;
+    detail::PageRuntime page;
+    page.page = &purified;
+    page.gray = gray;
+    page.content = common::Rect{0, 0, 1600, 260};
+    page.cut = kCut;
+    skeleton::SkeletonOptions options;
+    skeleton::SkeletonResult result;
+    detail::SystemHeader header;
+    detail::RowHeader row;
+    row.kind = skeleton::RowKind::kStaff;
+    row.row_index = 0;
+    row.header_right = 100;
+    header.rows.push_back(row);
+    detail::ensure_plan_boxes(plan, page, options, result, header);
+    CHECK(result.warnings.empty());
+    REQUIRE(plan.boxes.size() == 4);
+    CHECK(is_rect(plan.boxes[0], 21, 20, 179, 220));
+    CHECK(is_rect(plan.boxes[1], 200, 20, 300, 220));
+    CHECK(is_rect(plan.boxes[2], 500, 20, 400, 220));
+    CHECK(is_rect(plan.boxes[3], 900, 20, 500, 220));
+}
 
 TEST_CASE("skeleton 切分 helper: 宽右白边下仍按系统自身竖线右端补回 TAB 缺的右小节线",
           "[skeleton][split][task-94]") {

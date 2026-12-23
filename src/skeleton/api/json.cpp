@@ -31,10 +31,19 @@ const char* clef_name(Clef clef) {
     switch (clef) {
     case Clef::kBass:
         return "bass";
+    case Clef::kTreble:
+        return "treble";
     case Clef::kUnknown:
     default:
         return "unknown";
     }
+}
+
+common::Json key_to_json(const std::optional<KeySignature>& key) {
+    if (!key.has_value()) {
+        return nullptr; // unknown ≠ 0；0 是合法 C/Am
+    }
+    return common::Json{{"fifths", key->fifths}, {"major", key->major}};
 }
 
 const char* signature_kind_name(SignatureKind kind) {
@@ -120,6 +129,12 @@ common::Json to_json(const SkeletonResult& result) {
     } else {
         meta["key"] = nullptr;
     }
+    meta["target_track"] = result.meta.target_track.has_value()
+                               ? common::Json(*result.meta.target_track)
+                               : common::Json(nullptr);
+    meta["target_staff"] = result.meta.target_staff.has_value()
+                               ? common::Json(*result.meta.target_staff)
+                               : common::Json(nullptr);
     common::Json clef_changes = common::Json::array();
     for (const ClefChange& change : result.meta.clef_changes) {
         clef_changes.push_back(
@@ -139,6 +154,32 @@ common::Json to_json(const SkeletonResult& result) {
             common::Json{{"measure", key.measure}, {"fifths", key.fifths}, {"major", key.major}});
     }
     meta["key_changes"] = std::move(keys);
+    // T23：逐轨/逐 staff 有效 meta（T03/T30 对齐口径）；time_signatures 仍是顶层 shared。
+    // 旧的全局 clef/key/clef_changes/key_changes 继续保留给 legacy 目标路径与旧消费者。
+    common::Json tracks = common::Json::array();
+    for (const TrackMeta& track : result.meta.tracks) {
+        common::Json staves = common::Json::array();
+        for (const StaffMeta& staff : track.staves) {
+            common::Json staff_clef_changes = common::Json::array();
+            for (const ClefChange& change : staff.clef_changes) {
+                staff_clef_changes.push_back(
+                    common::Json{{"measure", change.measure}, {"clef", clef_name(change.clef)}});
+            }
+            common::Json staff_key_changes = common::Json::array();
+            for (const KeySignature& change : staff.key_changes) {
+                staff_key_changes.push_back(common::Json{{"measure", change.measure},
+                                                         {"fifths", change.fifths},
+                                                         {"major", change.major}});
+            }
+            staves.push_back(common::Json{{"staff", staff.staff},
+                                          {"clef", clef_name(staff.clef)},
+                                          {"key", key_to_json(staff.key)},
+                                          {"clef_changes", std::move(staff_clef_changes)},
+                                          {"key_changes", std::move(staff_key_changes)}});
+        }
+        tracks.push_back(common::Json{{"track", track.track}, {"staves", std::move(staves)}});
+    }
+    meta["tracks"] = std::move(tracks);
     common::Json barlines = common::Json::array();
     for (const BarlineMark& mark : result.meta.barlines) {
         barlines.push_back(common::Json{{"measure", mark.measure},
@@ -230,6 +271,13 @@ common::Json to_json(const SkeletonResult& result) {
         common::Json rows = common::Json::array();
         for (const SystemRow& row : system.rows) {
             common::Json row_json{{"kind", row_kind_name(row.kind)}, {"lines", row.lines}};
+            row_json["track"] = row.track;
+            row_json["staff"] = row.staff;
+            row_json["instrument"] = std::string(common::instrument_name(row.instrument));
+            row_json["transpose_semitones"] = row.transpose_semitones.has_value()
+                                                  ? common::Json(*row.transpose_semitones)
+                                                  : common::Json(nullptr);
+            row_json["target"] = row.target;
             if (row.kind == RowKind::kStaff) {
                 row_json["clef"] = clef_name(row.clef);
                 row_json["clef_explicit"] = row.clef_explicit;
@@ -262,9 +310,23 @@ common::Json to_json(const SkeletonResult& result) {
         }
         common::Json rows = common::Json::array();
         for (const MeasureRow& row : measure.rows) {
-            rows.push_back(common::Json{{"kind", row_kind_name(row.kind)},
-                                        {"box", common::rect_to_json(row.box)},
-                                        {"lines", row.lines}});
+            common::Json row_json{
+                {"kind", row_kind_name(row.kind)},
+                {"box", common::rect_to_json(row.box)},
+                {"lines", row.lines},
+                {"track", row.track},
+                {"staff", row.staff},
+                {"instrument", std::string(common::instrument_name(row.instrument))},
+                {"target", row.target},
+                {"row_index", row.row_index},
+                {"clef", clef_name(row.clef)},
+                {"clef_explicit", row.clef_explicit},
+                {"key_fifths", row.key_fifths},
+                {"key_explicit", row.key_explicit}};
+            row_json["transpose_semitones"] = row.transpose_semitones.has_value()
+                                                  ? common::Json(*row.transpose_semitones)
+                                                  : common::Json(nullptr);
+            rows.push_back(std::move(row_json));
         }
         item["rows"] = std::move(rows);
         item["multi_rest_count"] = measure.multi_rest_count;

@@ -38,6 +38,15 @@ PurifyClass to_purify_class(recognition::InputClass cls) {
     return PurifyClass::kP;
 }
 
+// 有效 RowPlan：优先 profile.row_plan（CLI 覆盖 AI 观察后的计划）；为空时退回旧 flat
+// profile.rows 的单个未绑定 pattern（旧 API/旧 profile 兼容）。
+common::RowPlan effective_row_plan(const recognition::ImageProfile& profile) {
+    if (!profile.row_plan.patterns.empty()) {
+        return profile.row_plan;
+    }
+    return common::row_plan_from_kinds(profile.rows);
+}
+
 // 批量入口共用收尾：回填输入尺度事件 → 系统行识别/重排 → 计时与页数。结果本身失败时
 // 不动它（调用方原样返回失败结果）；仅收尾步骤自身失败时返回错误。
 common::Result<void> finalize_batch(Result<PurifiedSet>& result,
@@ -52,8 +61,9 @@ common::Result<void> finalize_batch(Result<PurifiedSet>& result,
         result.value().report.input_scale_events = std::move(scale_events);
     }
     // 系统行识别/重排放在各流程产出页之后统一做：V/S 要先拼页才有稳定的行几何，
-    // 行结构来自 profile.rows（声明），不从 options 传。
-    if (auto applied = detail::apply_system_layout(result.value(), profile.rows, options);
+    // 行结构来自有效 RowPlan（profile.row_plan，退回 flat profile.rows），不从 options 传。
+    if (auto applied =
+            detail::apply_system_layout(result.value(), effective_row_plan(profile), options);
         !applied) {
         return applied.error();
     }
@@ -211,8 +221,9 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
         for (std::size_t index = 0; index + 1 < sink.pages.size(); ++index) {
             first_index += static_cast<int>(sink.pages[index].systems.size());
         }
-        if (auto applied = detail::apply_system_layout_to_page(
-                sink.pages.back(), profile.rows, options, first_index, sink.report.warnings);
+        if (auto applied =
+                detail::apply_system_layout_to_page(sink.pages.back(), effective_row_plan(profile),
+                                                    options, first_index, sink.report.warnings);
             !applied) {
             return applied;
         }

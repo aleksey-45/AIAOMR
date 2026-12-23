@@ -73,7 +73,7 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api` | 入口编排：逐页/系统计划、marks 映射、time 传播、header 安全裁切编排、dump | `build_skeleton`、`dump` | `PurifiedSet` + `SkeletonOptions` → `SkeletonResult` | split、meta、system、crop、projection、config | 读谱/判音符；整页行检测（purify 交付 systems） | `src/skeleton/api/{build,page,system_plan,finalize,marks,header_cut,row_detect,recover,ui_barline,json}.cpp` |
+| `api` | 入口编排：逐页/系统计划、marks 映射、time 传播、header 安全裁切编排、目标/轨道解析（T15）、T14 row crop 消费、dump | `build_skeleton`、`dump` | `PurifiedSet` + `SkeletonOptions` → `SkeletonResult` | split、meta、system、crop、projection、config | 读谱/判音符；整页行检测（purify 交付 systems） | `src/skeleton/api/{build,page,system_plan,finalize,marks,header_cut,row_detect,recover,ui_barline,json,measure_cell_rows,measure_cell_frame,targets}.cpp` |
 | `projection` | A4 投影单源：`MeasureInput`/`MeasureNeighbor`、staff/TAB 页面 x/帧偏移 | `measure_crop_input`、`measure_neighbor`、`staff_frame_offset`、`staff_page_x`、`tab_page_frame`、`tab_page_x` | `MeasureCrop/MeasureRow` → 输入投影/几何 | api 类型 | 读图判定；页面 x 另算 | `src/skeleton/api/{measure_cell_frame,measure_cell_rows}.cpp` |
 | `split` | measure box 切分与边界/尾格证据（不裁改内容） | `find_measure_boxes`（`internal/system_detect.hpp` 声明，`measure_split.cpp` 实现） | Gray + SystemCore → boxes | internal | 符号/时值判定 | `src/skeleton/measure_split.cpp` |
 | `crop` | header 安全切线、框向墨/加线扩展、装饰裁除 | `safe_header_cut`、`expand_box_to_ink/ledger`、`clip_header` | Gray/box → 裁剪框 | internal | 读谱 | `src/skeleton/crop.cpp` |
@@ -86,6 +86,18 @@
   split 的带选择/右缘补线/尾格与 marks 的边界归类各自保留。必须差异只以显式参数表达
   （`BarScanSpec` 的带/覆盖比较符/深墨比/列间隙/细线过滤、圆点窗口与 `RepeatDotRowFrame`
   行基准），不在任一消费者复制算法。该头属 internal，不跨层、不作为跨模块入口。
+
+- **T13–T15 多行/目标增量**：`split` 的 `find_measure_boxes(..., shared_barlines)`
+  消费 T14 共享小节线（`ensure_plan_boxes` 先按系统 header `max_header_right()` 丢弃
+  header 区内伪线，Hello page-01 8 格）；多 staff 行 `MeasureRow` 图像来自 T14
+  `RowCrop`（`fill_multi_row_crops`），目标/bass 选择、keys/piano 同轨 staff 0/1、
+   硬错误码与警告见 `skeleton_spec.md` §2/§7.1。`src/skeleton/api/targets.cpp` 是
+  `common::resolve_track_layout` 的唯一 skeleton 调用点。
+- **T20/T21/T23 签名增量**：`meta` 增 `kBass/kTreble` 高谱号带（T20）、调号模板/♮/换调
+  （T21，`key_match.cpp`）；`api/finalize.cpp::propagate_effective_meta`（T23）把逐行
+  `clef/key` 从 header+变化字形传播为生效值并回填 `SystemRow/MeasureRow`，输出
+  `meta.tracks=[{track,staves:[{staff,clef,key,clef_changes,key_changes}]}]`；
+  `time_signatures` 仍 shared；旧全局 `meta.clef/key/changes` 仅兼容视图。
 
 ### 2.5 measure（TAB / staff 符号 / 休止 / 审计）
 
@@ -101,10 +113,10 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `layout` | canonical 模型与拼装：`assemble_layout`（全局信息/多小节展开/每小节谱号/拍号/调号/反复/结尾/导航保留）、rhythm（时值/对齐/事件/tie/slur span 与端点音高判定）、staff_pitch（谱面音高→弦/品）、ticks、`validate_score`（只做模型不变量校验）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、GP5 可表示范围校验（归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`validate.*`） |
+| `layout` | canonical 模型与拼装（T18A/T18B：`ScoreDocument.tracks/target`、per-track/per-staff Staff/StaffMeasure、`assemble_layout` 接受 T17 `staff_rows` 生成非目标轨内容）、rhythm（时值/对齐/事件/tie/slur span 与端点音高判定，逐行）、staff_pitch（谱面音高→弦/品，`kBass/kTreble`）、ticks、`validate_score`（只做模型不变量校验，支持 selected tracks）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` + 可选 `StaffRowSymbols[]` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、GP5 可表示范围校验（归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`tracks/{model,rows,validate}.cpp`） |
 | `evidence` | 模型 JSON/alignment 导出，只读 sink：`to_json(ScoreDocument)`（含 `clef`/`navigations`/`slurs` additive 字段）、`from_json`、`dump`、`dump_alignment` | `to_json`、`from_json`、`dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON/文件 | 自身（只读 sink）；模型值类型 | 判定/改结果；不 include 生产者内部头 | `src/assemble/evidence/dump.cpp` |
 
-- **校验/格式归属**：`assemble::validate_score`（`src/assemble/layout/validate.cpp`，返回
+- **校验/格式归属**：`assemble::validate_score`（`src/assemble/layout/tracks/validate.cpp`，返回
   `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`）**只做模型不变量/合法性**：
   measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
   `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
@@ -114,8 +126,9 @@
   MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24、`tempo` 30..320、`repeat_close` -1 或
   2..126、`repeat_alternative` 0..255。`write_gp5` 先跑 `validate_score` 的模型 errors，再追加 GP5
   格式 errors（多故障时模型错误在前、格式错误在后，相对拆分前有一处预期顺序变更；单故障文案不变）。
-- **模型新增（P3，JSON additive，`schema_version` 仍 1）**：`Measure.clef`（`skeleton::Clef`，
-  `bass`/`unknown`，从 `ScoreMeta.clef`/`clef_changes` 按显示格传播，多小节展开的物理小节同源）；
+- **模型新增（P3；T18A/T20 扩展）**：`ScoreDocument.tracks[]`（`Track{header,staves[],measures[]}`，
+  canonical `schema_version=2`；旧 v1 单轨 from_json 迁移 target-only）；`Measure.clef`
+  （`skeleton::Clef` `bass`/`treble`/`unknown`；多轨下 per-staff，见 T23）；
   `Measure.slurs`（`SlurSpan{from_beat,to_beat}` 为本小节 `beats` 闭区间下标，`kind` 为
   `kSlur`/`kHammerOn`/`kPullOff`；端点发声音高后高=hammer-on、后低=pull-off，相等/未知=generic
   slur）；`ScoreDocument.navigations`（`skeleton::NavigationMark`，沿用显示格 index 语义）。
@@ -136,14 +149,15 @@
 
 `writers` 只做目标格式写出（当前 GP5）：不负责拼装/对齐/时值推导/模型不变量校验，负责 GP5
 可表示范围校验与编码；public 头
-`include/aiaomr/writers/api.hpp` 保留 `WriteOptions`、`WriteResult`、`ScoreWriteResult`、
-`write_gp5` 与两个 `write_score` 重载，并 `#include "aiaomr/assemble/api.hpp"`（模型类型来自
-assemble）。
+`include/aiaomr/writers/api.hpp` 保留 `WriteOptions`（T19D 增 `tracks` 选择）、`WriteResult`
+（增 `tracks` 写出轨数）、`ScoreWriteResult`、`write_gp5` 与两个 `write_score` 重载
+（`write_score(skeleton,...,staff_symbols,staff_rows)` T19B 增可由 CLI 传 T17 行），并
+`#include "aiaomr/assemble/api.hpp"`（模型类型来自 assemble）。
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/写层 lossy+warnings 与 strict；`write_gp5` 写出前调 `assemble::validate_score` + `writers::detail::validate_gp5_format`，并对 `navigations` 记 warning+`navigation_dropped` lossy；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp`、`src/writers/gp5/validate_format.*` |
-| `gp5` | native GP5 子集编码器/文本编码；`validate_format.*` 做 GP5 可表示范围校验；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）→ 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`text.*`、`validate_format.*`） |
+| `gp5` | native GP5 子集编码器/文本编码；T19D `project.*` 投影多轨（共享 MeasureHeader、时间优先 bodies、通道对/程序、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key）；`validate_format.*` 做 GP5 可表示范围校验；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）+ `WriteOptions.tracks` → 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`project.*`、`text.*`、`validate_format.*`） |
 
 - 旧的 `score_doc`（装配）与 `dump`（模型 JSON/alignment）已迁至 `src/assemble/layout/` 与
   `src/assemble/evidence/dump.cpp`；writers 不再直接 include `skeleton`/`measure`（经
@@ -160,7 +174,7 @@ assemble）。
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `core` | 参数/配置合并、事件信封、IO、路径安全、计时 | `RunOptions`、事件/路径/IO 工具（`core/*`） | argv/TOML → options/events | common | 业务判定、读像素、编码 | `src/cli/core/**` |
-| `pipeline` | `run`/`write` 编排：投影输入 → 调六层 public API → dump/review → 汇总事件；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
+| `pipeline` | `run`/`write` 编排：投影输入 → 调六层 public API → dump/review → 汇总事件；T11/`--rows` RowPlan 覆盖/`--write-tracks` 解析、T19B 写轨选择映射/`staff_rows` 读取与透传；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`resolve_write_tracks`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
 | `review` | 审核图/annotations 的批量组装、重排与索引（渲染交 common::write_review） | `review_page*`、`review_items`、`review_index` | 值对象 + skeleton 坐标 helper → `ReviewDoc`/PNG | core、common、各层 public 值 | 独立重判/另算页面 x（用 skeleton 单源） | `src/cli/review/**` |
 | `main` | 子命令入口（run/write/--version） | `main` | argv → exit code | core、pipeline | 业务 | `src/cli/main.cpp` |
 
@@ -170,7 +184,7 @@ assemble）。
 
 | 模块 | 路径（`src/measure/`） | 职责 | 入口 | 输入 → 输出 | 可依赖（白名单） | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|---|
-| `api`（api/readers） | `api/` | 唯一层入口与编排：单格 readers、整曲 cells（多小节休止/无 TAB/audit 调度/失败占位/相邻对）、TAB 列与证据装配、汇总/JSON | `read_measure`、`read_staff_symbols`、`read_rests`、`audit_measure`、`read_measure_cells`、`read_staff_cells`、`summarize`、`cell_failures_json`、`to_json(MeasureData/MeasureResult)` | `MeasureInput` + `MeasureContext`/options（+ `MeasureCellInput`/`StaffSymbols`）→ `MeasureData`/`MeasureResult` 等 | 全部模块 | 不做检测判定（委托）；不读 `page/system/printed/header_clipped/tab_box`；不判时值/不拼 ScoreDocument | `api/{read_measure,cells,tab_columns,tab_slide_binding,crop_input,json,summary,parallel_cells}.cpp`、`api/internal.hpp` |
+| `api`（api/readers） | `api/` | 唯一层入口与编排：单格 readers、整曲 cells（多小节休止/无 TAB/audit 调度/失败占位/相邻对）、TAB 列与证据装配、T16 逐行目标读取/StaffRowSymbols、T17 read_measure_rows、汇总/JSON | `read_measure`、`read_staff_symbols`、`read_staff_rows`、`read_rests`、`audit_measure`、`read_measure_cells`、`read_staff_cells`、`read_measure_rows`、`summarize`、`cell_failures_json`、`to_json(MeasureData/MeasureResult/StaffRowSymbols)` | `MeasureInput` + `MeasureContext`/options（+ `MeasureCellInput`/`StaffSymbols`）→ `MeasureData`/`MeasureResult`/`StaffReadResult`/`StaffRowsReadResult` 等 | 全部模块 | 不做检测判定（委托）；不读 `page/system/printed/header_clipped/tab_box`；不判时值/不拼 ScoreDocument | `api/{read_measure,cells,row_cells,tab_columns,tab_slide_binding,crop_input,json,summary,parallel_cells}.cpp`、`api/internal.hpp` |
 | `config` | `config.cpp` | TOML/JSON → 读取/休止参数；缺键/坏类型回退默认 | `load_options`、`load_rest_options` | `Json` → `ReadOptions`/`RestOptions` | config（仅 public 类型） | 算法/阈值调参、检测 | `config.cpp` |
 | `shared` | `internal.hpp`、`internal/`、`staff/{staff_common,staff_grid,wzncc}.*`；映射 TU：`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp` | 层内低层共享：裁片选图、TAB 线位校验、warning JSON、灰度/二值/谱线 mask、NoteGrid、加权 ZNCC、模板匹配内核、附点候选、rest 字形/名称、evidence 语义表与行帧 | `detail::{staff_input,tab_input,row_input,check_line_geometry,warning_json}`、`detail::templ::*`（含 `ShapeGate`/`passes`/`scan_line`）、`detail::staff::*`（含 `DotCandidate`）、`detail::wzncc::*`、`detail::rest::{kind_name,rest_prototypes,eighth_rest_glyph}` | 图/线位/几何/deg/模板 → 图、标量、校验/匹配结果 | shared | 业务判据；不产出 evidence/decision | `internal.hpp`、`internal/{image,evidence_semantics,row_frame,rest_kind,rest_glyph,template_match,dot_scan}.*`、`staff/{staff_common,staff_grid,wzncc}.*`、`staff/rest/rest_template_match.cpp`（shared 1px 形状内核）、`staff/marks/dot_scan.cpp`（选图实现暂在 `api/crop_input.cpp`） |
 | `tab` | `tab/`（`digits/`） | TAB 数字块扫描、字形分类（0-9/括号/闷音）、弦号/品位、滑音斜线、TAB 线位/弦距几何 | `scan_tab_digits`、`detect_tab_slides`、`check_line_geometry` | TAB 读取图 + `tab_lines` + deg + options → `TabScan`/`TabBlock`/`TabSlide`/`LineGeometry` | tab、shared | 列分组/证据/Abstain（api 装）；不判时值/对齐 | `tab/**`（`tab_digits*`、`tab_glyphs*`、`tab_slides*`、`geometry.cpp`、`digits/*`） |
@@ -178,7 +192,7 @@ assemble）。
 | `staff.rest` | `staff/rest/`、`staff/rest_internal.hpp` | 休止候选/结构签名、BLSME 模板流程（四/八/十六/三十二分：每类 1 proposal 初筛 + 同类 2–3 原型复核；长休止 quarter/eighth 共享 verify `.85/.775/.873`（task-39 重标定，无 eighth 专属）；16/32 short verify coverage `.90`、precision `.66`、score `.80`；匹配内核在 shared）、合并全/二/多小节条/附点；产出 `RestData`（含 evidence/warnings/trace/abstain） | `read_rests`（实现于 `rests.cpp`）、`match_rest_templates`、`merge_template_rests` | `MeasureInput` + `MeasureData` + `RestOptions` + `StaffSymbols*` + deg → `RestData` | staff.rest、shared | 符头/符干/梁/尾/临时记号本体；不改 TAB 结论 | `staff/rest/**`（`rests`、`rest_candidates`、`rest_template`/`rest_template_data.inc`、`rest_config`、`rest_dots`；共享评分内核 `rest_template_match.cpp` 归 shared；无 hook 派生） |
 | `staff.beam` | `staff/beam/` | 从 stem 自由端检测横梁、分层/成对/跨 stem 合并；回写 `stem.beam_layers`、产出 `BeamMark` | `detect_beams` | 二值/`ink_float` + 线位 + stems + options → beams（+ stem 派生字段） | staff.beam、shared | 符干/符尾/符头；不判时值 | `staff/beam/{scan,band,pair,adaptive,beam_geometry}.*` |
 | `staff.marks` | `staff/marks/` | 小节内临时记号（模板+关联）、附点关联、tie/slur 弧、staff 侧滑音斜线；产出标记与对应 evidence | `find_accidental_glyphs`/`associate_accidentals`、`detect_dots`（候选/实现在 shared `dot_scan`）、`detect_connectors`、`detect_staff_slides` | 二值/墨图 + 线位 + deg + options（+ heads/stems/beams/flags）→ `Accidental`/`DotMark`/`ConnectorMark`/`StaffSlide`/`Evidence` | staff.marks、shared | 符头/符干/梁/尾本体；休止；不判时值 | `staff/marks/{accidental_*,connector_scan,slide_scan,slide_lines,slide_fusion,mark_ink,geometry}.*`、`accidental_templates.*`（`dot_scan` 归 shared） |
-| `staff.symbols` | `staff/symbols/`、`staff/cross_measure.cpp` | staff 合并/编排：预处理 ink、逐行 head→stems→beams→flags→marks、关联/去重/精修，产出最终 `StaffSymbols`（evidence/warnings/traces/timings/counts）；多行合并；跨小节 connector 补检 | `read_staff_symbols`、`merge_staff_rows`、`complete_cross_measure_connectors` | `MeasureInput` + `StaffSymbolOptions` + `MeasureNeighbor[]` → `StaffSymbols` | staff.symbols、staff.head、staff.rest、staff.beam、staff.marks、shared | 休止/审计/写文件；不读 TAB；不重判 head 候选（接受证据归属见 §3.5） | `staff/symbols/**`、`staff/cross_measure.cpp` |
+| `staff.symbols` | `staff/symbols/`、`staff/cross_measure.cpp` | staff 编排：预处理 ink、逐行 head→stems→beams→flags→marks、关联/去重/精修，产出 `StaffSymbols`（evidence/warnings/traces/timings/counts）；T16 目标行只读 `row.target`（多行不合并）；`read_staff_rows` 逐 kept staff 行独立返回 row-local `StaffRowSymbols`（不合并）；跨小节 connector 按 (track,staff) 逐行补齐；T17 复用逐行入口读 symbols/rests | `read_staff_symbols`、`read_staff_rows`、`complete_cross_measure_connectors` | `MeasureInput` + `StaffSymbolOptions` + `MeasureNeighbor[]` → `StaffSymbols`/`StaffRowSymbols[]` | staff.symbols、staff.head、staff.rest、staff.beam、staff.marks、shared | 休止/审计/写文件；不读 TAB；不重判 head 候选（接受证据归属见 §3.5）；不做 track 级 Beat/时值 | `staff/symbols/**`、`staff/cross_measure.cpp` |
 | `audit` | `audit/` | 残差墨迹审计：按帧把最终输出与 accepted evidence 映射为 mask，统计覆盖率/warnings；**只读** | `audit_measure` | `MeasureInput` + `MeasureData` + `RestData` + `StaffSymbols` + `AuditOptions` → `CoverageAudit` | audit、shared | 不重新检测/判定、不改阈值、不改输出；不把 rejected/diagnostic evidence 当已解释墨迹 | `audit/{audit,audit_mask*,audit_metrics,audit_frame}.*`（语义表/行帧在 shared `internal/evidence_semantics.hpp`、`internal/row_frame.hpp`） |
 | `evidence` | `evidence/` | 只读导出/序列化：measure.json/staff.json/rests.json/audit.json、decision trace、annotations；不改结果 | `dump`、`dump_staff`、`dump_rests`、`dump_audits`、`to_json*` | 最终值对象 → JSON/文件 | evidence、audit、shared | 不判定/不重算/不补字段兼容壳；不 include 生产者内部头 | `evidence/{dump,staff_dump,rest_dump,audit_dump,trace_json}.*` |
 

@@ -12,6 +12,7 @@ common::Json to_json(const ImageProfile& profile) {
     json["instrument"] = std::string(instrument_name(profile.instrument));
     json["string_count"] = profile.string_count;
     json["rows"] = std::move(rows);
+    json["row_plan"] = common::row_plan_to_json(profile.row_plan);
     json["confidence"] = profile.confidence;
     json["provider"] = profile.provider;
     json["model"] = profile.model;
@@ -20,4 +21,4 @@ common::Json to_json(const ImageProfile& profile) {
     return json;
 }
 
-}  // namespace aiaomr::recognition
+} // namespace aiaomr::recognition

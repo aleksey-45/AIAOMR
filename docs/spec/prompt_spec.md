@@ -9,7 +9,7 @@
 
 - prompt 是**代码资产**，不是随手字符串：可版本化、可 diff、可测试、可缓存。
 - 稳定前缀逐字节不变（缓存命中）；可变信息只放后缀。
-- 只要求模型输出 3 个字段：`class`、`instrument`、`rows`。
+- 只要求模型输出 3 个字段：`class`、`instrument`、`systems`（per-system 行 kind 列表）。
 - 不要求坐标、弦数、逐行置信度、整体 confidence、音符。
 - 前缀中不出现 truth、指标、旧读数、API key。
 
@@ -26,9 +26,9 @@ src/recognition/prompts/
 
 ```toml
 [recognition.classify]
-version = "recognition-classify-2"
+version = "recognition-classify-3"
 prefix_sha256 = "<构建时校验>"
-schema_version = "2"   # 必须等于 kProfileSchemaVersion，否则加载失败
+schema_version = "3"   # 必须等于 kProfileSchemaVersion，否则加载失败
 ```
 
 规则：
@@ -69,24 +69,26 @@ V = video screenshot or video long-image (player UI, frames)
 S = scrolling screenshot or scroll long-image (scrollbar, stitched strips)
 Unknown = cannot decide
 
-Also report the vertical structure of one measure, top to bottom, as a list of row kinds:
+Also report the vertical structure of every score system on the page, top to bottom.
+A system is one horizontal group of rows read together. Each system is a list of row kinds, top to bottom:
 staff = five-line staff row
 tab = TAB row (its string count is an internal property, not a row kind)
 number = numbered notation row
 
 Rules:
-1. rows are ordered from top to bottom; do not invent rows and do not include title/author/lyric text.
-2. Do not output coordinates, bounding boxes, string counts, note names, or confidence numbers.
-3. Do not output explanations. If unsure, use "Unknown" for class and/or leave "rows" empty.
-4. "class" must be one of P, V, S, Unknown.
-5. "instrument" must be one of bass, guitar, unknown.
-6. "rows" must be a JSON array of strings from the row list; it may be empty.
+1. "systems" is an array of systems ordered top to bottom; each system is a non-empty array of row kinds ordered top to bottom.
+2. Do not merge different systems and do not repeat a system. Do not invent rows and do not include title/author/lyric text.
+3. Do not output coordinates, bounding boxes, string counts, note names, or confidence numbers.
+4. Do not output explanations. If unsure, use "Unknown" for class and/or leave "systems" empty.
+5. "class" must be one of P, V, S, Unknown.
+6. "instrument" must be one of bass, guitar, unknown.
+7. A page may have different row structures in different systems; list each system separately. Each system has at most 16 rows.
 
 Output schema:
-{"class":"P|V|S|Unknown","instrument":"bass|guitar|unknown","rows":["staff","tab"]}
+{"class":"P|V|S|Unknown","instrument":"bass|guitar|unknown","systems":[["staff","tab"],["staff","tab"]]}
 
 Example:
-{"class":"P","instrument":"bass","rows":["staff","tab"]}
+{"class":"P","instrument":"bass","systems":[["staff","tab"],["staff","tab"]]}
 ```
 
 ## 4. 可变后缀（suffix.md）
@@ -107,10 +109,12 @@ Image: {{width}}x{{height}} px.
 ## 5. 解析与校验（与 recognition_spec 一致）
 
 1. 严格 `json::parse`；禁止正则抠 JSON。
-2. 只接受 `class`、`instrument`、`rows`；其他字段忽略。
-3. `class` 枚举；`instrument` 枚举；`rows` 为 `RowKind` 字符串数组，长度 0..8。
-4. `rows` 顺序即数组顺序；重复相邻 kind 记 warning，不自动去重。
-5. 空 `rows` 合法；`class=Unknown` 合法，但进入人工/`--class`。
+2. 只接受 `class`、`instrument`、`systems`（及旧 `rows`）；其他字段忽略。
+3. `class` 枚举；`instrument` 枚举；`systems` 为数组的数组，每个 system 非空且长度 1..16
+   （元素为 `RowKind` 字符串）；旧 `rows` 为 `RowKind` 字符串数组，长度 0..8。
+4. `systems` 顺序即 system 自上而下、内层顺序即行自上而下；每 system 内重复相邻 kind 记 warning，
+   不自动去重；`systems` 非空时忽略同响应里的旧 `rows`。
+5. 空 `systems`/空 `rows` 合法；`class=Unknown` 合法，但进入人工/`--class`。
 6. 不接受坐标/字符串数字/confidence；出现也不使用。
 7. schema 错不重试；按 recognition_spec 回落 P + warning。
 
@@ -129,7 +133,7 @@ Image: {{width}}x{{height}} px.
 - `test_prompt_schema_example`：示例能被 `parse_response` 解析。
 - `test_suffix_render`：空占位符、page_index、长度上限。
 - `test_cache_key_includes_prompt_version`：改版本必 miss。
-- `test_unknown_allowed`：`class=Unknown`、空 rows 均合法。
+- `test_unknown_allowed`：`class=Unknown`、空 `systems`/旧空 `rows` 均合法。
 
 ## 8. 禁止项
 

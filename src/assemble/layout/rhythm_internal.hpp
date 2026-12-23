@@ -99,6 +99,8 @@ struct CellRhythmState {
     int orphans_written{0};
     int defaulted_durations{0};
     int slide_dropped{0};
+    // TAB 列发声音高与同事件谱面音高不一致的事件数（warning，不改写/不 lossy）。
+    int pitch_mismatches{0};
 };
 
 // cell 落拍 helper（rhythm_events.cpp / rhythm_align.cpp / rhythm.cpp）：

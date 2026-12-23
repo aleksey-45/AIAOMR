@@ -1,8 +1,10 @@
-# purify ↔ skeleton 系统行契约规范 v0.1
+# purify ↔ skeleton 系统行契约规范 v0.2
 
-状态：**P2/P2.5 已实现；P3 已切默认**（`detect_systems` 默认开启，skeleton 只消费 purify
-systems，legacy 整页行检测已删除）。本文件为两侧代码唯一契约；与 `purify_spec.md` /
-`skeleton_spec.md` 冲突时以本文件为准，并同步回那两份。
+状态：**P2/P2.5/P3 已实现；T10–T14 多行/RowPlan/ownership 已实现**（`detect_systems`
+默认开启，skeleton 只消费 purify systems，legacy 整页行检测已删除）。本文件为两侧代码唯一
+契约；与 `purify_spec.md` / `skeleton_spec.md` 冲突时以本文件为准，并同步回那两份。
+T10–T14 的增量（RowPlan、多 staff/TAB 行、RowCrop、shared_barlines）见 §11；正文旧段中
+“v1 最多 2 行/不读 RowPlan”等描述由 §11 覆盖。
 
 ## 0. 范围
 
@@ -11,10 +13,12 @@ systems，legacy 整页行检测已删除）。本文件为两侧代码唯一契
 - purify：识别系统行、给出几何与行结构、可选地把系统重排成“只含乐谱行”的新页；
 - skeleton：只在这些行内部切小节、切 header，不再做整页行检测与系统配对。
 
-**行结构是识别层的输入**：`recognition::ImageProfile.rows`（来自 AI 或 `--rows`，
-如 `staff,tab`）声明“一个小节自上而下有哪些行”。purify 按它定位与校验，不自行决定顺序；
-skeleton 只消费 purify 的 systems；`layout_rows` 仅用于声明一致性校验（冲突记
-`layout_conflict`，以 purify 为准）。
+**行结构是识别层的输入**：有效 `RowPlan`（`recognition::ImageProfile.row_plan`，由 T10
+产出、T11 CLI `--rows` 覆盖；空时回退 flat `profile.rows`，再空才推断）声明“一个系统自上
+而下有哪些行/轨/乐器/目标”。purify 按 `RowPlan` 的 per-system pattern 定位与校验，不自行
+决定顺序；skeleton 只消费 purify 的 systems；`layout_rows` 仅保留 legacy 单 pattern
+声明一致性提示（冲突记 `layout_conflict`，以 purify 为准；多 pattern 不再传
+`layout_rows`，避免伪冲突）。行/轨/乐器模型见 `row_plan_spec.md`。
 
 不在本契约内：音符/TAB 数字读取（measure）、拼接策略本身（`purify_spec.md` §3.2）、
 多谱表合并。
@@ -27,9 +31,21 @@ enum class RowKind { kStaff, kTab, kNumber };
 
 namespace purify {
 
-struct RowLine {                 // 系统内的一行
+// T13/T14：RowLine 在旧 kind/lines 上追加 RowPlan 原始元数据 + 可选 RowCrop。
+struct RowCrop {                 // T14 per-row owned crop（仅 multi-staff 系统的 staff/TAB 行填）
+    common::Rect box;            // 净化页坐标：x=0,w=page.width；y=y0..y1 为本行权威垂直范围
+    common::Image image;         // 尺寸==box：本行墨迹 + 共享结构切片 + 本行 staff/TAB 线；他行/装饰白
+    std::vector<float> lines;    // 本行线位 y，相对 image 左上角
+};
+struct RowLine {                 // 系统内的一行（T13 元数据；T14 cut 后仅 kept 行）
     RowKind kind{RowKind::kStaff};
     std::vector<float> lines;    // 页面坐标 y，自上而下
+    common::Instrument instrument{common::Instrument::kUnknown}; // RowPlan 原始 instrument
+    std::optional<common::TrackId> track;   // RowPlan 显式 @track；空=默认分组
+    common::RowDisposition disposition{common::RowDisposition::kKeep}; // kDrop=`~`
+    bool target{false};          // 显式 `*` 标记（T15 目标选择输入）
+    std::optional<int> transpose_semitones; // RowPlan 显式移调
+    std::optional<RowCrop> crop; // T14 cut 填；空=legacy 1 staff(+TAB)/未提供
 };
 
 struct MergePart {               // 跨帧合并的一段来源
@@ -61,6 +77,7 @@ struct ScoreSystem {             // 一条乐谱行（系统）；与 purify 内
     // 跨帧合并证据（§5.1）：空 = 单帧；非空 = 由这些 (帧, 行区间) 拼成一条。
     std::vector<MergePart> merged_from;
     double merge_confidence{1.0};  // 0..1；单帧恒为 1.0
+    std::vector<int> shared_barlines; // T14：内部共享小节线 x（净化页坐标，升序；不含最左起始线）
 };
 
 }  // namespace purify
@@ -142,13 +159,15 @@ struct PurifiedPage {
   线行阈值补检短系统；残区只有一条系统、局部线距直方图计数不足时，复用全页线距重试
   （已能识别出残区带时保持原结果）。
 
-**按声明严格配对**：检测出候选线块后，按 `profile.rows` 顺序与类型逐行匹配
+**按声明严格配对**：检测出候选线块后，按所选 `RowPlan` pattern 的行顺序与类型逐行匹配
 （`kStaff`→4–6 线，`kTab`→3–6 线）；匹配不上的声明行进 `missing_rows`；**未声明的线块丢弃**
 （`undeclared_row_dropped`），不计入 `core`/`band`；一行都没匹配上的 band 整条丢弃
 （`declared_rows_not_found`），**不回退推断**；行数不一致以声明为准并记 `declared_row_mismatch`。
 
-v1 一条 band 最多 2 个线块（staff+TAB）：>2 行的声明多出来的行进 `missing_rows`，真实样本再放宽
-（§10 未决 2）。`kNumber` 不占线块，只进 `mark_rows`，空间由 `mark_margin_deg` 预留（v1 不做号行识别）。
+T12/T13 起一条 band 支持 N 个 staff 块 + 至多 1 个 TAB 块（Hello 11 staff/TAB 无 TAB）；
+无 TAB 页按 `RowPlan` 纯 staff pattern 的 staff 数分组（不能整除时记
+`no_tab_row_grouping_ambiguous` 并按间距分组）。`kNumber` 不占线块，只进 `mark_rows`，
+空间由 `mark_margin_deg` 预留。pattern 绑定/匹配/歧义见 §11.1。
 
 ## 5. restack 规则
 
@@ -198,9 +217,12 @@ band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。某页 `system
 除标了 skeleton 的两行外都在 purify 层。| code | 触发 | 行为 |
 |---|---|---|
 | `systems_not_found` | 检测到 0 条 band | `systems` 空，其余不变；skeleton 记 `skeleton_systems_missing` 并跳过该页 |
+| `row_plan_binding_missing` | `@page.system` 绑定指向的页/系统不存在 | 仅 warning（页号越界在 apply；页内系统号越界在 layout），不猜绑定 |
+| `no_tab_row_grouping_ambiguous` | 无 TAB 纯 staff 声明数不能整除检测到 staff 块数 | 记 warning，按线距间距分组 |
 | `declared_row_mismatch` | 声明行与线块不一致 | 按声明裁 band，缺的进 `missing_rows` |
 | `undeclared_row_dropped` | 未声明的线块 | 丢弃（info） |
 | `declared_rows_not_found` | band 的声明行全不匹配 | 整条 band 丢弃，不回退推断 |
+| `dropped_row_missing` | `~`（kDrop）声明行缺失 | 仅 warning；不记 `declared_row_mismatch`，不阻塞其它行 |
 | `rows_inferred` | `profile.rows` 为空 | `layout_inferred=true` 并推断 |
 | `system_band_too_short` / `system_band_clipped` | 带过短 / 贴页边 | 丢弃 / 保留并置 `clipped_*` |
 | `mark_rows_missing` | P3 前不发射 | 保留 band，仅提示 |
@@ -217,7 +239,9 @@ warning）；skeleton 在所有页都没有可用系统时才报错，Error 消�
 purify 新增 `systems.json`（`schema_version: 1`），与 `page_XXX.purified.png` 同目录。字段：
 `pages[]{page,image{width,height},restacked,layout[],layout_inferred,systems[]{index,
 band/core（[x0,y0,x1,y1]）、deg,deg_estimated,missing_rows[],rows[]{kind,lines[]},
-source_page,merged_from[],merge_confidence}}`。
+source_page,merged_from[],merge_confidence}}`。T13/T14 的 row 元数据、`crop`、
+`shared_barlines` 目前**不进** `systems.json`（schema 仍 1；仅内存产品契约，dump/诊断待
+需要时再加，见 §11.5）。
 
 `skeleton.json`：本次 build 有 system 来自 purify 时，顶层加 `"contract": "purify_systems_v1"`，
 且**所有** `systems[]` 条目带 `from_purify`、`deg_estimated`、`merged_from`、`merge_confidence`
@@ -263,3 +287,88 @@ purify systems。
 2. 多 staff 行（双谱表）的 `rows[]` 要几条、`deg` 取哪行，等真实样本再定。
 3. `merge_min_confidence`：yuai/stay 三处实测 0.969–0.995，离 0.80 较远；阈值先保持 0.80
    保守，等更接近阈值的样本再校准。
+
+## 11. T10–T14 增量：RowPlan、多行与行归属（2026-12-23，已实现）
+
+### 11.1 RowPlan 消费与绑定（T13）
+
+- 有效计划来自 `recognition::ImageProfile.row_plan`（T10；CLI `--rows` 覆盖后由
+  pipeline 写入 profile）；为空时回退 flat `profile.rows`（legacy 单 pattern）；两者都空
+  才走 `rows_inferred` 推断（N 个 staff 块→N 个 kStaff，TAB 块→kTab；TAB-only 页得到
+  `rows=[kTab]`、`deg_estimated=true`）。`profile.rows` 与 `profile.row_plan` 的 legacy
+  投影由 recognition 保证一致。
+- 每个 pattern 可带 `@page.system` 绑定（1 起）。对每条 band：
+  1. 先找绑定到本页本系统号的 pattern；命中即用（即使匹配差也以绑定为准，不换别的）。
+  2. 否则在未绑定 pattern 中找 full match（缺行/未声明块均无）；多个 full 且 rows 不同
+     → `E_PURIFY_FAILED`（message `row plan ambiguous ... unbound patterns [...] match the
+     detected block sequence ...; bind them with @page.system or use identical row specs`）；
+     rows 相同取首个。
+  3. 无 full 时取 matched_rows 最多、缺 kept 行最少、缺 `~` 行最少的候选；并列且 rows
+     不同 → 同上歧义错误；无任何匹配行 → `declared_rows_not_found` 丢 band。
+  4. `~`（kDrop）行参与匹配与 band 布局，但缺失只记 `dropped_row_missing`；kept 行缺失
+     按页只记一次 `declared_row_mismatch` 并保留仍可用的线块。
+- 绑定指向不存在的系统（页内）或页（输出页数外）→ `row_plan_binding_missing` warning；
+  不生成空系统、不猜。
+- 无 TAB 的纯 staff 页：按绑定/全部 pattern 的 staff 数 K 分组（K 不一致则 0 回退间距）；
+  检测到的 staff 块数不能被 K 整除 → `no_tab_row_grouping_ambiguous`，按间距分组。
+- `RowLine` 携带 `instrument/track/disposition/target/transpose_semitones` 原始元数据；
+  `kNumber` 行 lines 为空（无几何），保留在 rows 供 `mark_rows` 诊断/下游占位。
+
+### 11.2 多 staff/TAB 检测与布局（T12）
+
+- `SystemBand` 扩展为 N staff 线块 + 至多 1 TAB 线块；检测按页内线距自适应分组，TAB
+  存在时以 TAB 为锚，无 TAB 时参考 11.1 的分组提示/间距。TAB-only 页保留 `rows=[tab]`。
+- band/core/deg：`core` 取所有 `rows[].lines` 最小/最大 y 外扩 2 px；`deg` 取首条 staff
+  行相邻线距中位数（四舍五入 0.1），仅 TAB 行时 `弦距/1.5` 且 `deg_estimated=true`；
+  `band` 按 `mark_margin_deg`/`system_margin_deg` 外扩并 clamp 页内。多 staff 行的真实
+  线距可不同（p12 treble 16deg / bass 20deg）；skeleton T20 起逐行用自身 line 中位数。
+- T13 起 `declared_rows_not_found`/`undeclared_row_dropped` 等按 pattern 行类型/数量
+  匹配；不再有 v1 “最多 2 线块”限制。
+
+### 11.3 行归属与切割（T14）
+
+- 仅当系统含 **≥2 个 staff 行**（kind=kStaff 且 lines≥2，含 kDrop）时进入 ownership；
+  legacy 1 staff(+TAB) 不转灰度/不算 Otsu、不填 `crop`/`shared_barlines`，行为与旧路径
+  一致。
+- 算法（`src/purify/crop/row_ownership.*`，C4 状态 derived/uncalibrated，T31/T24 登记）：
+  - 整页 Otsu 二值墨迹；按线带 run 生成线 owner；竖 run 贯穿全部 staff/TAB 行（run
+    覆盖行带且端点容差 margin）的列聚成共享小节线；最左 system 起始线/brace 仍是
+    共享结构（mask 内）但不进 `shared_barlines`；`shared_barlines` 为内部共享小节线
+    x 中心（升序，净化页坐标），可能含最右终止线，不含左起始线/brace。
+  - `sym = 墨迹 − 线 owner − bar mask` 的 8-连通分量按行锚定/几何/文本/弧/ledger
+    规则归 row / shared / decoration；他行墨迹与装饰（歌词、和弦名、力度、小节号等）
+    不进任何行 crop；未决分量按 adjacent shared 兜底（仅内部诊断 `unresolved_components`）。
+  - 每个 kept staff/TAB 行生成 `RowCrop`：`box={0,y0,page.width,y1-y0}`（y0/y1 为本行
+    权威垂直范围：owned/shared 分量 bbox ∪ 本行线位带 ∪ 共享小节线切片，外扩 1–2 px，
+    clamp 到 band）；`image` 与 box 同尺寸 RGB，白底仅拷入本行 staff/TAB 线、本行
+    覆盖的共享小节线切片、归本行的分量像素；`lines = rows[i].lines − box.y`。
+  - `crop.image` **不裁 header/signature 列**：谱号/调号/拍号（若归本行）仍在 image 中；
+    skeleton 的逐行 header/signature 左切仍按其 page x 生效（切后才给 measure）。
+  - `kNumber` 行无几何、不生成 crop（T15 会将其排除在几何/空白切分之外，仅保留零高
+    MeasureRow 占位）；kDrop 行参与归属/布局，cut 后从 `ScoreSystem.rows` 移除。
+  - `rows[]` 顺序、kept 行 `lines`（净化页坐标）及 instrument/track/target/transpose
+    元数据不变；`mark_rows` 按删除后的 kept 下标重映射。
+- T15 消费（skeleton）：`ConsumedSystem.row_crops` 与 rows 对齐；多 staff 系统所有
+  staff/TAB 行有 crop 时以 `crop.box.y` 为权威行界（不做空白行切分），x 先按逐行
+  header/signature 切线/TAB 谱号切线裁剪再与 measure 列求交，从 `crop.image` 切出
+  `MeasureRow.image`（即使 `keep_crop_sub_images=false` 也填，保证 measure 读到的
+  行图已去外来墨迹）；legacy 路径保持旧页图裁剪与 `rows[]` 空。
+- `shared_barlines` 的 skeleton 切分消费：`ensure_plan_boxes` 先检测 header，将
+  `x <= header.max_header_right()` 的共享线丢弃（Hello page-01 的 4/4 拍号竖笔曾被
+  ownership 当小节线；header 右缘 541 丢弃 513），其余补入 `find_measure_boxes` 的
+  整带竖线扫描（现有起始 run 保留为左界；无起始 run 时以 x0 补左界，header 切分再裁）。
+  Hello 11-staff 页最终起点 360..363 + 共享 730,1094,1498,1831,2202,2544,2950,3317
+  → 9 个分界 → **8 个显示格**；p12 brace-only 形态由 x0 兜底（真实 p12 multi-staff
+  e2e 见 T31 未验证清单）。
+
+### 11.4 验证与限制
+
+- 证据：purify 46 cases / 983 assertions；skeleton T15 30/431（后 T20 36/482）；Hello
+  page-01 8 格、target 0 noteheads（T15/T16）；T14 新测试 `row_ownership_cut_test.cpp`
+  覆盖 tight 2-staff、kDrop 移除、legacy 1staff+TAB；T14E 实验 6 页/63 rows（Python
+  参考标签，不是 C++ 实测准确率）。
+- 限制：p7/p8 整页原件缺失未验；p12/parade multi-staff 的网格/归属 e2e 未由 T14 实测；
+  C++ ownership 精度/耗时未单独量；T14 `shared_barlines` 只给切分，`detect_structure_marks`
+  仍走自身五线带扫描（多 staff 的内部 barline marks/反复记号可能缺，未验）；未决 gap
+  ink 兜底 shared 仅内部计数，无 warning/JSON。详见
+  `docs/reports/20261223_t14_ownership_impl.md`、`20261223_cp2_checkpoint.md`。

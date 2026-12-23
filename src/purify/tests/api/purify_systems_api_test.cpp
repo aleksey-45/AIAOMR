@@ -154,7 +154,12 @@ bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
     }
     for (std::size_t index = 0; index < a.rows.size(); ++index) {
         if (a.rows[index].kind != b.rows[index].kind ||
-            a.rows[index].lines != b.rows[index].lines) {
+            a.rows[index].lines != b.rows[index].lines ||
+            a.rows[index].instrument != b.rows[index].instrument ||
+            a.rows[index].track != b.rows[index].track ||
+            a.rows[index].disposition != b.rows[index].disposition ||
+            a.rows[index].target != b.rows[index].target ||
+            a.rows[index].transpose_semitones != b.rows[index].transpose_semitones) {
             return false;
         }
     }
@@ -186,6 +191,12 @@ TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[pur
     CHECK(system.rows[0].lines.size() == static_cast<std::size_t>(kStaffLines));
     CHECK(system.rows[1].kind == recognition::RowKind::kTab);
     CHECK(system.rows[1].lines.size() == static_cast<std::size_t>(kTabLines));
+    // 旧 flat rows（row_plan 为空）兼容投影：元数据为默认值。
+    CHECK(system.rows[0].instrument == recognition::Instrument::kUnknown);
+    CHECK_FALSE(system.rows[0].track.has_value());
+    CHECK(system.rows[0].disposition == common::RowDisposition::kKeep);
+    CHECK_FALSE(system.rows[0].target);
+    CHECK_FALSE(system.rows[0].transpose_semitones.has_value());
     CHECK(system.deg == Catch::Approx(static_cast<float>(kStaffSpacing)).margin(0.06));
     CHECK(has_warning(set, "system_band_clipped"));
 }
@@ -393,4 +404,21 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
     CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
+}
+
+TEST_CASE("purify API: RowPlan 绑定缺失页显式 warning", "[purify][api][system][row_plan]") {
+    recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
+    common::SystemRowPattern pattern;
+    pattern.binding = common::SystemBinding{2, 1};
+    common::RowSpec staff;
+    staff.kind = recognition::RowKind::kStaff;
+    staff.instrument = recognition::Instrument::kBass;
+    common::RowSpec tab;
+    tab.kind = recognition::RowKind::kTab;
+    pattern.rows = {staff, tab};
+    profile.row_plan.patterns.push_back(pattern);
+    const auto result = purify::purify(make_score_page(), profile, base_options());
+    REQUIRE(result.ok());
+    CHECK(has_warning(result.value(), "row_plan_binding_missing"));
+    CHECK(result.value().pages.front().systems.empty());
 }

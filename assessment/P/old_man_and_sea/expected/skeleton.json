@@ -542,11 +542,6 @@
     "navigations": null
   },
   "meta": {
-    "clef": "bass",
-    "key": {
-      "fifths": -1,
-      "major": true
-    },
     "time_signatures": [
       {
         "measure": 1,
@@ -554,8 +549,23 @@
         "beat_type": 4
       }
     ],
-    "clef_changes": [],
-    "key_changes": [],
+    "tracks": [
+      {
+        "track": "bass",
+        "staves": [
+          {
+            "staff": 0,
+            "clef": "bass",
+            "key": {
+              "fifths": -1,
+              "major": true
+            },
+            "clef_changes": [],
+            "key_changes": []
+          }
+        ]
+      }
+    ],
     "string_count": 4
   },
   "full_page": {

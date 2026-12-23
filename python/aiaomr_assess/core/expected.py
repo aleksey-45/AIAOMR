@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import signature_meta
 from ..truth import truth as truth_loader
 
 SCHEMA_VERSION = 1
@@ -183,19 +184,15 @@ def validate_expected(expected: dict[str, Any],
            f"p0_marks.multi_rests 与 truth 换算不一致（truth {derived_multi} "
            f"expected {expected_multi}）", errors)
 
-    meta = expected.get("meta") or {}
-    _check(meta.get("clef") in ("bass", "treble", "unknown"),
-           f"meta.clef 非法: {meta.get('clef')!r}", errors)
-    if truth_source.time_signatures and scope_kind == "full":
-        _check(meta.get("time_signatures") == truth_source.time_signatures,
-               f"meta.time_signatures={meta.get('time_signatures')} vs truth "
-               f"{truth_source.time_signatures}", errors)
-    if truth_source.key_changes and scope_kind == "full":
-        key = meta.get("key") or {}
-        first_key = truth_source.key_changes[0]
-        _check(int(key.get("fifths", 99)) == first_key["fifths"]
-               and bool(key.get("major")) == bool(first_key["major"]),
-               f"meta.key={key} vs truth 首调 {first_key}", errors)
+    # T30：per-track/staff meta（meta.tracks；旧全局 legacy 兼容）+ 全部 key/clef
+    # changes + shared time 对账。truth 仅单轨（track 0）；多 track 缺口显式报错。
+    errors.extend(signature_meta.validate_expected_signature_meta(
+        expected.get("meta") or {},
+        truth_key_changes=truth_source.key_changes,
+        truth_time_signatures=truth_source.time_signatures,
+        truth_tracks_available=1,
+        truth_track_count=getattr(truth_source, "track_count", None),
+    ))
 
     pending = expected.get("pending")
     _check(isinstance(pending, list) and all(isinstance(item, str) for item in pending),

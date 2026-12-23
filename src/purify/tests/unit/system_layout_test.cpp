@@ -6,16 +6,22 @@
 
 #include "assertions.hpp"
 
+#include "aiaomr/common/row_spec.hpp"
+
 #include "../../internal/image_ops.hpp"
 #include "../../system/layout.hpp"
 
 namespace {
 
+namespace common = aiaomr::common;
 using aiaomr::common::RowKind;
 using aiaomr::purify::PurifyWarning;
 using aiaomr::purify::ScoreSystem;
 using aiaomr::purify::detail::build_systems;
+using aiaomr::purify::detail::detect_system_bands;
+using aiaomr::purify::detail::detect_system_bands_by_spacing;
 using aiaomr::purify::detail::GrayImage;
+using aiaomr::purify::detail::SystemBand;
 using aiaomr::purify::detail::SystemLayoutParams;
 
 GrayImage blank(int width, int height) {
@@ -41,6 +47,12 @@ void paint_line_span(GrayImage& gray, int y, int x0, int x1) {
     }
     for (int x = std::max(0, x0); x < std::min(gray.width, x1); ++x) {
         gray.pixels[gray.index(x, y)] = 0;
+    }
+}
+
+void paint_lines(GrayImage& gray, int top, int count, int spacing) {
+    for (int line = 0; line < count; ++line) {
+        paint_line(gray, top + line * spacing);
     }
 }
 
@@ -137,9 +149,60 @@ GrayImage short_bottom_band_page() {
     return gray;
 }
 
+// 400x(570 起)：N 个 staff 块（线距 20、块间距 90=4.5s）+ TAB（弦距 30、staff→TAB 80=4s）。
+GrayImage multi_staff_tab_page(int staff_count) {
+    const int tab_top = 220 + (staff_count - 1) * 170;
+    GrayImage gray = blank(400, tab_top + 180);
+    for (int staff = 0; staff < staff_count; ++staff) {
+        paint_lines(gray, 60 + staff * 170, 5, 20);
+    }
+    paint_lines(gray, tab_top, 4, 30);
+    return gray;
+}
+
+// 400xH：systems×staffs_per_system 个五线 staff（线距 12、块高 48），system 内块间距 46、
+// system 间 inter_gap。
+GrayImage no_tab_page(int staffs_per_system, int systems, int inter_gap) {
+    std::vector<int> tops;
+    int top = 120;
+    for (int system = 0; system < systems; ++system) {
+        for (int staff = 0; staff < staffs_per_system; ++staff) {
+            tops.push_back(top);
+            const bool last_staff = staff + 1 == staffs_per_system;
+            top += 48 + (last_staff && system + 1 < systems ? inter_gap : 46);
+        }
+    }
+    GrayImage gray = blank(400, tops.back() + 148);
+    for (const int staff_top : tops) {
+        paint_lines(gray, staff_top, 5, 12);
+    }
+    return gray;
+}
+
 std::vector<ScoreSystem> layout(const GrayImage& gray, std::vector<RowKind> declared,
                                 std::vector<PurifyWarning>& warnings) {
-    return build_systems(gray, declared, SystemLayoutParams{}, warnings);
+    auto systems =
+        build_systems(gray, common::row_plan_from_kinds(declared), SystemLayoutParams{}, warnings);
+    REQUIRE(systems.ok());
+    return systems.take();
+}
+
+std::vector<ScoreSystem> infer_layout(const GrayImage& gray, std::vector<PurifyWarning>& warnings) {
+    auto systems = build_systems(gray, common::RowPlan{}, SystemLayoutParams{}, warnings);
+    REQUIRE(systems.ok());
+    return systems.take();
+}
+
+std::vector<RowKind> staff_rows(int count, bool tab) {
+    std::vector<RowKind> rows(static_cast<std::size_t>(count), RowKind::kStaff);
+    if (tab) {
+        rows.push_back(RowKind::kTab);
+    }
+    return rows;
+}
+
+bool has_warning(const std::vector<PurifyWarning>& warnings, const char* code) {
+    return aiaomr::test_support::has_warning_code(warnings, code);
 }
 
 // 推断/声明路径共同的完整系统结构：staff 5 线 + TAB（可指定缺线数）。
@@ -156,8 +219,7 @@ void check_full_rows(const ScoreSystem& system, std::size_t tab_lines = 4) {
 TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layout]") {
     const GrayImage gray = staff_tab_page();
     std::vector<PurifyWarning> warnings;
-    const auto systems =
-        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    const auto systems = infer_layout(gray, warnings);
     REQUIRE(systems.size() == 1);
     const ScoreSystem& system = systems[0];
     CHECK(system.layout_inferred);
@@ -196,11 +258,12 @@ TEST_CASE("system layout: 缺行保留 band 并报 declared_row_mismatch", "[pur
     const auto systems = layout(gray, {RowKind::kStaff, RowKind::kTab}, warnings);
     REQUIRE(systems.size() == 1);
     const ScoreSystem& system = systems[0];
+    // 4 线块是 TAB 类型证据：声明 staff 匹配不上（missing），声明的 tab 命中原块。
     REQUIRE(system.rows.size() == 1);
-    CHECK(system.rows[0].kind == RowKind::kStaff);
+    CHECK(system.rows[0].kind == RowKind::kTab);
     CHECK(system.rows[0].lines.size() == 4);
     REQUIRE(system.missing_rows.size() == 1);
-    CHECK(system.missing_rows[0] == RowKind::kTab);
+    CHECK(system.missing_rows[0] == RowKind::kStaff);
     CHECK(aiaomr::test_support::has_warning_code(warnings, "declared_row_mismatch"));
     CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "declared_rows_not_found"));
 }
@@ -224,8 +287,7 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
     const GrayImage gray = stitched_page();
     std::vector<PurifyWarning> warnings;
     // 推断路径：旧的比例阈值会把这 4 条系统并成 2 条（staff/TAB 并块）。
-    const auto inferred = build_systems(gray, std::span<const RowKind>{},
-                                        SystemLayoutParams{}, warnings);
+    const auto inferred = infer_layout(gray, warnings);
     REQUIRE(inferred.size() == 4);
     for (const ScoreSystem& system : inferred) {
         CHECK(system.layout_inferred);
@@ -248,8 +310,7 @@ TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify]
     // 整条末行因缺 TAB 被丢，只剩 4 条全宽系统。
     const GrayImage gray = short_bottom_band_page();
     std::vector<PurifyWarning> warnings;
-    const auto systems =
-        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    const auto systems = infer_layout(gray, warnings);
     REQUIRE(systems.size() == 5);
     for (const ScoreSystem& system : systems) {
         CHECK(system.layout_inferred);
@@ -265,8 +326,7 @@ TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify]
 TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify][system][layout]") {
     const GrayImage gray = tight_systems_page();
     std::vector<PurifyWarning> warnings;
-    const auto inferred =
-        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    const auto inferred = infer_layout(gray, warnings);
     REQUIRE(inferred.size() == 3);
     for (const ScoreSystem& system : inferred) {
         check_full_rows(system);
@@ -284,8 +344,7 @@ TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify]
 TEST_CASE("system layout: 缺一根 TAB 弦仍拼成一块 TAB", "[purify][system][layout]") {
     const GrayImage gray = missing_tab_string_page();
     std::vector<PurifyWarning> warnings;
-    const auto inferred =
-        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    const auto inferred = infer_layout(gray, warnings);
     REQUIRE(inferred.size() == 1);
     const ScoreSystem& system = inferred[0];
     check_full_rows(system, 3);
@@ -301,8 +360,7 @@ TEST_CASE("system layout: TAB-only 页推断为 tab 行", "[purify][system][layo
     // 只有 4 根等距线（弦距 25）：推断路径不能把它标成 staff（G11）。
     const GrayImage gray = tab_only_page();
     std::vector<PurifyWarning> warnings;
-    const auto systems =
-        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    const auto systems = infer_layout(gray, warnings);
     REQUIRE(systems.size() == 1);
     const ScoreSystem& system = systems[0];
     CHECK(system.layout_inferred);
@@ -312,4 +370,125 @@ TEST_CASE("system layout: TAB-only 页推断为 tab 行", "[purify][system][layo
     CHECK(system.deg_estimated);
     // 弦距 25 / 1.5 = 16.666…，四舍五入到 0.1 → 16.7。
     CHECK(system.deg == Catch::Approx(16.7f));
+}
+
+TEST_CASE("system band: 1 staff + 1 TAB 保持旧两槽与块类型", "[purify][system][band]") {
+    const GrayImage gray = staff_tab_page();
+    const auto bands = detect_system_bands_by_spacing(gray);
+    REQUIRE(bands.size() == 1);
+    const SystemBand& band = bands[0];
+    REQUIRE(band.blocks.size() == 2);
+    CHECK(band.blocks[0].kind == RowKind::kStaff);
+    CHECK(band.blocks[0].centers == std::vector<int>{60, 80, 100, 120, 140});
+    CHECK(band.blocks[1].kind == RowKind::kTab);
+    CHECK(band.blocks[1].centers == std::vector<int>{230, 260, 290, 320});
+    CHECK(band.first_line_centers == band.blocks[0].centers);
+    CHECK(band.second_line_centers == band.blocks[1].centers);
+    CHECK(band.staff_lines == 5);
+    CHECK(band.tab_lines == 4);
+    // V/scan 页高比例路径同样填 blocks，且与旧两槽一致。
+    const auto scan = detect_system_bands(gray);
+    REQUIRE(scan.size() == 1);
+    REQUIRE(scan[0].blocks.size() == 2);
+    CHECK(scan[0].blocks[0].kind == RowKind::kStaff);
+    CHECK(scan[0].blocks[1].kind == RowKind::kTab);
+    CHECK(scan[0].first_line_centers == band.first_line_centers);
+    CHECK(scan[0].second_line_centers == band.second_line_centers);
+}
+
+TEST_CASE("system band: N 个 staff 块 + TAB 合成一条系统", "[purify][system][band]") {
+    for (const int staff_count : {2, 3}) {
+        INFO("staff_count=" << staff_count);
+        const GrayImage gray = multi_staff_tab_page(staff_count);
+        const auto bands = detect_system_bands_by_spacing(gray);
+        REQUIRE(bands.size() == 1);
+        const SystemBand& band = bands[0];
+        REQUIRE(band.blocks.size() == static_cast<std::size_t>(staff_count + 1));
+        for (int index = 0; index < staff_count; ++index) {
+            CHECK(band.blocks[static_cast<std::size_t>(index)].kind == RowKind::kStaff);
+            CHECK(band.blocks[static_cast<std::size_t>(index)].centers.size() == 5);
+        }
+        CHECK(band.blocks.back().kind == RowKind::kTab);
+        CHECK(band.blocks.back().centers.size() == 4);
+        CHECK(band.first_line_centers == band.blocks.front().centers);
+        CHECK(band.second_line_centers == band.blocks.back().centers);
+        CHECK((band.staff_lines == 5 && band.tab_lines == 4));
+        // 推断路径：N 个 kStaff + 1 个 kTab，deg 仍取首条 staff 的线距。
+        std::vector<PurifyWarning> warnings;
+        const auto inferred = infer_layout(gray, warnings);
+        REQUIRE(inferred.size() == 1);
+        CHECK(inferred[0].deg == Catch::Approx(20.0f));
+        REQUIRE(inferred[0].rows.size() == static_cast<std::size_t>(staff_count + 1));
+        for (int index = 0; index < staff_count; ++index) {
+            CHECK(inferred[0].rows[static_cast<std::size_t>(index)].kind == RowKind::kStaff);
+            CHECK(inferred[0].rows[static_cast<std::size_t>(index)].lines.size() == 5);
+        }
+        CHECK(inferred[0].rows.back().kind == RowKind::kTab);
+        CHECK(inferred[0].rows.back().lines.size() == 4);
+        // 声明路径：staff×N + tab 逐块匹配，无缺行/无未声明块。
+        std::vector<PurifyWarning> declared_warnings;
+        const auto declared = layout(gray, staff_rows(staff_count, true), declared_warnings);
+        REQUIRE(declared.size() == 1);
+        REQUIRE(declared[0].rows.size() == static_cast<std::size_t>(staff_count + 1));
+        CHECK(declared[0].missing_rows.empty());
+        CHECK_FALSE(has_warning(declared_warnings, "undeclared_row_dropped"));
+        CHECK_FALSE(has_warning(declared_warnings, "no_tab_row_grouping_ambiguous"));
+    }
+}
+
+TEST_CASE("system band: 无 TAB 页按声明 staff 数或间距分组", "[purify][system][band]") {
+    // 11 个 staff 无 TAB：无声明时按间距（相邻块 46 px < 20s）并成一条 11 行系统。
+    const GrayImage one = no_tab_page(11, 1, 0);
+    const auto one_bands = detect_system_bands_by_spacing(one);
+    REQUIRE(one_bands.size() == 1);
+    REQUIRE(one_bands[0].blocks.size() == 11);
+    for (const auto& block : one_bands[0].blocks) {
+        CHECK(block.kind == RowKind::kStaff);
+    }
+    std::vector<PurifyWarning> inferred_warnings;
+    const auto inferred = layout(one, {}, inferred_warnings);
+    REQUIRE(inferred.size() == 1);
+    REQUIRE(inferred[0].rows.size() == 11);
+    CHECK(inferred[0].deg == Catch::Approx(12.0f));
+    CHECK_FALSE(has_warning(inferred_warnings, "no_tab_row_grouping_ambiguous"));
+    // 纯 staff 声明 11 行 → 1 条系统；没有 undeclared / mismatch / 歧义 warning。
+    std::vector<PurifyWarning> declared_warnings;
+    const auto declared = layout(one, staff_rows(11, false), declared_warnings);
+    REQUIRE(declared.size() == 1);
+    REQUIRE(declared[0].rows.size() == 11);
+    CHECK(declared[0].missing_rows.empty());
+    CHECK_FALSE(has_warning(declared_warnings, "no_tab_row_grouping_ambiguous"));
+    CHECK_FALSE(has_warning(declared_warnings, "undeclared_row_dropped"));
+}
+
+TEST_CASE("system band: 无 TAB 的 2×11 两系统与声明不整除的歧义", "[purify][system][band]") {
+    // 系统间距 300 px（25s）> 20s：无声明时按间距分成 2 条 11 行系统。
+    const GrayImage spaced = no_tab_page(11, 2, 300);
+    std::vector<PurifyWarning> gap_warnings;
+    const auto gap_systems = layout(spaced, {}, gap_warnings);
+    REQUIRE(gap_systems.size() == 2);
+    CHECK((gap_systems[0].rows.size() == 11 && gap_systems[1].rows.size() == 11));
+    // 系统间距只有 46 px：无声明会并成一条 22 行系统；声明 11 行时按声明切成 2×11。
+    const GrayImage tight = no_tab_page(11, 2, 46);
+    std::vector<PurifyWarning> tight_warnings;
+    const auto tight_inferred = layout(tight, {}, tight_warnings);
+    REQUIRE(tight_inferred.size() == 1);
+    CHECK(tight_inferred[0].rows.size() == 22);
+    std::vector<PurifyWarning> split_warnings;
+    const auto split = layout(tight, staff_rows(11, false), split_warnings);
+    REQUIRE(split.size() == 2);
+    for (const ScoreSystem& system : split) {
+        CHECK(system.rows.size() == 11);
+        CHECK(system.missing_rows.empty());
+    }
+    CHECK_FALSE(has_warning(split_warnings, "no_tab_row_grouping_ambiguous"));
+    CHECK_FALSE(has_warning(split_warnings, "undeclared_row_dropped"));
+    // 13 个 staff 块声明 11 行：不整除 → 不硬切，按间距分组并显式报歧义 + 未声明块丢弃。
+    const GrayImage thirteen = no_tab_page(13, 1, 0);
+    std::vector<PurifyWarning> ambiguous_warnings;
+    const auto ambiguous = layout(thirteen, staff_rows(11, false), ambiguous_warnings);
+    REQUIRE(ambiguous.size() == 1);
+    REQUIRE(ambiguous[0].rows.size() == 11);
+    CHECK(has_warning(ambiguous_warnings, "no_tab_row_grouping_ambiguous"));
+    CHECK(has_warning(ambiguous_warnings, "undeclared_row_dropped"));
 }

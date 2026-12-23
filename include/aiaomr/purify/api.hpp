@@ -33,10 +33,27 @@ struct Mask {
     uint8_t at(int x, int y) const { return bits[index(x, y)]; }
 };
 
-// 系统内的一行：类别 + 线位（当前净化页坐标 y，自上而下）。
+// T14 行归属/切割产物（additive；ownership 关闭或旧路径时 RowLine.crop 为空，保持旧行为）。
+// box 为净化页坐标；image 只含本行墨迹 + 共享结构切片 + 本行 staff/TAB 线，外部墨迹/装饰置白；
+// lines 是相对 image 的 staff/TAB 线位 y。
+struct RowCrop {
+    common::Rect box;
+    common::Image image;
+    std::vector<float> lines;
+};
+
+// 系统内的一行：类别 + 线位（当前净化页坐标 y，自上而下）+ 有效 RowPlan 的原始声明元数据。
+// 推断/旧 flat rows 路径下元数据为默认值（unknown / 无 track / keep / 非显式 target）。
+// kDrop（~）行保留在 ScoreSystem.rows 中供 T14 切割后再丢弃；kept 行保留元数据供 T15 分轨。
 struct RowLine {
     common::RowKind kind{common::RowKind::kStaff};
     std::vector<float> lines;
+    common::Instrument instrument{common::Instrument::kUnknown};
+    std::optional<common::TrackId> track;
+    common::RowDisposition disposition{common::RowDisposition::kKeep};
+    bool target{false};
+    std::optional<int> transpose_semitones;
+    std::optional<RowCrop> crop; // 由 T14 cut 填；空 = 未做 ownership/旧路径
 };
 
 // 跨帧合并的一段来源（P2.5）：来自第 frame 帧的 [y0, y1) 像素行。
@@ -55,7 +72,9 @@ struct ScoreSystem {
     common::Rect core;    // 只含线块（不含标记与冗余）
     float deg{0.0f};      // 谱线间距（px）；只有 TAB 行时按弦距换算并置 deg_estimated
     bool deg_estimated{false};
-    std::vector<RowLine> rows;             // 行结构，自上而下，顺序与声明一致
+    // 行结构，自上而下，顺序与命中的 RowPlan pattern 一致（含 kDrop 行，T14 切后丢弃；
+    // 推断路径由检测块类型给出）。每行带原始声明元数据。
+    std::vector<RowLine> rows;
     std::vector<common::RowKind> missing_rows;   // 声明了但没找到的行
     bool layout_inferred{false};           // true=声明为空，按 staff+TAB 配对推断
     std::vector<int> mark_rows;            // band 内属于号行/和弦提示的 rows 下标
@@ -64,6 +83,8 @@ struct ScoreSystem {
     int source_page{0};                    // 重排前来自哪一页（-1=未知）
     std::vector<MergePart> merged_from;    // 跨帧合并证据；空=单帧
     double merge_confidence{1.0};          // 0..1；单帧恒为 1.0
+    // T14 可选：本 system 的共享小节线 x（净化页坐标，升序）；空 = 未计算/旧路径。
+    std::vector<int> shared_barlines;
 };
 
 // 一条系统在净化页内的来源证据（仅 V 拼接路径产出，由 apply 透传到 ScoreSystem）。

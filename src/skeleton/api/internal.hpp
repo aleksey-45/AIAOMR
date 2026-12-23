@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
@@ -30,6 +31,38 @@ void add_warning(SkeletonResult& result, std::string code, std::string message,
                  std::optional<common::Rect> where = std::nullopt);
 
 namespace detail {
+
+// --- T15 目标选择 + 轨道/staff/移调解析（targets.cpp） ---
+// 同一 TrackId 在各 system 的 kept-staff 形状（staff 顺序的 instrument/transpose）；
+// 形状必须跨 system 一致（整轨可缺席，不允许部分 staff 缺席/重编号）。
+struct TrackStaffShape {
+    common::TrackId id;
+    std::vector<std::pair<common::Instrument, int>> staves;
+
+    bool operator==(const TrackStaffShape&) const = default;
+};
+
+// 跨 system 累计的目标/轨道一致性状态；由 build_skeleton 持有并传给每个 system。
+struct TargetState {
+    std::vector<TrackStaffShape> tracks;
+    std::optional<common::TrackId> target_track;
+    std::optional<int> target_staff;
+};
+
+// 选择本系统目标并按 §3.2 解析轨道（common::resolve_track_layout 单源）：
+// - 有 TAB：TAB 上方最近 kept staff；instrument 必须 bass 或省略（省略→bass），clef 必须 kBass；
+//   显式 `*` 必须就是该行；否则 target_not_bass / target_not_nearest / target_unknown。
+// - 无 TAB：bass 候选 = kept staff（instrument bass/省略 且 clef kBass）；恰一 → 目标；
+//   多个 → 显式 `*` 选定，否则 target_ambiguous；零个 → target_unknown。
+// - 旧兼容：系统恰有 1 个 kept staff 且 clef unknown → 选它 + warning target_clef_unknown_legacy。
+// - 同系统 >1 kept TAB → multiple_tab_rows；显式 `*` 多于一个 → target_ambiguous。
+// - 轨道分组失败（非目标 unknown/sax/other、隐式重复、显式冲突）→ track_layout_invalid。
+// - 同 TrackId 的 staff 形状跨 system 不一致 → track_staff_layout_mismatch；
+//   目标 track/staff 跨 system 不一致 → target_track_conflict。
+// 失败返回 E_SKELETON_FAILED，message 以稳定 code 开头。
+common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& header,
+                                          TargetState& state, SkeletonResult& result,
+                                          int system_index, int page_index);
 
 // 找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。
 int find_blank_split(const Gray& gray, const common::Rect& box,
@@ -50,8 +83,8 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
                             double cut, const SkeletonThresholds& thresholds,
                             SkeletonResult& result);
 
-// header 逐行结果回填到系统 layout.rows，供 dump/下游按行使用。
-void apply_row_headers(SystemLayout& layout, const SystemHeader& header);
+// header 逐行结果回填到系统行（SystemCore.rows；layout.rows 随后同步），供 dump/下游按行使用。
+void apply_row_headers(std::vector<SystemRow>& rows, const SystemHeader& header);
 
 // 单格构建输入：系统/页面上下文 + 已算好的 header 切线；引用由 build_skeleton 持有。
 struct CellContext {
@@ -71,6 +104,8 @@ struct CellContext {
     bool keep_sub_images{true}; // false：不预存 staff_image/tab_image/rows[].image
     // 逐小节左缘签名字形（系统内换调/换谱号/换拍号）；构建裁片时据此左移。
     const std::vector<std::vector<SignatureGlyph>>* signatures{nullptr};
+    // T14：与 system.rows 对齐的 per-row owned crop；空/无 image=旧路径（从 page_image 裁）。
+    const std::vector<purify::RowCrop>* row_crops{nullptr};
 };
 
 // 构建一格裁片：边界装饰裁切、纵向外扩、crop、printed/多小节休止、rows 构建。
@@ -94,6 +129,10 @@ struct ConsumedSystem {
     bool deg_estimated{false};
     std::vector<purify::MergePart> merged_from;
     double merge_confidence{1.0};
+    // T14：与 core.rows 对齐的 per-row crop（仅 multi-staff 填充；空=未提供/旧路径）。
+    std::vector<purify::RowCrop> row_crops;
+    // T14：multi-staff 共享小节线 x（净化页坐标，升序；不含最左起始线；空=旧/legacy）。
+    std::vector<int> shared_barlines;
 };
 
 // 一页的运行期上下文（灰度/阈值/内容框）；V 排序时需要跨页保留所有页的灰度。
@@ -127,21 +166,26 @@ std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& pag
                                                  bool& polish_warned, SkeletonResult& result);
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
+// header 提供全系统 header 切线右缘：T14 shared_barlines 落在 header 区内的一律丢弃
+// （谱号/拍号竖笔可能被 ownership 误当共享小节线）。
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                       SkeletonResult& result);
+                       SkeletonResult& result, const SystemHeader& header);
 
 // 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。header 提供首格
 // 谱号+调号右缘，供多小节粗条把 header 区从格宽分母里去掉（缺省=不去头）。
 void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
                          SkeletonResult& result, const SystemHeader* header = nullptr);
 
-// 处理一个 system 行：layout/detection/cells/记号映射/header 回填。顺序与旧单页循环一致；
+// 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
-void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor_top,
-                         int neighbor_bottom, const SkeletonOptions& options,
-                         SkeletonResult& result, std::vector<HeaderRef>& headers,
-                         std::vector<SignatureGlyph>& mid_measure_glyphs, int& system_index,
-                         int& measure_index, int& expected_printed);
+// T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
+common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& page,
+                                         int neighbor_top, int neighbor_bottom,
+                                         const SkeletonOptions& options, SkeletonResult& result,
+                                         std::vector<HeaderRef>& headers,
+                                         std::vector<SignatureGlyph>& mid_measure_glyphs,
+                                         TargetState& targets, int& system_index,
+                                         int& measure_index, int& expected_printed);
 
 // V 行模式页兜底：在未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行
 // 检测并把行补回 systems；require_origin=true 时只处理带跨帧合并证据的空档。
@@ -157,6 +201,12 @@ void sanitize_ui_barline_boxes(const common::Image& image, const SystemCore& sys
 
 // 全局 meta：首系统值 + 变化点；缺印不等于变化（只在 explicit 且不同时记变化）。
 void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers);
+
+// T23：把逐行 header 初始证据 + 系统内变化字形传播成每个 kept staff 行/显示格的生效
+// clef/key；回填 SystemRow/MeasureRow 生效字段并生成 meta.tracks。legacy 单 staff+TAB
+// （crop.rows 全空）沿用全局 meta 曲线，只合成 meta.tracks 与系统行生效值。
+void propagate_effective_meta(SkeletonResult& result,
+                              const std::vector<SignatureGlyph>& mid_measure_glyphs);
 
 // 重排 warning 摘要：只列发生位置变化的行（orig->new），太多时截断。
 std::string reorder_summary(const std::vector<int>& order);

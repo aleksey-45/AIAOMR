@@ -372,7 +372,7 @@ segments → dedupe → stitch → crop → page
 | 类型 | 行为 |
 |---|---|
 | `E_IMAGE_INVALID` | 空图/通道异常；跳过该帧，全空则报错 |
-| `E_PURIFY_FAILED` | 无法得到任何页；保留原图并报错 |
+| `E_PURIFY_FAILED` | 无法得到任何页；保留原图并报错；T13 未绑定 pattern 歧义（`row plan ambiguous at page P system S: unbound patterns [...] ...`）也返回此码 |
 | `mask_high_coverage` | warning；继续 |
 | `deskew_skipped` | warning；继续用原图 |
 | `low_overlap` | warning；输出多页 |
@@ -387,6 +387,18 @@ segments → dedupe → stitch → crop → page
 | `row_mode_fallback` | warning；行模式失败退回顺序 stitch |
 | `row_mode_skipped_ordered_input` | warning；相邻帧顺序可靠，row mode 自动回旧顺序 stitch |
 | `row_overlay_whitened` | warning；row mode 在行外留白带抹掉横跨页面的视频半透明浮层条 |
+| `row_plan_binding_missing` | warning；`@page.system` 绑定指向的页/系统不存在（页越界在 apply，系统号越界在 layout）；不猜绑定 |
+| `no_tab_row_grouping_ambiguous` | warning；无 TAB 纯 staff 声明行数不能整除检测到的 staff 块数，按间距分组 |
+| `declared_rows_not_found` | warning；band 未匹配任何声明行 pattern，整条 band 丢弃（不回退推断） |
+| `declared_row_mismatch` | warning；kept 声明行缺失，每页一次；仍按可用线块保留 band |
+| `dropped_row_missing` | warning；`~`（kDrop）声明行缺失；不影响其它行/不计 kept mismatch |
+| `undeclared_row_dropped` | warning；未声明的线块被丢弃，不进 core/band |
+| `rows_inferred` | warning；`profile.rows`/`row_plan` 均空，按检测块类型推断行结构（N staff / TAB） |
+| `system_band_too_short` / `system_band_clipped` | warning；带无可用线距丢弃 / 带贴页边保留并置 `clipped_*` |
+
+T12/T14 多 staff 行/RowPlan/行归属的完整契约与 `RowCrop`、`shared_barlines` 见
+[`purify_system_contract_spec.md`](purify_system_contract_spec.md) §11；`row_plan_binding_missing`
+等新 warning 不改变退出码。
 
 任何 warning 不改退出码；review 失败不影响主流程。
 

@@ -20,8 +20,11 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
+namespace common = aiaomr::common;
 namespace fs = std::filesystem;
 
+using aiaomr::cli::WriteTrackSelection;
+using aiaomr::cli::WriteTracksMode;
 using aiaomr::test_support::complete_document;
 using aiaomr::test_support::has_lossy_code;
 using aiaomr::test_support::make_crop;
@@ -93,4 +96,94 @@ TEST_CASE("cli write: strict 有损文档 exit 非 0 且不落盘", "[cli][write
     const int exit_code = aiaomr::cli::write_command(score_doc.string(), out, {}, 1, false, true);
     CHECK(exit_code == aiaomr::cli::kExitCodeWriteOrTool);
     CHECK_FALSE(fs::exists(out));
+}
+
+TEST_CASE("T19B: --write-tracks 选择映射（target/all/ids/未知 id/空列表）",
+          "[cli][write_stage][tracks]") {
+    assemble::ScoreDocument document;
+    for (const char* id : {"bass", "vocal", "keys"}) {
+        assemble::Track track;
+        track.header.id = id;
+        document.tracks.push_back(std::move(track));
+    }
+    {
+        const WriteTrackSelection selection; // 默认 target
+        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
+        REQUIRE(selected.ok());
+        CHECK(selected.value().empty());
+    }
+    {
+        WriteTrackSelection selection;
+        selection.mode = WriteTracksMode::kAll;
+        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
+        REQUIRE(selected.ok());
+        CHECK(selected.value() == std::vector<common::TrackId>{"bass", "vocal", "keys"});
+    }
+    {
+        WriteTrackSelection selection;
+        selection.mode = WriteTracksMode::kIds;
+        selection.track_ids = {"vocal", "bass"};
+        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
+        REQUIRE(selected.ok());
+        CHECK(selected.value() == std::vector<common::TrackId>{"vocal", "bass"});
+    }
+    {
+        WriteTrackSelection selection;
+        selection.mode = WriteTracksMode::kIds;
+        selection.track_ids = {"missing"};
+        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
+        REQUIRE_FALSE(selected.ok());
+        CHECK(selected.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(selected.error().message.find("missing") != std::string::npos);
+        CHECK(selected.error().message.find("available: bass,vocal,keys") != std::string::npos);
+    }
+    {
+        WriteTrackSelection selection;
+        selection.mode = WriteTracksMode::kIds;
+        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
+        REQUIRE_FALSE(selected.ok());
+        CHECK(selected.error().code == common::ErrorCode::kWriteFailed);
+    }
+}
+
+TEST_CASE("T19B: CLI write_score all/ids 走多轨选择写出；未知 id 拒绝不落盘",
+          "[cli][write_stage][tracks]") {
+    ScratchDir dir("cli_t19b_write_tracks");
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.measures = {make_crop(1), make_crop(2)};
+    const measure::MeasureResult measures = make_measures({1, 2});
+    const assemble::WriterMetadata metadata = make_metadata("stub");
+
+    WriteTrackSelection all;
+    all.mode = WriteTracksMode::kAll;
+    const fs::path all_out = dir / "all.gp5";
+    auto staged =
+        aiaomr::cli::write_score(skeleton, measures, metadata, all_out, false, {}, {}, all);
+    REQUIRE(staged.ok());
+    CHECK(staged.value().write.tracks == 1);
+    CHECK(fs::exists(all_out));
+    REQUIRE(staged.value().layout.document.tracks.size() == 1);
+    const std::string track_id = staged.value().layout.document.tracks.front().header.id;
+    CHECK(track_id == "bass");
+
+    WriteTrackSelection ids;
+    ids.mode = WriteTracksMode::kIds;
+    ids.track_ids = {track_id};
+    const fs::path ids_out = dir / "ids.gp5";
+    const auto ids_staged =
+        aiaomr::cli::write_score(skeleton, measures, metadata, ids_out, false, {}, {}, ids);
+    REQUIRE(ids_staged.ok());
+    CHECK(ids_staged.value().write.tracks == 1);
+    CHECK(fs::exists(ids_out));
+
+    WriteTrackSelection unknown;
+    unknown.mode = WriteTracksMode::kIds;
+    unknown.track_ids = {"missing"};
+    const fs::path unknown_out = dir / "unknown.gp5";
+    const auto rejected =
+        aiaomr::cli::write_score(skeleton, measures, metadata, unknown_out, false, {}, {}, unknown);
+    REQUIRE_FALSE(rejected.ok());
+    CHECK(rejected.error().code == common::ErrorCode::kWriteFailed);
+    CHECK(rejected.error().message.find("unknown track id 'missing'") != std::string::npos);
+    CHECK_FALSE(fs::exists(unknown_out));
 }

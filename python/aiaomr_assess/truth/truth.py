@@ -33,6 +33,8 @@ class TruthSource:
     gp5_measures: int
     tempo: int
     string_count: int
+    track_count: int = 0              # GP5 实际 track 数（当前只读 track 0，不宣称其它轨 truth）
+    track_names: list[str] = field(default_factory=list)
     tuning_midi: list[int] = field(default_factory=list)
     empty_runs: list[dict[str, int]] = field(default_factory=list)
     empty_measures: list[int] = field(default_factory=list)
@@ -152,6 +154,8 @@ def load_gp5(truth_path: Path | str) -> TruthSource:
     truth = TruthSource(
         path=_display_path(path),
         gp5_measures=len(measures),
+        track_count=len(song.tracks),
+        track_names=[str(getattr(item, "name", "") or "") for item in song.tracks],
         tempo=int(getattr(song, "tempo", 0) or 0),
         string_count=len(tuning),
         tuning_midi=tuning,

@@ -125,3 +125,28 @@ TEST_CASE("system merge: 无关帧不合并、内容不丢、记 merge_uncertain
     CHECK(page.sources[0] == 0);
     CHECK(page.sources[1] == 1);
 }
+
+TEST_CASE("system band: >6 线粘连 staff 块单独成带，不并入邻系统", "[purify][system][band]") {
+    // 既有页首 staff→TAB 间距仅 ~1.78s 时会被块距并成 9 行 staff 块；它不能与下一系统合并。
+    Image page = blank_page(400, 1900);
+    for (int line = 0; line < 5; ++line) {
+        paint_line(page, 100 + line * 45);
+    }
+    for (int line = 0; line < 4; ++line) {
+        paint_line(page, 360 + line * 65);
+    }
+    for (int line = 0; line < 5; ++line) {
+        paint_line(page, 1250 + line * 45);
+    }
+    for (int line = 0; line < 4; ++line) {
+        paint_line(page, 1530 + line * 65);
+    }
+    const auto bands = detect_system_bands_by_spacing(to_gray(page));
+    REQUIRE(bands.size() == 2);
+    REQUIRE(bands[0].blocks.size() == 1);
+    CHECK(bands[0].blocks[0].kind == aiaomr::common::RowKind::kStaff);
+    CHECK(bands[0].blocks[0].centers.size() == 9);
+    REQUIRE(bands[1].blocks.size() == 2);
+    CHECK(bands[1].blocks[0].kind == aiaomr::common::RowKind::kStaff);
+    CHECK(bands[1].blocks[1].kind == aiaomr::common::RowKind::kTab);
+}

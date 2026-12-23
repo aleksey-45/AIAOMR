@@ -305,17 +305,26 @@ TEST_CASE("writers: score_doc JSON 往返保留 clef/navigations/slur span", "[w
     CHECK(value.navigations[1].measure == 2);
     CHECK(value.navigations[1].kind == skeleton::NavigationKind::kToCoda);
 
-    // 旧 JSON：没有 navigations/slurs/clef 键且 note 上仍是旧 bool slur → 可读，新字段取缺省。
-    common::Json legacy = assemble::to_json(document);
-    legacy.erase("navigations");
-    legacy["measures"][0].erase("slurs");
-    legacy["measures"][0].erase("clef");
-    legacy["measures"][0]["beats"][0]["notes"][0]["slur"] = true;
+    // 旧 v1 单轨 JSON：没有 navigations/slurs/clef 键且 note 上仍是旧 bool slur → 可读，
+    // 迁移成 target-only 容器，新字段取缺省。
+    common::Json legacy = common::Json::parse(R"({
+        "schema_version": 1,
+        "header": {"title": "Test", "string_count": 4, "tuning": [28, 33, 38, 43],
+                   "fret_count": 24, "clef_transpose": -12, "tempo": 120},
+        "measures": [
+            {"index": 1, "time": {"beats": 4, "beat_type": 4},
+             "key": {"fifths": 0, "major": true},
+             "beats": [{"duration": "quarter", "notes": [
+                 {"string": 1, "fret": 0, "type": "normal", "ghost": false, "slur": true}]}]}
+        ]
+    })");
     const auto legacy_parsed = assemble::from_json(legacy);
     REQUIRE(legacy_parsed.ok());
     CHECK(legacy_parsed.value().navigations.empty());
     CHECK(legacy_parsed.value().measures[0].slurs.empty());
     CHECK(legacy_parsed.value().measures[0].clef == skeleton::Clef::kUnknown);
+    REQUIRE(legacy_parsed.value().tracks.size() == 1);
+    CHECK(legacy_parsed.value().tracks[0].header.id == "bass");
 }
 
 TEST_CASE("writers: slur span 投影为 GP5 hammer/legato 位（[from, to)、kind 不改位）",
@@ -361,7 +370,7 @@ TEST_CASE("writers: pair slide 起点在 slur 区间内不标 hammer 位（旧 o
 TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writers][json][error]") {
     SECTION("未知时值") {
         common::Json json = assemble::to_json(minimal_document());
-        json["measures"][0]["beats"][0]["duration"] = "triplet";
+        json["tracks"][0]["measures"][0]["staves"][0]["beats"][0]["duration"] = "triplet";
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
         CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
@@ -372,15 +381,15 @@ TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writ
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
     }
-    SECTION("schema_version 不是 1") {
+    SECTION("schema_version 不是 1/2") {
         common::Json json = assemble::to_json(minimal_document());
-        json["schema_version"] = 2;
+        json["schema_version"] = 3;
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
     }
     SECTION("未知谱号") {
         common::Json json = assemble::to_json(minimal_document());
-        json["measures"][0]["clef"] = "treble";
+        json["tracks"][0]["measures"][0]["staves"][0]["clef"] = "alto";
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
         CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
@@ -389,7 +398,7 @@ TEST_CASE("writers: score_doc JSON 未知枚举/缺字段返回 E_WRITE", "[writ
         assemble::ScoreDocument document = quarter_document();
         document.measures[0].slurs = {assemble::SlurSpan{0, 1, assemble::SlurKind::kSlur}};
         common::Json json = assemble::to_json(document);
-        json["measures"][0]["slurs"][0]["kind"] = "tap";
+        json["tracks"][0]["measures"][0]["staves"][0]["slurs"][0]["kind"] = "tap";
         const auto parsed = assemble::from_json(json);
         REQUIRE_FALSE(parsed.ok());
         CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);

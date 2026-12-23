@@ -36,6 +36,8 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/instrument.hpp"
+#include "aiaomr/common/row_spec.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
 namespace aiaomr::measure {
@@ -355,6 +357,27 @@ struct StaffSymbols {
     StaffSymbolCounts counts;
 };
 
+// T16：一个 kept staff 行的符号 + 行身份/元数据（不合并多行）。symbols 几何在本行
+// row-local 帧（相对该行 row image 左上角；目标行的 row-local 即目标 staff 子图帧）。
+// 元数据直接透传 skeleton::MeasureRow（T15）；clef/key 只代表该行 header 证据，
+// 全曲 effective 传播属 T23（下游不得用全局 meta.clef/key 代替）。
+// rests 是 T17 per-row 休止（crop.image 帧，同 MeasureCell.rests；由 read_measure_rows 填）；
+// 目标行目标链休止仍走 read_rests/MeasureResult。symbols=row-local，rests=crop.image 帧。
+struct StaffRowSymbols {
+    int index{0};      // cell index（显示格）
+    int row_index{-1}; // SystemLayout.rows 下标
+    int staff{0};      // 轨内 staff 下标（0 起）
+    common::TrackId track;
+    common::Instrument instrument{common::Instrument::kUnknown};
+    std::optional<int> transpose_semitones; // 有效移调；目标 bass = -12
+    skeleton::Clef clef{skeleton::Clef::kUnknown};
+    int key_fifths{0};
+    bool key_explicit{false};
+    bool target{false};
+    StaffSymbols symbols;
+    std::optional<RestData> rests; // T17：per-row 休止（crop.image 帧，不合并）
+};
+
 // 残差墨迹审计（运行时覆盖自检）：只报告“检出符号解释不了的墨迹”，不猜音符、不补音。
 
 // 归一化审计指标（task-36）：分母只用内容墨迹/已检符号数，避免整页像素/分辨率影响。
@@ -583,9 +606,16 @@ struct StaffSymbolOptions {
     bool operator==(const StaffSymbolOptions&) const = default;
 };
 
-// 读一个显示格的符头与符干。先完成本格全部符头，再进入符干。
+// 读一个显示格的目标 staff 行符头与符干。先完成本格全部符头，再进入符干。
+// 单 staff 旧路径零变更；多行 crop 只读 row.target 目标行（不合并；目标缺失/歧义报错）。
 Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
                                         const StaffSymbolOptions& options);
+
+// T16：逐 kept staff 行读取符号（不合并；每行 row-local 帧 + 元数据）。rows 为空（legacy）
+// 时返回单行兜底（目标行，元数据缺省）；多行 >1 staff 且 0/>1 target 报 E_MEASURE_FAILED。
+// 行读失败返错；阶段编排 read_staff_cells 用内部逐行入口隔离非目标行失败。
+Result<std::vector<StaffRowSymbols>> read_staff_rows(const skeleton::MeasureInput& crop,
+                                                     const StaffSymbolOptions& options);
 
 // 跨小节 tie/slur：相邻小节 staff 图拼回一张补检跨边界弧，追加到右侧（tie_in 所在）小节；
 // from_head/to_head 只填本小节能索引的一端，另一端 -1。neighbors[i] 是 (crops[i], crops[i+1])
@@ -794,21 +824,47 @@ Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleto
                                          const MeasureCellsOptions& options,
                                          std::span<const StaffSymbols> staff_symbols = {});
 
-// A2 整曲 staff 读取结果：symbols 与输入 crops 一一对应（多小节休止/失败格为空且保留
-// index）；failures 为 stage=staff 的失败项；cell_ms 只记真正读图的格（按格序）。
+// A2 整曲 staff 读取结果：symbols 与输入 crops 一一对应，仅含目标 staff 行（多小节休止/
+// 失败格为空且保留 index）；rows 为全部 kept staff 行（cell-major、行自上而下，T16）；
+// failures 为目标行 stage=staff 的失败项；row_failures 为非目标行 stage=staff_row 的失败
+// （不阻断目标）；cell_ms 只记真正读图的格（按格序，含该格所有行读取耗时）。
 struct StaffReadResult {
     std::vector<StaffSymbols> symbols;
+    std::vector<StaffRowSymbols> rows;
     std::vector<CellFailure> failures;
+    std::vector<CellFailure> row_failures;
     std::vector<double> cell_ms;
+};
+
+// T17：全部 kept staff 行的 staff-only 内容：symbols=row-local（T16 契约）+ rests=crop.image
+// 帧（不合并）+ 行元数据。rows 为 cell-major（每 cell 行自上而下）；multi-rest 格保留空占位
+// （不读图）；target row 也在 rows 中（目标 TAB 链仍以 read_staff_cells/read_measure_cells
+// 为准）；failures 记逐行失败（stage=staff_row/rest_row），不阻断其它行；legacy rows 空 →
+// rows 空（无其它 kept 轨，目标链不变）。不产出 Beat/StaffMeasure：时值/tie/写谱音高由
+// assemble（T18B）单源构建；read_measure_rows 不读 TAB（其它轨 staff-only）。
+struct StaffRowsReadResult {
+    std::vector<StaffRowSymbols> rows;
+    std::vector<CellFailure> failures;
 };
 
 // A12-2 阶段编排：入参 skeleton + cell inputs；层内投影 MeasureInput/MeasureNeighbor 后只把
 // 值类型传给 reader 与 complete_cross_measure_connectors。多小节休止跳过；逐格失败记 failures
-// 并追加 staff_symbols_failed warning；staff 行选择按 input.rows；最后补跨小节 tie/slur。
-// inputs 为空=全部单小节，非空须与 skeleton.measures 同长；Error 仅表示长度不匹配。
+// 并追加 staff_symbols_failed warning；多行按 row.target 选目标，非目标行独立读并记 rows/
+// row_failures（不合并、不阻断目标）；最后只给目标行补跨小节 tie/slur（其它行 T17）。
+// inputs 为空=全部单小节，非空须与 skeleton.measures 同长；Error 表示长度不匹配或目标行
+// 缺失/歧义/track 不一致。
 Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
                                          std::span<const MeasureCellInput> inputs = {},
                                          const StaffSymbolOptions& options = {});
+
+// T17 阶段读入：逐 kept staff 行读 symbols+rests（staff-only/无 TAB；不合并；目标链不受影响）。
+// 目标选择仍校验 row.target/meta.target_track（多 staff 0/>1 target、track 不一致报错）；
+// inputs 同其他阶段：为空=全部单小节/time=0；多小节休止/真实拍号须由调用方（T18B/T19B）传入。
+// 非目标行跨小节 tie/slur 由本入口补齐（按 track+staff 跨格匹配）；目标行以 T16 目标链为准。
+Result<StaffRowsReadResult> read_measure_rows(const skeleton::SkeletonResult& skeleton,
+                                              std::span<const MeasureCellInput> inputs = {},
+                                              const StaffSymbolOptions& staff_options = {},
+                                              const RestOptions& rest_options = {});
 
 // 序列化：measure.json 带 schema_version=2；字段稳定、可排序、同输入两跑逐字节一致。
 // 聚合版从 cells 中只取 measure 子结果、按各自 index 稳定排序后按旧键 "measures" 写出，

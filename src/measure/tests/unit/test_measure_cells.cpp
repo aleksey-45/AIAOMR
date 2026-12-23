@@ -319,7 +319,7 @@ TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻
     CHECK(bad.error().message.find("inputs size") != std::string::npos);
 }
 
-TEST_CASE("A2 read_staff_cells: staff 行选择按 rows 逐行读并合并（非 staff 行忽略）",
+TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，per-row 元数据透传",
           "[measure][staff][cells][multirow]") {
     constexpr int kWidth = 280;
     constexpr int kHeight = 420;
@@ -342,12 +342,24 @@ TEST_CASE("A2 read_staff_cells: staff 行选择按 rows 逐行读并合并（非
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
     crop.image = image;
-    const auto staff_row = [&crop](int top) {
+    const auto staff_row = [&crop](int top, bool target, const char* track, int staff,
+                                   common::Instrument instrument, int transpose,
+                                   skeleton::Clef clef, int key, int row_index) {
         skeleton::MeasureRow row;
         row.kind = skeleton::RowKind::kStaff;
         row.box = common::Rect{0, top - 20, crop.image.width, 150};
         row.local_box = common::Rect{0, top - 20, crop.image.width, 150};
         row.lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
+        row.image = common::crop_region(crop.image, row.local_box);
+        row.target = target;
+        row.track = track;
+        row.staff = staff;
+        row.instrument = instrument;
+        row.transpose_semitones = transpose;
+        row.clef = clef;
+        row.key_fifths = key;
+        row.key_explicit = true;
+        row.row_index = row_index;
         return row;
     };
     skeleton::MeasureRow number_row;
@@ -355,21 +367,49 @@ TEST_CASE("A2 read_staff_cells: staff 行选择按 rows 逐行读并合并（非
     number_row.box = common::Rect{0, 0, kWidth, 30};
     number_row.local_box = common::Rect{0, 0, kWidth, 30};
     number_row.lines = {10.0f, 20.0f};
-    crop.rows = {number_row, staff_row(top1), staff_row(top2)};
-    crop.staff_local_box = crop.rows[1].local_box;
-    crop.staff_lines = crop.rows[1].lines;
-    crop.staff_image = common::crop_region(image, crop.rows[1].local_box);
+    number_row.row_index = 0;
+    // 第 1 个 staff 是其它轨（非目标），第 2 个才是目标 bass；目标不得被首行覆盖。
+    skeleton::MeasureRow other = staff_row(top1, false, "vocal", 0, common::Instrument::kVocal, 0,
+                                           skeleton::Clef::kTreble, 2, 1);
+    skeleton::MeasureRow target = staff_row(top2, true, "bass", 0, common::Instrument::kBass, -12,
+                                            skeleton::Clef::kBass, -3, 2);
+    crop.rows = {number_row, other, target};
+    crop.staff_local_box = target.local_box;
+    crop.staff_lines = target.lines;
+    crop.staff_image = target.image;
 
     const std::vector<measure::MeasureCellInput> inputs = {input_of(crop)};
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {crop});
+    skeleton::SkeletonResult skeleton = make_skeleton(4, {crop});
+    skeleton.meta.target_track = "bass";
+    skeleton.meta.clef = skeleton::Clef::kBass;
+    skeleton.meta.key = skeleton::KeySignature{1, -3, true};
     const auto read = measure::read_staff_cells(skeleton, inputs);
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 1);
     CHECK(stage.failures.empty());
-    const measure::StaffSymbols& merged = stage.symbols.front();
-    CHECK(merged.index == 1);
-    REQUIRE(merged.noteheads.size() == 2); // 两个 staff 行各 1 个；kNumber 行不参与
-    CHECK(has_head_near(merged, 70.0, top1 + 50.0));
-    CHECK(has_head_near(merged, 70.0, top2 + 50.0));
+    CHECK(stage.row_failures.empty());
+    const measure::StaffSymbols& target_symbols = stage.symbols.front();
+    CHECK(target_symbols.index == 1);
+    REQUIRE(target_symbols.noteheads.size() == 1);    // 仅目标行，不合并首行
+    CHECK(has_head_near(target_symbols, 70.0, 70.0)); // 目标行 row-local（top2-20 起点）
+    REQUIRE(stage.rows.size() == 2);                  // number 行不参与
+    CHECK_FALSE(stage.rows[0].target);
+    CHECK(stage.rows[1].target);
+    CHECK(stage.rows[0].row_index == 1);
+    CHECK(stage.rows[1].row_index == 2);
+    CHECK(stage.rows[1].track == "bass");
+    CHECK(stage.rows[1].staff == 0);
+    CHECK(stage.rows[1].instrument == common::Instrument::kBass);
+    REQUIRE(stage.rows[1].transpose_semitones.has_value());
+    CHECK(*stage.rows[1].transpose_semitones == -12);
+    CHECK(stage.rows[1].clef == skeleton::Clef::kBass);
+    CHECK(stage.rows[1].key_fifths == -3);
+    CHECK(stage.rows[1].key_explicit);
+    REQUIRE(stage.rows[0].symbols.noteheads.size() == 1);
+    CHECK(has_head_near(stage.rows[0].symbols, 70.0, 70.0)); // 其它轨也 row-local
+    CHECK(stage.rows[0].track == "vocal");
+    CHECK(stage.rows[0].clef == skeleton::Clef::kTreble);
+    CHECK(stage.rows[0].key_fifths == 2);
+    CHECK(stage.rows[1].symbols.noteheads.size() == target_symbols.noteheads.size());
 }

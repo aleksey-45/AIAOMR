@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core import expected as expected_loader
+from ..core import signature_meta
 from .skeleton_dump import (
     STATUS_FAIL,
     STATUS_PASS,
@@ -176,46 +177,96 @@ def _structure_f1(dump: SkeletonDump, expected: dict[str, Any]) -> dict[str, Any
     return _metric(status, gate=True, value=round(f1, 4), detail=detail)
 
 
+def _signature_metrics(dump: SkeletonDump, expected: dict[str, Any],
+                       gate: bool = True) -> dict[str, dict[str, Any]]:
+    """T03 谱号/调号/拍号子项 + 合并 gate 兼容。
+
+    - clef_ok/key_ok/time_ok：拆分出的诊断子项，P 继续硬门（gate=True）、V/非 P 只记录
+      （gate=False，status 仍给 pass/fail/pending）；
+    - clef_changes/key_changes：change 明细（record-only，gate=False）；change 不一致时
+      clef_ok/key_ok 同时 fail，硬门语义由子项承担；
+    - clef_key_time_ok：合并 gate 兼容别名，status = 三个子项的 AND，gate 与旧口径一致。
+    """
+    pending_detail = "dump meta 为默认值（S4 未接线），clef/key/time 无法校验"
+    if not dump.wired.get("clef_key_time"):
+        gates = {"clef_ok": gate, "key_ok": gate, "time_ok": gate,
+                 "clef_changes": False, "key_changes": False, "clef_key_time_ok": gate}
+        return {name: _metric(STATUS_PENDING, gate=is_gate, detail=pending_detail)
+                for name, is_gate in gates.items()}
+
+    compared = signature_meta.compare_signature_meta(
+        expected_loader.expected_meta(expected), dump.meta)
+    mode = compared["mode"]
+    clef = compared["clef"]
+    key = compared["key"]
+    time = compared["time"]
+    clef_changes = compared["clef_changes"]
+    key_changes = compared["key_changes"]
+
+    clef_metric = _metric(clef["status"], gate=gate, actual=clef["actual"],
+                          expected=clef["expected"], detail=clef["detail"])
+    clef_metric.update({"matched": clef["matched"], "total": clef["total"],
+                        "mismatches": clef["mismatches"], "scope_mode": mode})
+    key_metric = _metric(key["status"], gate=gate, actual=key["actual"],
+                         expected=key["expected"], detail=key["detail"])
+    key_metric.update({"matched": key["matched"], "total": key["total"],
+                       "mismatches": key["mismatches"], "scope_mode": mode})
+    time_metric = _metric(time["status"], gate=gate, actual=time["actual"],
+                          expected=time["expected"], detail=time["detail"])
+    time_metric.update({"matched": time["matched"], "total": time["total"],
+                        "missing": time["missing"], "extra": time["extra"],
+                        "order_ok": time["order_ok"], "duplicates": time["duplicates"],
+                        "redundant": time["redundant"], "checked": time["checked"],
+                        "scope_mode": mode})
+
+    def _change_metric(result: dict[str, Any]) -> dict[str, Any]:
+        metric = _metric(result["status"], gate=False, actual=result["actual"],
+                         expected=result["expected"], detail=result["detail"])
+        metric.update({
+            "matched": result["matched"], "total": result["total"],
+            "missing": result["missing"], "extra": result["extra"],
+            "order_ok": result["order_ok"], "duplicates": result["duplicates"],
+            "redundant": result["redundant"], "base_conflicts": result["base_conflicts"],
+            "courtesy_ignored": result["courtesy_ignored"],
+            "initial_ignored": result["initial_ignored"],
+            "scope_mode": mode,
+        })
+        return metric
+
+    statuses = {"clef_ok": clef["status"], "key_ok": key["status"],
+                "time_ok": time["status"]}
+    if STATUS_FAIL in statuses.values():
+        status = STATUS_FAIL
+    elif STATUS_PENDING in statuses.values():
+        status = STATUS_PENDING
+    else:
+        status = STATUS_PASS
+    summary = " ".join(f"{name}={value}" for name, value in statuses.items())
+    details = [
+        f"{name}: {result['detail']}"
+        for name, result in (("clef_ok", clef), ("key_ok", key), ("time_ok", time))
+        if result["status"] != STATUS_PASS
+    ]
+    detail = summary + ("; " + "; ".join(details) if details else "")
+    if not gate:
+        detail += "（非 P class：clef/key/time 只记录，不进硬门）"
+    combined = _metric(status, gate=gate, detail=detail)
+    combined.update({"scope_mode": mode, "submetrics": dict(statuses)})
+
+    return {
+        "clef_ok": clef_metric,
+        "key_ok": key_metric,
+        "time_ok": time_metric,
+        "clef_changes": _change_metric(clef_changes),
+        "key_changes": _change_metric(key_changes),
+        "clef_key_time_ok": combined,
+    }
+
+
 def _clef_key_time_ok(dump: SkeletonDump, expected: dict[str, Any],
                       gate: bool = True) -> dict[str, Any]:
-    if not dump.wired["clef_key_time"]:
-        return _metric(STATUS_PENDING, gate=gate,
-                       detail="dump meta 为默认值（S4 未接线），clef/key/time 无法校验")
-    meta = expected_loader.expected_meta(expected)
-    actual_meta = dump.meta
-    problems: list[str] = []
-    actual_clef = actual_meta.get("clef", "unknown")
-    if actual_clef != meta.get("clef"):
-        problems.append(f"clef actual={actual_clef} expected={meta.get('clef')}")
-    expected_key = meta.get("key")
-    actual_key = actual_meta.get("key")
-    if expected_key is not None:
-        if not isinstance(actual_key, dict):
-            problems.append(f"key actual={actual_key!r} expected={expected_key}")
-        elif (int(actual_key.get("fifths", 99)) != int(expected_key.get("fifths", 0))
-              or bool(actual_key.get("major")) != bool(expected_key.get("major"))):
-            problems.append(f"key actual={actual_key} expected={expected_key}")
-    expected_times = meta.get("time_signatures") or []
-    actual_times = actual_meta.get("time_signatures") or []
-    if expected_times:
-        if not actual_times:
-            problems.append(f"time_signatures actual=[] expected={expected_times}")
-        else:
-            first_ok = (int(actual_times[0].get("beats", -1)) ==
-                        int(expected_times[0].get("beats", -2)) and
-                        int(actual_times[0].get("beat_type", -1)) ==
-                        int(expected_times[0].get("beat_type", -2)))
-            if not first_ok:
-                problems.append(f"time_signatures actual={actual_times} expected={expected_times}")
-            elif expected_loader.scope_is_full(expected) and len(actual_times) != len(expected_times):
-                problems.append(f"time_signatures 数量 actual={len(actual_times)} "
-                                f"expected={len(expected_times)}")
-    status = STATUS_PASS if not problems else STATUS_FAIL
-    if not gate:
-        problems.append("（非 P class：clef/key/time 只记录，不进硬门）")
-    return _metric(status, gate=gate,
-                   detail="; ".join(problems) if problems else
-                   f"clef={actual_clef} key={actual_key} time={actual_times[:1]}")
+    """合并 gate 兼容别名（旧测试/旧报告消费者继续可用）；实现见 _signature_metrics。"""
+    return _signature_metrics(dump, expected, gate=gate)["clef_key_time_ok"]
 
 
 def _multirest_metric(dump: SkeletonDump, expected: dict[str, Any],

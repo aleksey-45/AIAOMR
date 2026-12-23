@@ -34,7 +34,23 @@ ImageProfile profile_from_parsed(const internal::ParsedResponse& parsed, int str
     profile.cls = parsed.cls;
     profile.instrument = parsed.instrument;
     profile.string_count = string_count;
-    profile.rows = parsed.rows;
+    if (parsed.systems.empty()) {
+        // 旧响应只有 flat rows：兼容为一个未绑定 pattern（keep/unknown/无显式目标）。
+        profile.rows = parsed.rows;
+        profile.row_plan = common::row_plan_from_kinds(parsed.rows);
+    } else {
+        // per-system rows：每个 system 一个未绑定 pattern；旧 rows 取首 pattern 投影。
+        for (const std::vector<RowKind>& system : parsed.systems) {
+            common::SystemRowPattern pattern;
+            for (const RowKind kind : system) {
+                common::RowSpec row;
+                row.kind = kind;
+                pattern.rows.push_back(std::move(row));
+            }
+            profile.row_plan.patterns.push_back(std::move(pattern));
+        }
+        profile.rows = common::legacy_rows(profile.row_plan);
+    }
     profile.confidence = parsed.cls == InputClass::kUnknown ? 0.0 : 1.0;
     profile.provider = std::move(provider);
     profile.model = std::move(model);
@@ -52,80 +68,83 @@ bool class_hint_is_unknown(const RecognizeOptions& options) {
     return options.class_hint.has_value() && *options.class_hint == InputClass::kUnknown;
 }
 
-}  // namespace
+} // namespace
 
 std::string_view input_class_name(InputClass cls) {
     switch (cls) {
-        case InputClass::kP: return "P";
-        case InputClass::kV: return "V";
-        case InputClass::kS: return "S";
-        case InputClass::kUnknown: return "Unknown";
+    case InputClass::kP:
+        return "P";
+    case InputClass::kV:
+        return "V";
+    case InputClass::kS:
+        return "S";
+    case InputClass::kUnknown:
+        return "Unknown";
     }
     return "Unknown";
 }
 
-std::string_view instrument_name(Instrument instrument) {
-    switch (instrument) {
-        case Instrument::kBass: return "bass";
-        case Instrument::kGuitar: return "guitar";
-        case Instrument::kUnknown: return "unknown";
-    }
-    return "unknown";
-}
-
 Result<ImageProfile> recognize(const common::Image& image, const RecognizeOptions& options) {
     std::vector<std::string> warnings;
-    auto profile = internal::recognize_with_transport(image, options, internal::HttpTransport{},
-                                                      &warnings);
+    auto profile =
+        internal::recognize_with_transport(image, options, internal::HttpTransport{}, &warnings);
     if (!profile) {
         return profile;
     }
     for (const std::string& warning : warnings) {
         internal::log_warning(warning);
     }
-    // 行结构提示：AI 没给 rows（class-hint / 空 rows）时用调用方给的结构补。
-    if (profile.value().rows.empty() && options.rows_hint.has_value()) {
-        profile.value().rows = *options.rows_hint;
+    ImageProfile effective = profile.take();
+    // CLI 有效计划无条件覆盖 recognition 观察（不合并、不补齐）；旧 rows_hint 仅在观察为空时填。
+    // 缓存只存观察（在 internal 完成），所以 CLI 计划永不固化进缓存，缓存键也不含它。
+    if (options.row_plan_hint.has_value()) {
+        effective.row_plan = *options.row_plan_hint;
+        effective.rows = common::legacy_rows(effective.row_plan);
+    } else if (effective.rows.empty() && options.rows_hint.has_value()) {
+        effective.row_plan = common::row_plan_from_kinds(*options.rows_hint);
+        effective.rows = *options.rows_hint;
     }
-    return profile;
+    if (auto valid = validate_profile(effective); !valid) {
+        return valid.error();
+    }
+    return effective;
 }
 
 Result<void> validate_profile(const ImageProfile& profile) {
     switch (profile.cls) {
-        case InputClass::kP:
-        case InputClass::kV:
-        case InputClass::kS:
-        case InputClass::kUnknown:
-            break;
-        default:
-            return make_error(ErrorCode::kVlmSchema, "profile has an invalid class enum");
+    case InputClass::kP:
+    case InputClass::kV:
+    case InputClass::kS:
+    case InputClass::kUnknown:
+        break;
+    default:
+        return make_error(ErrorCode::kVlmSchema, "profile has an invalid class enum");
     }
-    switch (profile.instrument) {
-        case Instrument::kBass:
-        case Instrument::kGuitar:
-        case Instrument::kUnknown:
-            break;
-        default:
-            return make_error(ErrorCode::kVlmSchema, "profile has an invalid instrument enum");
-    }
-    if (profile.string_count != 0 &&
-        (profile.string_count < 4 || profile.string_count > 12)) {
+    if (profile.string_count != 0 && (profile.string_count < 4 || profile.string_count > 12)) {
         return make_error(ErrorCode::kInputError, "string_count must be 0 or 4..12");
     }
-    if (profile.rows.size() > internal::kMaxRows) {
-        return make_error(ErrorCode::kVlmSchema,
-                          "rows must contain at most " + std::to_string(internal::kMaxRows) +
-                              " entries");
+    if (profile.rows.size() > common::kMaxRowsPerSystem) {
+        return make_error(ErrorCode::kVlmSchema, "rows must contain at most " +
+                                                     std::to_string(common::kMaxRowsPerSystem) +
+                                                     " entries");
     }
     for (const RowKind kind : profile.rows) {
         switch (kind) {
-            case RowKind::kStaff:
-            case RowKind::kTab:
-            case RowKind::kNumber:
-                break;
-            default:
-                return make_error(ErrorCode::kVlmSchema, "profile has an invalid row kind enum");
+        case RowKind::kStaff:
+        case RowKind::kTab:
+        case RowKind::kNumber:
+            break;
+        default:
+            return make_error(ErrorCode::kVlmSchema, "profile has an invalid row kind enum");
         }
+    }
+    if (auto valid_plan = common::validate_row_plan(profile.row_plan); !valid_plan) {
+        return make_error(ErrorCode::kVlmSchema,
+                          "profile row_plan invalid: " + valid_plan.error().message);
+    }
+    if (profile.rows != common::legacy_rows(profile.row_plan)) {
+        return make_error(ErrorCode::kVlmSchema,
+                          "profile rows must equal the legacy projection of row_plan");
     }
     if (!(profile.confidence >= 0.0 && profile.confidence <= 1.0)) {
         return make_error(ErrorCode::kInputError, "confidence must be within [0, 1]");
@@ -143,7 +162,7 @@ common::Result<void> dump(const ImageProfile& profile, int page,
     return internal::write_profile_review(profile, page, options);
 }
 
-}  // namespace aiaomr::recognition
+} // namespace aiaomr::recognition
 
 namespace aiaomr::recognition::internal {
 
@@ -164,11 +183,7 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         profile.cls = *options.class_hint;
         profile.instrument = Instrument::kUnknown;
         profile.string_count = options.string_count_hint.value_or(0);
-        if (options.rows_hint.has_value()) {
-            profile.rows = *options.rows_hint;
-        } else {
-            profile.rows.clear();
-        }
+        // rows/CLI 计划由 public recognize 在观察完成后统一施加（缓存/观察不含它们）。
         profile.confidence = profile.cls == InputClass::kUnknown ? 0.0 : 1.0;
         profile.provider = kProviderClassHint;
         profile.schema_version = std::string(kProfileSchemaVersion);
@@ -195,13 +210,13 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
             fallback.model = options.model;
             fallback.prompt_version = prompt.version;
             fallback.schema_version = prompt.schema_version;
-            sink.push_back(warning_with_code("stub provider failed, fell back to P", parsed.error()));
+            sink.push_back(
+                warning_with_code("stub provider failed, fell back to P", parsed.error()));
             return fallback;
         }
-        ImageProfile profile =
-            profile_from_parsed(parsed.value(), options.string_count_hint.value_or(0),
-                                kProviderStub, options.model, prompt.version,
-                                prompt.schema_version);
+        ImageProfile profile = profile_from_parsed(
+            parsed.value(), options.string_count_hint.value_or(0), kProviderStub, options.model,
+            prompt.version, prompt.schema_version);
         for (const std::string& warning : parsed.value().warnings) {
             sink.push_back(warning);
         }
@@ -214,7 +229,8 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
             fallback.model = options.model;
             fallback.prompt_version = prompt.version;
             fallback.schema_version = prompt.schema_version;
-            sink.push_back(warning_with_code("stub profile invalid, fell back to P", valid.error()));
+            sink.push_back(
+                warning_with_code("stub profile invalid, fell back to P", valid.error()));
             return fallback;
         }
         return profile;
@@ -248,15 +264,14 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         fallback.model = config.model;
         fallback.prompt_version = prompt.version;
         fallback.schema_version = prompt.schema_version;
-        sink.push_back(warning_with_code("AI classification failed, fell back to P",
-                                         parsed.error()));
+        sink.push_back(
+            warning_with_code("AI classification failed, fell back to P", parsed.error()));
         return fallback;
     }
 
     ImageProfile profile =
         profile_from_parsed(parsed.value(), options.string_count_hint.value_or(0),
-                            kProviderDeepSeek, config.model, prompt.version,
-                            prompt.schema_version);
+                            kProviderDeepSeek, config.model, prompt.version, prompt.schema_version);
     for (const std::string& warning : parsed.value().warnings) {
         sink.push_back(warning);
     }
@@ -268,8 +283,8 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         fallback.model = config.model;
         fallback.prompt_version = prompt.version;
         fallback.schema_version = prompt.schema_version;
-        sink.push_back(warning_with_code("AI profile failed validation, fell back to P",
-                                         valid.error()));
+        sink.push_back(
+            warning_with_code("AI profile failed validation, fell back to P", valid.error()));
         return fallback;
     }
     // Unknown 是待人工确认状态，不算成功结果：不写缓存，避免后续被当成真分类命中。
@@ -282,4 +297,4 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
     return profile;
 }
 
-}  // namespace aiaomr::recognition::internal
+} // namespace aiaomr::recognition::internal

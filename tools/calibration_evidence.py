@@ -40,7 +40,7 @@ MANIFEST_REL = "tools/calibration_evidence_manifest.json"
 PX_MANIFEST_REL = "tools/px_threshold_manifest.json"
 SCHEMA_VERSION = 1
 KIND = "c4_evidence_baseline"
-SNAPSHOT_DATE = "2026-12-17"
+SNAPSHOT_DATE = "2026-12-23"
 RULE_FIELDS = ["rule_id", "section", "status", "unit", "default", "owner", "selection_method"]
 SECTION_SOURCES = (
     ("threshold_rules", "threshold"),

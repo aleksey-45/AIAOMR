@@ -105,11 +105,6 @@
     "navigations": null
   },
   "meta": {
-    "clef": "bass",
-    "key": {
-      "fifths": -4,
-      "major": true
-    },
     "time_signatures": [
       {
         "measure": 1,
@@ -117,52 +112,62 @@
         "beat_type": 4
       }
     ],
-    "clef_changes": [],
-    "key_changes": [
+    "tracks": [
       {
-        "measure": 1,
-        "fifths": -4,
-        "major": true
-      },
-      {
-        "measure": 33,
-        "fifths": 2,
-        "major": true
-      },
-      {
-        "measure": 69,
-        "fifths": -4,
-        "major": true
-      },
-      {
-        "measure": 92,
-        "fifths": 2,
-        "major": true
-      },
-      {
-        "measure": 129,
-        "fifths": -4,
-        "major": true
-      },
-      {
-        "measure": 178,
-        "fifths": 0,
-        "major": true
-      },
-      {
-        "measure": 180,
-        "fifths": 2,
-        "major": true
-      },
-      {
-        "measure": 191,
-        "fifths": -4,
-        "major": true
-      },
-      {
-        "measure": 218,
-        "fifths": 2,
-        "major": true
+        "track": "bass",
+        "staves": [
+          {
+            "staff": 0,
+            "clef": "bass",
+            "key": {
+              "fifths": -4,
+              "major": true
+            },
+            "clef_changes": [],
+            "key_changes": [
+              {
+                "measure": 33,
+                "fifths": 2,
+                "major": true
+              },
+              {
+                "measure": 69,
+                "fifths": -4,
+                "major": true
+              },
+              {
+                "measure": 92,
+                "fifths": 2,
+                "major": true
+              },
+              {
+                "measure": 129,
+                "fifths": -4,
+                "major": true
+              },
+              {
+                "measure": 178,
+                "fifths": 0,
+                "major": true
+              },
+              {
+                "measure": 180,
+                "fifths": 2,
+                "major": true
+              },
+              {
+                "measure": 191,
+                "fifths": -4,
+                "major": true
+              },
+              {
+                "measure": 218,
+                "fifths": 2,
+                "major": true
+              }
+            ]
+          }
+        ]
       }
     ],
     "string_count": 4

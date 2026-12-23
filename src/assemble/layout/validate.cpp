@@ -7,6 +7,7 @@
 
 #include "aiaomr/assemble/api.hpp"
 #include "ticks.hpp"
+#include "tracks/validate.hpp"
 
 namespace aiaomr::assemble {
 namespace {
@@ -261,6 +262,9 @@ void append_lossy_reasons(const ValidationState& state, std::vector<LossyReason>
 } // namespace
 
 ScoreValidation validate_score(const ScoreDocument& document) {
+    if (!document.tracks.empty()) {
+        return detail::validate_track_document(document, {});
+    }
     ScoreValidation result;
     if (document.measures.empty()) {
         result.errors.push_back("measures 为空");
@@ -282,6 +286,14 @@ ScoreValidation validate_score(const ScoreDocument& document) {
     result.incomplete_beats = state.incomplete_beats;
     append_lossy_reasons(state, result.lossy_reasons);
     return result;
+}
+
+ScoreValidation validate_score(const ScoreDocument& document,
+                               std::span<const common::TrackId> write_tracks) {
+    if (!document.tracks.empty()) {
+        return detail::validate_track_document(document, write_tracks);
+    }
+    return validate_score(document);
 }
 
 } // namespace aiaomr::assemble

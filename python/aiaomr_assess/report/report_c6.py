@@ -36,7 +36,8 @@ DEFINITIONS: dict[str, str] = {
     "time_signature_inheritance": "skeleton measures[].time（解析/继承后的拍号）逐格对比 "
                                   "expected/measure.json cells[].time_signature（staff-only 用 "
                                   "staff truth bars[].timeSignature）；value=matched/total；"
-                                  "actual 无 time（如 V 视频源未检测）→ N/A。",
+                                  "actual 无 time（如 V 视频源未检测）→ N/A。skeleton 模式无 "
+                                  "measure artifact 时回填 metrics.time_ok（shared 全部 time 条目）。",
     "measure_count": "skeleton 范围内 sum(measures[].multi_rest_count) 对比 expected cells 的 "
                      "sum(multi_rest_count)；skeleton 模式无 artifact 时复用 metrics.measure_count。",
     "printed_chain": "skeleton measures[].printed 序列逐格对比 expected cells[].printed"
@@ -44,6 +45,32 @@ DEFINITIONS: dict[str, str] = {
                      "printed 是既有 record 项，不参与 verdict。",
     "multirest": "skeleton measures[].multi_rest_count 逐格对比 expected cells；"
                  "value=matched/total；mismatch 列前 8 项。",
+    "clef_ok": "T03 谱号子项：逐 staff/track 有效谱号 + 全部 clef_changes；另比 merged "
+               "clef_key_time_ok 仍为 P 硬门/V 记录。旧全局 meta（meta.clef/clef_changes）"
+               "fallback；dump/expected 提供 meta.tracks（或 staves）时按 (TrackId, staff) "
+               "对齐，不按 instrument/顺序；缺/多 scope、重复 scope 均失败。多 scope 的 "
+               "per-track dump 对 legacy expected 无法验证 → pending（T30 补 per-track "
+               "expected）。status=pass/fail/pending；gate=P。",
+    "key_ok": "T03 调号子项：逐 staff/track 写谱 key 的 fifths + 全部 key_changes；只比 "
+              "fifths，不评 major 准确率（生产端 major 恒 true，已知 limitation）。key "
+              "unknown（missing/null/非法 fifths）是独立状态，绝不等于 0（0=C/Am）："
+              "expected=0 actual=unknown 与 expected=unknown actual=0 都 fail；两边 unknown 才"
+              "匹配。expected legacy 缺 key 字段视为未冻结不检查首调，显式 null 视为 unknown。",
+    "time_ok": "T03 拍号子项：比 shared 的全部 time 条目（meta.time_signatures，含首值），"
+               "不只比第一条；按 (measure,beats,beat_type) 序列比较，缺失/多余/顺序/重复/"
+               "与生效值相同的冗余条目/非法条目均 fail；courtesy 记录不算 change。"
+               "expected 无 time_signatures 字段视为未冻结（旧行为不比较）；空列表则期望无条目。",
+    "clef_changes": "T03 谱号变化明细（record-only，gate=false；不一致时 clef_ok fail）："
+                    "courtesy 记录不算 change；measure=1 且等于初始生效值是初始声明，不是 "
+                    "change（旧 expected 的初始条目由此归一化）；其余按 measure 递增序列比较，"
+                    "missing/extra 按 (measure,clef) 多重集；同 measure 重复、与生效值相同的"
+                    "冗余 change、measure=1 与初始值冲突都 fail。逐 scope 汇总，per-track 时"
+                    "条目带 scope=track/staff。",
+    "key_changes": "T03 调号变化明细（record-only，gate=false；不一致时 key_ok fail）：全部 "
+                   "key_changes 都检查；只比 fifths（不评 major）；courtesy（courtesy=true 或 "
+                   "source 含 courtesy）不算 change；measure=1 等于初始值是初始声明（不是 "
+                   "change）；missing/extra 按 (measure,fifths) 多重集；顺序/重复/冗余/初始"
+                   "冲突/非法均 fail；unknown 变化值记为 'unknown'，不与 0 合并。",
     "rests": "measure.rests 与 measure.metrics.rest_glyph_f1/rest_coverage/rest_cell_exact/"
              "rest_fabrication/rest_abstain_rate/whole_half_confusion；缺 rests → N/A。",
     "durations": "write.incomplete_beats、write.measures 对 measure truth scope_measure_sum、"
@@ -692,7 +719,8 @@ def _structure_from_staff_truth(measures: list[dict[str, Any]],
 
 def _structure_from_metrics(metrics: dict[str, Any]) -> dict[str, Any]:
     if not any(name in metrics for name in
-               ("clef_key_time_ok", "multirest_exact", "structure_f1")):
+               ("clef_key_time_ok", "clef_ok", "key_ok", "time_ok",
+                "clef_changes", "key_changes", "multirest_exact", "structure_f1")):
         return {}
 
     def metric(name: str) -> dict[str, Any]:
@@ -701,7 +729,10 @@ def _structure_from_metrics(metrics: dict[str, Any]) -> dict[str, Any]:
 
     count = metric("measure_count")
     printed = metric("printed_coverage")
-    clef = metric("clef_key_time_ok")
+    combined = metric("clef_key_time_ok")
+    clef_ok = metric("clef_ok")
+    key_ok = metric("key_ok")
+    time_ok = metric("time_ok")
     multi = metric("multirest_exact")
     result: dict[str, Any] = {}
     if count:
@@ -717,11 +748,69 @@ def _structure_from_metrics(metrics: dict[str, Any]) -> dict[str, Any]:
             "expected": printed.get("expected"), "matched": None, "total": None,
             "detail": str(printed.get("detail") or ""), "source": "metrics.printed_coverage",
         }
-    if clef:
+    for name, source in (("clef", "metrics.clef_ok"), ("key", "metrics.key_ok")):
+        item = clef_ok if name == "clef" else key_ok
+        if not item:
+            continue
+        result[name] = {
+            "status": item.get("status"), "verdict_gate": bool(item.get("gate")),
+            "matched": item.get("matched"), "total": item.get("total"),
+            "actual": item.get("actual"), "expected": item.get("expected"),
+            "mismatches": item.get("mismatches")
+            if isinstance(item.get("mismatches"), list) else [],
+            "detail": str(item.get("detail") or ""), "source": source,
+        }
+
+    def _change_structure(item: dict[str, Any], source: str) -> dict[str, Any]:
+        return {
+            "status": item.get("status"), "verdict_gate": False,
+            "matched": item.get("matched"), "total": item.get("total"),
+            "actual": item.get("actual"), "expected": item.get("expected"),
+            "missing": item.get("missing") if isinstance(item.get("missing"), list) else [],
+            "extra": item.get("extra") if isinstance(item.get("extra"), list) else [],
+            "order_ok": item.get("order_ok"),
+            "duplicates": item.get("duplicates")
+            if isinstance(item.get("duplicates"), list) else [],
+            "redundant": item.get("redundant")
+            if isinstance(item.get("redundant"), list) else [],
+            "base_conflicts": item.get("base_conflicts")
+            if isinstance(item.get("base_conflicts"), list) else [],
+            "courtesy_ignored": item.get("courtesy_ignored"),
+            "initial_ignored": item.get("initial_ignored"),
+            "detail": str(item.get("detail") or ""), "source": source,
+        }
+
+    changes_clef = metric("clef_changes")
+    if changes_clef:
+        result["clef_changes"] = _change_structure(changes_clef, "metrics.clef_changes")
+    changes_key = metric("key_changes")
+    if changes_key:
+        result["key_changes"] = _change_structure(changes_key, "metrics.key_changes")
+
+    if time_ok:
+        matched = time_ok.get("matched")
+        total = time_ok.get("total")
+        value = (matched / total if isinstance(matched, (int, float))
+                 and isinstance(total, (int, float)) and total else None)
         result["time_signature"] = {
-            "status": clef.get("status"), "verdict_gate": bool(clef.get("gate")),
+            "status": time_ok.get("status"), "verdict_gate": bool(time_ok.get("gate")),
+            "matched": matched, "total": total, "value": value,
+            "actual": time_ok.get("actual"), "expected": time_ok.get("expected"),
+            "missing": time_ok.get("missing")
+            if isinstance(time_ok.get("missing"), list) else [],
+            "extra": time_ok.get("extra")
+            if isinstance(time_ok.get("extra"), list) else [],
+            "order_ok": time_ok.get("order_ok"),
+            "duplicates": time_ok.get("duplicates")
+            if isinstance(time_ok.get("duplicates"), list) else [],
+            "detail": str(time_ok.get("detail") or ""),
+            "source": "metrics.time_ok（shared 全部 time 条目）",
+        }
+    elif combined:
+        result["time_signature"] = {
+            "status": combined.get("status"), "verdict_gate": bool(combined.get("gate")),
             "matched": None, "total": None, "value": None,
-            "detail": str(clef.get("detail") or ""),
+            "detail": str(combined.get("detail") or ""),
             "source": "metrics.clef_key_time_ok（clef+key+time 合并口径）",
         }
     if multi:
@@ -748,8 +837,14 @@ def _structure(unit: dict[str, Any], root: Path) -> dict[str, Any]:
     missing_reason = "缺 skeleton dump 与 expected/staff truth 结构证据（或无该层 metrics）"
     result = {
         "tie": _tie(unit, unit.get("write")),
+        "clef": derived.get("clef", _na(f"谱号：{missing_reason}", verdict_gate=False)),
+        "key": derived.get("key", _na(f"调号：{missing_reason}", verdict_gate=False)),
         "time_signature": derived.get(
             "time_signature", _na(f"拍号继承：{missing_reason}", verdict_gate=False)),
+        "clef_changes": derived.get(
+            "clef_changes", _na(f"谱号变化：{missing_reason}", verdict_gate=False)),
+        "key_changes": derived.get(
+            "key_changes", _na(f"调号变化：{missing_reason}", verdict_gate=False)),
         "measure_count": derived.get(
             "measure_count", _na(f"measure 数：{missing_reason}", verdict_gate=False)),
         "printed_chain": derived.get(
@@ -1239,8 +1334,30 @@ def _group_structure(entries: list[dict[str, Any]]) -> dict[str, Any]:
         total = sum(int(item.get("total") or 0) for item in items
                     if item.get("total") is not None)
         avail = sum(1 for item in items if item.get("status") in ("pass", "fail"))
-        return {"units": len(items), "units_available": avail, "matched": matched,
-                "total": total, "value": (matched / total) if total else None}
+        return {"units": len(items), "units_available": avail,
+                "units_pass": sum(1 for item in items if item.get("status") == "pass"),
+                "units_fail": sum(1 for item in items if item.get("status") == "fail"),
+                "matched": matched, "total": total,
+                "value": (matched / total) if total else None}
+
+    def signature_metric(name: str) -> dict[str, Any]:
+        """签名子项按单元聚合：pass/fail 单元数 + 可得的 matched/total。"""
+        rows = items(name)
+        counts = [item for item in rows
+                  if isinstance(item.get("matched"), (int, float))
+                  and isinstance(item.get("total"), (int, float))]
+        matched = sum(int(item["matched"]) for item in counts)
+        total = sum(int(item["total"]) for item in counts)
+        return {
+            "units": len(rows),
+            "units_available": sum(1 for item in rows
+                                   if item.get("status") in ("pass", "fail")),
+            "units_pass": sum(1 for item in rows if item.get("status") == "pass"),
+            "units_fail": sum(1 for item in rows if item.get("status") == "fail"),
+            "matched": matched if counts else None,
+            "total": total if counts else None,
+            "value": (matched / total) if total else None,
+        }
 
     count_rows = items("measure_count")
     rest_rows = items("rests")
@@ -1259,7 +1376,11 @@ def _group_structure(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "units_pass": sum(1 for row in count_rows if row.get("status") == "pass"),
         },
         "printed_chain": ratio_metric("printed_chain"),
+        "clef": signature_metric("clef"),
+        "key": signature_metric("key"),
         "time_signature": ratio_metric("time_signature"),
+        "clef_changes": signature_metric("clef_changes"),
+        "key_changes": signature_metric("key_changes"),
         "multirest": ratio_metric("multirest"),
         "rests": {
             "units": len(rest_rows),
@@ -1418,6 +1539,18 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
                  "lossy/strict 来自 write 输出；本表同框展示，不把单项总表当“全过”。"
                  "strict 默认是反事实推断（评估未启用 `--strict`）：lossy=false 且产出 .gp5 "
                  "且 exit=0 才记 pass。N/A=无数据（原因见 `metric_contract.units[*].*`）。")
+    signature = (summary.get("structure") or {})
+    signature_parts = []
+    for name, label in (("clef", "clef_ok"), ("key", "key_ok"),
+                        ("time_signature", "time_ok"), ("clef_changes", "clef_changes"),
+                        ("key_changes", "key_changes")):
+        item = signature.get(name) or {}
+        if item.get("units_available"):
+            signature_parts.append(
+                f"{label}={item.get('units_pass', 0)}/{item.get('units_available', 0)}")
+    if signature_parts:
+        lines.append("- 签名子项 gate pass（只观测；merged gate 仍以上方 gate 汇总/verdict 为准）："
+                     + "，".join(signature_parts) + "。")
     lines.append("")
     lines.append("| unit | split | source | domain | gate | formal | lossy | strict | note F1 | "
                  "tie retained | abstain | warn/page | check | calibration |")
@@ -1539,6 +1672,35 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
     lines.append("> 结构门读数：tie retained=0/6 之类的结构损失会与 gate 同页暴露，但 C6 字段"
                  "本身不改 verdict（`verdict_gate=false` 的为观测项；skeleton 模式已有硬门"
                  "复用既有判据）。拍号/printed/multirest 的 artifact 口径见下方定义。")
+    lines.append("")
+    lines.append("### 谱号 / 调号 / 拍号子项（T03；逐 staff/track；key 只比 fifths）")
+    lines.append("")
+    lines.append("| unit | clef_ok | key_ok | time_ok | clef_changes | key_changes |")
+    lines.append("|---|---|---|---|---|---|")
+    for entry in ordered:
+        structure = entry.get("structure") or {}
+        cells = []
+        for name in ("clef", "key", "time_signature", "clef_changes", "key_changes"):
+            item = structure.get(name) or {}
+            status = item.get("status")
+            if status in (None, "N/A"):
+                cells.append("N/A")
+                continue
+            matched = item.get("matched")
+            total = item.get("total")
+            if isinstance(matched, (int, float)) and isinstance(total, (int, float)):
+                cells.append(f"{matched}/{total} {status}")
+            else:
+                cells.append(str(status))
+        lines.append(f"| `{entry.get('unit')}` | " + " | ".join(cells) + " |")
+    lines.append("")
+    lines.append("> 读法：clef_ok=有效谱号+全部 clef_changes；key_ok=有效 fifths+全部 "
+                 "key_changes（不比 major 准确率，生产端 major 恒 true 是已知 limitation；"
+                 "unknown 不等于 0）；time_ok=shared 全部 time 条目。P 时子项 gate 硬门、V 只"
+                 "记录；`clef_changes`/`key_changes` 是 record-only 明细；merged "
+                 "`clef_key_time_ok` 仍为兼容 gate。courtesy 不算 change；change 的 "
+                 "missing/extra/order/duplicate/base 冲突判失败；per-track 按 (TrackId,staff) "
+                 "对齐，旧全局 meta fallback 见口径定义；C6 字段本身不改 verdict。")
     lines.append("")
     lines.append("### 休止 / 时值")
     lines.append("")

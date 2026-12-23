@@ -42,36 +42,6 @@ void detect_measure_signatures(const cv::Mat& dot_glyph_ink, double deg,
             .count();
 }
 
-void append_shifted_extras(StaffSymbols& merged, const StaffSymbols& part, int dx, int dy) {
-    const int head_base =
-        static_cast<int>(merged.noteheads.size()) - static_cast<int>(part.noteheads.size());
-    for (Accidental accidental : part.accidentals) {
-        accidental.box.x += dx;
-        accidental.box.y += dy;
-        accidental.center_x += static_cast<float>(dx);
-        accidental.center_y += static_cast<float>(dy);
-        if (accidental.notehead_index >= 0) {
-            accidental.notehead_index += head_base;
-        }
-        merged.accidentals.push_back(accidental);
-    }
-    for (DotMark dot : part.dots) {
-        dot.box.x += dx;
-        dot.box.y += dy;
-        dot.center_x += static_cast<float>(dx);
-        dot.center_y += static_cast<float>(dy);
-        if (dot.notehead_index >= 0) {
-            dot.notehead_index += head_base;
-        }
-        merged.dots.push_back(dot);
-    }
-    for (Evidence evidence : part.evidence) {
-        evidence.box.x += dx;
-        evidence.box.y += dy;
-        merged.evidence.push_back(std::move(evidence));
-    }
-}
-
 bool refine_head(const cv::Mat& ink_full, const std::vector<float>& staff_lines, double deg,
                  NoteHead& head) {
     const cv::Rect box(head.box.x, head.box.y, head.box.width, head.box.height);

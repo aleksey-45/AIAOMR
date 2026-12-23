@@ -63,10 +63,10 @@ def render_markdown(report: dict[str, Any]) -> str:
     if report.get("until") == "skeleton":
         lines.append("| class | id | status | systems act/exp | 显示格 act/exp | "
                      "整页格 act/exp | truth区 sum act/exp | 整页 sum act/exp | "
-                     "structure_f1 | clef_key_time | multirest | crop | "
+                     "structure_f1 | clef_key_time_ok | clef_ok | key_ok | time_ok | "
+                     "clef_changes | key_changes | multirest | crop | "
                      "deterministic | fatal_free | page 门 | review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---"
-                     "|---|---|---|---|---|")
+        lines.append("|" + "---|" * 21)
         for unit in report.get("units", []):
             lines.append(
                 f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
@@ -76,6 +76,11 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_full_metric(unit, 'full_page_measure_sum')} | "
                 f"{_metric_cell(unit, 'structure_f1')} | "
                 f"{_metric_cell(unit, 'clef_key_time_ok')} | "
+                f"{_metric_cell(unit, 'clef_ok')} | "
+                f"{_metric_cell(unit, 'key_ok')} | "
+                f"{_metric_cell(unit, 'time_ok')} | "
+                f"{_metric_cell(unit, 'clef_changes')} | "
+                f"{_metric_cell(unit, 'key_changes')} | "
                 f"{_metric_cell(unit, 'multirest_exact')} | {_metric_cell(unit, 'crop_ok')} | "
                 f"{_metric_cell(unit, 'deterministic')} | "
                 f"{_metric_cell(unit, 'fatal_free')} | {_page_gate_cell(unit)} | "

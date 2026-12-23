@@ -35,6 +35,9 @@ struct SystemDetectParams {
     double tab_spacing_ratio{1.5};          // TAB 弦距 ≈ 1.5×staff 线距（实测 1.47–1.57）
     double tab_merge_line_spacings{3.4};    // 缺一根弦时相邻 tab 块间距 3s，仍合并成一块
     double max_band_line_spacings{20.0};    // staff→TAB 成同一系统的最大间距（帧缩放会漂移）
+    // 无 TAB 页的纯 staff 声明行数（每 system 的 staff 行数）；0=未声明。只在页内没有任何 TAB
+    // 块时生效：staff 块数能整除它则每 K 块成一条系统，否则退回相邻块间距分组。
+    int declared_staff_rows{0};
     double spacing_cluster_upper_ratio{1.35};  // 估 s 时 [base, ratio×base] 内的 gap 参与中位数
     int min_spacing_gap_count{3};           // 估 s 的直方图最小计数（staff 块 4 gap、TAB 块 3 gap）
     int staff_evidence_min_lines{5};        // 页内有 ≥5 线的 staff 候选才相信 1.0s 块是 staff

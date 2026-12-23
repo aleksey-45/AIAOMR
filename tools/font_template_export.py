@@ -19,7 +19,11 @@ RestPrototypeRecord{id, kind, proposal, width, height, const char* data}).
 Pass --compact to write only the compact variant; --out writes a single selected variant.
 
 No fonts or Python are needed at product runtime; the emitted .inc files embed all data.
-This exporter writes only under the export directory; it never touches src/ or include/.
+The original head/rest suite writes only under the export directory (never src/ or include/).
+``--suite clef-acc`` exports the 9 BLSME clef/accidental prototypes
+(``clef_acc_template_data.inc``) and installs the same text to
+``include/aiaomr/common/glyph_templates/clef_acc_template_data.inc`` by default (override with
+``--install-inc``); ``--check`` verifies both the build export and the committed header.
 """
 
 from __future__ import annotations
@@ -123,6 +127,20 @@ REST_PROPOSAL_EVIDENCE = {
         "(rest_f1 0.9245 unchanged); 32nd 9/9."
     ),
 }
+
+# T01 (2026-12-23): BLSME clef / accidental prototypes, exported to
+# include/aiaomr/common/glyph_templates/clef_acc_template_data.inc.
+# (class name, fixed K, kind label).  Order defines the bank: kind 0..4.
+CLEF_ACC_CLASSES = (
+    ("treble_clef", 2, "treble_clef"),
+    ("bass_clef", 2, "bass_clef"),
+    ("sharp", 1, "sharp"),
+    ("flat", 2, "flat"),
+    ("natural", 2, "natural"),
+)
+CLEF_ACC_TIGHT_ALPHA_MIN = 1.0 / 255.0
+CLEF_ACC_REF_DEG = 17.0
+CLEF_ACC_PROPOSAL_INDEX = 0
 
 
 def _lround(value: float) -> int:
@@ -440,6 +458,311 @@ def _validate_rest(records: list[RestRecord]) -> None:
             raise ValueError(f"{kind}: expected exactly one proposal")
         if not items[0].proposal:
             raise ValueError(f"{kind}: proposal must be first in the bank")
+
+
+# --- BLSME clef / accidental prototypes (T01, 2026-12-23) -------------------
+
+
+@dataclass
+class ClefAccRecord:
+    class_name: str
+    kind: int
+    index: int
+    id: str
+    file: str
+    sources: list[str]
+    medoid_source: str
+    proposal: bool
+    tight_width_px: int
+    tight_height_px: int
+    width_deg: float
+    height_deg: float
+    image_width_px_at_17: int
+    image_height_px_at_17: int
+    rows: list[str] = field(repr=False)
+    ink_fraction: float = 0.0
+
+    @property
+    def canvas_width(self) -> int:
+        return len(self.rows[0])
+
+    @property
+    def canvas_height(self) -> int:
+        return len(self.rows)
+
+    @property
+    def hex(self) -> str:
+        return "".join(self.rows)
+
+
+def build_clef_acc(manifest: dict, templates_dir: Path) -> list[ClefAccRecord]:
+    """Build the nine tight soft-nibble prototypes from the clef/acc manifest."""
+    px_per_deg = float(manifest["render_px"]) / SMUFL_STAFF_SPACES_PER_EM
+    records: list[ClefAccRecord] = []
+    for kind, (class_name, expected_k, _label) in enumerate(CLEF_ACC_CLASSES):
+        cls = manifest["classes"][class_name]
+        prototypes = sorted(cls["prototypes"], key=lambda item: item["index"])
+        if [prototype["index"] for prototype in prototypes] != list(range(expected_k)):
+            raise ValueError(f"{class_name}: expected prototype indices 0..{expected_k - 1}")
+        for prototype in prototypes:
+            alpha = load_alpha(templates_dir / prototype["file"])
+            x0, y0, x1, y1 = ink_bbox(alpha, CLEF_ACC_TIGHT_ALPHA_MIN)
+            tight = alpha[y0:y1, x0:x1]
+            nibbles = np.rint(np.clip(tight, 0.0, 1.0) * 15.0).astype(np.uint8)
+            rows = ["".join(f"{int(value):x}" for value in row) for row in nibbles]
+            sources = list(prototype["sources"])
+            source_w_deg, source_h_deg = mean_source_bbox_deg(
+                manifest, class_name, sources, px_per_deg
+            )
+            width_deg = round(source_w_deg, 3)
+            height_deg = round(source_h_deg, 3)
+            record = ClefAccRecord(
+                class_name=class_name,
+                kind=kind,
+                index=int(prototype["index"]),
+                id=f"{class_name}_{prototype['index']}",
+                file=prototype["file"],
+                sources=sources,
+                medoid_source=prototype.get("medoid_source", ""),
+                proposal=prototype["index"] == CLEF_ACC_PROPOSAL_INDEX,
+                tight_width_px=x1 - x0,
+                tight_height_px=y1 - y0,
+                width_deg=width_deg,
+                height_deg=height_deg,
+                image_width_px_at_17=max(1, _lround(width_deg * CLEF_ACC_REF_DEG)),
+                image_height_px_at_17=max(1, _lround(height_deg * CLEF_ACC_REF_DEG)),
+                rows=rows,
+                ink_fraction=round(float((nibbles >= 8).mean()), 4),
+            )
+            records.append(record)
+    _validate_clef_acc(records)
+    return records
+
+
+def _validate_clef_acc(records: list[ClefAccRecord]) -> None:
+    if len(records) != 9:
+        raise ValueError(f"expected 9 clef/acc prototypes, got {len(records)}")
+    expected = {class_name: k for class_name, k, _ in CLEF_ACC_CLASSES}
+    counts: dict[str, int] = {}
+    for record in records:
+        counts[record.class_name] = counts.get(record.class_name, 0) + 1
+        if len(record.rows) != record.tight_height_px:
+            raise ValueError(f"{record.id}: row count != tight height")
+        if any(len(row) != record.tight_width_px for row in record.rows):
+            raise ValueError(f"{record.id}: row width != tight width")
+        if any(char not in "0123456789abcdef" for row in record.rows for char in row):
+            raise ValueError(f"{record.id}: non-hex nibble")
+        if "".join(record.rows).strip("0") == "":
+            raise ValueError(f"{record.id}: empty template")
+        if record.width_deg <= 0 or record.height_deg <= 0:
+            raise ValueError(f"{record.id}: non-positive physical size")
+        if record.image_width_px_at_17 < 2 or record.image_height_px_at_17 < 2:
+            raise ValueError(f"{record.id}: image at deg=17 is too small")
+    if counts != expected:
+        raise ValueError(f"unexpected clef/acc prototype counts: {counts}")
+    for class_name, expected_k, _ in CLEF_ACC_CLASSES:
+        items = [record for record in records if record.class_name == class_name]
+        if len(items) != expected_k:
+            raise ValueError(f"{class_name}: expected {expected_k} prototypes, got {len(items)}")
+        if [item.index for item in items] != list(range(expected_k)):
+            raise ValueError(f"{class_name}: prototype indices must be 0..{expected_k - 1}")
+        if [item.proposal for item in items] != [True] + [False] * (expected_k - 1):
+            raise ValueError(f"{class_name}: exactly prototype 0 must be the proposal")
+
+
+def _clef_acc_bank_metadata(records: list[ClefAccRecord]) -> list[dict]:
+    banks = []
+    begin = 0
+    for kind, (class_name, expected_k, _label) in enumerate(CLEF_ACC_CLASSES):
+        items = [record for record in records if record.class_name == class_name]
+        banks.append(
+            {
+                "kind": kind,
+                "class": class_name,
+                "begin": begin,
+                "count": len(items),
+                "proposal_id": next(record.id for record in items if record.proposal),
+                "verifier_ids": [record.id for record in items if not record.proposal],
+                "prototypes": [
+                    {
+                        "index": begin + offset,
+                        "id": record.id,
+                        "source_file": record.file,
+                        "sources": record.sources,
+                        "medoid_source": record.medoid_source,
+                        "proposal": record.proposal,
+                        "tight_width_px": record.tight_width_px,
+                        "tight_height_px": record.tight_height_px,
+                        "width_deg": record.width_deg,
+                        "height_deg": record.height_deg,
+                        "image_width_px_at_17": record.image_width_px_at_17,
+                        "image_height_px_at_17": record.image_height_px_at_17,
+                        "ink_fraction_nibble_ge_8": record.ink_fraction,
+                        "hex_length": len(record.hex),
+                        "hex_sha256": _sha256(record.hex),
+                    }
+                    for offset, record in enumerate(items)
+                ],
+            }
+        )
+        begin += len(items)
+    return banks
+
+
+def render_clef_acc_inc(records: list[ClefAccRecord]) -> str:
+    lines = [
+        "// Generated by tools/font_template_export.py --suite clef-acc; DO NOT EDIT.",
+        "// schema: aiaomr/blsme-clef-acc-templates@2 (product export: clef/acc bank)",
+        "// Source: BLSME mean prototypes (aiaomr/blsme-clef-acc-templates@2); no fonts embedded.",
+        "// 9 prototypes, bank order by kind: treble_clef [0,2), bass_clef [2,4), sharp [4,5),",
+        "//   flat [5,7), natural [7,9). Index 0 of each kind is the proposal; every prototype",
+        "//   also serves as a verifier. K = 2/2/1/2/2.",
+        "// Bitmap: common::GlyphTemplate kSoftNibble, alpha row-major, 1 hex/px (0=paper,",
+        "//   f=ink); tight ink bbox (alpha > 1/255) of the 128x128 mean prototype, no border",
+        "//   and no downscale (max tight dimension <= 112 px). Binary = nibble >= 8 (alpha>=0.5).",
+        "// Render recipe: resize the tight glyph to (lround(width_deg*deg),",
+        "//   lround(height_deg*deg)) px; no padding. width_deg/height_deg = mean cluster",
+        "//   source bbox@512 / 128 (SMuFL 1 deg = 0.25 em; 128 px/deg at render_px=512).",
+        "// proposal=true for treble_clef_0, bass_clef_0, sharp_0, flat_0, natural_0 (5 proposals).",
+        "// clang-format off",
+        "#include <array>",
+        "",
+        '#include "aiaomr/common/glyph_template.hpp"',
+        "",
+        "namespace aiaomr::common::glyph_templates::blsme {",
+        "",
+        "struct ClefAccPrototypeRecord {",
+        "    common::GlyphTemplate glyph;",
+        "    const char* id;",
+        "    const char* kind_name;",
+        "    int kind;",
+        "    bool proposal;",
+        "    const char* sources;  // B= Bravura, L= Leland, S= Sebastian, M= Maestro, E= Engraver",
+        "    int tight_width_px;",
+        "    int tight_height_px;",
+        "    float width_deg;",
+        "    float height_deg;",
+        "    int image_width_px_at_17;",
+        "    int image_height_px_at_17;",
+        "};",
+        "",
+        f"inline constexpr std::array<ClefAccPrototypeRecord, {len(records)}> kClefAccPrototypes = {{{{",
+    ]
+    abbreviations = {
+        "Bravura": "B",
+        "Leland": "L",
+        "Sebastian": "S",
+        "Finale Maestro": "M",
+        "Finale Engraver": "E",
+    }
+    for record in records:
+        source_label = "".join(abbreviations[name] for name in record.sources)
+        lines.append(
+            f"    {{{{{record.canvas_width}, {record.canvas_height}, {record.kind}, "
+            f'common::GlyphTemplateEncoding::kSoftNibble, "{record.hex}"}}, '
+            f'"{record.id}", "{record.class_name}", {record.kind}, {_bool(record.proposal)}, '
+            f'"{source_label}", {record.tight_width_px}, {record.tight_height_px}, '
+            f"{_f(record.width_deg)}, {_f(record.height_deg)}, "
+            f"{record.image_width_px_at_17}, {record.image_height_px_at_17}}},"
+        )
+    lines.append("}};")
+    lines.append("")
+    lines.append(
+        f"inline constexpr int kClefAccPrototypeCount = {len(records)};"
+    )
+    begins = [bank["begin"] for bank in _clef_acc_bank_metadata(records)]
+    counts = [bank["count"] for bank in _clef_acc_bank_metadata(records)]
+    lines.append(
+        "inline constexpr std::array<int, 5> kClefAccKindBegin = "
+        + "{{" + ", ".join(str(value) for value in begins) + "}};"
+    )
+    lines.append(
+        "inline constexpr std::array<int, 5> kClefAccKindCount = "
+        + "{{" + ", ".join(str(value) for value in counts) + "}};"
+    )
+    lines.append("")
+    lines.append("}  // namespace aiaomr::common::glyph_templates::blsme")
+    lines.append("// clang-format on")
+    return "\n".join(lines) + "\n"
+
+
+def build_clef_acc_export_manifest(
+    source_manifest: dict,
+    source_manifest_sha: str,
+    source_manifest_path: Path,
+    records: list[ClefAccRecord],
+    files: dict[str, dict],
+) -> dict:
+    px_per_deg = float(source_manifest["render_px"]) / SMUFL_STAFF_SPACES_PER_EM
+    banks = _clef_acc_bank_metadata(records)
+    prototypes = []
+    for record in records:
+        prototypes.append(
+            {
+                "id": record.id,
+                "class": record.class_name,
+                "kind": record.kind,
+                "proposal": record.proposal,
+                "source_file": record.file,
+                "sources": record.sources,
+                "medoid_source": record.medoid_source,
+                "tight_width_px": record.tight_width_px,
+                "tight_height_px": record.tight_height_px,
+                "width_deg": record.width_deg,
+                "height_deg": record.height_deg,
+                "image_width_px_at_17": record.image_width_px_at_17,
+                "image_height_px_at_17": record.image_height_px_at_17,
+                "ink_fraction_nibble_ge_8": record.ink_fraction,
+                "hex_length": len(record.hex),
+                "hex_sha256": _sha256(record.hex),
+            }
+        )
+    return {
+        "schema": "aiaomr/blsme-clef-acc-product-templates@1",
+        "variant": "official",
+        "generator": {
+            "script": "tools/font_template_export.py --suite clef-acc",
+            "tight_alpha_min": CLEF_ACC_TIGHT_ALPHA_MIN,
+            "reference_deg": CLEF_ACC_REF_DEG,
+            "nibble_binary_min": 8,
+        },
+        "source": {
+            "schema": source_manifest["schema"],
+            "manifest": source_manifest_path.as_posix(),
+            "manifest_sha256": source_manifest_sha,
+            "fonts": source_manifest["fonts"],
+            "render_px": source_manifest["render_px"],
+            "px_per_deg": px_per_deg,
+            "canonical_px": source_manifest["canonical_px"],
+            "inner_px": source_manifest["inner_px"],
+        },
+        "selection": {
+            "count": len(records),
+            "proposal_count": sum(record.proposal for record in records),
+            "proposal_ids": [record.id for record in records if record.proposal],
+            "verifier_only_ids": [record.id for record in records if not record.proposal],
+            "bank_order": [record.id for record in records],
+            "banks": banks,
+            "rule": (
+                "K fixed per class (2/2/1/2/2); mean prototypes; closed-set partition maximizes "
+                "worst-case in-set NCC; proposal is prototype 0 of each kind and also a verifier; "
+                "LOO in the source manifest is a held-out-font stress diagnostic only"
+            ),
+        },
+        "render": {
+            "encoding": (
+                "common::GlyphTemplate kSoftNibble, 1 hex/px row-major, tight ink bbox, "
+                "no border/no downscale; binary = nibble >= 8"
+            ),
+            "recipe": (
+                "resize tight glyph to (lround(width_deg*deg), lround(height_deg*deg)); "
+                "image_*_px_at_17 is that size at deg=17; no padding"
+            ),
+            "polarity": "hex f = ink; preview PNGs are black ink on white",
+        },
+        "prototypes": prototypes,
+        "files": files,
+    }
 
 
 def _class_frame_manifest(records: list[HeadRecord]) -> dict:
@@ -961,33 +1284,8 @@ def _render_variant(
     return files, manifest_text, outputs
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--templates-dir",
-        type=Path,
-        default=Path("build/tmp/font_study/templates"),
-        help="directory with the generator manifest.json and mean prototype PNGs",
-    )
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=None,
-        help="output directory for one variant (default: write both export/ and export_compact/)",
-    )
-    parser.add_argument(
-        "--compact",
-        action="store_true",
-        help="write the compact layout only (head_prototype_data.inc + flat rest data)",
-    )
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="verify existing export files match current inputs; do not write",
-    )
-    args = parser.parse_args()
-
-    templates_dir = args.templates_dir
+def _run_head_rest_export(args: argparse.Namespace) -> None:
+    templates_dir = args.templates_dir or Path("build/tmp/font_study/templates")
     manifest_path = templates_dir / "manifest.json"
     source_manifest_text = manifest_path.read_text(encoding="utf-8")
     source_manifest = json.loads(source_manifest_text)
@@ -1059,6 +1357,116 @@ def main() -> None:
                 f"  {record.id:24s} propose={record.proposal!s:5s} "
                 f"base={record.width:2d}x{record.height:2d} ink={record.ink_fraction:.3f}"
             )
+
+
+def _run_clef_acc_export(args: argparse.Namespace) -> None:
+    templates_dir = args.templates_dir or Path("build/tmp/font_study/clef_acc_templates")
+    manifest_path = templates_dir / "manifest.json"
+    source_manifest_text = manifest_path.read_text(encoding="utf-8")
+    source_manifest = json.loads(source_manifest_text)
+    records = build_clef_acc(source_manifest, templates_dir)
+    inc_text = render_clef_acc_inc(records)
+    files = {"clef_acc_template_data.inc": _file_info(inc_text)}
+    export_manifest = build_clef_acc_export_manifest(
+        source_manifest,
+        _sha256(source_manifest_text),
+        manifest_path,
+        records,
+        files,
+    )
+    manifest_text = json.dumps(export_manifest, indent=2, ensure_ascii=False) + "\n"
+    outputs = {"clef_acc_template_data.inc": inc_text, "export_manifest.json": manifest_text}
+    out_dir = args.out or (templates_dir / "export")
+    install_inc = args.install_inc or Path(
+        "include/aiaomr/common/glyph_templates/clef_acc_template_data.inc"
+    )
+
+    if args.check:
+        mismatches = []
+        for name, text in outputs.items():
+            target = out_dir / name
+            if not target.is_file():
+                mismatches.append(f"{target.as_posix()}: missing")
+            elif target.read_text(encoding="utf-8") != text:
+                mismatches.append(f"{target.as_posix()}: differs")
+        if not install_inc.is_file():
+            mismatches.append(f"{install_inc.as_posix()}: missing")
+        elif install_inc.read_text(encoding="utf-8") != inc_text:
+            mismatches.append(f"{install_inc.as_posix()}: differs")
+        if mismatches:
+            raise SystemExit("export check failed: " + "; ".join(mismatches))
+        print(f"export check ok: {out_dir}")
+        print(f"export check ok: {install_inc}")
+        return
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, text in outputs.items():
+        _write_lf(out_dir / name, text)
+    _write_lf(install_inc, inc_text)
+    print(f"wrote {out_dir}")
+    for name, info in files.items():
+        print(f"  {name}: {info['bytes']} bytes, {info['lines']} lines")
+    print(f"  export_manifest.json: {len(manifest_text.encode('utf-8'))} bytes")
+    print(f"installed {install_inc}")
+    print("proposals:", ", ".join(record.id for record in records if record.proposal))
+    for record in records:
+        print(
+            f"  {record.id:14s} kind={record.kind} proposal={record.proposal!s:5s} "
+            f"tight={record.tight_width_px:3d}x{record.tight_height_px:3d} "
+            f"size={record.width_deg:.3f}x{record.height_deg:.3f}deg "
+            f"image@17={record.image_width_px_at_17}x{record.image_height_px_at_17} "
+            f"sources={''.join(record.sources)}"
+        )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--suite",
+        choices=("head-rest", "clef-acc"),
+        default="head-rest",
+        help="BLSME suite to export (default: original head/rest templates)",
+    )
+    parser.add_argument(
+        "--templates-dir",
+        type=Path,
+        default=None,
+        help=(
+            "directory with the generator manifest.json and mean prototype PNGs "
+            "(default: build/tmp/font_study/templates for head-rest, "
+            "build/tmp/font_study/clef_acc_templates for clef-acc)"
+        ),
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="output directory for one variant (default: write both export/ and export_compact/)",
+    )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="write the compact layout only (head_prototype_data.inc + flat rest data)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify existing export files match current inputs; do not write",
+    )
+    parser.add_argument(
+        "--install-inc",
+        type=Path,
+        default=None,
+        help=(
+            "clef-acc only: committed header path (default "
+            "include/aiaomr/common/glyph_templates/clef_acc_template_data.inc)"
+        ),
+    )
+    args = parser.parse_args()
+    if args.suite == "head-rest":
+        _run_head_rest_export(args)
+        return
+    _run_clef_acc_export(args)
 
 
 if __name__ == "__main__":

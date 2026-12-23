@@ -2,13 +2,113 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
+
+#include "aiaomr/common/glyph_match/clef_acc_match.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include "meta_internal.hpp"
 #include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {
+namespace {
+
+// 高谱号带/谱线 mask 的擦线半径：谱线半厚约 0.09deg + 行位精修最大偏移 ±2px（deg16 时
+// 0.125deg）≈ 0.2deg；按 0.2*deg 取整（deg16→3px、deg20→4px）。只用于候选列投影与 ZNCC
+// mask（把谱线及抗锯齿边排除在谱号字形之外），不是分类/接受判定阈值。
+constexpr double kClefLineEraseRadiusDeg = 0.2;
+
+int clef_line_erase_pad_px(double deg) {
+    return std::max(1, static_cast<int>(std::lround(kClefLineEraseRadiusDeg * deg)));
+}
+
+// T02 soft 银行给一个候选框打分：观测 ink = 1 - gray/255（与 T01 alpha 同极性：0=纸 1=墨），
+// 谱线行 ±3px 用 mask 从加权 ZNCC 中排除（T01 原型无谱线；T02 建议 clef 用 soft NCC）。
+void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
+                          const std::vector<float>& lines, double deg) {
+    using common::glyph_match::BinaryImageView;
+    using common::glyph_match::FloatImageView;
+    using common::glyph_match::SoftTemplate;
+    const int x = candidate.box.x;
+    const int y = candidate.box.y;
+    const int w = candidate.box.width;
+    const int h = candidate.box.height;
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > gray.width || y + h > gray.height) {
+        return;
+    }
+    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::vector<float> ink(pixels);
+    for (int row = 0; row < h; ++row) {
+        for (int column = 0; column < w; ++column) {
+            ink[static_cast<std::size_t>(row) * w + column] =
+                1.0f - static_cast<float>(gray.at(x + column, y + row)) / 255.0f;
+        }
+    }
+    std::vector<std::uint8_t> line_mask(pixels, 0);
+    const int erase_pad = clef_line_erase_pad_px(deg);
+    for (const float line_y : lines) {
+        const int center = static_cast<int>(std::lround(line_y)) - y;
+        for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
+            const int row = center + delta;
+            if (row < 0 || row >= h) {
+                continue;
+            }
+            std::fill(line_mask.begin() + static_cast<std::size_t>(row) * w,
+                      line_mask.begin() + static_cast<std::size_t>(row + 1) * w, 1);
+        }
+    }
+    const FloatImageView ink_view = common::glyph_match::float_view(ink, w, h);
+    const BinaryImageView mask_view = common::glyph_match::binary_view(line_mask, w, h);
+    const std::span<const SoftTemplate> bank = common::glyph_match::clef_acc_soft_prototypes();
+    for (int slot = 0; slot < 2; ++slot) {
+        const auto kind = common::glyph_match::kClefCandidateKinds[static_cast<std::size_t>(slot)];
+        const int begin = common::glyph_templates::clef_acc_kind_begin(kind);
+        const int count = common::glyph_templates::clef_acc_kind_count(kind);
+        bool have = false;
+        double best = 0.0;
+        int best_prototype = -1;
+        for (int offset = 0; offset < count; ++offset) {
+            const int index = begin + offset;
+            const SoftTemplate scaled = common::glyph_match::resample_soft_template(
+                bank[static_cast<std::size_t>(index)], w, h);
+            if (scaled.empty()) {
+                continue;
+            }
+            const FloatImageView templ{scaled.alpha.data(), scaled.width, scaled.height,
+                                       scaled.width};
+            const double ncc =
+                common::glyph_match::weighted_zncc(ink_view, templ, {}, &mask_view, 0.0);
+            if (!have || ncc > best) {
+                have = true;
+                best = ncc;
+                best_prototype = index;
+            }
+        }
+        if (!have) {
+            continue;
+        }
+        candidate.kind_scores[static_cast<std::size_t>(slot)] = best;
+        candidate.kind_prototypes[static_cast<std::size_t>(slot)] = best_prototype;
+        if (candidate.top_kind < 0 || best > candidate.score) {
+            if (candidate.top_kind >= 0) {
+                candidate.second_score = candidate.score;
+            }
+            candidate.top_kind = slot;
+            candidate.prototype = best_prototype;
+            candidate.score = best;
+        } else if (best > candidate.second_score) {
+            candidate.second_score = best;
+        }
+    }
+    if (candidate.top_kind >= 0) {
+        candidate.margin = candidate.score - candidate.second_score;
+    }
+}
+
+} // namespace
 
 // header 字形搜索窗宽：header_window_deg 与「页剩余宽度 × header_region_ratio」取小，
 // 防止窄系统把正文内容并进 header 搜索窗（默认 0.45 在现行页面尺度上不触发）。
@@ -20,14 +120,74 @@ int header_window_px(const Gray& gray, int x_left, double deg,
     return std::max(0, static_cast<int>(std::lround(std::min(by_deg, by_region))));
 }
 
+double row_median_deg(const std::vector<float>& lines, double fallback) {
+    if (lines.size() < 2) {
+        return fallback;
+    }
+    std::vector<double> gaps;
+    gaps.reserve(lines.size() - 1);
+    for (std::size_t index = 1; index < lines.size(); ++index) {
+        gaps.push_back(static_cast<double>(lines[index]) - static_cast<double>(lines[index - 1]));
+    }
+    std::sort(gaps.begin(), gaps.end());
+    const std::size_t middle = gaps.size() / 2;
+    const double median =
+        gaps.size() % 2 == 1 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2.0;
+    if (!(median > 0.0)) {
+        return fallback;
+    }
+    return std::round(median * 10.0) / 10.0;
+}
+
+std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double cut, int x0, int x1,
+                                                      const std::vector<float>& lines, double deg,
+                                                      const SkeletonThresholds& thresholds) {
+    if (gray.empty() || deg <= 0.0 || lines.size() < 2 || x1 <= x0) {
+        return std::nullopt;
+    }
+    const double staff_mid =
+        (static_cast<double>(lines.front()) + static_cast<double>(lines.back())) / 2.0;
+    const double half =
+        (thresholds.header.clef_max_height_deg / 2.0 + thresholds.header.band_pad_deg) * deg;
+    const int y0 = static_cast<int>(std::lround(staff_mid - half));
+    const int y1 = static_cast<int>(std::lround(staff_mid + half)) + 1;
+    const InkBand band =
+        ink_band(gray, cut, x0, y0, x1, y1, lines, clef_line_erase_pad_px(deg), true);
+    if (band.empty()) {
+        return std::nullopt;
+    }
+    for (const ColumnRun& run : column_runs(band, 2)) {
+        const double width_deg = static_cast<double>(run.width()) / deg;
+        const double height_deg = static_cast<double>(run.bottom - run.top + 1) / deg;
+        if (width_deg < thresholds.header.clef_min_width_deg ||
+            width_deg > thresholds.header.clef_max_width_deg ||
+            height_deg < thresholds.header.clef_min_height_deg ||
+            height_deg > thresholds.header.clef_max_height_deg) {
+            continue;
+        }
+        ClefCandidate candidate;
+        candidate.box = common::Rect{band.origin_x + run.x0, band.origin_y + run.top, run.width(),
+                                     run.bottom - run.top + 1};
+        score_clef_candidate(candidate, gray, lines, deg);
+        return candidate;
+    }
+    return std::nullopt;
+}
+
+bool clef_match_is_treble(const ClefCandidate& candidate, const SkeletonThresholds& thresholds) {
+    return candidate.top_kind ==
+               static_cast<int>(common::glyph_templates::ClefAccKind::kTrebleClef) &&
+           candidate.score >= thresholds.header.clef_match_accept &&
+           candidate.margin >= thresholds.header.clef_match_min_margin;
+}
 
 int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staff_lines,
                     int min_run_px) {
     if (staff_lines.empty()) {
         return 0;
     }
-    const int row = std::clamp(static_cast<int>(std::lround(staff_lines.front())), 0,
-                               gray.height - 1);
+    const int row =
+        std::clamp(static_cast<int>(std::lround(staff_lines.front())), 0, gray.height - 1);
     // 谱线行上找“第一条长横线”的起点：页面边框/括号/谱号都是短 run，
     // 只认连续（允许 ≤2px 断口）≥ min_run_px 的横线，避免把 x=0 的页面边框当谱线起点。
     int run_start = -1;
@@ -69,8 +229,7 @@ int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staf
 // 旧 headers.py::find_header_x1 的墨块并串法：从系统左边线开始，块间水平间隙
 // <= thresholds.header.join_gap_deg 就并进 header 字形串，返回串右缘 + pad。作为角色法的兜底。
 int fallback_header_right(const Gray& gray, double cut, int x_left, double staff_top,
-                          double staff_bottom, double deg,
-                          const std::vector<float>& staff_lines,
+                          double staff_bottom, double deg, const std::vector<float>& staff_lines,
                           const SkeletonThresholds& thresholds, bool loose_start,
                           double band_pad_deg, double window_deg) {
     if (deg <= 0.0) {
@@ -78,15 +237,13 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     }
     const int y0 = static_cast<int>(std::lround(staff_top - band_pad_deg * deg));
     const int y1 = static_cast<int>(std::lround(staff_bottom + band_pad_deg * deg)) + 1;
-    const int x1 =
-        std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
-    const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines,
-                                  common::kLineRowPadPx, true);
+    const int x1 = std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
+    const InkBand band =
+        ink_band(gray, cut, x_left, y0, x1, y1, staff_lines, common::kLineRowPadPx, true);
     if (band.empty()) {
         return -1;
     }
-    const double min_area =
-        thresholds.header.block_min_area_deg2 * deg * deg;
+    const double min_area = thresholds.header.block_min_area_deg2 * deg * deg;
     std::vector<GlyphComponent> blocks;
     for (const GlyphComponent& component : glyph_components(band)) {
         if (static_cast<double>(component.area) < min_area) {
@@ -133,8 +290,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
         }
         break;
     }
-    return x_left + right +
-           static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
+    return x_left + right + static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
 }
 
 std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
@@ -319,11 +475,11 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
 }
 
 int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
-                     double staff_top, double staff_bottom, double deg,
+                     int clef_right, double staff_top, double staff_bottom, double deg,
                      const SkeletonThresholds& thresholds) {
     int chain_end = static_cast<int>(items.size());
     if (clef_index >= 0) {
-        int cursor = items[static_cast<std::size_t>(clef_index)].abs_x1;
+        int cursor = std::max(items[static_cast<std::size_t>(clef_index)].abs_x1, clef_right);
         for (std::size_t index = static_cast<std::size_t>(clef_index) + 1; index < items.size();
              ++index) {
             const HeaderItem& item = items[index];
@@ -402,4 +558,4 @@ void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThres
     }
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

@@ -69,6 +69,7 @@ ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_
                                      std::vector<SkeletonWarning>& warnings, bool& polish_warned) {
     ConsumedSystem consumed;
     consumed.from_purify = true;
+    consumed.shared_barlines = score.shared_barlines;
     consumed.band = score.band;
     consumed.deg_estimated = score.deg_estimated;
     consumed.merged_from = score.merged_from;
@@ -82,6 +83,16 @@ ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_
         SystemRow system_row;
         system_row.kind = row.kind;
         system_row.lines = row.lines;
+        // T13/T14 契约：ScoreSystem.rows 只应含 kept 行；防御性忽略误留的 kDrop。
+        if (row.disposition == common::RowDisposition::kDrop) {
+            continue;
+        }
+        consumed.row_crops.push_back(row.crop.value_or(purify::RowCrop{}));
+        // T15 原始元数据：target 先保留显式 `*` 标记，由 targets.cpp 解析后覆盖为最终目标。
+        system_row.track = row.track.value_or("");
+        system_row.instrument = row.instrument;
+        system_row.target = row.target;
+        system_row.transpose_semitones = row.transpose_semitones;
         if (row.kind == RowKind::kStaff && core.staff_lines.empty()) {
             core.staff_lines = row.lines;
         }

@@ -11,12 +11,14 @@
 #include <utility>
 #include <vector>
 
+#include "../internal/row_frame.hpp"
+#include "../staff/symbols/internal.hpp"
 #include "parallel_cells.hpp"
 
-// A2/A12-2 阶段编排（从 CLI 下沉）：多小节休止、无 TAB、audit 调度、逐格失败占位与相邻对
-// 跨小节弧；入参 skeleton 只在本文件投影为 MeasureInput/MeasureNeighbor（skeleton 投影
-// 入口），四个 reader 与 complete_cross_measure_connectors 只收值类型投影；逐格并行按 index
-// 回填，判定与输出不变。
+// A2/A12-2/T16 阶段编排（从 CLI 下沉）：多小节休止、无 TAB、audit 调度、逐格失败占位与相邻对
+// 跨小节弧；入参 skeleton 只在本文件投影为 MeasureInput/MeasureNeighbor；逐格并行按 index
+// 回填。T16：多 staff 行不合并；symbols=目标行（legacy 语义），rows=全部 kept staff 行
+// （row-local 帧），非目标行失败只进 row_failures 不阻断目标；只给目标行补跨小节弧。
 
 namespace aiaomr::measure {
 namespace {
@@ -34,6 +36,25 @@ MeasureCellInput input_at(std::span<const MeasureCellInput> inputs, std::size_t 
     return index < inputs.size() ? inputs[index] : MeasureCellInput{};
 }
 
+// 行读取前的空占位（多小节休止不读图，但保留每行身份；目标行符号稍后同步 stage.symbols）。
+void append_row_placeholders(const skeleton::MeasureInput& crop, const skeleton::ScoreMeta& meta,
+                             std::vector<StaffRowSymbols>& rows, int* target_pos) {
+    if (crop.rows.empty()) {
+        rows.push_back(detail::legacy_row_meta(meta, crop.index));
+        *target_pos = 0;
+        return;
+    }
+    for (const skeleton::MeasureRow& row : crop.rows) {
+        if (!detail::is_symbol_staff_row(row)) {
+            continue;
+        }
+        if (row.target) {
+            *target_pos = static_cast<int>(rows.size());
+        }
+        rows.push_back(detail::row_meta(row, crop.index));
+    }
+}
+
 } // namespace
 
 Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
@@ -44,6 +65,9 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "read_staff_cells: inputs size " + std::to_string(inputs.size()) +
                                       " != measures size " + std::to_string(count));
+    }
+    if (const auto invalid = detail::validate_target_rows(skeleton)) {
+        return *invalid;
     }
     std::vector<skeleton::MeasureInput> crops;
     std::vector<skeleton::MeasureNeighbor> neighbors;
@@ -59,6 +83,9 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
     StaffReadResult stage;
     stage.symbols.resize(count);
     std::vector<std::optional<common::Error>> errors(count);
+    std::vector<std::vector<StaffRowSymbols>> rows_by_cell(count);
+    std::vector<std::vector<CellFailure>> row_failures_by_cell(count);
+    std::vector<int> target_row_pos(count, -1);
     std::vector<double> cell_ms(count, 0.0);
     std::vector<uint8_t> timed(count, 0);
     detail::parallel_for_cells(count, [&](std::size_t index) {
@@ -66,21 +93,66 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         const MeasureCellInput cell_input = input_at(inputs, index);
         StaffSymbols item;
         item.index = crop.index;
-        // 多小节休止格按契约不读 staff；失败与耗时口径沿旧 CLI staff_stage。
-        if (cell_input.multi_rest_count <= 1) {
-            const auto started = std::chrono::steady_clock::now();
-            auto read = read_staff_symbols(crop, options);
-            cell_ms[index] = elapsed_ms(started);
-            timed[index] = 1;
+        std::vector<StaffRowSymbols>& rows = rows_by_cell[index];
+        // 多小节休止格按契约不读 staff；保留行占位，目标行符号与 stage.symbols 同步。
+        if (cell_input.multi_rest_count > 1) {
+            append_row_placeholders(crop, skeleton.meta, rows, &target_row_pos[index]);
+            stage.symbols[index] = std::move(item);
+            return;
+        }
+        const auto started = std::chrono::steady_clock::now();
+        if (crop.rows.empty()) {
+            // legacy 单 staff+TAB：旧路径零变更；行容器由 ScoreMeta 合成目标行。
+            auto read = detail::staff::read_staff_symbols_single(crop, options);
+            StaffRowSymbols entry = detail::legacy_row_meta(skeleton.meta, crop.index);
             if (read) {
                 item = read.take();
+                entry.symbols = item;
             } else {
                 errors[index] = read.error();
             }
+            rows.push_back(std::move(entry));
+            target_row_pos[index] = 0;
+        } else {
+            for (const skeleton::MeasureRow& row : crop.rows) {
+                if (!detail::is_symbol_staff_row(row)) {
+                    continue;
+                }
+                StaffRowSymbols entry = detail::row_meta(row, crop.index);
+                auto read = detail::staff::read_staff_symbol_row(crop, row, options);
+                if (read) {
+                    if (row.target) {
+                        item = read.take();
+                        entry.symbols = item;
+                        target_row_pos[index] = static_cast<int>(rows.size());
+                    } else {
+                        entry.symbols = read.take();
+                    }
+                    rows.push_back(std::move(entry));
+                    continue;
+                }
+                const common::Error& error = read.error();
+                const std::string message =
+                    "row " + std::to_string(row.row_index) + ": " + error.message;
+                if (row.target) {
+                    errors[index] = error;
+                    target_row_pos[index] = static_cast<int>(rows.size());
+                    rows.push_back(std::move(entry));
+                } else {
+                    // 其它轨失败不阻断目标主链；留空符号 + warning + row_failures（T17 处理）。
+                    entry.symbols.index = crop.index;
+                    entry.symbols.warnings.push_back({"staff_row_failed", message, std::nullopt});
+                    row_failures_by_cell[index].push_back(
+                        {crop.index, "staff_row", error_code_text(error), message});
+                    rows.push_back(std::move(entry));
+                }
+            }
         }
+        cell_ms[index] = elapsed_ms(started);
+        timed[index] = 1;
         stage.symbols[index] = std::move(item);
     });
-    // 相邻对显式传入：neighbors 与 crops/symbols 同序，仅补 (i, i+1)。
+    // 相邻对显式传入：仅补目标行（旧契约）；其它行跨小节弧属 T17。
     complete_cross_measure_connectors(crops, neighbors, stage.symbols);
     stage.cell_ms.reserve(count);
     stage.failures.reserve(count);
@@ -88,14 +160,24 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         if (timed[index] != 0) {
             stage.cell_ms.push_back(cell_ms[index]);
         }
-        if (!errors[index].has_value()) {
-            continue;
+        if (errors[index].has_value()) {
+            const common::Error& error = *errors[index];
+            stage.symbols[index].warnings.push_back(
+                {"staff_symbols_failed", error.message, std::nullopt});
+            stage.failures.push_back(
+                {stage.symbols[index].index, "staff", error_code_text(error), error.message});
         }
-        const common::Error& error = *errors[index];
-        stage.symbols[index].warnings.push_back(
-            {"staff_symbols_failed", error.message, std::nullopt});
-        stage.failures.push_back(
-            {stage.symbols[index].index, "staff", error_code_text(error), error.message});
+        for (const CellFailure& failure : row_failures_by_cell[index]) {
+            stage.row_failures.push_back(failure);
+        }
+        // 目标行容器条目镜像最终目标符号（含跨小节弧/warning）。
+        if (target_row_pos[index] >= 0) {
+            rows_by_cell[index][static_cast<std::size_t>(target_row_pos[index])].symbols =
+                stage.symbols[index];
+        }
+        for (StaffRowSymbols& entry : rows_by_cell[index]) {
+            stage.rows.push_back(std::move(entry));
+        }
     }
     return stage;
 }
@@ -110,6 +192,9 @@ Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleto
                                   "read_measure_cells: inputs size " +
                                       std::to_string(inputs.size()) + " != measures size " +
                                       std::to_string(count));
+    }
+    if (const auto invalid = detail::validate_target_rows(skeleton)) {
+        return *invalid;
     }
     MeasureResult result;
     result.cells.resize(count);

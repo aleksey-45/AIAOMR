@@ -16,6 +16,8 @@
 #include "rhythm.hpp"
 #include "rhythm_internal.hpp"
 #include "score_meta.hpp"
+#include "tracks/model.hpp"
+#include "tracks/rows.hpp"
 
 namespace aiaomr::assemble {
 namespace {
@@ -278,7 +280,7 @@ struct MeasureCropInfo {
 // 读取一个显示格的展开参数；warning/lossy 的 push 顺序与旧实现一致。
 MeasureCropInfo prepare_crop(const skeleton::MeasureCrop& crop, const measure::MeasureData* data,
                              const skeleton::ScoreMeta& meta, LayoutResult& result,
-                             MeasureLoopState& state) {
+                             MeasureLoopState& state, const detail::TargetStaffMeta& target_meta) {
     MeasureCropInfo info;
     info.count = crop.multi_rest_count;
     if (info.count < 1) {
@@ -298,8 +300,24 @@ MeasureCropInfo prepare_crop(const skeleton::MeasureCrop& crop, const measure::M
         }
         ++state.missing_time_measures;
     }
-    info.key = detail::effective_key(meta, crop.index);
-    info.clef = detail::effective_clef(meta, crop.index);
+    if (target_meta.legacy_curves) {
+        info.key = detail::effective_key(meta, crop.index);
+        info.clef = detail::effective_clef(meta, crop.index);
+    } else {
+        // 多行路径：T23 逐格生效 clef/key（目标行 effective）；不读全局 meta.clef/key。
+        // 旧投影 measure.key_fifths 为 int；目标 key unknown 时写占位 0，canonical key 为空。
+        const auto effective = target_meta.effective.find(crop.index);
+        if (effective != target_meta.effective.end()) {
+            info.clef = effective->second.clef;
+            info.key = effective->second.key.has_value()
+                           ? skeleton::KeySignature{crop.index, effective->second.key->fifths,
+                                                    effective->second.key->major}
+                           : skeleton::KeySignature{crop.index, 0, true};
+        } else {
+            info.key = skeleton::KeySignature{crop.index, target_meta.key_fifths, true};
+            info.clef = target_meta.clef;
+        }
+    }
     if (info.key.fifths < -7 || info.key.fifths > 7) {
         result.warnings.push_back("measure " + std::to_string(crop.index) + ": 调号 fifths=" +
                                   std::to_string(info.key.fifths) + " 超出 -7..7");
@@ -317,14 +335,14 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
                      const std::map<int, const measure::MeasureData*>& data_by_index,
                      const detail::RhythmBuild& rhythm, const BarlinePlan& plan,
                      const std::map<int, int>& alternative, LayoutResult& result,
-                     MeasureLoopState& state) {
+                     MeasureLoopState& state, const detail::TargetStaffMeta& target_meta) {
     const skeleton::ScoreMeta& meta = skeleton.meta;
     result.document.measures.reserve(count_total_measures(skeleton.measures));
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto data_it = data_by_index.find(crop.index);
         const measure::MeasureData* data =
             data_it == data_by_index.end() ? nullptr : data_it->second;
-        const MeasureCropInfo info = prepare_crop(crop, data, meta, result, state);
+        const MeasureCropInfo info = prepare_crop(crop, data, meta, result, state, target_meta);
 
         const auto open_it = plan.repeat_open.find(crop.index);
         const auto close_it = plan.repeat_close.find(crop.index);
@@ -420,10 +438,12 @@ void report_assembly_losses(const BarlinePlan& plan, const std::set<int>& displa
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
                                      const WriterMetadata& metadata,
-                                     const std::vector<measure::StaffSymbols>& staff_symbols) {
+                                     const std::vector<measure::StaffSymbols>& staff_symbols,
+                                     const std::vector<measure::StaffRowSymbols>& staff_rows) {
     LayoutResult result;
     const skeleton::ScoreMeta& meta = skeleton.meta;
     ScoreHeader& header = result.document.header;
+    const detail::TargetStaffMeta target_meta = detail::resolve_target_meta(skeleton);
 
     const Result<void> header_result = fill_header(header, meta, metadata, result);
     if (!header_result.ok()) {
@@ -444,7 +464,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
     // 真实节奏：时值/休止优先来自 staff 符号；音高优先 TAB，TAB 缺列时用 staff 音高。
     detail::RhythmBuild rhythm =
-        detail::build_rhythm(skeleton, cells_by_index, staff_symbols, header);
+        detail::build_rhythm(skeleton, cells_by_index, staff_symbols, header, target_meta);
     for (const std::string& warning : rhythm.warnings) {
         result.warnings.push_back(warning);
     }
@@ -457,8 +477,22 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     const std::map<int, int> alternative = collect_repeat_alternatives(meta, result);
 
     MeasureLoopState state;
-    append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state);
+    append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state, target_meta);
     report_assembly_losses(plan, display_indices, data_by_index, state, result);
+
+    // canonical track 容器（T18B）：目标投影已完整；补 Note 写谱音高/TAB 并按 T15 行元数据
+    // 构建全部 Track/Staff/TrackMeasure；非目标轨内容由 T17 填（present 占位为空 beats）。
+    if (auto built = detail::build_canonical_tracks(skeleton, result.document, target_meta);
+        !built) {
+        return built.error();
+    }
+    if (!staff_rows.empty()) {
+        if (auto rows =
+                detail::apply_staff_rows(skeleton, staff_rows, data_by_index, result.document);
+            !rows) {
+            return rows.error();
+        }
+    }
 
     return result;
 }

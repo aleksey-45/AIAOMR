@@ -116,9 +116,16 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   （legacy `find_systems` 已删除，`systems_from_purify` 开关已删除）。在系统内定位印刷小节号、
   切分小节、切 header；裁切时把谱号/拍号裁干净。
 - 只向下交付**裁切后的小节图**；全局信息与结构留在 `ScoreMeta`，最终交给输出层。
-- 小节垂直结构按 `rows`（staff/tab/number，自上而下）记录：recognition 的 rows 或 `--rows` 明确给出；
-  purify 按声明定位系统行；`layout_rows` 仅用于声明一致性校验（冲突记 `layout_conflict`，以
-  purify 为准）。多 staff 行（如钢琴双谱表）每行单独成裁片，TAB 的弦数属于 tab 行内部属性。
+- 小节垂直结构按 `rows`（staff/tab/number，自上而下）记录：有效 `RowPlan`（recognition；
+  `--rows` 覆盖）声明每行 kind/instrument/track/`~`/`*`；purify 按 per-system pattern
+  定位/分组/绑定（歧义报错），`layout_rows` 仅保留 legacy 单 pattern 一致性提示（冲突记
+  `layout_conflict`，以 purify 为准）。多 staff 行每行单独成裁片，TAB 的弦数属于 tab 行
+  内部属性。T14 起 multi-staff 系统产出 per-row 清理裁剪图（`RowCrop`）与内部共享小节线
+  （`shared_barlines`，header 区伪线由 skeleton 按 `max_header_right` 过滤）；T15 逐行解析
+  track/staff/instrument/transpose/target 并用 `common::resolve_track_layout` 分组（keys/piano
+  同轨 staff 0/1；目标 bass 每系统恰一；TAB 复用目标 track/staff；legacy 1 staff+TAB 兼容）；
+  多 staff 不合并独立轨，目标/轨道冲突按稳定错误码硬失败（见 `skeleton_spec.md` §2/§7.1）。
+  T20 起谱号支持 `kBass/kTreble/kUnknown`（逐行高谱号带检测；目标仍须 bass）。
 - 失败语义：purify 缺 systems 的页记 `skeleton_systems_missing` warning 并跳过（不回退整页行检测）；
   单系统失败记 warning 并跳过；所有页都没有可用系统才报错（`E_SKELETON_FAILED`，Error 拼入根因 warning）。
 
@@ -137,8 +144,14 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 - 输出：TAB 为 `TabColumn`/`TabNote`（弦号/品位/tied/mute/slide_in/slide_out）+ `Evidence`；
   staff 为 `StaffSymbols`（符头/符干/横梁/符尾/连线/滑音/临时记号/附点）；休止为 `RestData`。
   `MeasureData.columns` 为空表示本格没有 TAB 数字，不是 abstain。
-- 多行小节按 `rows` 逐行读：staff 行由 staff 子阶段逐行读后合并；休止由 `read_rests` 在 TAB 之后
-  单独读（需 TAB 结果做 `tab_clear`、需 `StaffSymbols` 否决与符头/符干重叠的候选）；TAB 行读数字。
+- 多行小节按 `rows` 逐行读（T16/T17）：T16 目标链只读 `row.target` 的目标 staff 行
+  （`StaffSymbols`，不合并），逐 kept staff 行另产 `StaffRowSymbols`（`StaffReadResult.rows`，
+  非目标行失败隔离进 `row_failures`）；T17 `read_measure_rows` 对全部 kept staff 行独立读
+  symbols+rests（`StaffRowsReadResult`，不读 TAB、不合并），供 assemble 非目标轨内容；
+  休止由 `read_rests` 在 TAB 之后单独读（需 TAB 结果做 `tab_clear`、需 `StaffSymbols`
+  否决与符头/符干重叠的候选）；TAB 行读数字。多 staff 行图在 T14/T15 后为清理后的
+  `MeasureRow.image`（`keep_crop_sub_images=false` 也填），`staff_frame_offset` 为目标行
+  `local_box` 原点。
   没有 TAB 行（`meta.string_count <= 0`）时 `columns=[]` + `tab_row_missing` warning，不是
   abstain；多小节休止格跳过 TAB/staff/rests 读取。audit 只读，仅在 dump/review 路径执行。
 - 关键行为（P0 已落地）：0/1 条 TAB 线 → Error `missing_tab_lines`；TAB 线数与 meta 弦数不一致 →
@@ -147,10 +160,12 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 
 ### 1.5b 拼装层（assemble）
 
-- `assemble` 是终点前的模型层：拥有 canonical 乐谱模型 `ScoreDocument`/`LayoutResult`，把
+- `assemble` 是终点前的模型层：拥有 canonical 多轨 `ScoreDocument`（`tracks[]`/`target`，
+  v2 schema；T18A）与 `LayoutResult`，把
   measure 的 TAB/staff 读数拼装成乐谱语义（时值/Beat/对齐/音高/谱号/导航/连音/结构）；只消费
   `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata 等 public 值，**不读页面图**，不 include `writers`。
-  public 头是 `include/aiaomr/assemble/api.hpp`，源码在 `src/assemble/layout/`（拼装/校验）与
+  public 头是 `include/aiaomr/assemble/api.hpp`，源码在 `src/assemble/layout/`（拼装/校验；
+  `tracks/{model,rows,validate}.cpp`）与
   `src/assemble/evidence/dump.cpp`（只读 JSON/alignment 导出）。
 - 拼装：`assemble_layout` 填全局信息/多小节展开/每小节谱号/拍号/调号/反复/结尾、保留导航记号
   （`ScoreDocument.navigations`，沿用显示格 index 语义），并从 staff 符号推导 **真实时值**、按 x
@@ -170,9 +185,11 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
     不做非网格外推、不拿剩余 tick 反推）。`--dump` 输出 `writers/alignment.json`（逐列归属与丢弃原因）。
   - 不猜：符头时值读不出（如实心符头无符干）、双附点等直接不产 beat；合计缺口/超出分别记
     `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
-- 每小节谱号：`Measure.clef`（`skeleton::Clef`：`bass`/`unknown`）从 `ScoreMeta.clef`/`clef_changes`
-  按显示格传播（多小节展开的物理小节同源）；GP5 不消费（字节不变），供后续 MusicXML/打印等消费者。
-- 模型校验：`validate_score`（`src/assemble/layout/validate.cpp`）只消费 `ScoreDocument`，返回
+- 每小节谱号：`Measure.clef`（`skeleton::Clef`：`bass`/`treble`/`unknown`；T20 起 treble）
+  从 `ScoreMeta.clef`/`clef_changes` 按显示格传播（多小节展开的物理小节同源）；T23 后
+  per-staff 有效 clef/key 由 per-row 证据传播；GP5 写层不单独投影 canonical 谱号（字节
+  保持规则见 `gp5_format_notes.md` §12）。
+- 模型校验：`validate_score`（`src/assemble/layout/tracks/validate.cpp`）只消费 `ScoreDocument`，返回
   `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`，**只做模型不变量/合法性**：
   measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
   `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
@@ -186,8 +203,9 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   （`write_gp5` 据此 `E_WRITE`）。
 - 模型 JSON/alignment 导出（只读 sink）：`to_json(ScoreDocument)`/`from_json`/`dump`/`dump_alignment`
   在 `src/assemble/evidence/dump.cpp`；`--dump` 仍写 `writers/score_doc.json`、
-  `writers/alignment.json`（路径/文件名不变）。JSON `schema_version` 仍为 1（新字段 additive）：
-  `measure.clef`（`bass`/`unknown`）、`measure.slurs`（`[{from_beat,to_beat,kind:"slur"|"hammerOn"|
+  `writers/alignment.json`（路径/文件名不变）。T18A 起 canonical JSON `schema_version=2`
+  （`tracks[]`/`target`/per-staff 模型；旧 v1 单轨 from_json 迁移 target-only）：
+  `measure.clef`（`bass`/`treble`/`unknown`；T20 起 treble）、`measure.slurs`（`[{from_beat,to_beat,kind:"slur"|"hammerOn"|
   "pullOff"}]`）、`navigations`（`[{measure,kind}]`，`kind` =
   `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
   忽略、缺新键按 unknown/空/缺省读回；`layer:"writers"` 暂不改。
@@ -199,14 +217,18 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 
 ### 1.6 输出层（writers，GP5 writer）
 
-- 本期只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
+- 只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
+  T19D 起支持 canonical 多轨（最多 7 轨；`WriteOptions.tracks` 选择；共享 MeasureHeader、
+  时间优先 bodies、通道对/program、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key
+  投影；见 `gp5_format_notes.md` §12）；空选择保持 target-only/legacy 单轨字节。
   `writers` 只保留 GP5 writer（`src/writers/api.cpp`、`src/writers/gp5/`）：不再负责拼装，也不
   直接 include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
   `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`/`WriteResult`/`ScoreWriteResult`、
   `write_gp5` 与两个 `write_score` 重载；模型类型与 `assemble_layout`/`validate_score`/
   `to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
-- 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；GP5 表达不了的内容由 assemble 拼装阶段标记为 **lossy**（结构化 code）并
+- 单轨覆盖 4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
+  滑音、拍号/调号、反复；多轨/非吉他投影及不支持项（>7 轨、多谱表轨、staff-only 滑音、
+  虚拟网格无解和弦、未知 TrackId → `E_WRITE`）见 `gp5_format_notes.md` §12；GP5 表达不了的内容由 assemble 拼装阶段标记为 **lossy**（结构化 code）并
   继续写出，目标格式特有的缺口（导航记号）由 GP5 writer 追加 `navigation_dropped`；
   `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
 - 语义→GP5 投影（P2/P3）：`SlideKind` 是语义枚举（shift/legato/out/in…），不带 GP5 位值；位掩码在
@@ -227,10 +249,14 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   `navigation_dropped` → `validate_score` lossy）；`write.done` 与 `run.finished` 的 `lossy_reasons`
   同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与 `write.done`
   由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
+  T19B 起 `--write-tracks target|all|<ids>` 在 CLI 写阶段映射到 `WriteOptions.tracks`
+  （target=旧默认路径；all=文档全部轨；ids 显式列表，未知 id `E_WRITE`）；非 target
+  选择时 CLI 读 `read_measure_rows` 传入 `assemble_layout` 的非目标轨内容；默认 target
+  不读 T17 行，目标单轨字节不变。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
   时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
   （`tie_dropped`）、GP5 写不出的导航（`navigation_dropped`）。
-- 入口边界（A5）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={})` 是产品
+- 入口边界（A5/T19B）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={}, staff_rows={})` 是产品
   唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）：先调 `assemble_layout`，再把
   装配的 `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（`assemble_layout` 在前；写层的
   `navigation_dropped` 与 `validate_score` 检出项在后，导航在模型校验 lossy 前），`lossy` 由合并后的

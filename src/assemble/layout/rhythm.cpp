@@ -16,15 +16,28 @@
 #include "rhythm_align.hpp"
 #include "score_meta.hpp"
 #include "staff_pitch.hpp"
+#include "tracks/model.hpp"
 
 namespace aiaomr::assemble::detail {
 namespace {
 
 PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeader& header,
-                               int display_index) {
+                               const TargetStaffMeta& target_meta, int display_index) {
     PitchContext context;
-    context.clef = effective_clef(meta, display_index);
-    context.key_fifths = effective_key(meta, display_index).fifths;
+    if (target_meta.legacy_curves) {
+        context.clef = effective_clef(meta, display_index);
+        context.key_fifths = effective_key(meta, display_index).fifths;
+    } else {
+        const auto effective = target_meta.effective.find(display_index);
+        if (effective != target_meta.effective.end()) {
+            context.clef = effective->second.clef;
+            context.key_fifths =
+                effective->second.key.has_value() ? effective->second.key->fifths : 0;
+        } else {
+            context.clef = target_meta.clef;
+            context.key_fifths = target_meta.key_fifths;
+        }
+    }
     context.tuning = header.tuning;
     context.fret_count = header.fret_count;
     context.clef_transpose = header.clef_transpose;
@@ -76,6 +89,11 @@ void finalize_cell_rhythm(CellRhythmState& state, RhythmBuild& build) {
                                   std::to_string(state.slide_dropped) +
                                   " 条 pair slide 目标校验失败（缺同弦下一音/弦品不符/被休止空拍"
                                   "或同弦事件打断/和弦歧义/tie 冲突），未写出"});
+    }
+    if (state.pitch_mismatches > 0) {
+        build.warnings.push_back("measure " + std::to_string(state.crop.index) + ": " +
+                                 std::to_string(state.pitch_mismatches) +
+                                 " 处 TAB 发声音高与谱面音高不一致（以 TAB 声音为准）");
     }
     if (state.staff_pitch_notes > 0) {
         build.warnings.push_back("measure " + std::to_string(state.crop.index) + ": " +
@@ -189,7 +207,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
 RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
                          const std::map<int, const measure::MeasureCell*>& cells_by_index,
                          const std::vector<measure::StaffSymbols>& staff_symbols,
-                         const ScoreHeader& header) {
+                         const ScoreHeader& header, const TargetStaffMeta& target_meta) {
     RhythmBuild build;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     for (const measure::StaffSymbols& symbols : staff_symbols) {
@@ -209,7 +227,8 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
             previous_notes.clear();
             continue;
         }
-        const PitchContext pitch_context = pitch_context_for(skeleton.meta, header, crop.index);
+        const PitchContext pitch_context =
+            pitch_context_for(skeleton.meta, header, target_meta, crop.index);
         const measure::MeasureData* data =
             cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
         const EffectiveTimeSignature time =
@@ -217,6 +236,52 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
         build_cell_rhythm(crop, cell, symbols, pitch_context, time, previous_notes, build);
     }
     return build;
+}
+
+RowRhythm build_staff_row_rhythm(const skeleton::SkeletonResult& skeleton,
+                                 const std::map<int, const measure::StaffRowSymbols*>& rows_by_cell,
+                                 const std::map<int, const measure::MeasureData*>& data_by_index,
+                                 const std::map<int, RowPitchContext>& pitch_by_display) {
+    RowRhythm result;
+    RhythmBuild build;
+    std::vector<assemble::Note> previous_notes;
+    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        const auto row_it = rows_by_cell.find(crop.index);
+        if (row_it == rows_by_cell.end() || row_it->second == nullptr) {
+            previous_notes.clear(); // 轨道缺席/无行：tie 链不能跨过去
+            continue;
+        }
+        const measure::StaffRowSymbols& row = *row_it->second;
+        const auto data_it = data_by_index.find(crop.index);
+        const measure::MeasureData* data =
+            data_it == data_by_index.end() ? nullptr : data_it->second;
+        const EffectiveTimeSignature time =
+            effective_time_signature(skeleton.meta, data, crop.index);
+        const auto pitch_it = pitch_by_display.find(crop.index);
+        const RowPitchContext pitch = pitch_it == pitch_by_display.end()
+                                          ? RowPitchContext{row.clef, row.key_fifths}
+                                          : pitch_it->second;
+        PitchContext context;
+        context.clef = pitch.clef;
+        context.key_fifths = pitch.key_fifths;
+        context.tuning.clear();
+        context.fret_count = 0;
+        context.clef_transpose = 0; // 返回写谱 MIDI；sounding = written + track.transpose
+        measure::MeasureCell cell;
+        if (row.rests.has_value()) {
+            cell.rests = *row.rests; // crop.image 帧
+        }
+        // symbols 是 row-local 帧，而 staff_page_x 用 crop.staff_local_box；按该行的 local_box
+        // 构造行帧副本（rests 仍是 crop.image 帧，不受影响）。
+        skeleton::MeasureCrop row_crop = crop;
+        if (row.row_index >= 0 && static_cast<std::size_t>(row.row_index) < crop.rows.size()) {
+            row_crop.staff_local_box = crop.rows[static_cast<std::size_t>(row.row_index)].local_box;
+        }
+        build_cell_rhythm(row_crop, &cell, &row.symbols, context, time, previous_notes, build);
+    }
+    result.beats_by_display = std::move(build.beats_by_display);
+    result.slurs_by_display = std::move(build.slurs_by_display);
+    return result;
 }
 
 } // namespace aiaomr::assemble::detail

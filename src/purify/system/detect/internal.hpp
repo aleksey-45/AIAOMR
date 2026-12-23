@@ -119,8 +119,10 @@ std::vector<TypedBlock> raw_typed_blocks(std::span<const int> centers, int block
 std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spacing,
                                            const SystemDetectParams& params);
 
-// 结构判定路径的带：staff 块 + 可选 tab 块（TAB-only 带只有 tab 块）。
-std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBlock* staff,
+// 结构判定路径的带：N 个 staff 块（自上而下）+ 可选 1 个最下方的 tab 块；TAB-only 带
+// 只有 tab 块。块类型写入 SystemBand::blocks，first/second 仍按旧语义填首个 staff/TAB。
+std::optional<SystemBand> make_typed_band(const GrayImage& gray,
+                                          std::span<const TypedBlock*> staff_blocks,
                                           const TypedBlock* tab, const BandMargins& margins,
                                           const SystemDetectParams& params, int spacing);
 

@@ -175,6 +175,35 @@ void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& be
                 &note, sounding_pitch(state.pitch_context.tuning, note.string, note.fret)});
         }
     }
+    // 交叉校验：TAB 声音事实为主；与谱面音高不一致只记 warning（不 lossy，不改写）。
+    if (!event.pitches.empty()) {
+        std::vector<int> staff_pitches;
+        bool known = true;
+        for (const int pitch : event.pitches) {
+            if (pitch < 0) {
+                known = false;
+                break;
+            }
+            staff_pitches.push_back(pitch);
+        }
+        std::vector<int> tab_pitches;
+        if (known) {
+            for (const TabNoteSlot& slot : slots) {
+                if (slot.pitch < 0) {
+                    known = false;
+                    break;
+                }
+                tab_pitches.push_back(slot.pitch);
+            }
+        }
+        if (known) {
+            std::sort(staff_pitches.begin(), staff_pitches.end());
+            std::sort(tab_pitches.begin(), tab_pitches.end());
+            if (staff_pitches != tab_pitches) {
+                ++state.pitch_mismatches;
+            }
+        }
+    }
     const std::vector<uint8_t> tie_targets = tab_tie_targets(event, slots, state.previous_notes);
     for (std::size_t slot = 0; slot < slots.size(); ++slot) {
         const measure::TabNote& note = *slots[slot].note;
@@ -322,6 +351,9 @@ void apply_pair_slides(CellRhythmState& state) {
         }
     }
     const auto pitch_of = [&state](const assemble::Note& note) {
+        if (state.pitch_context.tuning.empty()) {
+            return note.written_pitch.has_value() ? note.written_pitch->midi : -1;
+        }
         return sounding_pitch(state.pitch_context.tuning, note.string, note.fret);
     };
     for (std::size_t event_index = 0; event_index < state.events.size(); ++event_index) {

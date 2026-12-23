@@ -1,6 +1,6 @@
 # recognition 实现规范（recognition spec）
 
-> 状态：Draft v0.2（2026-11-13）。上级设计见 [architecture/recognition.md](../architecture/recognition.md)；
+> 状态：Draft v0.3（2026-12-23，schema v3 / per-system row_plan）。上级设计见 [architecture/recognition.md](../architecture/recognition.md)；
 > 审核图见 [architecture/manual_review.md](../archive/architecture/manual_review.md) 与
 > [manual_review_spec.md](manual_review_spec.md)；prompt 正文/版本规则见 [prompt_spec.md](prompt_spec.md)；
 > 实现任务见 [plan/recognition_plan.md](../archive/plan/recognition_plan.md)。
@@ -8,8 +8,10 @@
 ## 0. 范围与 AI 边界
 
 - 输入：一张已解码图片（`common::Image`，RGB 8-bit）。
-- 输出：`ImageProfile`：class、乐器、行结构（有序 kind 列表）、弦数提示、系统置信度、版本。
-- **AI 只填三样**：`class`、`instrument`、`rows`（有序的 kind 字符串）。
+- 输出：`ImageProfile`：class、乐器、行计划（per-system RowPlan）、旧 flat 行兼容投影、弦数提示、
+  系统置信度、版本。
+- **AI 只填三样**：`class`、`instrument`、`systems`（每个 system 的有序 kind 列表）；旧响应
+  `rows`（单小节 flat 列表）仍兼容。行/乐器/移调公共类型见 [row_plan_spec.md](row_plan_spec.md)。
 - AI **不填**：像素坐标/框、逐行置信度、弦数、音符、整体自评置信度、IR。
 - 弦数由 `--strings` 或下游 skeleton 检测；本层只透传，不要求模型数弦。
 - 非目标：多页聚合、UI 去除、谱线/小节检测、模型训练。
@@ -21,35 +23,41 @@
 
 ```cpp
 enum class InputClass { P, V, S, Unknown };
-enum class Instrument { Bass, Guitar, Unknown };
-enum class RowKind { Staff, Tab, Number };
+using common::Instrument; // 页面级 AI 仍只回 bass/guitar/unknown；RowSpec 可用全部子类型
+using common::RowKind;    // Staff, Tab, Number
 
 struct ImageProfile {
     InputClass cls;
     Instrument instrument;
     int string_count;              // 0=unknown；4..12；来自 --strings，不是 AI
-    std::vector<RowKind> rows;     // 单个小节的垂直结构，自上而下；顺序即语义
+    std::vector<RowKind> rows;     // 旧 flat 兼容投影 = row_plan 首个 pattern 的 kind 列表
+    common::RowPlan row_plan;      // 有效行计划（CLI --rows 优先；否则 recognition 观察）
     double confidence;             // 系统置信度：已知 class=1.0，Unknown=0
     std::string provider;
     std::string model;
     std::string prompt_version;
-    std::string schema_version;    // 当前 "2"（v1→v2 删除 min_tab_band_px）
+    std::string schema_version;    // 当前 "3"（v2→v3 增 per-system row_plan）
 };
 ```
 
 约束：
 
-- `rows` 是**单个小节的垂直结构**：只区分 staff / tab / number 三类，自上而下有序，不要求坐标；允许为空（版面无法判断）。
+- `row_plan` 是**有效行计划**：`RowPlan { patterns: [ { rows: [RowSpec], binding? } ] }`；
+  每个 pattern 是一个 system 的行结构（1..16 行），`RowSpec{kind,instrument,track,disposition,target}`
+  见 [row_plan_spec.md](row_plan_spec.md)。只区分 staff / tab / number 三类，自上而下有序，不要求坐标。
+- `rows` 是旧 flat 兼容投影：等于 `row_plan.patterns[0].rows` 的全部 kind（含 `kDrop`），无 pattern
+  时为空；`validate_profile` 强制两者一致。
+- recognition 观察的 patterns 不带 `binding`（per-system 顺序由 purify T13 按行数/kind 证据匹配）；
+  binding 只由 CLI `--rows` 的 `@page.system:` 产生。
 - TAB 的弦数是 tab 行**内部属性**（`string_count`），不是行类型。
 - `rows` 相邻重复只记 warning，不自动去重。
 - `string_count` 允许 0 或 4..12；0 表示未知，不是“4 弦”。
 - `confidence` 不由 AI 提供；用于报告/门控提示，不用于自动猜类。
 - 页面尺度不再由 recognition 估计：旧的 `min_tab_band_px` 行投影已删除，P 的归一化尺度在
   purify 页内实测（见 purify_spec §7.8.2）。
-- `schema_version` 当前为 `"2"`。v1→v2 删除了 `min_tab_band_px`，属破坏性变更：旧 `"1"` 输入
-  **一律拒绝**（profile 校验失败、旧缓存当 miss、旧 prompt 资产加载报 `E_CONFIG_ERROR`），
-  不做就地升级。理由：删字段后旧产物的消费语义不再有保证，静默改写版本号会掩盖未同步的
-  prompt/缓存/下游读取方；这也符合“不静默失败”的约定。
+- `schema_version` 当前为 `"3"`。v2→v3 增 `row_plan` 字段：旧 `"1"`/`"2"` 输入**一律拒绝**
+  （profile 校验失败、旧缓存当 miss、旧 prompt 资产加载报 `E_CONFIG_ERROR`），不做就地升级。
+  理由：旧 profiles 没有有效行计划，静默补行会掩盖未同步的 prompt/缓存/下游读取方。
 - `Unknown` 只表示判不出；不能当 P 用。
 
 ## 2. API
@@ -58,7 +66,8 @@ struct ImageProfile {
 struct RecognizeOptions {
     std::optional<InputClass> class_hint;   // --class 时跳过 AI
     std::optional<int> string_count_hint;   // --strings；4..12
-    std::optional<std::vector<RowKind>> rows_hint;  // --rows；AI 未给 rows 时用
+    std::optional<std::vector<RowKind>> rows_hint;  // 旧 rows：仅观察为空时填
+    std::optional<common::RowPlan> row_plan_hint;   // CLI --rows 有效计划：覆盖观察、不入缓存
     std::string provider{"deepseek"};       // deepseek | stub
     std::string model;                      // 空=provider 默认
     std::string prompt_path;                // 空=内置
@@ -80,8 +89,13 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 ```
 
 - 不抛异常；网络/鉴权/schema 错误映射为 `Error`。
-- `validate_profile` 校验字段与 `schema_version`；非当前版本返回 `E_VLM_SCHEMA`（不升级）。
-- `class_hint` 有值：不调用 AI，返回 `{cls=*hint, rows=rows_hint 或空, confidence=1.0}` 并记 warning。
+- `validate_profile` 校验字段、`row_plan` 形状、`rows == legacy_rows(row_plan)` 与 `schema_version`；
+  非当前版本返回 `E_VLM_SCHEMA`（不升级）。
+- `class_hint` 有值：不调用 AI，返回 `{cls=*hint, confidence=1.0}` 并记 warning；行由
+  `row_plan_hint`（CLI）或旧 `rows_hint`（仅观察为空时）在 public `recognize` 施加。
+- `row_plan_hint` 有值：public `recognize` 在观察（AI/class-hint/fallback/缓存命中）完成后
+  **无条件覆盖** `row_plan` 与 `rows`，不合并、不补齐；缓存只存观察（见 §7）。
+- 旧 `rows_hint`：保留「观察为空时填」语义；CLI 不再使用（CLI 走 `row_plan_hint`）。
 - `string_count_hint` 有值：写入 profile；与 AI 无关，不产生 `strings_override`。
 - `provider=stub` 只读本地 fixture，禁止网络；必须配置 `stub_path`（文件=单响应；目录=先按图像指纹找
   `<hash>.json`，再回落 `default.json`）。CLI 参数期校验：缺路径/非法 provider → 参数错误（退出码 3），
@@ -143,28 +157,32 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 ### 5.1 结构
 
-- 稳定前缀：角色、P/V/S 定义、RowKind 定义、输出 schema、一个最小示例、禁止项。
+- 稳定前缀：角色、P/V/S 定义、per-system RowKind 定义、输出 schema、一个最小示例、禁止项；
+  当前 `recognition-classify-3`（schema `"3"`，要求 `systems`）。
 - 可变后缀：图片尺寸、页码；有 `--class` 时直接跳过 AI，不把提示塞进 prompt。
 - 版本放请求元数据 `prompt_version`，**不嵌进 prefix**；prefix sha256 由测试锁死。
 
 ### 5.2 输出 JSON
 
 ```json
-{"class":"P","instrument":"bass","rows":["staff","tab"]}
+{"class":"P","instrument":"bass","systems":[["staff","tab"],["staff","tab"]]}
 ```
 
 - 只输出一个 JSON 对象；不要 markdown/解释。
 - `class ∈ {P,V,S,Unknown}`；`instrument ∈ {bass,guitar,unknown}`；
-  `rows` 是 `RowKind` 字符串数组（可空）。
+  `systems` 是 per-system 行 kind 的数组：每个 system 是非空 `RowKind` 字符串数组（1..16 行），
+  自上而下；页面可有不同行结构的不同 system。可空（`systems: []`）表示版面无法判断。
+- 旧响应 `rows: ["staff","tab"]` 仍接受（单 pattern、≤8 行）；两者并存时优先非空 `systems`。
 - **不要**输出坐标、弦数、逐行置信度、整体 confidence。
 - 提示词中不得出现 truth、指标或旧读数。
 
 ## 6. 解析与校验
 
 1. 严格 `json::parse`；禁止正则抠 JSON。
-2. 必填 `class`；`instrument`/`rows` 可缺省为 unknown/空；未知字段忽略。
-3. 枚举合法；`rows` 只能由已知 `RowKind` 组成，长度 0..8。
-4. 顺序校验：不做几何重叠检查（没有框），只保留数组顺序；重复相邻 kind 记 warning。
+2. 必填 `class`；`instrument`/`systems`/`rows` 可缺省为 unknown/空；未知字段忽略。
+3. 枚举合法；`rows` 只能由已知 `RowKind` 组成，长度 0..8（旧字段）；`systems` 每项 1..16 行，
+   非数组/空数组/未知 kind → schema 错。总 system 数不设新阈值。
+4. 顺序校验：不做几何重叠检查（没有框），只保留数组顺序；每 system 内相邻重复 kind 记 warning。
 5. `class=Unknown` 不作为默认 P；CLI 要求 `--class` 或进入人工。
 6. `string_count` 不由响应解析；只用 options hint，缺省 0。
 
@@ -178,28 +196,35 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
   否则加载报 `E_CONFIG_ERROR`，不静默回落。
 - 只缓存成功、校验通过且非 `Unknown` 的 profile；临时文件写完后原子改名；损坏当 miss；失败/`Unknown`
   不缓存；缓存命中不计费（P0-12）。
+- **观察与有效计划分离**：缓存只存 raw observation（AI 的 class/instrument/systems|rows），
+  在 public `recognize` 施加 `row_plan_hint` 之前落盘；缓存文件不含 CLI 行计划，缓存键也不含
+  `row_plan_hint`/`rows_hint`。命中后仍先取观察，再由 public `recognize` 覆盖为 CLI 计划；
+  缓存里的 AI rows 永不覆盖 CLI。CLI `--rows` 给出时，AI 行只作观察（可缓存），不进入有效计划。
 - 每次真实请求计入调用数/成本；stub 不产生费用。
 
 ## 8. 日志、事件与审核
 
 - 事件：`recognition.done`（每页一条，信封 `{"event","schema_version":1,"data"}`，见
-  [event_schema_spec.md](event_schema_spec.md)）；`data` 含 page/class/rows/provider/confidence/duration_ms，
+  [event_schema_spec.md](event_schema_spec.md)）；`data` 含 page/class/rows/row_plan/provider/confidence/duration_ms，
   不含图片/key/完整 prompt。
 - 日志：stderr；不打印完整 prompt/响应；只打长度/错误摘要。
 - `--review`：
   `assessment/review/<class|single>/<song>/`（平铺目录，不建时间戳/stage 子目录）：
-  `page_XXX.profile.json`（class/乐器/弦数/行序列/confidence/provider/prompt_version）。
+  `page_XXX.profile.json`（schema v3：class/乐器/弦数/rows/row_plan/confidence/provider/
+  prompt_version；见 [profile.schema.json](../../schemas/recognition/profile.schema.json)）。
   **不输出图片、不写 annotations.json**；实际谱行/小节框由 skeleton 输出。
 - 不写 review 时无任何标注图。
 
 ## 9. 测试与验收
 
-- 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 rows；`schema_version` 只接受当前值
-  （旧 `"1"` 的 profile/缓存被拒、缓存键随版本变化、store 拒收旧版本）；class_hint 跳过；
-  string_count_hint 透传；缓存（改 suffix 内容→miss、Unknown 不落盘、tmp 原子、损坏当 miss，P0-12）。
+- 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 systems、旧 rows 兼容；`schema_version`
+  只接受当前 `"3"`（旧 `"1"`/`"2"` 的 profile/缓存被拒、缓存键随版本变化、store 拒收旧版本）；
+  class_hint 跳过；string_count_hint 透传；缓存（改 suffix 内容→miss、Unknown 不落盘、tmp 原子、
+  损坏当 miss，P0-12）；RowPlan 校验、instrument 移调表、默认分轨与歧义；
+  CLI hint 覆盖 stub AI、class_hint+CLI 跳过 AI、缓存观察不被 CLI 污染/键不变。
 - 契约：stub 返回完整 profile；`--provider stub` 缺路径/非法 provider 退出 3；`--class` 不跳过
   provider 校验（P0-12）；无 key 回落；class=Unknown 行为；无坐标字段。
-- 真图/回放：每类至少 1 fixture；记录 `class/instrument/rows` 期望。
+- 真图/回放：每类至少 1 fixture；记录 `class/instrument/systems|rows` 期望。
 - 验收：
   - P/V/S 分类准确率（默认 1.0）；
   - **行序列准确率**（kind 顺序全对）默认 ≥0.95，不要求框 IoU；

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/pitch.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/assemble/api.hpp"
@@ -470,6 +471,10 @@ int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous
 void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
                            const std::vector<assemble::Note>& previous_notes, Beat& beat,
                            int& staff_pitch_notes, int& tie_dropped) {
+    // staff-only 轨（无 TAB 调弦）：event.pitches 已经是写谱
+    // MIDI（PitchContext.clef_transpose=0）， 直接写 written_pitch，不定位弦品；tie
+    // 按写谱音高匹配前驱。
+    const bool staff_only = pitch_context.tuning.empty();
     // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
     std::vector<uint8_t> tied_positions(event.heads.size(), 0);
     if (event.tie_in && event.tie_in_heads.empty()) {
@@ -489,8 +494,25 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
     for (std::size_t head = 0; head < event.heads.size(); ++head) {
         const int pitch = head < event.pitches.size() ? event.pitches[head] : -1;
         if (tied_positions[head] != 0) {
-            const int prior =
-                match_tie_predecessor(pitch, previous_notes, used_previous, pitch_context.tuning);
+            int prior = -1;
+            if (staff_only) {
+                int matches = 0;
+                for (std::size_t candidate = 0; candidate < previous_notes.size(); ++candidate) {
+                    const assemble::Note& note = previous_notes[candidate];
+                    if (used_previous[candidate] != 0 || note.kind == NoteKind::kDead ||
+                        !note.written_pitch.has_value() || note.written_pitch->midi != pitch) {
+                        continue;
+                    }
+                    prior = static_cast<int>(candidate);
+                    ++matches;
+                }
+                if (matches != 1) {
+                    prior = -1;
+                }
+            } else {
+                prior = match_tie_predecessor(pitch, previous_notes, used_previous,
+                                              pitch_context.tuning);
+            }
             if (prior >= 0) {
                 assemble::Note note = previous_notes[static_cast<std::size_t>(prior)];
                 note.kind = NoteKind::kTie;
@@ -504,6 +526,19 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
         }
         if (pitch < 0) {
             complete = false;
+            continue;
+        }
+        if (staff_only) {
+            const auto written = common::pitch_from_midi(pitch, pitch_context.key_fifths);
+            if (!written.has_value()) {
+                complete = false;
+                continue;
+            }
+            assemble::Note note;
+            note.kind = NoteKind::kNormal;
+            note.written_pitch = *written;
+            built.push_back(std::move(note));
+            ++staff_pitch;
             continue;
         }
         const auto position = locate_fret(pitch, pitch_context.tuning, pitch_context.fret_count);

@@ -78,6 +78,66 @@ bool overlaps_exclusion(const common::Rect& box, const std::vector<common::Rect>
 
 } // namespace
 
+namespace detail {
+
+// T17：单个 kept staff 行的休止：构造行图子裁片 → 单行 rest 读取（row-local）→ 平移回
+// crop.image 帧（per-row rests 与 MeasureCell.rests 同帧，供 T18B rhythm 消费）。不合并其它行；
+// 不要求 TAB（非目标 staff-only 行传空 MeasureData）。
+Result<RestData> read_rests_row_in_crop(const skeleton::MeasureInput& crop,
+                                        const skeleton::MeasureRow& row, const MeasureData& tab,
+                                        const RestOptions& options, const StaffSymbols* symbols) {
+    skeleton::MeasureInput sub;
+    sub.index = crop.index;
+    sub.deg = crop.deg;
+    sub.box = row.box;
+    common::Image row_scratch;
+    const common::Image& row_image = row_input(crop, row, row_scratch);
+    if (row_image.empty()) {
+        return rest_failed("empty staff row image");
+    }
+    sub.image = row_image;
+    sub.staff_lines = row.lines;
+    // 行图即本行内容区；显式内容框让多小节条门/整小节休止不回退父格或页宽。
+    sub.staff_local_box = common::Rect{0, 0, sub.image.width, sub.image.height};
+    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
+    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        sub.glyph_exclusions.push_back(
+            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
+    }
+    auto part = read_rests(sub, tab, options, symbols);
+    if (!part) {
+        return part.error();
+    }
+    RestData data = part.take();
+    // 行图 row-local → crop.image 帧（rest 框/证据/trace 平移）。
+    for (StaffRest& rest : data.rests) {
+        rest.box.x += dx;
+        rest.box.y += dy;
+        for (common::Rect& hook : rest.hook_boxes) {
+            hook.x += dx;
+            hook.y += dy;
+        }
+        for (common::Rect& dot : rest.dot_boxes) {
+            dot.x += dx;
+            dot.y += dy;
+        }
+    }
+    for (Evidence& evidence : data.evidence) {
+        evidence.box.x += dx;
+        evidence.box.y += dy;
+    }
+    for (DecisionTrace& trace : data.decision_trace) {
+        if (trace.box.has_value()) {
+            trace.box->x += dx;
+            trace.box->y += dy;
+        }
+    }
+    return data;
+}
+
+} // namespace detail
+
 Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureData& tab,
                             const RestOptions& options, const StaffSymbols* symbols) {
     const common::Image& image = crop.image;
@@ -91,97 +151,18 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         return rest_failed("invalid deg: " + std::to_string(crop.deg));
     }
 
+    // T16/T17：目标链只读目标 staff 行（不合并）；per-row 全部行由 read_measure_rows 走
+    // detail::read_rests_row_in_crop。
+    if (!crop.rows.empty()) {
+        const auto target = detail::target_staff_row_index(crop);
+        if (!target) {
+            return target.error();
+        }
+        const skeleton::MeasureRow& row = crop.rows[static_cast<std::size_t>(target.value())];
+        return detail::read_rests_row_in_crop(crop, row, tab, options, symbols);
+    }
     RestData data;
     data.index = crop.index;
-    // 多 staff 行逐行读休止再换算回裁片坐标合并；keep=false 时按 local_box 现裁。
-    // 行图只含本行谱表带，避免邻行/灰底影响；行内符号框暂无行身份，先传 nullptr。
-    std::vector<const skeleton::MeasureRow*> staff_rows;
-    for (const skeleton::MeasureRow& row : crop.rows) {
-        if (detail::is_symbol_staff_row(row)) {
-            staff_rows.push_back(&row);
-        }
-    }
-    if (staff_rows.size() > 1) {
-        RestData merged;
-        merged.index = crop.index;
-        bool all_abstained = true;
-        std::optional<Abstain> first_abstain;
-        for (const skeleton::MeasureRow* row : staff_rows) {
-            skeleton::MeasureInput sub;
-            sub.index = crop.index;
-            sub.deg = crop.deg;
-            sub.box = row->box;
-            // 行裁片可能缺席（keep_crop_sub_images=false）：按 local_box 从整格现裁。
-            common::Image row_scratch;
-            sub.image = detail::row_input(crop, *row, row_scratch);
-            sub.staff_lines = row->lines;
-            // 行图即本行内容区；显式内容框让多小节条门/整小节休止不再回退父格或页宽。
-            sub.staff_local_box = common::Rect{0, 0, sub.image.width, sub.image.height};
-            // 排除区是父裁片坐标：换算到本行裁片坐标（只影响 staff 行内字形检测）。
-            const int dx_row = row->local_box.x;
-            const int dy_row = row->local_box.y;
-            for (const common::Rect& exclusion : crop.glyph_exclusions) {
-                sub.glyph_exclusions.push_back(common::Rect{
-                    exclusion.x - dx_row, exclusion.y - dy_row, exclusion.width, exclusion.height});
-            }
-            auto part = read_rests(sub, tab, options, nullptr);
-            if (!part) {
-                return part.error();
-            }
-            const RestData& rows_data = part.value();
-            const float dx = static_cast<float>(row->local_box.x);
-            const float dy = static_cast<float>(row->local_box.y);
-            for (StaffRest rest : rows_data.rests) {
-                rest.box.x += static_cast<int>(dx);
-                rest.box.y += static_cast<int>(dy);
-                for (common::Rect& hook : rest.hook_boxes) {
-                    hook.x += static_cast<int>(dx);
-                    hook.y += static_cast<int>(dy);
-                }
-                for (common::Rect& dot : rest.dot_boxes) {
-                    dot.x += static_cast<int>(dx);
-                    dot.y += static_cast<int>(dy);
-                }
-                merged.rests.push_back(rest);
-            }
-            for (Evidence evidence : rows_data.evidence) {
-                evidence.box.x += static_cast<int>(dx);
-                evidence.box.y += static_cast<int>(dy);
-                merged.evidence.push_back(evidence);
-            }
-            // B6：多行系统的 rest trace 随行裁片平移合并（只观测）。
-            for (DecisionTrace trace : rows_data.decision_trace) {
-                if (trace.box.has_value()) {
-                    trace.box->x += static_cast<int>(dx);
-                    trace.box->y += static_cast<int>(dy);
-                }
-                merged.decision_trace.push_back(std::move(trace));
-            }
-            merged.warnings.insert(merged.warnings.end(), rows_data.warnings.begin(),
-                                   rows_data.warnings.end());
-            if (rows_data.abstain.has_value()) {
-                merged.warnings.push_back(
-                    {"rest_row_abstained", "row: " + rows_data.abstain->reason, std::nullopt});
-                if (!first_abstain.has_value()) {
-                    first_abstain = rows_data.abstain;
-                }
-            } else {
-                all_abstained = false;
-            }
-        }
-        // 只有所有 staff 行都不可扫才整格弃权；“本格没有休止”不是弃权。
-        if (all_abstained && first_abstain.has_value()) {
-            merged.abstain = first_abstain;
-        }
-        std::stable_sort(merged.rests.begin(), merged.rests.end(),
-                         [](const StaffRest& left, const StaffRest& right) {
-                             if (left.box.x != right.box.x) {
-                                 return left.box.x < right.box.x;
-                             }
-                             return left.box.y < right.box.y;
-                         });
-        return merged;
-    }
     // 单行休止读 crop.image 帧；staff_local_box.y≠0 时先平移线位（staff_lines 相对 staff 子图）。
     std::vector<float> lines = crop.staff_lines;
     const int line_offset_y = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.y;

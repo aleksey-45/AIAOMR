@@ -11,19 +11,22 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <opencv2/core.hpp>
 
 // measure/staff：符头先于符干。符头只允许线上/线间；符干只在已检出符头的上下搜索。
-// 本文件只做 read_staff_symbols 编排：预处理在 symbols/ink，符头候选后处理在
-// symbols/heads，符干/梁/符尾/临时记号/附点在 symbols/stems_marks，
-// 多行系统合并在 symbols/merge。
+// T16：多 staff 行不再合并；read_staff_symbols 只读目标行，read_staff_rows 逐行独立读；
+// read_staff_symbols_single 是单行核心（legacy 单 staff 或行子裁片）。多行跨小节弧只补
+// 目标行（complete_cross_measure_connectors 在 api/cells.cpp）；其它行 T17。
 
 namespace aiaomr::measure {
 
-Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
-                                        const StaffSymbolOptions& options) {
+namespace detail::staff {
+
+Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& crop,
+                                               const StaffSymbolOptions& options) {
     common::Image staff_scratch;
     const common::Image& image = detail::staff_input(crop, staff_scratch);
     if (image.empty()) {
@@ -32,8 +35,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
     }
     // score_split_no_blank 兜底：staff/TAB 间找不到整行空白时 skeleton 不给子裁片，
     // staff_input 会退回含 staff+TAB 两行的整格图；TAB 弦线/数字会把符头模板扫描压成
-    // 0 候选（整格 heads=0 或只剩 1）。按已知 tab_lines 切出
-    // staff 带再读符号；row 多行系统路径不受影响（staff_local_box 已给出）。
+    // 0 候选（整格 heads=0 或只剩 1）。按已知 tab_lines 切出 staff 带再读符号。
     common::Image band_scratch;
     const common::Image* staff_image = &image;
     if (crop.staff_image.empty() && crop.staff_local_box.empty() && !crop.tab_lines.empty()) {
@@ -49,12 +51,6 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
     }
     if (!(crop.deg > 0.0f)) {
         return common::make_error(common::ErrorCode::kMeasureFailed, "measure/staff: invalid deg");
-    }
-    // 多行系统（>1 个可读 staff 行，如 staff+staff）：逐 staff 行读符号，再把框换算回
-    // crop.image 坐标合并。行可用性只看 rows[].local_box / row.image：keep=false 时
-    // row.image 为空，按 local_box 从 crop.image 现裁；单 staff 行仍走 staff_input 帧。
-    if (detail::count_symbol_staff_rows(crop) > 1) {
-        return detail::staff::merge_staff_rows(crop, options);
     }
     if (crop.staff_lines.size() < 2) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
@@ -101,6 +97,74 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
 
     detail::staff::read_stems_and_marks(crop, deg, options, ink, result);
     return result;
+}
+
+Result<StaffSymbols> read_staff_symbol_row(const skeleton::MeasureInput& crop,
+                                           const skeleton::MeasureRow& row,
+                                           const StaffSymbolOptions& options) {
+    common::Image row_scratch;
+    skeleton::MeasureInput sub = detail::make_row_subcrop(crop, row, row_scratch);
+    return read_staff_symbols_single(sub, options);
+}
+
+} // namespace detail::staff
+
+Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
+                                        const StaffSymbolOptions& options) {
+    const auto target = detail::target_staff_row_index(crop);
+    if (!target) {
+        return target.error();
+    }
+    if (target.value() < 0) {
+        // legacy 单 staff+TAB（rows 为空）：完全走旧 staff_input 路径。
+        return detail::staff::read_staff_symbols_single(crop, options);
+    }
+    return detail::staff::read_staff_symbol_row(
+        crop, crop.rows[static_cast<std::size_t>(target.value())], options);
+}
+
+Result<std::vector<StaffRowSymbols>> read_staff_rows(const skeleton::MeasureInput& crop,
+                                                     const StaffSymbolOptions& options) {
+    std::vector<StaffRowSymbols> out;
+    if (crop.rows.empty()) {
+        auto read = detail::staff::read_staff_symbols_single(crop, options);
+        if (!read) {
+            return read.error();
+        }
+        StaffRowSymbols entry;
+        entry.index = crop.index;
+        entry.target = true;
+        entry.symbols = read.take();
+        out.push_back(std::move(entry));
+        return out;
+    }
+    const auto target = detail::target_staff_row_index(crop);
+    if (!target) {
+        return target.error();
+    }
+    for (const skeleton::MeasureRow& row : crop.rows) {
+        if (!detail::is_symbol_staff_row(row)) {
+            continue;
+        }
+        auto read = detail::staff::read_staff_symbol_row(crop, row, options);
+        if (!read) {
+            return read.error();
+        }
+        StaffRowSymbols entry;
+        entry.index = crop.index;
+        entry.row_index = row.row_index;
+        entry.staff = row.staff;
+        entry.track = row.track;
+        entry.instrument = row.instrument;
+        entry.transpose_semitones = row.transpose_semitones;
+        entry.clef = row.clef;
+        entry.key_fifths = row.key_fifths;
+        entry.key_explicit = row.key_explicit;
+        entry.target = row.target;
+        entry.symbols = read.take();
+        out.push_back(std::move(entry));
+    }
+    return out;
 }
 
 } // namespace aiaomr::measure

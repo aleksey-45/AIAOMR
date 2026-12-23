@@ -90,7 +90,8 @@
 |---|---|---|---|
 | `page` | 是 | int | 1 起，输入页序 |
 | `class` | 是 | `"P"\|"V"\|"S"\|"Unknown"` | profile 判定；`Unknown` 会在后续以 `E_LOW_CONFIDENCE` 失败 |
-| `rows` | 是 | string[] | 元素 `"staff"\|"tab"\|"number"`；`--rows` 未给且 AI 未回行时可为空数组 |
+| `rows` | 是 | string[] | 元素 `"staff"\|"tab"\|"number"`；有效 RowPlan 首个 pattern 的旧 flat 投影；可为空数组 |
+| `row_plan` | 是 | object | 有效 RowPlan（`{patterns:[{rows:[{kind,instrument,disposition,target,...}],binding?}]}`）；`--rows` 给出时是 CLI 计划（不合并/不覆盖 AI 观察），否则是 recognition 观察；见 [row_plan_spec.md](row_plan_spec.md) |
 | `provider` | 是 | string | profile 实际来源：`"deepseek"\|"stub"\|"class-hint"\|"fallback"`（`--class` 跳过 AI 时为 `class-hint`；stub 失败回落为 `fallback`） |
 | `confidence` | 是 | number | `[0,1]`；class-hint 为 `1.0`，fallback 为 `0.0` |
 | `duration_ms` | 是 | number | 本页 recognition 墙钟毫秒；**易变** |
@@ -255,7 +256,7 @@
 | `0` | 成功 | `run`/`write` 正常完成；`--help`/`--version` | 成功流以 `run.finished` 收尾；`--help`/`--version` 无事件 |
 | `1` | 输入/处理失败 | 读图/识别/净化/骨架/measure/配置运行期错误，`E_INPUT` 等（含 `aiaomr write` 的 `--score-doc` 读/解析失败） | `run.failed`（`code` 对应错误码） |
 | `2` | 写出/工具失败 | `E_WRITE`/`E_TOOL`；`--strict` 因 lossy 拒绝写出（`E_WRITE`，不落盘）；`--review` 下 `review_errors` 非空 | `--strict` 失败为 `run.failed`；review 错误为 `run.finished`（`review_errors` 非空） |
-| `3` | 参数错误 | 非法枚举（`--until`/`--class`/`--rows`/`--provider`/`--dump-level`/`--review-level`/`--review-group`）、非法 `--review-root`、`--provider stub` 缺 `--stub-path`；CLI11 解析失败（缺必填项、未知选项、类型/范围错误，如 `--repeat 0`）；无子命令 | 语义参数错误：`run.failed` 且 `code=E_BAD_ARGUMENTS`；CLI11 解析失败与无子命令：**不发事件** |
+| `3` | 参数错误 | 非法枚举（`--until`/`--class`/`--rows`/`--write-tracks`/`--provider`/`--dump-level`/`--review-level`/`--review-group`）、非法 `--rows` 语法/kept instrument、非法 `--review-root`、`--provider stub` 缺 `--stub-path`；CLI11 解析失败（缺必填项、未知选项、类型/范围错误，如 `--repeat 0`）；无子命令 | 语义参数错误：`run.failed` 且 `code=E_BAD_ARGUMENTS`；CLI11 解析失败与无子命令：**不发事件** |
 
 错误码 → 退出码（`exit_code_for`，单一映射）：
 

@@ -138,12 +138,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (run.strings > 0) {
         recognize_options.string_count_hint = run.strings;
     }
-    if (!run.rows_arg.empty()) {
-        auto rows = parse_rows(run.rows_arg);
-        if (!rows.has_value()) {
-            return fail_bad_arguments("--rows must be a comma list of staff|tab|number", run.json);
-        }
-        recognize_options.rows_hint = rows.value();
+    // CLI --rows 解析出的有效计划：无条件覆盖 recognition 观察（不合并/不补齐）；缓存仍只存
+    // AI 观察（recognition 层负责），CLI 计划不进缓存也不参与缓存键。
+    if (run.row_plan.has_value()) {
+        recognize_options.row_plan_hint = *run.row_plan;
     }
     recognize_options.cache_dir = run.out / "cache" / "recognition";
 
@@ -210,10 +208,12 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             }
             profiles.push_back(recognized.take());
             const recognition::ImageProfile& profile = profiles.back();
+            const common::Json profile_json = recognition::to_json(profile);
             emit_event(run.json, "recognition.done",
                        Json{{"page", static_cast<int>(index) + 1},
                             {"class", std::string(recognition::input_class_name(profile.cls))},
-                            {"rows", recognition::to_json(profile)["rows"]},
+                            {"rows", profile_json["rows"]},
+                            {"row_plan", profile_json["row_plan"]},
                             {"provider", profile.provider},
                             {"confidence", profile.confidence},
                             {"duration_ms", page_ms}});
@@ -349,19 +349,14 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
     // 默认运行让 measure 按 box 现裁。
     skeleton_options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
-    // recognition rows -> skeleton 小节垂直结构（staff/tab/number 一一对应）。
-    skeleton_options.layout_rows.reserve(context.profiles.front().rows.size());
-    for (const recognition::RowKind kind : context.profiles.front().rows) {
-        switch (kind) {
-        case recognition::RowKind::kStaff:
-            skeleton_options.layout_rows.push_back(skeleton::RowKind::kStaff);
-            break;
-        case recognition::RowKind::kTab:
-            skeleton_options.layout_rows.push_back(skeleton::RowKind::kTab);
-            break;
-        case recognition::RowKind::kNumber:
-            skeleton_options.layout_rows.push_back(skeleton::RowKind::kNumber);
-            break;
+    // 旧 layout_rows 仅作 legacy 冲突提示：有效 row_plan 恰一个 pattern 时给（kDrop 行已被
+    // T14 丢弃，只投影 kept 行）；多 pattern 由 T13 按 pattern 匹配，不产生伪 layout_conflict。
+    const recognition::ImageProfile& first_profile = context.profiles.front();
+    if (first_profile.row_plan.patterns.size() == 1) {
+        for (const common::RowSpec& row : first_profile.row_plan.patterns.front().rows) {
+            if (row.disposition == common::RowDisposition::kKeep) {
+                skeleton_options.layout_rows.push_back(row.kind);
+            }
         }
     }
     {

@@ -76,33 +76,6 @@ std::optional<ReviewLevel> parse_review_level(const std::string& text) {
     return std::nullopt;
 }
 
-std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text) {
-    std::vector<recognition::RowKind> rows;
-    std::size_t begin = 0;
-    while (begin <= text.size()) {
-        const std::size_t comma = text.find(',', begin);
-        const std::string name =
-            text.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin);
-        if (name == "staff") {
-            rows.push_back(recognition::RowKind::kStaff);
-        } else if (name == "tab") {
-            rows.push_back(recognition::RowKind::kTab);
-        } else if (name == "number") {
-            rows.push_back(recognition::RowKind::kNumber);
-        } else {
-            return std::nullopt;
-        }
-        if (comma == std::string::npos) {
-            break;
-        }
-        begin = comma + 1;
-    }
-    if (rows.empty() || rows.size() > 8) {
-        return std::nullopt;
-    }
-    return rows;
-}
-
 int run_cli(int argc, char** argv) {
     CLI::App app{"aiaomr: bass sheet image -> gp5 pipeline (M1: recognition + purify)"};
     app.set_version_flag("--version", std::string(kVersion));
@@ -120,8 +93,12 @@ int run_cli(int argc, char** argv) {
                     "also write one measure staff review image (1-based display index)");
     run->add_option("--class", options.class_arg, "auto|P|V|S (skips AI when set)");
     run->add_option("--rows", options.rows_arg,
-                    "vertical structure of one measure: comma list of staff|tab|number "
-                    "(skips AI rows when set)");
+                    "row plan: '[ @page.system: ]row[,row...]' patterns ';'-separated; row token "
+                    "[~]kind[:instrument][@track][*] (legacy 'staff,tab' accepted; max 16 rows "
+                    "per system; skips AI row detection)");
+    run->add_option("--write-tracks", options.write_tracks_arg,
+                    "tracks to write: target|all|<TrackId,...> (default target; explicit ids "
+                    "select exactly those tracks)");
     run->add_option("--until", options.until, "recognition|purify|skeleton|staff|measure|write");
     run->add_option("--provider", options.provider,
                     "deepseek|stub (default deepseek; stub requires --stub-path)");
@@ -223,6 +200,19 @@ int run_cli(int argc, char** argv) {
         if (run->count("--stitch-domain") > 0) {
             options.stitch_domain = stitch_domain_arg;
         }
+        // --rows/--write-tracks 语义参数错误统一退出码 3（在进入读图/清理前拒绝）。
+        if (run->count("--rows") > 0) {
+            auto row_plan = parse_row_plan(options.rows_arg);
+            if (!row_plan) {
+                return fail_bad_arguments(row_plan.error().message, options.json);
+            }
+            options.row_plan = row_plan.take();
+        }
+        auto write_tracks = parse_write_tracks(options.write_tracks_arg);
+        if (!write_tracks) {
+            return fail_bad_arguments(write_tracks.error().message, options.json);
+        }
+        options.write_tracks = write_tracks.take();
         return run_command(options);
     }
     if (*write) {

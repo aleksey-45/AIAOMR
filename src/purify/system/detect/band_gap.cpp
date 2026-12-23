@@ -80,6 +80,11 @@ std::optional<SystemBand> make_band(const GrayImage& gray, std::span<const int> 
             centers.begin() + static_cast<std::ptrdiff_t>(second->first_center),
             centers.begin() + static_cast<std::ptrdiff_t>(second->first_center + second->lines));
     }
+    // 旧两槽语义不变：首块按 staff、第二块按 TAB 记块类型证据；V 路径不识别多 staff。
+    band.blocks.push_back(SystemBandBlock{common::RowKind::kStaff, band.first_line_centers});
+    if (second != nullptr) {
+        band.blocks.push_back(SystemBandBlock{common::RowKind::kTab, band.second_line_centers});
+    }
     if (band.y1 - band.y0 < params.min_band_height) {
         return std::nullopt;
     }

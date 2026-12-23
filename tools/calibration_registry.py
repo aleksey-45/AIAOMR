@@ -3,9 +3,9 @@
 
 只读代码、不构建、不跑流水线、不访问网络；登记不改变任何阈值/算法/判定。
 
-统一口径（c4.3-2026-12-17：C4 快照 + CAL-1 证据准入；该准入是 C4 证据门槛、不依赖 C1，
+统一口径（c4.4-2026-12-23：C4 快照 + CAL-1 证据准入；该准入是 C4 证据门槛、不依赖 C1，
 C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
-- thresholds：`include/aiaomr/skeleton/api.hpp::SkeletonThresholds` 的 8 组 / 114 键，
+- thresholds：`include/aiaomr/skeleton/api.hpp::SkeletonThresholds` 的全部阈值键（当前计数见 §1 与 `check_spec_counts.py`），
   与 `tools/check_spec_counts.py::count_threshold_fields` 完全同口径（4 空格 struct 组 +
   8 空格 `type key{value};` 字段）。
 - measure_thresholds（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构
@@ -13,7 +13,7 @@ C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
   默认值（14 组 / 136 字段）。RestThresholds 只有 global 9 字段；原按类型展开的
   7×RestTypeSpec 84 槽位已删除，whole/half 改小矩形结构常量、模板接受门为 constexpr，
   全部进入本 registry。与 skeleton thresholds 分开计数，
-  不改 `check_spec_counts.py` 的 114/8 口径。
+  不改 `check_spec_counts.py` 的 SkeletonThresholds 口径。
 - constexpr：`src/{cli,common,measure,purify,recognition,skeleton,assemble,writers}` 非测试、非生成模板
   的 `.cpp/.hpp/.h`，加上 `include/aiaomr/*/api.hpp`；非 `//` 注释行匹配
   `constexpr (double|float|int|std::size_t|int64_t|auto[ type]) k*` 的声明行
@@ -49,8 +49,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 
 SCHEMA_VERSION = 2
-CALIBER_VERSION = "c4.3-2026-12-17"
-SNAPSHOT_DATE = "2026-12-17"
+CALIBER_VERSION = "c4.4-2026-12-23"
+SNAPSHOT_DATE = "2026-12-23"
 REGISTRY_ID = "calibration_registry"
 REGISTERED_AT = SNAPSHOT_DATE
 EFFECTIVE_DATE = SNAPSHOT_DATE
@@ -91,7 +91,7 @@ SRC_LAYERS = (
 BASELINE_20261214 = {
     "date": "2026-12-14",
     "source": "docs/review/20261214_audit_evidence/metrics.md",
-    "scope_note": "审计为 src-only 口径；thresholds 未在 metrics.md 单列，当前 check_spec_counts 仍为 114/8",
+    "scope_note": "审计为 src-only 口径；thresholds 未在 metrics.md 单列，当前计数见 caliber.thresholds / check_spec_counts",
     "constexpr_lines": 265,
     "sample_reference_lines": 120,
 }
@@ -160,8 +160,11 @@ FORMAT_INVARIANT_NAMES = frozenset(
         "kExitCodeBadArguments", "kEventSchemaVersion", "kNeighborX", "kNeighborY",
         "kRepeatDotRows", "kSoftLevels", "kMaxGlyphsPerBlock", "kWidth", "kHeight",
         "kMinStaffLines", "kMinTabLines", "kMaxMissingStaffLines", "kTabLineGapToDeg",
+        "kMaxSingleStaffBlockLines",
         "kDegRoundScale",
         "kTemplateBlurSigma",
+        "kVirtualStringCount", "kVirtualFretCount", "kVirtualTuningHighToLow",
+        "kShiftByPitchClass",
     }
 )
 OPERATIONAL_LIMIT_NAMES = frozenset(
@@ -179,6 +182,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kAabbPad", "kShift",
         "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
         "kMinLineThicknessPx", "kMinStaffSpacingPx",
+        "kMaxGp5Tracks",
     }
 )
 MECHANICAL_PIXEL_NAMES = frozenset(
@@ -188,7 +192,7 @@ MECHANICAL_PIXEL_NAMES = frozenset(
     }
 )
 SENTINEL_OR_GUARD_NAMES = frozenset(
-    {"kNoEvidence", "kInf", "kFlatVariance", "kZeroAngleDeg"}
+    {"kNoEvidence", "kInf", "kFlatVariance", "kZeroAngleDeg", "kNoKind"}
 )
 EXEMPT_DETAILS = {
     "kPi": "圆周率常量（数学常量）",
@@ -196,6 +200,7 @@ EXEMPT_DETAILS = {
     "kMinStaffLines": "最小可识别 staff 线数 = 5−2（格式派生，非校准阈值）",
     "kMinTabLines": "最小可识别 TAB 弦数 = 4−1（格式派生，非校准阈值）",
     "kMaxMissingStaffLines": "缺失带最多 2 根 staff 线 = 5−3（格式派生，非校准阈值）",
+    "kMaxSingleStaffBlockLines": "单 staff 块行数上限 = kStaffLineCount + 1（格式派生容差，非校准阈值）",
     "kTabLineGapToDeg": "TAB 弦距→staff 线距的固定换算系数 1.5（格式关系，非校准阈值）",
     "kDegRoundScale": "deg 保留 1 位小数的量化尺度 10（输出精度，非判定阈值）",
     "kDefaultTimeBeats": "默认拍号 4/4 的分子（格式默认）",
@@ -288,6 +293,12 @@ EXEMPT_DETAILS = {
     "kInf": "页序匹配代价哨兵值（无穷大）",
     "kFlatVariance": "数值保护 epsilon（方差≈0 判平）",
     "kZeroAngleDeg": "数值保护 epsilon（角度≈0 不旋转）",
+    "kNoKind": "T22 accidental 候选 kind 哨兵 = kAccidentalCandidateKinds.size()（派生计数，非校准阈值）",
+    "kVirtualStringCount": "T05/T19D 非 TAB 轨虚拟 7 弦投影网格的弦数（GP5 表示格式，覆盖 MIDI 0..127；非校准阈值）",
+    "kVirtualFretCount": "T05/T19D 虚拟网格最大品数 36（fret 0..36 覆盖 MIDI 0..127；GP5 表示格式，非校准阈值）",
+    "kVirtualTuningHighToLow": "T05/T19D 虚拟 7 弦调弦表 {108,90,72,54,36,18,0}（高→低；投影表示格式，非校准阈值）",
+    "kShiftByPitchClass": "T19D 移调半音→五度圈拼写表（12 项固定音级映射；GP5 表示格式，非校准阈值）",
+    "kMaxGp5Tracks": "GP5 写出轨数上限 7：首 16 MIDI 通道成对并避开打击乐通道 9 剩 7 对（T05/T19D 格式/端口限制，非校准阈值）",
 }
 
 # 流程支持（非乐谱判定）常量：仍登记/进证据预算以便追踪，但不冒充决策阈值。
@@ -354,6 +365,10 @@ CONSTEXPR_UNIT_OVERRIDES = {
     "kLineSnap": "deg",
     "kTemplateOverlapBlockMin": "ratio",
     "kMinScoreGain": "ratio",
+    "kLedgerMaxSpaces": "count",
+    "kMinComponentArea": "count",
+    "kAccidentalProposalMinPrecision": "ratio",
+    "kAccidentalVerifyMinPrecision": "ratio",
 }
 CLASSIFICATION_DECISION = "decision"
 CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
@@ -404,7 +419,7 @@ def write_text(path: Path, text: str) -> None:
 # thresholds（与 tools/check_spec_counts.py 同口径）
 # ---------------------------------------------------------------------------
 def infer_threshold_unit(key: str) -> str | None:
-    """由阈值键名后缀推断单位；返回 None 表示需人工指定（当前 114 键均有后缀依据）。"""
+    """由阈值键名后缀推断单位；返回 None 表示需人工指定（当前 thresholds 键均有后缀依据）。"""
     if key.endswith("_deg2"):
         return "deg^2"
     if key.endswith("_deg"):
@@ -458,6 +473,15 @@ def parse_threshold_groups(root: Path) -> list[dict[str, Any]]:
         if current is None:
             continue
         field_match = FIELD_RE.match(line)
+        # 字段声明允许跨行（clang-format 会把 `double left_run_min_deg{` 与 `1.2};`
+        # 拆开）；按 check_spec_counts 的同口径（首行缩进 8 空格即计数）拼回整句再解析。
+        if not field_match and re.match(r"^        (double|int|bool)\s+\w+\s*\{", line):
+            combined = line
+            end = index
+            while "};" not in combined and end + 1 < len(lines):
+                end += 1
+                combined += " " + lines[end].strip()
+            field_match = FIELD_RE.match(combined)
         if not field_match:
             continue
         type_name, key, raw_value, comment = field_match.groups()
@@ -1303,7 +1327,7 @@ def parse_out_of_scope(
     return {
         "reason": (
             "C4 第二阶段已把 measure 的 4 个阈值型结构可解析标量默认值纳入 registry"
-            "（§5；skeleton thresholds 口径仍独立，不改 check_spec_counts 的 114/8）。"
+        "（§5；skeleton thresholds 口径仍独立，不改 check_spec_counts 的 SkeletonThresholds 口径）。"
             "以下项仍不在可校验阈值规则覆盖内或为部分覆盖，如实列出："
         ),
         "items": items,
@@ -1379,6 +1403,243 @@ def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str
 
 # 新增 measure 参数的几何推导种子（不编造 measured 分布；--build 写入后由准入检查验证）。
 MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
+    # 2026-12-23 T14/T20/T22/T02：derived 种子（非 measured 分布；T24 重建/准入用）。
+    # T14 行归属系数来自 T14E 6 页人工审计原型（不是独立 measured）；C++ 仅移植。
+    "cal.ce.purify.crop.row_ownership.kTouchBandDeg": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "t14e_audited_ownership_prototype_ported",
+        "derivation": (
+            "T14E O prototype staff-anchored rule: detached low/high notehead/rest/stem "
+            "fragments attach to adjacent row when ink edge is within 0.45deg of the row "
+            "band; audited on 6 real pages (63 rows / 493,258 own px) with 48 manual "
+            "overrides; C++ port. Derived from audit, not independently measured."
+        ),
+    },
+    "cal.ce.purify.crop.row_ownership.kNearSideDeg": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "t14e_audited_ownership_prototype_ported",
+        "derivation": (
+            "T14E O fallback: unanchored gap ink within 0.80deg of the nearer row goes to "
+            "that row (only when not text/articulation/arc); T14E audit rules ported to C++. "
+            "Derived, not measured."
+        ),
+    },
+    "cal.ce.purify.crop.row_ownership.kLedgerResidualDeg": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "t14e_audited_ownership_prototype_ported",
+        "derivation": (
+            "T14E ledger-line residual: a short horizontal run at k=1..6 staff spaces from "
+            "the row band is a ledger when |delta-k*deg|/deg <= 0.16; audited prototype rule "
+            "ported to C++; derived, not measured."
+        ),
+    },
+    "cal.ce.purify.crop.row_ownership.kLedgerMaxSpaces": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "t14e_audited_ownership_prototype_ported",
+        "derivation": (
+            "T14E ledger search range k=1..6 staff spaces above/below the row band; audited "
+            "prototype rule ported to C++; derived, not measured."
+        ),
+    },
+    "cal.ce.purify.crop.row_ownership.kLineBandDeg": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "geometric_line_halfwidth_plus_antialias",
+        "derivation": (
+            "Staff/TAB line band half-width 0.16deg: line thickness ~0.09deg + anti-alias "
+            "margin, only used to find long horizontal line runs to mask; not a music "
+            "decision gate and not a px constant."
+        ),
+    },
+    "cal.ce.purify.crop.row_ownership.kMinComponentArea": {
+        "owner": "purify.crop.row_ownership",
+        "selection_method": "mechanical_connectivity_noise_floor",
+        "derivation": (
+            "Connected-component noise floor: components with area <3 px are discarded as "
+            "speckle/anti-alias residue; mechanical connectivity quantity (unit=count, not "
+            "a score/curve decision); T14E prototype area>=3 ported to C++."
+        ),
+    },
+    # T20 treble clef（T20 报告 §2.3/§6；T01 合成集推导，真实页未 measured）
+    "cal.th.header.clef_max_height_deg": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_gclef_extent_envelope",
+        "derivation": (
+            "T01 BLSME gClef max prototype height 7.198deg x raster/AA/scale envelope 1.09 "
+            "= 7.85 -> 8.0deg; used only for treble search band half-height and candidate "
+            "height cap (clef_min_width/max_width/clef_min_height remain geometry gates). "
+            "T20 report §2.3/§6; real-page threshold performance not measured."
+        ),
+    },
+    "cal.th.header.clef_match_accept": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_soft_ncc_envelope",
+        "derivation": (
+            "T01 synthetic T02 soft-NCC: LOO mild positive min .716 / negative max -.034; "
+            "closed+LOO mild 400/400; 0.65 = .716 - .066 margin reserved for unmeasured "
+            "real-page raster/staff-line mask differences; stress min .429. T20 report "
+            "§2.3/§6; p12 only dev observation, not calibration."
+        ),
+    },
+    "cal.th.header.clef_match_min_margin": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_soft_ncc_envelope",
+        "derivation": (
+            "T01 synthetic soft-NCC: mild positive margin min .763/.789, stress min "
+            ".383/.423; 0.45 = above stress lower bound and far below mild, requiring "
+            "top-kind treble margin >= .45. T20 report §2.3/§6; not measured on real pages."
+        ),
+    },
+    "cal.ce.skeleton.meta.meta_shared.kClefLineEraseRadiusDeg": {
+        "owner": "skeleton.meta",
+        "selection_method": "geometric_line_halfwidth_plus_row_polish",
+        "derivation": (
+            "Geometric line erase radius 0.2deg: staff line half-thickness ~0.09deg + "
+            "row-position polish +-2px (~0.1deg@deg20); used only for candidate column "
+            "projection/mask, not classification. T20 report §6."
+        ),
+    },
+    "cal.ce.skeleton.meta.meta.kHeaderClefFallbackEraseDeg": {
+        "owner": "skeleton.meta",
+        "selection_method": "geometric_line_halfwidth_plus_row_polish",
+        "derivation": (
+            "Deep-erase fallback radius 0.12deg: line half-thickness + polish residue "
+            "(deg20 -> 2px); only used for unknown fallback clef confirmation. T20 report §6."
+        ),
+    },
+    "cal.ce.skeleton.meta.meta.kFallbackClefMinHeightDeg": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_bass_extent_minus_erase_margin",
+        "derivation": (
+            "T01 bass prototype height 3.402-3.471deg minus +-2px erase (~0.2deg) -> 3.0deg "
+            "lower bound for the F-clef fallback candidate; still requires >=2 F dots; "
+            "regular clef_min_height 3.3 unchanged; p12 sys4 dev observation 3.15-3.2 is "
+            "not used as calibration. T20 report §6."
+        ),
+    },
+    # T21 key BLSME/T02 binary F1 新门（T01 clef_acc_validation acc 组 900 样本；非 measured）
+    "cal.th.header.key_match_accept": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_binary_f1_envelope",
+        "derivation": (
+            "T01 clef_acc_validation acc group (sharp/flat/natural, 900 samples) scored with "
+            "T02 binary F1 (1px tolerance): LOO mild own min .874 (closed .932), clean 75/75, "
+            "mild 600/600 both banks, moderate 748/750, stress 82-84/150; .80 = LOO mild min "
+            "- .074 for staff-line-masked real-page raster, above stress p5 .356. Real-page "
+            "dev regression only: flats .979-1.000 vs content stems .437-.503. T21 handoff."
+        ),
+    },
+    "cal.th.header.key_match_min_margin": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_binary_f1_envelope",
+        "derivation": (
+            "T01 acc LOO mild top-vs-next-kind margin min .031 (closed .061); 0.03 keeps all "
+            "mild; stress margin p5 is negative so the score gate does the rejection. "
+            "T21 handoff."
+        ),
+    },
+    "cal.th.header.key_match_min_width_deg": {
+        "owner": "skeleton.meta",
+        "selection_method": "t01_synthetic_acc_width_envelope",
+        "derivation": (
+            "T01 acc prototype widths natural 0.668 / flat 0.865 / sharp 0.984deg; T01 "
+            "validation render scales 0.70-1.50 -> min rendered width 0.668 x 0.70 = "
+            "0.468deg; gate 0.45 = floor below that. Excludes narrow single stems "
+            "0.21-0.35deg because T02 binary F1 on 4-5px solid bars falsely matches "
+            "sharp/flat; real-page key flats measured 0.92-0.97deg "
+            "(p12/tenshi/night_dancer, dev-only). Gate only in template classifier; "
+            "key_run_min_width_deg stays 0.2."
+        ),
+    },
+    "cal.ce.skeleton.api.finalize.kKnownGlyphMinConfidence": {
+        "owner": "skeleton.api",
+        "selection_method": "signature_confidence_semantics",
+        "derivation": (
+            "T21 SignatureGlyph confidence contract: 1.0 = read/known (including natural-"
+            "cancel fifths=0 kKey changes), 0.4 = geometry hit but uncertain; 0.5 = midpoint "
+            "semantic discriminator that only decides whether a change glyph enters "
+            "effective meta; not a sample-tuned detection threshold and not measured."
+        ),
+    },
+    # T02：kResponseMargin 从 measure.staff.rest.rest_template_match 迁到
+    # common.glyph_match.binary_f1（值/行为不变；只作 SIMD 预筛余量，最终 hit 用精确 score）。
+    "cal.ce.common.glyph_match.binary_f1.kResponseMargin": {
+        "owner": "common.glyph_match",
+        "selection_method": "relative_numeric_response_margin_preserved",
+        "derivation": (
+            "Preserved old 1e-4: response map is a SIMD integer-sum approximation differing "
+            "from exact accumulation only by float error; margin only prefilters impossible "
+            "x, final hit is recomputed with exact score_at. No threshold/behavior change "
+            "from the T02 move (T22 report §5)."
+        ),
+    },
+    # T22 accidental BLSME 新门（T01 clef_acc_validation 合成推导；非 measured）
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinCoverage": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_moderate_proposal_envelope",
+        "derivation": (
+            "T01 clef_acc_validation proposal-only (prototype 0): closed moderate positive "
+            "min coverage .660 (flat) - .06 = 0.60; synthetic 5 fonts x 5 scales, not real "
+            "pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinPrecision": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_moderate_proposal_envelope",
+        "derivation": (
+            "T01 clef_acc_validation proposal-only: closed moderate positive min precision "
+            ".734 (natural) - .084 = 0.65; synthetic, not real pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinScore": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_moderate_proposal_envelope",
+        "derivation": (
+            "T01 clef_acc_validation proposal-only: closed moderate positive min F1 .714 "
+            "(natural) - .034 = 0.68; synthetic, not real pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinCoverage": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_loomean_verify_envelope",
+        "derivation": (
+            "T01 clef_acc_validation verify (all prototypes max, then top): LOO mild "
+            "positive min coverage .811 (flat) - .011 = 0.80; synthetic, not real pages; "
+            "T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinPrecision": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_loomean_verify_envelope",
+        "derivation": (
+            "T01 clef_acc_validation verify: LOO mild positive min precision .858 "
+            "(natural) - .058 = 0.80; synthetic, not real pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinScore": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_loomean_verify_envelope",
+        "derivation": (
+            "T01 clef_acc_validation verify: LOO mild positive min F1 .874 (flat) - .024 "
+            "= 0.85; synthetic, not real pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinMargin": {
+        "owner": "measure.staff.marks",
+        "selection_method": "t01_synthetic_loomean_verify_envelope",
+        "derivation": (
+            "T01 clef_acc_validation verify: LOO mild positive min top-vs-second-kind "
+            "margin .031 (natural) - .006 = 0.025; synthetic, not real pages; T22 report §2."
+        ),
+    },
+    "cal.ce.measure.staff.marks.accidental_scan.kAccidentalRestOutscoreMargin": {
+        "owner": "measure.staff.marks",
+        "selection_method": "legacy_rest_guard_preserved",
+        "derivation": (
+            "Kept old flat-vs-eighth-rest recheck margin 0.02 (value/behavior unchanged): "
+            "T01 synthetic hard-negative flat F1 .368-.525 vs positive .940-1.0; rest "
+            "recheck is a shape guard; T22 report §2."
+        ),
+    },
     # 2026-12-21 slide/slur/tie：角度 10–75° 为计划硬约束；长弧/长滑线的跨度、高度、
     # 端点纵向容差与 pair 最小长度按 v4 stress / V tenshi / P night 实测几何推导（非 px）。
     "cal.mt.staff_symbols.slides.min_angle_deg": {
@@ -2171,6 +2432,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
     for rule in threshold_rules + threshold_groups:
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
+        _seed_measure_derivation(rule)
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
     # 分类在合并人工字段之后写入，避免旧 registry 的 classification 覆盖当前模块归属。
     for rule in threshold_rules + measure_rules + constexpr_rules:
@@ -2398,7 +2660,8 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("> 机器可读：`tools/calibration_registry.json`；本文件由 "
         "`python tools/calibration_registry.py --render` 生成，请勿手改。")
     add(f"> 口径版本 `{registry['caliber_version']}`，快照 `{registry['snapshot_date']}`。"
-        "registry 是数据/文档，不参与判定；阈值数值与算法未改动。")
+        "registry 是数据/文档，不参与判定；本轮新增 T14/T20/T21/T22/T02/T23 规则以 derivation "
+        "记录（非 measured），存量阈值数值与算法未因 T24 改动。")
     add("")
     add("## 1. 当前覆盖（真实计数）")
     add("")
@@ -2464,13 +2727,13 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     add(f"`{THRESHOLD_SOURCE}::{THRESHOLD_SYMBOL}` 内 4 空格缩进 `struct Group {{` 与 8 空格缩进 "
         "`type key{value};` 字段；与 `tools/check_spec_counts.py::count_threshold_fields` 同"
-        "正则/同缩进/同行序（8 组 / 114 键）。单位由键名后缀推断：`_deg`→deg、`_deg2`→deg^2、"
+        f"正则/同缩进/同行序（{thr['groups']} 组 / {thr['keys']} 键）。单位由键名后缀推断：`_deg`→deg、`_deg2`→deg^2、"
         "`_px`→px、`_ratio/_coverage/_aspect/_tol`→ratio、`_accept/_margin`→score、"
-        "`_glyphs/_accidentals`→count；当前 114 键全部可推断。")
+        f"`_glyphs/_accidentals`→count；当前 {thr['keys']} 键全部可推断。")
     add("")
-    add("阈值归属按计划 §8 D6：算法阈值保留 `api.hpp` 默认值（仅 22 键经 `configs/skeleton.toml` "
+    add(f"阈值归属按计划 §8 D6：算法阈值保留 `api.hpp` 默认值（仅 {thr['config_exposed_keys']} 键经 `configs/skeleton.toml` "
         "暴露），registry 只登记/校验 provenance，不承载运行值、不改配置面。`check_spec_counts.py` "
-        "仍只统计 SkeletonThresholds 的 114/8，不混入 measure 结构。")
+        f"仍只统计 SkeletonThresholds 的 {thr['keys']}/{thr['groups']}，不混入 measure 结构。")
     add("")
     add("### 2.2 measure 阈值结构（C4 第二阶段）")
     add("")
@@ -2534,8 +2797,8 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`"
         f"（+{ce['api_only']['occurrences']} constexpr、+{samples['api_only_lines']} 样本引用），"
         "故为 " + f"{ce['occurrences']}/{samples['lines']}；thresholds 沿用 "
-        "`check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5"
-        "（4 结构 / 14 组 / 136 字段），不混入 114/8。")
+        f"`check_spec_counts.py` 的 SkeletonThresholds 口径（{thr['keys']}/{thr['groups']}），measure 阈值结构另列 §5"
+        f"（{mthr['structures']} 结构 / {mthr['groups']} 组 / {mthr['keys']} 字段），不混入 {thr['keys']}/{thr['groups']}。")
     add("")
     add("## 3. 字段与状态")
     add("")
@@ -2557,11 +2820,12 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。")
     add("- `repro`：`python tools/check_calibration_registry.py`（校验命令）。")
     add("")
-    add("## 4. thresholds（SkeletonThresholds，8 组 / 114 键）")
+    add(f"## 4. thresholds（SkeletonThresholds，{thr['groups']} 组 / {thr['keys']} 键）")
     add("")
     add(f"源码：`{THRESHOLD_SOURCE}`。全部 {thr['keys']} 键 `evidence.status=none`、"
-        f"`status=uncalibrated`（无样本引用、未做分布标定）；组级规则同。`config_key` 为 "
-        "`configs/skeleton.toml` 实际键（22 键可配）。")
+        f"`status=uncalibrated`（未做 measured 分布标定；本轮 T20/T21 新增 derived 规则由 derivation/"
+        f"owner/selection_method 记录，不冒充 measured）；组级规则同。`config_key` 为 "
+        f"`configs/skeleton.toml` 实际键（{thr['config_exposed_keys']} 键可配）。")
     add("")
     group_rule_by_field = {group["group"]: group for group in groups}
     for number, group in enumerate(groups, 1):
@@ -2590,7 +2854,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         lines.extend(_table(["rule_id", "key", "default", "unit", "config_key", "source", "说明"],
                             rows))
         add("")
-    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 136 字段）")
+    add(f"## 5. measure 阈值结构（C4 第二阶段：{mthr['structures']} 结构 / {mthr['groups']} 组 / {mthr['keys']} 字段）")
     add("")
     add(f"源码：`{MEASURE_SOURCE}`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 "
         "`[measure.rests]` 配置键；`RestThresholds` 无按类型槽位。"

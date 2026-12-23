@@ -254,30 +254,90 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
-    std::vector<common::Rect> row_boxes;
-    row_boxes.reserve(system.rows.size());
-    int row_top = box.y;
+    int target_row = -1;
     for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index) {
-        int row_bottom = box.y1();
-        if (row_index + 1 < system.rows.size()) {
-            const std::vector<float>& lines = system.rows[row_index].lines;
-            const std::vector<float>& next_lines = system.rows[row_index + 1].lines;
-            int split = find_blank_split(gray, box, lines, next_lines, cut);
-            if (split <= row_top || split >= box.y1() - 1) {
-                split = static_cast<int>(std::lround((lines.back() + next_lines.front()) / 2.0));
-                split = std::clamp(split, row_top + 1, box.y1() - 2);
-            }
-            split = snap_split_to_blank(gray, box, cut, system.deg, lines, next_lines, split);
-            if (row_has_ink(gray, box, split, cut)) {
-                add_warning(result, "crop_boundary_ink", "row split still has ink after snap",
-                            common::Rect{box.x, split, box.width, 1});
-            }
-            row_bottom = split;
+        if (system.rows[row_index].kind == RowKind::kStaff && system.rows[row_index].target) {
+            target_row = static_cast<int>(row_index);
+            break;
         }
-        row_boxes.push_back(
-            common::Rect{box.x, row_top, box.width, std::max(1, row_bottom - row_top)});
-        row_top = row_bottom;
     }
+    // T14：per-row owned crop（多 staff 系统由 purify cut 填；空=旧路径）。
+    const std::vector<purify::RowCrop>* crops = ctx.row_crops;
+    const auto crop_at = [crops](std::size_t row_index) -> const purify::RowCrop* {
+        if (crops == nullptr || row_index >= crops->size()) {
+            return nullptr;
+        }
+        const purify::RowCrop& crop = (*crops)[row_index];
+        if (crop.image.empty() || crop.box.empty() || crop.image.width != crop.box.width ||
+            crop.image.height != crop.box.height) {
+            return nullptr;
+        }
+        return &crop;
+    };
+    // 音乐行几何 = staff/TAB 且 >=2 线位；kNumber 等（T13/T14 定义为无几何的 mark 行）不参与
+    // crop 完整性检查/空白行切分，仅保留零高占位 MeasureRow（T16 只读 staff/TAB 行）。
+    const auto is_geometry_row = [&system](std::size_t row_index) {
+        const SystemRow& row = system.rows[row_index];
+        return (row.kind == RowKind::kStaff || row.kind == RowKind::kTab) && row.lines.size() >= 2;
+    };
+    std::vector<int> geometry_rows;
+    for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index) {
+        if (is_geometry_row(row_index))
+            geometry_rows.push_back(static_cast<int>(row_index));
+    }
+    bool all_cropped = !geometry_rows.empty();
+    for (const int row_index : geometry_rows) {
+        all_cropped = all_cropped && crop_at(static_cast<std::size_t>(row_index)) != nullptr;
+    }
+    std::vector<common::Rect> row_boxes(system.rows.size());
+    int row_top = box.y;
+    if (all_cropped) {
+        // T14 ownership/cut 的 crop.box y 是权威行界；不再做空白行切分。
+        for (const int row_index : geometry_rows) {
+            const purify::RowCrop& crop = *crop_at(static_cast<std::size_t>(row_index));
+            row_boxes[static_cast<std::size_t>(row_index)] = {box.x, crop.box.y, box.width,
+                                                              crop.box.height};
+        }
+    } else if (!geometry_rows.empty()) {
+        for (std::size_t g = 0; g < geometry_rows.size(); ++g) {
+            const int row_index = geometry_rows[g];
+            int row_bottom = box.y1();
+            if (g + 1 < geometry_rows.size()) {
+                const int next_index = geometry_rows[g + 1];
+                const std::vector<float>& lines =
+                    system.rows[static_cast<std::size_t>(row_index)].lines;
+                const std::vector<float>& next_lines =
+                    system.rows[static_cast<std::size_t>(next_index)].lines;
+                int split = find_blank_split(gray, box, lines, next_lines, cut);
+                if (split <= row_top || split >= box.y1() - 1) {
+                    split =
+                        static_cast<int>(std::lround((lines.back() + next_lines.front()) / 2.0));
+                    split = std::clamp(split, row_top + 1, box.y1() - 2);
+                }
+                split = snap_split_to_blank(gray, box, cut, system.deg, lines, next_lines, split);
+                if (row_has_ink(gray, box, split, cut)) {
+                    add_warning(result, "crop_boundary_ink", "row split still has ink after snap",
+                                common::Rect{box.x, split, box.width, 1});
+                }
+                row_bottom = split;
+            }
+            row_boxes[static_cast<std::size_t>(row_index)] =
+                common::Rect{box.x, row_top, box.width, std::max(1, row_bottom - row_top)};
+            row_top = row_bottom;
+        }
+        // 混合情形（T14 对 multi-staff 的几何行填 crop）：有 crop 的行用 crop y 界。
+        for (const int row_index : geometry_rows) {
+            if (const purify::RowCrop* crop = crop_at(static_cast<std::size_t>(row_index))) {
+                common::Rect& row_box = row_boxes[static_cast<std::size_t>(row_index)];
+                row_box.y = crop->box.y;
+                row_box.height = crop->box.height;
+            }
+        }
+    }
+    // 非几何行（kNumber 等）只保留零高占位；T16 只读 staff/TAB 行。
+    for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index)
+        if (!is_geometry_row(row_index))
+            row_boxes[row_index] = {box.x, box.y, box.width, 0};
     // 多 staff 行：按每行自己的 header 切线/系统内签名切线左移该行裁片（行间可以不对齐）。
     for (std::size_t row_index = 0; row_index < row_boxes.size(); ++row_index) {
         if (system.rows[row_index].kind != RowKind::kStaff) {
@@ -290,6 +350,8 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
             continue;
         }
         common::Rect& row_box = row_boxes[row_index];
+        if (row_box.height <= 0)
+            continue;
         if (cut_x > row_box.x && cut_x < row_box.x1()) {
             row_box.width = row_box.x1() - cut_x;
             row_box.x = cut_x;
@@ -298,10 +360,12 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
     // 系统首格：TAB 行左缘的 "TAB" 谱号字样裁掉（与单行路径同一条检测）。
     if (box_index == 0) {
         for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index) {
-            if (system.rows[row_index].kind != RowKind::kTab) {
+            if (system.rows[row_index].kind != RowKind::kTab || !is_geometry_row(row_index)) {
                 continue;
             }
             common::Rect& row_box = row_boxes[row_index];
+            if (row_box.height <= 0)
+                continue;
             const int clef_cut = tab_clef_cut_x(gray, cut, row_box, system.rows[row_index].lines);
             if (clef_cut > row_box.x && clef_cut < row_box.x1()) {
                 const int row_right = row_box.x1();
@@ -315,28 +379,67 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         const SystemRow& system_row = system.rows[row_index];
         MeasureRow row;
         row.kind = system_row.kind;
-        row.box = row_boxes[row_index];
-        // local_box 始终填写（keep_crop_sub_images=false 时 measure 依此从 measure.image 现裁）；
-        // row.image 仅 keep 时裁出，两者原点一致。
-        row.local_box =
-            common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width, row.box.height};
-        if (ctx.keep_sub_images) {
-            row.image = crop_image(ctx.page_image, row.box);
+        row.track = system_row.track;
+        row.staff = system_row.staff;
+        row.instrument = system_row.instrument;
+        row.transpose_semitones = system_row.transpose_semitones;
+        row.target = system_row.target;
+        row.row_index = static_cast<int>(row_index);
+        row.clef = system_row.clef;
+        row.clef_explicit = system_row.clef_explicit;
+        row.key_fifths = system_row.key_fifths;
+        row.key_explicit = system_row.key_explicit;
+        // T14：有 owned crop 时从 crop.image 切片（含 header/signature 左切后的行盒）；多行系统
+        // 即使 keep_crop_sub_images=false 也填 row.image，保证 measure 读到的是去外来墨迹的行。
+        bool used_crop = false;
+        if (const purify::RowCrop* crop = crop_at(row_index)) {
+            const common::Rect& planned = row_boxes[row_index];
+            const int x0 = std::max(planned.x, crop->box.x);
+            const int x1 = std::min(planned.x1(), crop->box.x1());
+            const int y0 = std::max(planned.y, crop->box.y);
+            const int y1 = std::min(planned.y1(), crop->box.y1());
+            if (x1 > x0 && y1 > y0) {
+                row.box = common::Rect{x0, y0, x1 - x0, y1 - y0};
+                row.local_box = common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width,
+                                             row.box.height};
+                row.image = crop_image(crop->image, common::Rect{row.box.x - crop->box.x,
+                                                                 row.box.y - crop->box.y,
+                                                                 row.box.width, row.box.height});
+                const std::vector<float>& source_lines =
+                    crop->lines.empty() ? system_row.lines : crop->lines;
+                const float line_origin =
+                    (crop->lines.empty() ? 0.0f : static_cast<float>(crop->box.y)) -
+                    static_cast<float>(row.box.y);
+                row.lines.reserve(source_lines.size());
+                for (const float y : source_lines)
+                    row.lines.push_back(y + line_origin);
+                used_crop = true;
+            }
         }
-        row.lines.reserve(system_row.lines.size());
-        for (const float y : system_row.lines) {
-            row.lines.push_back(y - static_cast<float>(row.box.y));
+        if (!used_crop) {
+            row.box = row_boxes[row_index];
+            // local_box 始终填写（keep_crop_sub_images=false 时 measure 依此从 measure.image
+            // 现裁）。
+            row.local_box =
+                common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width, row.box.height};
+            if (ctx.keep_sub_images && row.box.height > 0) {
+                row.image = crop_image(ctx.page_image, row.box);
+            }
+            row.lines.reserve(system_row.lines.size());
+            for (const float y : system_row.lines) {
+                row.lines.push_back(y - static_cast<float>(row.box.y));
+            }
         }
         measure.rows.push_back(std::move(row));
     }
-    // 兼容字段：首个 staff/tab 行；多 staff 行由下游按 rows 逐行读。
+    // 兼容字段：目标 staff 行 + TAB 行（T15/T16：legacy staff_* 始终是目标轨）；多行由 rows 读。
     // box 始终填（measure 据此在 keep_crop_sub_images=false 时现裁），子图按开关决定。
     bool have_staff = false;
     bool have_tab = false;
     for (const MeasureRow& row : measure.rows) {
-        if (row.kind == RowKind::kStaff && !have_staff) {
+        if (row.kind == RowKind::kStaff && row.row_index == target_row) {
             have_staff = true;
-            if (ctx.keep_sub_images) {
+            if (ctx.keep_sub_images || !row.image.empty()) {
                 measure.staff_image = row.image;
             }
             measure.staff_local_box = row.local_box;
@@ -344,7 +447,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         }
         if (row.kind == RowKind::kTab && !have_tab) {
             have_tab = true;
-            if (ctx.keep_sub_images) {
+            if (ctx.keep_sub_images || !row.image.empty()) {
                 measure.tab_image = row.image;
             }
             measure.tab_box = row.box;
