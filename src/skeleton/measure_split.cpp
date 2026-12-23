@@ -148,6 +148,61 @@ BarScanSpec split_bar_spec(int x0, int x1, int y0, int y1, double cut, double co
 // --- 列 run / 反复圆点证据：扫描、细线过滤、聚簇、圆点连通域在 internal/barline_evidence.hpp
 // 与 marks 共用；split 的带选择、覆盖阈值与圆点窗口口径仍是显式参数。 ---
 
+// 单个 staff 行且同 system 没有其它行（TAB/第二 staff）时，竖线候选还要通过“孤立小节线”检查：
+// 去掉谱线行后，真小节线在端点/邻域不应连着宽墨块（符头）或横向 run（符梁）；符干常贯穿整带，
+// 仅靠 coverage 会混进候选。实测（staff_gallery 23 个纯 staff 系统，deg≈30）真小节线的最大
+// 横向臂 0–2px（系统首尾竖线可能贴着边界墨迹，单独豁免边界），符干/符梁为 23px 以上；
+// 0.60deg≈18px 给反复圆点/贴边留小窗口，同时挡住符干。
+bool single_staff_run_has_attachment(const Gray& gray, const Run& run,
+                                     const std::vector<float>& staff_lines, double cut,
+                                     double deg) {
+    constexpr double kMaxArmDeg = 0.60;
+    constexpr double kNeighborRowsDeg = 2.0;
+    const int arm_limit = std::max(2, static_cast<int>(std::lround(kMaxArmDeg * deg)));
+    // 谱线笔画有 3–4px 厚，且线位取整后与实际墨线中心可能差 1–2px；留 0.25deg 窗口，
+    // 避免残留的谱线行被当成横向符梁。
+    const int line_pad = std::max(3, static_cast<int>(std::lround(0.25 * deg)));
+    const int top = std::max(
+        0, static_cast<int>(std::lround(staff_lines.front() - kNeighborRowsDeg * deg)));
+    const int bottom =
+        std::min(gray.height,
+                 static_cast<int>(std::lround(staff_lines.back() + kNeighborRowsDeg * deg)) + 1);
+    for (int y = top; y < bottom; ++y) {
+        bool on_staff_line = false;
+        for (const float line_y : staff_lines) {
+            if (std::abs(y - static_cast<int>(std::lround(line_y))) <= line_pad) {
+                on_staff_line = true;
+                break;
+            }
+        }
+        if (on_staff_line) {
+            continue;
+        }
+        bool run_ink = false;
+        for (int x = run.first; x <= run.last; ++x) {
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                run_ink = true;
+                break;
+            }
+        }
+        if (!run_ink) {
+            continue;
+        }
+        int arm = 0;
+        for (int x = run.first - 1; x >= 0 && static_cast<double>(gray.at(x, y)) < cut; --x) {
+            ++arm;
+        }
+        for (int x = run.last + 1; x < gray.width && static_cast<double>(gray.at(x, y)) < cut;
+             ++x) {
+            ++arm;
+        }
+        if (arm > arm_limit) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // staff 带竖线 run：多 staff 行时用整组系统带；贯穿带断线时退回“每行同一 x 都有竖线”的交集。
 // thin_right_candidates（可空）：被 thin 过滤删掉、但覆盖与 core 门均已通过的 ≥2px run 追加到
 // 这里，仅供右缘补线用（不计入普通 run 选择/内部线计数）。单 staff 带 thin 门为 3px：对比度/缩放
@@ -234,6 +289,22 @@ std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& syste
         if (!intersection.empty()) {
             staff_runs = std::move(intersection);
         }
+    }
+    // 只有单 staff 且同 system 没有 TAB/第二 staff 行时才用严格孤立判据；有其它行时继续用多行/TAB
+    // 证据（system.rows/tab_lines 只含同一 system，不包含下一行系统的 staff）。
+    if (staff_rows.size() == 1 && system.tab_lines.empty()) {
+        std::vector<Run> isolated;
+        isolated.reserve(staff_runs.size());
+        for (const Run& run : staff_runs) {
+            const int edge_margin = static_cast<int>(std::lround(0.5 * system.deg));
+            const bool at_system_edge =
+                run.first - x0 <= edge_margin || x1 - run.last <= edge_margin;
+            if (at_system_edge ||
+                !single_staff_run_has_attachment(gray, run, system.staff_lines, cut, system.deg)) {
+                isolated.push_back(run);
+            }
+        }
+        staff_runs = std::move(isolated);
     }
     return staff_runs;
 }
