@@ -33,8 +33,10 @@
 - 11 单元 measure 层 dump：**202 JSON 逐字节相同 + 11 purify report 仅 duration + 10 GP5
   逐字节相同**（对 4.14+T5+T6+T7+T8 基线）；无 semantic/trace/missing。
 - 8 C++ 套件 252/14,131、pytest 82、health 7/7、layers/format/diff 通过。
-- 本轮未单独做 P/审计改动的 3-rep A/B（改动以 move/容量为主；内存已测）；未跑 C3/C4/B1/
-  holdout。
+- 3-rep A/B（base=T7 `aiaomr_base.exe`，opt=本轮审计后；11 单元）：total
+  **14,663.6→14,282.5 ms（−381.0，−2.60%）**；purify **5,503.4→5,152.2 ms（−351.2，−6.38%）**
+  （含 T8 owned V）；staff/measure 噪声内；GP5 60/60。
+- 未跑 C3/C4/B1/holdout。
 - `tools/calibration_registry.json` / docs 仅行号重建（orientation/api/p_flow/band 行漂移）。
 
 ## 4. 审计后续候选（未做）
@@ -44,3 +46,14 @@
 - `FrameBands` 的 mutable 缓存（RowStats/row_match_inputs/completeness）在并行匹配前需隔离。
 - skeleton 剩余 `page_prep`/`printed`/`marks_text_band`、staff candidates 主路径、rest
   `ink_masks` 仍有空间；需单独 profile 后决定，不在本轮“顺手”范围。
+
+## 5. 追加：skeleton tile 直方图 32 位 + 按 tile 汇总（同轮审计）
+
+- `src/skeleton/system/preprocess.cpp`：`Histogram` 从 `array<size_t,256>`（2 KB）改为
+  `array<uint32_t,256>`（1 KB）；tile 扫描用行指针、每像素只 `++histogram[value]` 一次；
+  页直方图改为每个 tile 结束后 `page[v] += histogram[v]`（256 次/tile），不再每像素随机
+  写 16 KB 页直方图。计数总量在受支持页内 <2^32，p90/页 p80/cut 逐位不变。
+- 11 单元 skeleton dump SHA **11/11** 对齐冻结基线；8 套件/health/format 通过。
+- 3-rep A/B skeleton：**2,732.5→2,660.6 ms（−71.9，−2.63%）**，11 个单元全部下降
+  （kletka −14.8、night −10.9、staff_gallery −11.9、tenshi −7.2、stay −8.9 等）；GP5 60/60。
+- registry 仅 `sr-118` 行号 283→288；无阈值/px 改动。

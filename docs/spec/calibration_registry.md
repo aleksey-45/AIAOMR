@@ -718,7 +718,7 @@
 | `cal.ce.skeleton.crop.kLedgerMaxWidthDeg` | 3.0 | deg | src/skeleton/crop.cpp:131 | none |
 | `cal.ce.skeleton.crop.kLedgerMaxThicknessDeg` | 0.2 | deg | src/skeleton/crop.cpp:132 | none |
 | `cal.ce.skeleton.meta.measure_signatures.kSignatureWindowDeg` | 6.0 | deg | src/skeleton/meta/measure_signatures.cpp:23 | none |
-| `cal.ce.skeleton.system.preprocess.kLineMinRunFraction` | 0.5 | ratio | src/skeleton/system/preprocess.cpp:199 | none |
+| `cal.ce.skeleton.system.preprocess.kLineMinRunFraction` | 0.5 | ratio | src/skeleton/system/preprocess.cpp:204 | none |
 | `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` | 3.0 | ratio | src/skeleton/system/printed/count_bar.cpp:87 | comment_only |
 | `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessFloorDeg` | 0.15 | deg | src/skeleton/system/printed/count_bar.cpp:88 | none |
 | `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessCapDeg` | 0.5 | deg | src/skeleton/system/printed/count_bar.cpp:89 | none |
@@ -983,7 +983,7 @@
 | sr-115 | src/skeleton/system/common.hpp:85 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-116 | src/skeleton/system/marks/barlines.cpp:43 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-117 | src/skeleton/system/marks/marks.cpp:32 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-118 | src/skeleton/system/preprocess.cpp:283 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-118 | src/skeleton/system/preprocess.cpp:288 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-119 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-120 | src/skeleton/system/printed/chain.cpp:13 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-121 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |

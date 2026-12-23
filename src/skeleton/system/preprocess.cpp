@@ -33,7 +33,9 @@ constexpr int kFlattenMinSpread = 8;
 constexpr int kFlattenTargetPaper = 250;
 constexpr int kFlattenMinPaper = 180;
 
-using Histogram = std::array<std::size_t, 256>;
+// 页像素数在受支持图像尺寸内 < 2^32；32 位计数让 tile/页直方图都落在 L1，并让
+// 每像素只更新 tile 计数一次（页计数按 tile 汇总，不再每像素随机写页直方图）。
+using Histogram = std::array<uint32_t, 256>;
 
 // 直方图分位：target 取整口径与旧实现逐位一致（total=1 时 target=0，value=0 即命中）。
 int histogram_percentile(const Histogram& histogram, std::size_t total, double fraction) {
@@ -76,15 +78,17 @@ std::vector<int> tile_paper_levels(const Gray& gray, int tile, int tiles_x, int 
             const int y1 = std::min(gray.height, y0 + tile);
             Histogram histogram{};
             for (int y = y0; y < y1; ++y) {
+                const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
                 for (int x = x0; x < x1; ++x) {
-                    const uint8_t value = gray.at(x, y);
-                    ++histogram[value];
-                    ++page[value];
+                    ++histogram[row[x]];
                 }
             }
             const std::size_t total =
                 static_cast<std::size_t>(x1 - x0) * static_cast<std::size_t>(y1 - y0);
             const int p90 = histogram_percentile(histogram, total, 0.9);
+            for (int value = 0; value < 256; ++value) {
+                page[static_cast<std::size_t>(value)] += histogram[static_cast<std::size_t>(value)];
+            }
             raw[static_cast<std::size_t>(ty) * static_cast<std::size_t>(tiles_x) +
                 static_cast<std::size_t>(tx)] = p90;
         }
