@@ -27,30 +27,32 @@ constexpr double kLineResidueMaxHeightDeg = 0.05;
 
 namespace {
 
-Component merge_two(const Component& a, const Component& b) {
-    Component merged;
+void merge_into(Component& a, const Component& b, std::vector<uint8_t>& scratch) {
     // 连通域框宽高 >= 1，common::unite 与旧并集在可达输入上等价。
-    merged.box = common::unite(a.box, b.box);
-    merged.mask.assign(static_cast<std::size_t>(merged.box.width) * merged.box.height, 0);
-    const auto blit = [&merged](const Component& part) {
+    const common::Rect box = common::unite(a.box, b.box);
+    // 复用 scratch 的容量：合并后把旧 a.mask 换进 scratch，下一轮再清零使用。
+    scratch.assign(static_cast<std::size_t>(box.width) * box.height, 0);
+    int ink = 0;
+    // 两块依次写入新 mask；只在目标位尚为 0 时计数，省掉最后整框扫一遍 ink。
+    const auto blit = [&scratch, &box, &ink](const Component& part) {
         for (int y = 0; y < part.box.height; ++y) {
+            const uint8_t* src = part.mask.data() + static_cast<std::size_t>(y) * part.box.width;
+            uint8_t* dst = scratch.data() +
+                           static_cast<std::size_t>(part.box.y - box.y + y) * box.width +
+                           (part.box.x - box.x);
             for (int x = 0; x < part.box.width; ++x) {
-                if (part.mask[static_cast<std::size_t>(y) * part.box.width + x] == 0) {
-                    continue;
+                if (src[x] != 0 && dst[x] == 0) {
+                    dst[x] = 1;
+                    ++ink;
                 }
-                const int dx = part.box.x - merged.box.x + x;
-                const int dy = part.box.y - merged.box.y + y;
-                merged.mask[static_cast<std::size_t>(dy) * merged.box.width + dx] = 1;
             }
         }
     };
     blit(a);
     blit(b);
-    merged.ink = 0;
-    for (uint8_t value : merged.mask) {
-        merged.ink += value != 0 ? 1 : 0;
-    }
-    return merged;
+    a.box = box;
+    a.mask.swap(scratch);
+    a.ink = ink;
 }
 
 bool mergeable(const Component& a, const Component& b, double overlap_ratio, double gap_deg,
@@ -79,6 +81,7 @@ bool mergeable(const Component& a, const Component& b, double overlap_ratio, dou
 std::vector<Component> merge_fragments(std::vector<Component> components, double overlap_ratio,
                                        double gap_deg, double deg) {
     bool changed = true;
+    std::vector<uint8_t> merge_scratch;
     while (changed) {
         changed = false;
         for (std::size_t i = 0; i < components.size() && !changed; ++i) {
@@ -86,7 +89,7 @@ std::vector<Component> merge_fragments(std::vector<Component> components, double
                 if (!mergeable(components[i], components[j], overlap_ratio, gap_deg, deg)) {
                     continue;
                 }
-                components[i] = merge_two(components[i], components[j]);
+                merge_into(components[i], components[j], merge_scratch);
                 components.erase(components.begin() + static_cast<std::ptrdiff_t>(j));
                 changed = true;
                 break;

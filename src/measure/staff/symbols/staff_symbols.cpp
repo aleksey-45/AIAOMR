@@ -75,8 +75,8 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
     detail::headscan::HeadScanScratch scan_scratch;
     const std::vector<detail::headscan::RawNoteHead> raw =
         detail::headscan::find_template_noteheads(
-            ink_float, ink_full, deg, crop.staff_lines, options.noteheads, &scan_stats,
-            &scan_scratch, &ring_exemption, crop.index, &result.decision_trace);
+            ink_float, ink_full, ink.line_mask, deg, crop.staff_lines, options.noteheads,
+            &scan_stats, &scan_scratch, &ring_exemption, crop.index, &result.decision_trace);
     result.timings.prefilter = scan_stats.prefilter_ms;
     result.timings.template_solid = scan_stats.solid_ms;
     result.timings.template_hollow_small = scan_stats.hollow_small_ms;

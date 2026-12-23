@@ -42,8 +42,8 @@ bool size_accepted(const ComponentBox& component, double deg,
     if (component.area < options.area_min_deg2 * deg * deg) {
         return false;
     }
-    const double aspect = static_cast<double>(component.box.width) /
-                          std::max(1, component.box.height);
+    const double aspect =
+        static_cast<double>(component.box.width) / std::max(1, component.box.height);
     return aspect >= options.aspect_min && aspect <= options.aspect_max;
 }
 
@@ -72,8 +72,7 @@ double anchor_y(const common::Rect& box, AccidentalKind kind, double deg,
 }
 
 double dy_limit(AccidentalKind kind, const StaffSymbolOptions::Accidentals& options) {
-    return kind == AccidentalKind::kFlat ? options.flat_dy_max_deg
-                                         : options.notehead_dy_max_deg;
+    return kind == AccidentalKind::kFlat ? options.flat_dy_max_deg : options.notehead_dy_max_deg;
 }
 
 // 高/低加线也是一条细横线（不在五线谱线行上，pure_staff_line_mask 不擦）。它会把加线附近的
@@ -86,6 +85,8 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
     // 谱线 run 上限用实测线厚；测不到时回退 0.2deg（约 3px@15deg）而不是固定 3px。
     const int fallback_thickness = std::max(1, static_cast<int>(std::lround(0.2 * deg)));
     const int max_thickness = std::max(fallback_thickness, max_line_thickness_px);
+    const int walk_limit = std::max(2, max_thickness);
+    std::vector<uint8_t> removable;
     for (int y = 0; y < ink.rows; ++y) {
         uint8_t* row = ink.ptr<uint8_t>(y);
         int x = 0;
@@ -101,38 +102,30 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
             if (x - start < min_len) {
                 continue;
             }
-            bool thin = true;
-            for (int column = start; column < x && thin; ++column) {
-                int top = y;
-                while (top > 0 && ink.at<uint8_t>(top - 1, column) != 0) {
-                    --top;
-                }
-                int bottom = y;
-                while (bottom + 1 < ink.rows && ink.at<uint8_t>(bottom + 1, column) != 0) {
-                    ++bottom;
-                }
-                if (bottom - top + 1 > 2) {
-                    thin = false;
-                }
-            }
-            if (thin) {
-                for (int column = start; column < x; ++column) {
-                    row[column] = 0;
-                }
-                continue;
-            }
             // 加线穿过 ♯/♮ 的笔画时，那一列的竖向 run 会变厚；不能因此整条保留，
             // 否则字形仍与符头/符干连成一块。按列局部判定：薄列擦掉，厚列保留（属于字形）。
+            // 只需判定“<=2（整体薄）”与“<=max_thickness（该列薄）”，走到上限即可停。
+            removable.assign(static_cast<std::size_t>(x - start), 0);
+            bool all_thin = true;
             for (int column = start; column < x; ++column) {
-                int top = y;
-                while (top > 0 && ink.at<uint8_t>(top - 1, column) != 0) {
-                    --top;
+                int count = 1;
+                for (int top = y - 1;
+                     top >= 0 && count <= walk_limit && ink.at<uint8_t>(top, column) != 0; --top) {
+                    ++count;
                 }
-                int bottom = y;
-                while (bottom + 1 < ink.rows && ink.at<uint8_t>(bottom + 1, column) != 0) {
-                    ++bottom;
+                for (int bottom = y + 1; bottom < ink.rows && count <= walk_limit &&
+                                         ink.at<uint8_t>(bottom, column) != 0;
+                     ++bottom) {
+                    ++count;
                 }
-                if (bottom - top + 1 <= max_thickness) {
+                if (count > 2) {
+                    all_thin = false;
+                }
+                removable[static_cast<std::size_t>(column - start)] =
+                    count <= max_thickness ? 1 : 0;
+            }
+            for (int column = start; column < x; ++column) {
+                if (all_thin || removable[static_cast<std::size_t>(column - start)] != 0) {
                     row[column] = 0;
                 }
             }
@@ -142,30 +135,31 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
 
 }  // namespace
 
-std::vector<Accidental> find_accidental_glyphs(
-    const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
-    const StaffSymbolOptions::Accidentals& options) {
+std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat glyph_ink, double deg,
+                                               int max_line_thickness_px,
+                                               const StaffSymbolOptions::Accidentals& options) {
     std::vector<Accidental> glyphs;
     if (binary.empty() || deg <= 0.0) {
         return glyphs;
     }
-    cv::Mat glyph_ink = glyph_ink_without_staff_lines(binary, staff_lines);
-    // M-74：复用 task-66 实测线厚（px=0 表示测不到，函数内回退 3px）。
-    const StaffLineThickness line_thickness =
-        measure_staff_line_thickness_px(binary, staff_lines);
-    const StaffLineMaskParams line_params = staff_line_mask_params(line_thickness);
-    remove_thin_ledger_lines(glyph_ink, deg, line_params.max_thickness);
+    remove_thin_ledger_lines(glyph_ink, deg, max_line_thickness_px);
 
+    // 连通域只需覆盖有墨的紧 bbox；空白边距不产生组件，裁掉后组件顺序/坐标不变。
+    const common::Rect ink_bounds = ink_bounding_rect(glyph_ink);
+    if (ink_bounds.empty()) {
+        return glyphs;
+    }
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
-    const int count = cv::connectedComponentsWithStats(glyph_ink, labels, stats, centroids, 8,
-                                                       CV_32S);
+    const cv::Rect roi(ink_bounds.x, ink_bounds.y, ink_bounds.width, ink_bounds.height);
+    const int count =
+        cv::connectedComponentsWithStats(glyph_ink(roi), labels, stats, centroids, 8, CV_32S);
     const rest::RestGlyphTemplate& rest_glyph = rest::eighth_rest_glyph();
     for (int index = 1; index < count; ++index) {
         ComponentBox component;
-        component.box = common::Rect{stats.at<int>(index, cv::CC_STAT_LEFT),
-                                     stats.at<int>(index, cv::CC_STAT_TOP),
+        component.box = common::Rect{ink_bounds.x + stats.at<int>(index, cv::CC_STAT_LEFT),
+                                     ink_bounds.y + stats.at<int>(index, cv::CC_STAT_TOP),
                                      stats.at<int>(index, cv::CC_STAT_WIDTH),
                                      stats.at<int>(index, cv::CC_STAT_HEIGHT)};
         component.area = stats.at<int>(index, cv::CC_STAT_AREA);
@@ -215,10 +209,9 @@ std::vector<Accidental> find_accidental_glyphs(
         glyph.confidence = static_cast<float>(top->score);
         glyphs.push_back(glyph);
     }
-    std::stable_sort(glyphs.begin(), glyphs.end(),
-                     [](const Accidental& left, const Accidental& right) {
-                         return left.box.x < right.box.x;
-                     });
+    std::stable_sort(
+        glyphs.begin(), glyphs.end(),
+        [](const Accidental& left, const Accidental& right) { return left.box.x < right.box.x; });
     return glyphs;
 }
 
@@ -285,10 +278,9 @@ void associate_accidentals(const std::vector<Accidental>& glyphs, double deg,
         accidentals.push_back(accidental);
         noteheads[head_index].accidental = accidental.kind;
     }
-    std::stable_sort(accidentals.begin(), accidentals.end(),
-                     [](const Accidental& left, const Accidental& right) {
-                         return left.box.x < right.box.x;
-                     });
+    std::stable_sort(
+        accidentals.begin(), accidentals.end(),
+        [](const Accidental& left, const Accidental& right) { return left.box.x < right.box.x; });
     // 小节线旁的整列记号按调号排除：紧贴小节线（<=5deg）且成列或离符头远，
     // 不是小节内记号。单个且贴符头的仍保留（第一拍临时记号）。
     const int key_zone = static_cast<int>(std::lround(5.0 * deg));
@@ -301,12 +293,10 @@ void associate_accidentals(const std::vector<Accidental>& glyphs, double deg,
     std::vector<Accidental> kept;
     for (const Accidental& accidental : accidentals) {
         if (accidental.box.x1() <= key_zone) {
-            const NoteHead& head =
-                noteheads[static_cast<std::size_t>(accidental.notehead_index)];
+            const NoteHead& head = noteheads[static_cast<std::size_t>(accidental.notehead_index)];
             const bool chain = left_zone.size() >= 2;
             const bool far =
-                static_cast<double>(head.cx) - static_cast<double>(accidental.box.x1()) >
-                2.5 * deg;
+                static_cast<double>(head.cx) - static_cast<double>(accidental.box.x1()) > 2.5 * deg;
             if (chain || far) {
                 if (head.accidental.has_value()) {
                     noteheads[static_cast<std::size_t>(accidental.notehead_index)]

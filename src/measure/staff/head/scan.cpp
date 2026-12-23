@@ -44,12 +44,12 @@ struct ScanBuffers {
 // 只在有墨迹的内容 bbox 上做匹配；外侧按最大模板半宽扩一圈，避免贴边符头被裁掉。
 bool prepare_content_rect(const cv::Mat& ink, const cv::Mat& binary,
                           const std::vector<HeadTemplate>& templates, cv::Rect* content) {
-    std::vector<cv::Point> content_points;
-    cv::findNonZero(binary, content_points);
-    if (content_points.empty()) {
+    // findNonZero 会为每个墨点建 Point 列表；这里只要 bbox，行列投影扫描更轻且结果相同。
+    const common::Rect ink_box = staff::ink_bounding_rect(binary);
+    if (ink_box.empty()) {
         return false;
     }
-    cv::Rect rect = cv::boundingRect(content_points);
+    cv::Rect rect(ink_box.x, ink_box.y, ink_box.width, ink_box.height);
     int pad_x = 0;
     int pad_y = 0;
     for (const HeadTemplate& head_template : templates) {
@@ -466,14 +466,13 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
 } // namespace
 
 std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::Mat& binary,
-                                                 double deg, const std::vector<float>& staff_lines,
+                                                 const cv::Mat& line_mask, double deg,
+                                                 const std::vector<float>& staff_lines,
                                                  const StaffSymbolOptions::NoteHeads& options,
                                                  HeadScanStats* stats, HeadScanScratch* scratch,
                                                  const cv::Mat* ring_exemption, int cell,
                                                  std::vector<DecisionTrace>* trace) {
     const std::vector<HeadTemplate>& templates = templates_for_deg(deg);
-    const cv::Mat line_mask =
-        ::aiaomr::measure::detail::staff::pure_staff_line_mask(binary, staff_lines);
     HeadScanScratch local_scratch;
     HeadScanScratch& masks = scratch != nullptr ? *scratch : local_scratch;
     const auto prefilter_started = std::chrono::steady_clock::now();

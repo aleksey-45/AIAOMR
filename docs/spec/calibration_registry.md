@@ -559,7 +559,7 @@
 | `cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio` | 5.0 | ratio | src/measure/staff/marks/connector_scan.cpp:35 | comment_only |
 | `cal.ce.measure.staff.marks.connector_scan.kEndpointCostTieRatio` | 0.01 | ratio | src/measure/staff/marks/connector_scan.cpp:38 | none |
 | `cal.ce.measure.staff.marks.dot_scan.kMinFillRatio` | 0.45 | ratio | src/measure/staff/marks/dot_scan.cpp:21 | none |
-| `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` | 0.25 | ratio | src/measure/staff/marks/dot_scan.cpp:57 | comment_only: staff_gallery |
+| `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` | 0.25 | ratio | src/measure/staff/marks/dot_scan.cpp:59 | comment_only: staff_gallery |
 | `cal.ce.measure.staff.marks.mark_ink.kStemBridgeDeg` | 0.15 | deg | src/measure/staff/marks/mark_ink.cpp:16 | none |
 | `cal.ce.measure.staff.marks.slide_fusion.kSameInkOverlapRatio` | 0.6 | ratio | src/measure/staff/marks/slide_fusion.cpp:23 | none |
 | `cal.ce.measure.staff.marks.slide_fusion.kSameInkToleranceDeg` | 0.25 | deg | src/measure/staff/marks/slide_fusion.cpp:25 | comment_only |
@@ -570,7 +570,7 @@
 | `cal.ce.measure.staff.marks.slide_scan.kAccidentalGapDeg` | 0.5 | deg | src/measure/staff/marks/slide_scan.cpp:36 | none |
 | `cal.ce.measure.staff.marks.slide_scan.kPairDuplicateOverlapRatio` | 0.6 | ratio | src/measure/staff/marks/slide_scan.cpp:38 | none |
 | `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` | 0.05 | deg | src/measure/staff/rest/rest_candidates.cpp:26 | comment_only: kletka |
-| `cal.ce.measure.staff.rest.rest_candidates.kLineSnap` | 0.3 | deg | src/measure/staff/rest/rest_candidates.cpp:188 | none |
+| `cal.ce.measure.staff.rest.rest_candidates.kLineSnap` | 0.3 | deg | src/measure/staff/rest/rest_candidates.cpp:191 | none |
 | `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarWidthFraction` | 0.5 | ratio | src/measure/staff/rest/rest_decision.hpp:46 | none |
 | `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarMaxHeightDeg` | 2.5 | deg | src/measure/staff/rest/rest_decision.hpp:47 | none |
 | `cal.ce.measure.staff.rest.rest_decision.kDotNoiseMaxDeg` | 0.25 | deg | src/measure/staff/rest/rest_decision.hpp:48 | none |
@@ -596,14 +596,14 @@
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinCoverage` | 0.9 | ratio | src/measure/staff/rest/rest_template.cpp:81 | none |
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinPrecisionRatio` | 0.66 | ratio | src/measure/staff/rest/rest_template.cpp:82 | none |
 | `cal.ce.measure.staff.rest.rest_template.kRestShortVerifyMinScore` | 0.8 | score | src/measure/staff/rest/rest_template.cpp:83 | none |
-| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:178 | none |
+| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:197 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeBandDeg` | 3.3 | deg | src/measure/staff/symbols/heads.cpp:46 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeAboveStaffMarginDeg` | 0.25 | deg | src/measure/staff/symbols/heads.cpp:47 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeMaxHeightDeg` | 0.8 | deg | src/measure/staff/symbols/heads.cpp:48 | none |
 | `cal.ce.measure.staff.symbols.heads.kTopEdgeMinAspect` | 1.3 | ratio | src/measure/staff/symbols/heads.cpp:49 | none |
 | `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` | 1.05 | deg | src/measure/staff/symbols/staff_symbols_extra.cpp:22 | comment_only: staff_gallery |
 | `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMaxWidthDeg` | 2.05 | deg | src/measure/staff/symbols/staff_symbols_extra.cpp:23 | none |
-| `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` | 0.028 | deg^2 | src/measure/staff/symbols/staff_symbols_extra.cpp:113 | comment_only |
+| `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` | 0.028 | deg^2 | src/measure/staff/symbols/staff_symbols_extra.cpp:110 | comment_only |
 | `cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg` | 0.5 | deg | src/measure/staff/symbols/stems_marks.cpp:30 | comment_only |
 | `cal.ce.measure.tab.digits.candidates.kParenMinHeightDeg` | 0.8 | deg | src/measure/tab/digits/candidates.cpp:18 | none |
 | `cal.ce.measure.tab.digits.candidates.kParenMaxHeightDeg` | 1.6 | deg | src/measure/tab/digits/candidates.cpp:19 | none |
@@ -900,13 +900,13 @@
 | sr-032 | src/measure/staff/head/internal.hpp:63 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin` |
 | sr-033 | src/measure/staff/head/internal.hpp:68 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
 | sr-034 | src/measure/staff/head/verify.cpp:80 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-035 | src/measure/staff/marks/accidental_scan.cpp:80 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-036 | src/measure/staff/marks/accidental_scan.cpp:84 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-037 | src/measure/staff/marks/accidental_scan.cpp:86 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-038 | src/measure/staff/marks/accidental_scan.cpp:153 | — | m_ref, measured, task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-035 | src/measure/staff/marks/accidental_scan.cpp:79 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-036 | src/measure/staff/marks/accidental_scan.cpp:83 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-037 | src/measure/staff/marks/accidental_scan.cpp:85 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-038 | src/measure/staff/marks/accidental_scan.hpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-039 | src/measure/staff/marks/connector_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` |
 | sr-040 | src/measure/staff/marks/connector_scan.cpp:33 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio` |
-| sr-041 | src/measure/staff/marks/dot_scan.cpp:55 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
+| sr-041 | src/measure/staff/marks/dot_scan.cpp:57 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
 | sr-042 | src/measure/staff/marks/slide_fusion.cpp:24 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_fusion.kSameInkToleranceDeg` |
 | sr-043 | src/measure/staff/marks/slide_fusion.cpp:74 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-044 | src/measure/staff/marks/slide_fusion.cpp:75 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
@@ -917,8 +917,8 @@
 | sr-049 | src/measure/staff/marks/slide_scan.cpp:32 | night_dancer | measured, sample_name | attached_comment: `cal.ce.measure.staff.marks.slide_scan.kPairFaceGapDeg` |
 | sr-050 | src/measure/staff/rest/rest_candidates.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
 | sr-051 | src/measure/staff/rest/rest_candidates.cpp:21 | kletka | sample_name | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
-| sr-052 | src/measure/staff/rest/rest_candidates.cpp:59 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-053 | src/measure/staff/rest/rest_candidates.cpp:208 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-052 | src/measure/staff/rest/rest_candidates.cpp:61 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-053 | src/measure/staff/rest/rest_candidates.cpp:211 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-054 | src/measure/staff/rest/rest_dots.cpp:16 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-055 | src/measure/staff/staff_common.hpp:26 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-056 | src/measure/staff/staff_common.hpp:37 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
@@ -926,13 +926,13 @@
 | sr-058 | src/measure/staff/staff_grid.cpp:17 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-059 | src/measure/staff/symbols/flag_bays.cpp:208 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-060 | src/measure/staff/symbols/flag_scan.cpp:106 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-061 | src/measure/staff/symbols/flag_scan.cpp:243 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-061 | src/measure/staff/symbols/flag_scan.cpp:242 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-062 | src/measure/staff/symbols/staff_symbols_extra.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
 | sr-063 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
-| sr-064 | src/measure/staff/symbols/staff_symbols_extra.cpp:112 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
+| sr-064 | src/measure/staff/symbols/staff_symbols_extra.cpp:109 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
 | sr-065 | src/measure/staff/symbols/stems_marks.cpp:29 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg` |
-| sr-066 | src/measure/staff/symbols/stems_marks.cpp:121 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-067 | src/measure/staff/symbols/stems_marks.cpp:129 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-066 | src/measure/staff/symbols/stems_marks.cpp:122 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-067 | src/measure/staff/symbols/stems_marks.cpp:130 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-068 | src/measure/tab/digits/candidates.cpp:34 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-069 | src/measure/tab/digits/candidates.cpp:40 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-070 | src/measure/tab/digits/candidates.cpp:97 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |

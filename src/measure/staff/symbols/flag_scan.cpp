@@ -185,7 +185,7 @@ split_ink_by_bands(const std::vector<common::PointF>& ink, int hook_count, commo
 
 void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                   std::vector<Stem>& stems, const StaffSymbolOptions::Flags& options,
-                  std::vector<FlagMark>& flags) {
+                  std::vector<FlagMark>& flags, const cv::Mat& line_mask) {
     flags.clear();
     for (Stem& stem : stems) {
         if (stem.beam_layers > 0) {
@@ -194,7 +194,6 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             stem.flag_hooks = -1;
         }
     }
-    const cv::Mat line_mask = pure_staff_line_mask(binary, staff_lines);
     for (std::size_t stem_index = 0; stem_index < stems.size(); ++stem_index) {
         Stem& stem = stems[stem_index];
         if (stem.beam_layers != 0) {

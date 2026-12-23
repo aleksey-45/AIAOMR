@@ -22,10 +22,12 @@ constexpr double kMinFillRatio = 0.45;
 
 // 单候选接受闸：从连通域统计行填 box/ink_area/fill_ratio/质心，并检查尺寸带与真实墨填充率。
 bool accept_dot_candidate(DotCandidate& candidate, const cv::Mat& stats, const cv::Mat& centroids,
-                          int index, double deg, const StaffSymbolOptions::Dots& options) {
-    candidate.box = common::Rect{
-        stats.at<int>(index, cv::CC_STAT_LEFT), stats.at<int>(index, cv::CC_STAT_TOP),
-        stats.at<int>(index, cv::CC_STAT_WIDTH), stats.at<int>(index, cv::CC_STAT_HEIGHT)};
+                          int index, double deg, const StaffSymbolOptions::Dots& options,
+                          const common::Rect& bounds) {
+    candidate.box = common::Rect{bounds.x + stats.at<int>(index, cv::CC_STAT_LEFT),
+                                 bounds.y + stats.at<int>(index, cv::CC_STAT_TOP),
+                                 stats.at<int>(index, cv::CC_STAT_WIDTH),
+                                 stats.at<int>(index, cv::CC_STAT_HEIGHT)};
     const double width_deg = candidate.box.width / deg;
     const double height_deg = candidate.box.height / deg;
     const double area_deg2 = static_cast<double>(candidate.box.area()) / (deg * deg);
@@ -45,8 +47,8 @@ bool accept_dot_candidate(DotCandidate& candidate, const cv::Mat& stats, const c
     }
     candidate.ink_area = ink_area;
     candidate.fill_ratio = fill_ratio;
-    candidate.center_x = centroids.at<double>(index, 0);
-    candidate.center_y = centroids.at<double>(index, 1);
+    candidate.center_x = bounds.x + centroids.at<double>(index, 0);
+    candidate.center_y = bounds.y + centroids.at<double>(index, 1);
     return true;
 }
 
@@ -119,38 +121,60 @@ void match_dots_for_head(std::vector<DotCandidate>& candidates,
 
 }  // namespace
 
-std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double deg,
-                                                 const std::vector<float>& staff_lines,
-                                                 const StaffSymbolOptions::Dots& options) {
+std::vector<DotCandidate> collect_dot_candidates_from_ink(const cv::Mat& glyph_ink, double deg,
+                                                          const StaffSymbolOptions::Dots& options) {
     std::vector<DotCandidate> candidates;
-    if (binary.empty() || deg <= 0.0) {
+    if (glyph_ink.empty() || deg <= 0.0) {
         return candidates;
     }
-    const cv::Mat glyph_ink = glyph_ink_without_staff_lines(binary, staff_lines);
+    // 连通域只需覆盖有墨的紧 bbox；空白边距不产生组件，裁掉后组件顺序/坐标不变。
+    const common::Rect bounds = ink_bounding_rect(glyph_ink);
+    if (bounds.empty()) {
+        return candidates;
+    }
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
-    const int count = cv::connectedComponentsWithStats(glyph_ink, labels, stats, centroids, 8,
-                                                       CV_32S);
+    const cv::Rect roi(bounds.x, bounds.y, bounds.width, bounds.height);
+    const int count =
+        cv::connectedComponentsWithStats(glyph_ink(roi), labels, stats, centroids, 8, CV_32S);
     for (int index = 1; index < count; ++index) {
         DotCandidate candidate;
-        if (accept_dot_candidate(candidate, stats, centroids, index, deg, options)) {
+        if (accept_dot_candidate(candidate, stats, centroids, index, deg, options, bounds)) {
             candidates.push_back(candidate);
         }
     }
     return candidates;
 }
 
+std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double deg,
+                                                 const std::vector<float>& staff_lines,
+                                                 const StaffSymbolOptions::Dots& options) {
+    if (binary.empty() || deg <= 0.0) {
+        return {};
+    }
+    return collect_dot_candidates_from_ink(glyph_ink_without_staff_lines(binary, staff_lines), deg,
+                                           options);
+}
+
+void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
+                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots);
+
 void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
-                 std::vector<NoteHead>& noteheads,
-                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots) {
+                 std::vector<NoteHead>& noteheads, const StaffSymbolOptions::Dots& options,
+                 std::vector<DotMark>& dots) {
     dots.clear();
     if (binary.empty() || deg <= 0.0 || noteheads.empty()) {
         return;
     }
-    std::vector<DotCandidate> candidates = collect_dot_candidates(binary, deg, staff_lines,
-                                                                  options);
-    if (candidates.empty()) {
+    detect_dots(collect_dot_candidates(binary, deg, staff_lines, options), deg, noteheads, options,
+                dots);
+}
+
+void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
+                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots) {
+    dots.clear();
+    if (candidates.empty() || deg <= 0.0 || noteheads.empty()) {
         return;
     }
     // 候选按 box.x 升序建索引（下标保留原顺序），逐符头窗口用 lower_bound 定位左缘。

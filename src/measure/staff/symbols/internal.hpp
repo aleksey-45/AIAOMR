@@ -18,6 +18,8 @@ struct StaffInk {
     cv::Mat ink_float;
     cv::Mat ink_full;
     cv::Mat ink_rich;
+    cv::Mat line_mask;     // ink_full 的纯谱线像素（预处理建一次，符头/符尾/记号共用）
+    cv::Mat dot_glyph_ink; // ink_rich 去纯谱线后的字形墨图（临时记号/附点共用，附点侧只读）
     cv::Mat ring_exemption;
     std::vector<Accidental> accidental_glyphs;
 };

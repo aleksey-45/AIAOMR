@@ -7,8 +7,6 @@
 #include <opencv2/imgproc.hpp>
 #include <vector>
 
-#include "../staff_common.hpp"
-
 namespace aiaomr::measure::detail::templ {
 namespace {
 
@@ -51,35 +49,6 @@ PreparedTarget prepare_target(const cv::Mat& binary) {
     return target;
 }
 
-bool any_dark_near(const cv::Mat& binary, int x, int y) {
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-            if (staff::is_dark(binary, x + dx, y + dy)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool any_template_near(const std::vector<std::vector<uint8_t>>& tmpl, int tx, int ty) {
-    const int h = static_cast<int>(tmpl.size());
-    const int w = h > 0 ? static_cast<int>(tmpl.front().size()) : 0;
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-            const int y = ty + dy;
-            const int x = tx + dx;
-            if (y < 0 || x < 0 || y >= h || x >= w) {
-                continue;
-            }
-            if (tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] != 0) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 std::vector<std::vector<uint8_t>> resample_template(const char* const* rows, int base_w, int base_h,
@@ -108,23 +77,73 @@ TemplateScore score_at(const cv::Mat& binary, const std::vector<std::vector<uint
     if (h <= 0 || w <= 0 || x < 0 || y < 0 || x + w > binary.cols || y + h > binary.rows) {
         return result;
     }
+    // 1px 容差评分等价改写：模板墨的 3x3 邻域、目标墨的 3x3 邻域先算成 0/1，
+    // 每个 (tx,ty) 只做常数次查表，省掉原先每像素最多 9+9 次带边界检查的 is_dark。
+    thread_local std::vector<uint8_t> tmpl_dilated;
+    thread_local std::vector<uint8_t> target_rows_or;
+    tmpl_dilated.assign(static_cast<std::size_t>(h) * w, 0);
+    for (int ty = 0; ty < h; ++ty) {
+        for (int tx = 0; tx < w; ++tx) {
+            bool any = false;
+            for (int dy = -1; dy <= 1 && !any; ++dy) {
+                const int ny = ty + dy;
+                if (ny < 0 || ny >= h) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = tx + dx;
+                    if (nx >= 0 && nx < w &&
+                        tmpl[static_cast<std::size_t>(ny)][static_cast<std::size_t>(nx)] != 0) {
+                        any = true;
+                        break;
+                    }
+                }
+            }
+            tmpl_dilated[static_cast<std::size_t>(ty) * w + tx] = any ? 1 : 0;
+        }
+    }
+    // 目标只需 [x-1, x+w] x [y-1, y+h] 的暗像素：每行先做横向 3 邻域 OR，再纵向 OR。
+    const int padded_w = w + 2;
+    target_rows_or.assign(static_cast<std::size_t>(h + 2) * padded_w, 0);
+    for (int r = 0; r < h + 2; ++r) {
+        const int gy = y - 1 + r;
+        if (gy < 0 || gy >= binary.rows) {
+            continue;
+        }
+        const uint8_t* row = binary.ptr<uint8_t>(gy);
+        uint8_t* out = target_rows_or.data() + static_cast<std::size_t>(r) * padded_w;
+        for (int c = 0; c < w; ++c) {
+            const int gx = x - 1 + c;
+            bool dark = false;
+            for (int k = 0; k < 3 && !dark; ++k) {
+                dark = gx + k >= 0 && gx + k < binary.cols && row[gx + k] != 0;
+            }
+            out[c] = dark ? 1 : 0;
+        }
+    }
     int template_ink = 0;
     int target_ink = 0;
     int covered = 0;
     int explained = 0;
     for (int ty = 0; ty < h; ++ty) {
+        const uint8_t* tmpl_row = tmpl[static_cast<std::size_t>(ty)].data();
+        const uint8_t* tmpl_dilated_row = tmpl_dilated.data() + static_cast<std::size_t>(ty) * w;
+        const uint8_t* target_row = binary.ptr<uint8_t>(y + ty);
+        const uint8_t* or0 = target_rows_or.data() + static_cast<std::size_t>(ty) * padded_w;
+        const uint8_t* or1 = target_rows_or.data() + static_cast<std::size_t>(ty + 1) * padded_w;
+        const uint8_t* or2 = target_rows_or.data() + static_cast<std::size_t>(ty + 2) * padded_w;
         for (int tx = 0; tx < w; ++tx) {
-            const bool t = tmpl[static_cast<std::size_t>(ty)][static_cast<std::size_t>(tx)] != 0;
-            const bool p = staff::is_dark(binary, x + tx, y + ty);
+            const bool t = tmpl_row[tx] != 0;
+            const bool p = target_row[x + tx] != 0;
             if (t) {
                 ++template_ink;
-                if (any_dark_near(binary, x + tx, y + ty)) {
+                if ((or0[tx] | or1[tx] | or2[tx]) != 0) {
                     ++covered;
                 }
             }
             if (p) {
                 ++target_ink;
-                if (any_template_near(tmpl, tx, ty)) {
+                if (tmpl_dilated_row[tx] != 0) {
                     ++explained;
                 }
             }

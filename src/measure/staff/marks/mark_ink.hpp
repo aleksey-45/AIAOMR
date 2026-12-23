@@ -11,9 +11,10 @@
 
 namespace aiaomr::measure::detail::staff {
 
+// line_mask 非空时复用调用方已建好的纯谱线掩码（同 ink/staff_lines），避免重算。
 cv::Mat clean_staff_marks(const cv::Mat& ink, const std::vector<float>& staff_lines,
                           const std::vector<Stem>& stems, const std::vector<BeamMark>& beams,
-                          const std::vector<FlagMark>& flags);
+                          const std::vector<FlagMark>& flags, const cv::Mat* line_mask = nullptr);
 
 // 在抹除后的符干框两侧，若同一行在半径内都有墨，就把中间补回；只补“两侧都有墨”的行。
 void bridge_stem_gaps(cv::Mat& clean, const std::vector<Stem>& stems, double deg);

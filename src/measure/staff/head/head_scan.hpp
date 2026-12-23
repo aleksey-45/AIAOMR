@@ -51,10 +51,12 @@ struct HeadScanStats {
 // staff_lines 是当前裁片的五线谱线 y 坐标（页局部）；外圈白环检查会跳过这些行。
 // trace 非空时收集被拒候选的检查/placement 评估（B6 只观测）；通过复核的候选 trace 挂在
 // RawNoteHead.traces 上，由 refine_noteheads 决定 accepted 并写入 StaffSymbols。
-std::vector<RawNoteHead> find_template_noteheads(
-    const cv::Mat& ink, const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
-    const StaffSymbolOptions::NoteHeads& options, HeadScanStats* stats = nullptr,
-    HeadScanScratch* scratch = nullptr, const cv::Mat* ring_exemption = nullptr, int cell = 0,
-    std::vector<DecisionTrace>* trace = nullptr);
+std::vector<RawNoteHead>
+find_template_noteheads(const cv::Mat& ink, const cv::Mat& binary, const cv::Mat& line_mask,
+                        double deg, const std::vector<float>& staff_lines,
+                        const StaffSymbolOptions::NoteHeads& options,
+                        HeadScanStats* stats = nullptr, HeadScanScratch* scratch = nullptr,
+                        const cv::Mat* ring_exemption = nullptr, int cell = 0,
+                        std::vector<DecisionTrace>* trace = nullptr);
 
 }  // namespace aiaomr::measure::detail::headscan

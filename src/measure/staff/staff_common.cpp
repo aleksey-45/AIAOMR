@@ -57,8 +57,8 @@ StaffLineThickness measure_staff_line_thickness_px(const cv::Mat& binary,
     // staff spacing = 相邻谱线行距中位（deg 的分母）。
     std::vector<double> gaps;
     for (std::size_t i = 1; i < sorted_lines.size(); ++i) {
-        const double gap = static_cast<double>(sorted_lines[i]) -
-                           static_cast<double>(sorted_lines[i - 1]);
+        const double gap =
+            static_cast<double>(sorted_lines[i]) - static_cast<double>(sorted_lines[i - 1]);
         if (gap > 0.5) {
             gaps.push_back(gap);
         }
@@ -127,8 +127,8 @@ StaffLineMaskParams staff_line_mask_params(const StaffLineThickness& thickness) 
         return params;
     }
     params.tol_px = std::clamp(0.5 * thickness.px, 1.0, 4.0);
-    params.max_thickness = std::clamp(
-        std::max(3, static_cast<int>(std::lround(1.5 * thickness.px))), 3, 12);
+    params.max_thickness =
+        std::clamp(std::max(3, static_cast<int>(std::lround(1.5 * thickness.px))), 3, 12);
     return params;
 }
 
@@ -151,20 +151,25 @@ cv::Mat pure_staff_line_mask(const cv::Mat& binary, const std::vector<float>& st
         if (!is_staff_line_row(y, staff_lines, tol_px)) {
             continue;
         }
+        const uint8_t* row = binary.ptr<uint8_t>(y);
+        uint8_t* mask_row = mask.ptr<uint8_t>(y);
         for (int x = 0; x < binary.cols; ++x) {
-            if (!is_dark(binary, x, y)) {
+            if (row[x] == 0) {
                 continue;
             }
-            int top = y;
-            while (top > 0 && is_dark(binary, x, top - 1)) {
-                --top;
+            // 只需判定竖向 run 是否 <= max_thickness：走到上限即可停（厚符干/梁不必走完整条）。
+            int count = 1;
+            for (int top = y - 1;
+                 top >= 0 && count <= max_thickness && binary.at<uint8_t>(top, x) != 0; --top) {
+                ++count;
             }
-            int bottom = y;
-            while (bottom + 1 < binary.rows && is_dark(binary, x, bottom + 1)) {
-                ++bottom;
+            for (int bottom = y + 1; bottom < binary.rows && count <= max_thickness &&
+                                     binary.at<uint8_t>(bottom, x) != 0;
+                 ++bottom) {
+                ++count;
             }
-            if (bottom - top + 1 <= max_thickness) {
-                mask.at<uint8_t>(y, x) = 255;
+            if (count <= max_thickness) {
+                mask_row[x] = 255;
             }
         }
     }
@@ -177,6 +182,32 @@ cv::Mat glyph_ink_without_staff_lines(const cv::Mat& binary,
     cv::Mat glyph_ink = binary.clone();
     glyph_ink.setTo(0, line_mask);
     return glyph_ink;
+}
+
+common::Rect ink_bounding_rect(const cv::Mat& binary) {
+    if (binary.empty()) {
+        return {};
+    }
+    int top = 0;
+    int bottom = binary.rows - 1;
+    int left = 0;
+    int right = binary.cols - 1;
+    while (top <= bottom && cv::countNonZero(binary.row(top)) == 0) {
+        ++top;
+    }
+    while (bottom >= top && cv::countNonZero(binary.row(bottom)) == 0) {
+        --bottom;
+    }
+    while (left <= right && cv::countNonZero(binary.col(left)) == 0) {
+        ++left;
+    }
+    while (right >= left && cv::countNonZero(binary.col(right)) == 0) {
+        --right;
+    }
+    if (top > bottom || left > right) {
+        return {};
+    }
+    return common::Rect{left, top, right - left + 1, bottom - top + 1};
 }
 
 double rect_overlap_ratio(const common::Rect& left, const common::Rect& right) {

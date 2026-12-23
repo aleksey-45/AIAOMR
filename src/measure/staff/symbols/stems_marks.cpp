@@ -103,18 +103,19 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();
     const auto t_flags_start = std::chrono::steady_clock::now();
-    detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags);
+    detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags,
+                 ink.line_mask);
     result.timings.flags =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_flags_start)
             .count();
     // 小节内临时记号（♯/♭/♮）与附点：用预处理字形做关联，附点独立识别。
-    detect_measure_signatures(ink_rich, deg, crop.staff_lines, options, result, accidental_glyphs);
+    detect_measure_signatures(ink.dot_glyph_ink, deg, options, result, accidental_glyphs);
     // staff 侧滑线先检，再把它从连音弧输入里抹掉：滑线与 slur 常在符头处粘连，
     // 不先分离会把整条弧的连通域撑粗，tie/slur 的厚度/填充率闸会误拒。
     const auto t_connectors_start = std::chrono::steady_clock::now();
     // 弧和滑线共用一次去谱线/符干/梁/尾的 clean，不再各自重建。
-    cv::Mat mark_clean =
-        clean_staff_marks(ink_full, crop.staff_lines, result.stems, result.beams, result.flags);
+    cv::Mat mark_clean = clean_staff_marks(ink_full, crop.staff_lines, result.stems, result.beams,
+                                           result.flags, &ink.line_mask);
     detect_staff_slides(ink_full, mark_clean, deg, result.noteheads, options.slides, result.slides,
                         result.accidentals);
     // 只抹滑线中心线窄带（不再整框擦）：弧常与滑线框重叠/穿过，整框擦会把 V/tenshi 的

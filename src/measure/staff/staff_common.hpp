@@ -49,8 +49,11 @@ cv::Mat pure_staff_line_mask(const cv::Mat& binary, const std::vector<float>& st
                              double tol_px = -1.0, int max_thickness = 0);
 
 // 去掉纯谱线像素后的字形墨图（临时记号/附点/休止附点共用）。
-cv::Mat glyph_ink_without_staff_lines(const cv::Mat& binary,
-                                      const std::vector<float>& staff_lines);
+cv::Mat glyph_ink_without_staff_lines(const cv::Mat& binary, const std::vector<float>& staff_lines);
+
+// 墨迹（非 0 像素）的紧 bbox；无墨迹返回空 Rect。只用于把全图连通域的输入裁到有效
+// 区域（坐标仍按原图返回），不改变任何判定。
+common::Rect ink_bounding_rect(const cv::Mat& binary);
 
 // 两个框的交集面积 / 较小框面积；无交集为 0。合并/去重共用这一口径。
 double rect_overlap_ratio(const common::Rect& left, const common::Rect& right);

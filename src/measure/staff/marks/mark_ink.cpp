@@ -19,8 +19,14 @@ constexpr double kStemBridgeDeg = 0.15;
 
 cv::Mat clean_staff_marks(const cv::Mat& ink, const std::vector<float>& staff_lines,
                           const std::vector<Stem>& stems, const std::vector<BeamMark>& beams,
-                          const std::vector<FlagMark>& flags) {
-    cv::Mat clean = glyph_ink_without_staff_lines(ink, staff_lines);
+                          const std::vector<FlagMark>& flags, const cv::Mat* line_mask) {
+    cv::Mat clean;
+    if (line_mask != nullptr) {
+        clean = ink.clone();
+        clean.setTo(0, *line_mask);
+    } else {
+        clean = glyph_ink_without_staff_lines(ink, staff_lines);
+    }
     for (const Stem& stem : stems) {
         blank_rect(clean, expanded(stem.box, clean.cols, clean.rows));
     }
