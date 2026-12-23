@@ -463,6 +463,8 @@ struct SkeletonOptions {
     // 已知小节垂直结构（来自 recognition rows / --rows）；与 purify systems rows 不一致时
     // 记 layout_conflict 并以 purify 为准（不再用于 skeleton 整页行配对）。
     std::vector<RowKind> layout_rows;
+    // 无 TAB 谱面没有 tab_lines 可数弦：用 recognition/--strings 给的弦数，供上层写出使用。
+    int string_count_hint{0};
     // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 158 键），由调用方按需设置：
     // CLI 在 --dump/--review 时设 true（导出/画图需要子图），普通运行设 false。
     // 是否在裁片里预存 staff_image/tab_image/rows[].image 子图；默认 true（历史行为）。
