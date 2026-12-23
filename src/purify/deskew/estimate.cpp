@@ -144,8 +144,12 @@ Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
     if (auto valid = common::validate_image(image); !valid) {
         return valid.error();
     }
+    return estimate_skew_deg_from_gray(to_gray(image), max_deg);
+}
+
+Result<double> estimate_skew_deg_from_gray(const GrayImage& full_gray, double max_deg) {
     const double limit = std::clamp(std::fabs(max_deg), 0.1, 30.0);
-    const GrayImage gray = downscale_gray(to_gray(image), kAnalysisMaxSide);
+    const GrayImage gray = downscale_gray(full_gray, kAnalysisMaxSide);
     if (gray.empty()) {
         return 0.0;
     }

@@ -405,13 +405,14 @@ void translate_system(ScoreSystem& system, int dx, int dy) {
 }
 
 void crop_page_to_content(PurifiedPage& page, double content_margin,
-                          std::vector<PurifyWarning>& warnings) {
+                          std::vector<PurifyWarning>& warnings, const GrayImage* precomputed_gray) {
     if (page.image.empty()) {
         return;
     }
     const common::Rect page_rect{0, 0, page.image.width, page.image.height};
     common::Rect box;
-    if (const auto found = detail::find_content_box(page.image, content_margin); found) {
+    if (const auto found = detail::find_content_box(page.image, content_margin, precomputed_gray);
+        found) {
         box = common::intersect(found.value(), page_rect);
     } else {
         add_warning(warnings, "content_not_found",
@@ -445,7 +446,8 @@ void crop_page_to_content(PurifiedPage& page, double content_margin,
 
 PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seams,
                            std::vector<SystemOrigin> origins, std::string source_id,
-                           const PurifyOptions& options, std::vector<PurifyWarning>& warnings) {
+                           const PurifyOptions& options, std::vector<PurifyWarning>& warnings,
+                           const GrayImage* precomputed_gray) {
     PurifiedPage page;
     if (image.empty()) {
         return page;
@@ -467,6 +469,7 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
         add_page_scale_warnings(warnings, old_width, old_height, width, height, scale,
                                 metrics_before);
         image = detail::resize_rgb(image, width, height);
+        precomputed_gray = nullptr;
         if (!mask.empty()) {
             mask = detail::resize_mask(mask, width, height);
         }
@@ -484,7 +487,7 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
     page.seams = std::move(seams);
     page.source_id = std::move(source_id);
     page.system_origins = std::move(origins);
-    crop_page_to_content(page, options.content_margin, warnings);
+    crop_page_to_content(page, options.content_margin, warnings, precomputed_gray);
     return page;
 }
 

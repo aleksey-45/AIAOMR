@@ -43,17 +43,15 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
         return false;
     }
     const int min_run = std::max(8, width / 4);
-    std::vector<int> centers;
-    // 逐像素 luma_rgb 的加权除法会挡住向量化；扫描共享的 RGB2GRAY 结果，只在
-    // gray == threshold 的边界像素上用 luma_rgb 复核。随仓 OpenCV 4.10 RGB2GRAY 与
-    // luma_rgb 在 8-bit RGB 上逐像素最多差 1（cv ≥ luma；2^24 组合已穷举），故暗像素
-    // 判定与原式逐像素一致。
-    const auto scan_row = [&](int row, int* dark_out) {
+    // 只有 dark >= min_run 的行才可能成为 5 线组候选（最长 run ≤ dark）：先整页逐行计数
+    // （count_dark_rows：SSE2 算 gray < threshold，gray == threshold 的稀疏边界像素用
+    // luma_rgb 复核，与原逐像素谓词一致），再只对约 2% 的候选行做最长 run 扫描。
+    const std::vector<int> row_dark = detail::count_dark_rows(image, gray, threshold);
+    // 与旧 scan_row 相同的暗像素判定；只判该行是否存在 >= min_run 的连续暗 run。
+    const auto row_qualifies = [&](int row) {
         const uint8_t* gray_row = gray.pixels.data() + gray.index(0, row);
         const uint8_t* data = image.row(row);
         int run = 0;
-        int longest = 0;
-        int dark = 0;
         for (int x = 0; x < width; ++x) {
             const int value = gray_row[x];
             bool is_dark = value < threshold;
@@ -62,31 +60,29 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
                 is_dark = common::luma_rgb(pixel, channels) < threshold;
             }
             if (is_dark) {
-                ++dark;
-                ++run;
-                if (run > longest) {
-                    longest = run;
+                if (++run >= min_run) {
+                    return true;
                 }
             } else {
                 run = 0;
             }
         }
-        *dark_out = dark;
-        return longest >= min_run;
+        return false;
     };
+    std::vector<int> centers;
     int y = 0;
     while (y < height) {
-        int dark = 0;
-        if (!scan_row(y, &dark)) {
+        if (row_dark[static_cast<std::size_t>(y)] < min_run || !row_qualifies(y)) {
             ++y;
             continue;
         }
         int end_row = y;
-        long long weight = dark;
-        long long weighted_sum = static_cast<long long>(dark) * y;
+        long long weight = row_dark[static_cast<std::size_t>(y)];
+        long long weighted_sum = weight * y;
         while (end_row + 1 < height) {
-            int next_dark = 0;
-            if (!scan_row(end_row + 1, &next_dark)) {
+            const int next = end_row + 1;
+            const int next_dark = row_dark[static_cast<std::size_t>(next)];
+            if (next_dark < min_run || !row_qualifies(next)) {
                 break;
             }
             ++end_row;
@@ -151,16 +147,18 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
     return out->staff_spacing_px > 0.0;
 }
 
-bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
+bool measure_page_geometry(const common::Image& image, PPageGeometry* out, GrayImage* full_gray) {
     // 多阈值/多尺度重试一次；合法 P 图尽量测出，仍失败则返回 false（调用方报错，不输出巨页）。
     // 同一尺寸的灰度只转一次，各阈值（以及半尺寸重试）复用同一份。
-    const GrayImage gray = detail::to_gray(image);
+    GrayImage gray = detail::to_gray(image);
+    bool measured = false;
     for (const int threshold : kGeometryThresholds) {
         if (measure_page_geometry_once(image, gray, threshold, out)) {
-            return true;
+            measured = true;
+            break;
         }
     }
-    if (std::min(image.width, image.height) > 512) {
+    if (!measured && std::min(image.width, image.height) > 512) {
         const common::Image half =
             detail::resize_rgb(image, std::max(1, image.width / 2), std::max(1, image.height / 2));
         const GrayImage half_gray = detail::to_gray(half);
@@ -171,11 +169,16 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
                 out->tab_band_ratio = half_geometry.tab_band_ratio;
                 out->staff_groups = half_geometry.staff_groups;
                 out->tab_groups = half_geometry.tab_groups;
-                return true;
+                measured = true;
+                break;
             }
         }
     }
-    return false;
+    // 全尺寸灰度交给调用方：未缩放/未去噪时它与 working 是同一份像素，可复用给去斜与内容框。
+    if (measured && full_gray != nullptr) {
+        *full_gray = std::move(gray);
+    }
+    return measured;
 }
 
 Result<PurifiedPage> process_clean_page(const common::Image& frame, const PurifyOptions& options,
@@ -190,7 +193,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     // 页面内直接几何测量：source_deg = staff 5 线组线距中位；tab_band_ratio 仅诊断。
     // P 允许 20–30deg；低于 20 放大到 20，高于 30 缩小到 30，区间内保持原尺度。
     PPageGeometry geometry;
-    bool measured = measure_page_geometry(normalized, &geometry);
+    GrayImage page_gray;
+    bool measured = measure_page_geometry(normalized, &geometry, &page_gray);
     bool deskewed_before_measure = false;
     if (!measured && options.enable_deskew) {
         // 几何靠水平长暗 run 找 5 线组；整页倾斜（如 ±2°）会先断掉 run。只在已测不到几何且
@@ -212,11 +216,13 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
                 return rotated.error();
             }
             PPageGeometry rotated_geometry;
-            if (!measure_page_geometry(rotated.value(), &rotated_geometry)) {
+            GrayImage rotated_gray;
+            if (!measure_page_geometry(rotated.value(), &rotated_geometry, &rotated_gray)) {
                 continue;
             }
             normalized = rotated.take();
             geometry = rotated_geometry;
+            page_gray = std::move(rotated_gray);
             measured = true;
             deskewed_before_measure = true;
             break;
@@ -254,6 +260,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
         const int width = std::max(1, static_cast<int>(std::lround(normalized.width * scale)));
         const int height = std::max(1, static_cast<int>(std::lround(normalized.height * scale)));
         working = detail::resize_rgb(normalized, width, height);
+        page_gray = GrayImage{}; // 像素已变，几何灰度不再对应 working
         PurifyScaleEvent event;
         event.frame = frame_index;
         event.estimated_deg = static_cast<int>(std::lround(source_deg));
@@ -283,12 +290,18 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     }
     if (options.enable_denoise) {
         detail::median_denoise(working);
+        page_gray = GrayImage{};
     }
     // 去斜在整页上做；内容框检测、物理上限（page_max_side）与裁白边交给共享 finalize_page，
     // P/V 的页面收口是同一份代码。
     // 几何回退时已把 oriented 页转正并重测，这里不再估角/二次旋转。
     if (options.enable_deskew && !deskewed_before_measure) {
-        auto estimated = detail::estimate_skew_deg(working, kSkewSearchDeg);
+        // 未缩放/未去噪时几何已算过 working 的灰度；缩放/去噪后按 working 重算。
+        // 估角只吃缩略图，整页灰度留给 finalize 的内容框检测复用。
+        if (page_gray.empty()) {
+            page_gray = detail::to_gray(working);
+        }
+        auto estimated = detail::estimate_skew_deg_from_gray(page_gray, kSkewSearchDeg);
         if (!estimated) {
             return estimated.error();
         }
@@ -306,9 +319,11 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
                 return rotated.error();
             }
             working = rotated.take();
+            page_gray = GrayImage{};
         }
     }
-    return finalize_page(std::move(working), Mask{}, {}, {}, frame_source_id(0), options, warnings);
+    return finalize_page(std::move(working), Mask{}, {}, {}, frame_source_id(0), options, warnings,
+                         page_gray.empty() ? nullptr : &page_gray);
 }
 
 } // namespace

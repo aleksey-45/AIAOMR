@@ -39,12 +39,17 @@ int last_ink(const std::vector<int>& counts, int begin, int end, int threshold) 
 
 }  // namespace
 
-Result<common::Rect> find_content_box(const common::Image& image, double margin) {
+Result<common::Rect> find_content_box(const common::Image& image, double margin,
+                                      const GrayImage* precomputed_gray) {
     if (auto valid = common::validate_image(image); !valid) {
         return valid.error();
     }
-    const GrayImage full_gray = to_gray(image);
-    const GrayImage gray = downscale_gray(full_gray, kAnalysisMaxSide);
+    GrayImage owned_gray;
+    if (precomputed_gray == nullptr) {
+        owned_gray = to_gray(image);
+        precomputed_gray = &owned_gray;
+    }
+    const GrayImage gray = downscale_gray(*precomputed_gray, kAnalysisMaxSide);
     if (gray.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed, "empty image for content box");
     }

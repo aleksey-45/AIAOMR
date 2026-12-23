@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "aiaomr/purify/api.hpp"
+#include "internal/image_ops.hpp"
 #include "stitch/overlap.hpp"
 
 namespace aiaomr::purify::detail {
@@ -18,13 +19,17 @@ void translate_system(ScoreSystem& system, int dx, int dy);
 
 // 页收口（裁剪）：按内容框裁掉四周白边，image/mask 裁像素，seams/system_origins.band/
 // systems 一起搬到裁剪后页坐标（页面坐标即 image 坐标，不再单独记录内容框）。
+// precomputed_gray 非空时必须是当前 page.image 的 to_gray 结果（复用整页灰度）。
 // 找不到内容框时保持整页并记 content_not_found。
 void crop_page_to_content(PurifiedPage& page, double content_margin,
-                          std::vector<PurifyWarning>& warnings);
+                          std::vector<PurifyWarning>& warnings,
+                          const GrayImage* precomputed_gray = nullptr);
 
+// precomputed_gray 非空时必须是入参 image 的 to_gray 结果；缩放分支会丢弃它（像素已变）。
 PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seams,
                            std::vector<SystemOrigin> origins, std::string source_id,
-                           const PurifyOptions& options, std::vector<PurifyWarning>& warnings);
+                           const PurifyOptions& options, std::vector<PurifyWarning>& warnings,
+                           const GrayImage* precomputed_gray = nullptr);
 
 void append_stitched_pages(const StitchOutput& stitched, std::span<const int> source_map,
                            const std::string& prefix, const PurifyOptions& options,

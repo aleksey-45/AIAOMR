@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "../internal/image_ops.hpp"
 
 namespace aiaomr::purify::detail {
 
@@ -16,6 +17,10 @@ using common::Result;
 // 返回可直接传给 rotate_to_level 的修正角（正=逆时针）。
 // 图像无效返回 E_IMAGE_INVALID；无法可靠估计（空白/内容太少/提升不显著）返回 0.0。
 Result<double> estimate_skew_deg(const common::Image& image, double max_deg);
+
+// 用已算好的整页灰度估角：P 路径在几何测量/去斜阶段已有同一份 to_gray(working) 时复用，
+// 结果与 estimate_skew_deg 相同。
+Result<double> estimate_skew_deg_from_gray(const GrayImage& full_gray, double max_deg);
 
 // 多阈值倾斜候选：按 thresholds 顺序用显式二值阈值（gray < threshold 为墨）各估一次，
 // 只返回可靠的非零修正角（同一角只留首次）。供 P 几何失败后的救回路径使用：

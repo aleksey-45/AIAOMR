@@ -55,6 +55,10 @@ struct InkCounts {
 };
 InkCounts count_ink(const GrayImage& gray, int threshold, const common::Rect& roi);
 
+// 逐行统计暗像素数（几何行扫描用）：gray < threshold，gray == threshold 的稀疏边界像素
+// 按 luma_rgb 复核（与 to_gray 后逐像素谓词一致）；threshold 须在 1..255。
+std::vector<int> count_dark_rows(const common::Image& image, const GrayImage& gray, int threshold);
+
 // 线中心序列相邻间距的中位数；少于 2 根线返回 0（无法判型）。system 判型与跨帧合并共用。
 double median_spacing(std::span<const int> centers);
 

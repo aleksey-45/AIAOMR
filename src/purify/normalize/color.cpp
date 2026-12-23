@@ -1,9 +1,11 @@
 #include "color.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cfloat>
 #include <cmath>
 
+#include <emmintrin.h>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -274,6 +276,65 @@ InkCounts count_ink(const GrayImage& gray, int threshold, const common::Rect& ro
             }
         }
         counts.rows[static_cast<std::size_t>(y)] = row_count;
+    }
+    return counts;
+}
+
+std::vector<int> count_dark_rows(const common::Image& image, const GrayImage& gray, int threshold) {
+    const int width = gray.width;
+    const int height = gray.height;
+    std::vector<int> counts(static_cast<std::size_t>(std::max(0, height)), 0);
+    if (width <= 0 || height <= 0) {
+        return counts;
+    }
+    if (threshold <= 0) {
+        return counts;
+    }
+    if (threshold > 255) {
+        std::fill(counts.begin(), counts.end(), width);
+        return counts;
+    }
+    const int channels = image.channels;
+    const bool check_equal = channels > 1;
+    // 行暗像素计数是纯字节比较：SSE2 每 16 像素算一次 `gray < threshold` 并累加；
+    // gray == threshold 的边界像素极稀疏，用 movemask 取出后按 luma_rgb 逐个复核。
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i one = _mm_set1_epi8(1);
+    const __m128i less_limit = _mm_set1_epi8(static_cast<char>(threshold - 1));
+    const __m128i equal_value = _mm_set1_epi8(static_cast<char>(threshold));
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* gray_row = gray.pixels.data() + gray.index(0, y);
+        const uint8_t* data = check_equal ? image.row(y) : nullptr;
+        __m128i sums = zero;
+        int dark = 0;
+        int x = 0;
+        for (; x + 16 <= width; x += 16) {
+            const __m128i values = _mm_loadu_si128(reinterpret_cast<const __m128i*>(gray_row + x));
+            const __m128i less = _mm_cmpeq_epi8(_mm_min_epu8(values, less_limit), values);
+            sums = _mm_add_epi64(sums, _mm_sad_epu8(_mm_and_si128(less, one), zero));
+            if (check_equal) {
+                unsigned equal =
+                    static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi8(values, equal_value)));
+                while (equal != 0) {
+                    const int offset = static_cast<int>(std::countr_zero(equal));
+                    equal &= equal - 1;
+                    const uint8_t* pixel = data + static_cast<std::size_t>(x + offset) * channels;
+                    dark += static_cast<int>(common::luma_rgb(pixel, channels) < threshold);
+                }
+            }
+        }
+        dark +=
+            static_cast<int>(_mm_cvtsi128_si64(sums) + _mm_cvtsi128_si64(_mm_srli_si128(sums, 8)));
+        for (; x < width; ++x) {
+            const int value = gray_row[x];
+            if (value < threshold) {
+                ++dark;
+            } else if (check_equal && value == threshold) {
+                const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
+                dark += static_cast<int>(common::luma_rgb(pixel, channels) < threshold);
+            }
+        }
+        counts[static_cast<std::size_t>(y)] = dark;
     }
     return counts;
 }
