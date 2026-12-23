@@ -1,6 +1,7 @@
 #include "pipeline_stages.hpp"
 
 #include <chrono>
+#include <future>
 #include <iostream>
 #include <span>
 #include <string>
@@ -165,15 +166,39 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     }
     std::vector<recognition::ImageProfile> profiles;
     profiles.reserve(context.image_paths.size());
+    // 流式 P：下一页在 worker 里预解码，与当前页 recognition+purify 重叠。worker 只返回
+    // {Image, decode_ms, Error}；计时、报错、事件都在主线程，StageTimings 仍是单线程访问。
+    struct DecodedPage {
+        Image image;
+        common::Error error;
+        double decode_ms{0.0};
+        bool ok{false};
+    };
+    const auto decode_page = [&](std::size_t page_index) {
+        const auto start = std::chrono::steady_clock::now();
+        auto decoded = common::decode_image(context.image_paths[page_index]);
+        DecodedPage out;
+        out.decode_ms = elapsed_ms(start);
+        if (!decoded) {
+            out.error = decoded.error();
+            return out;
+        }
+        out.image = decoded.take();
+        out.ok = true;
+        return out;
+    };
+    std::future<DecodedPage> next_decode;
     for (std::size_t index = 0; index < context.image_paths.size(); ++index) {
-        Image page_image;
-        {
-            ScopedTimer decode_timer(timings, "decode");
-            auto decoded = common::decode_image(context.image_paths[index]);
-            if (!decoded) {
-                return fail(decoded.error(), run.json);
-            }
-            page_image = decoded.take();
+        DecodedPage decoded_page = next_decode.valid() ? next_decode.get() : decode_page(index);
+        if (!decoded_page.ok) {
+            return fail(decoded_page.error, run.json);
+        }
+        timings.add("decode", decoded_page.decode_ms);
+        Image page_image = std::move(decoded_page.image);
+        if (stream_purify && index + 1 < context.image_paths.size()) {
+            const std::size_t next_index = index + 1;
+            next_decode =
+                std::async(std::launch::async, [&, next_index] { return decode_page(next_index); });
         }
         {
             ScopedTimer recognition_timer(timings, "recognition");

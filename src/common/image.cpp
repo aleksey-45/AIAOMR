@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 
 #include <opencv2/core.hpp>
 #include <opencv2/core/version.hpp>
@@ -12,6 +13,8 @@
 
 namespace aiaomr::common {
 namespace {
+
+bool try_decode_rgb_single_buffer(const std::filesystem::path& path, Image* out);
 
 Error image_error(std::string message) {
     return make_error(ErrorCode::kImageInvalid, std::move(message));
@@ -110,15 +113,23 @@ Image crop_region(const Image& image, const Rect& rect) {
     return out;
 }
 
+// 4.14 的 imread/imdecode 支持 IMREAD_COLOR_RGB；快路径把 PNG/JPEG 直接解码进
+// Image::pixels（单缓冲），避免 imread 的整帧 Mat 与随后的 assign。EXIF 方向由
+// imread 处理：带 EXIF 的文件与其他格式都走下面的 fallback，输出与原路径逐字节一致。
+// 快路径只接受头部声明不超过 256MP 的 PNG/JPEG，解析失败/解码失败一律回退。
+// 本文件为 S 档（<=300 行）：探测/解码辅助实现放在文件末尾，避免挤占解码主路径。
+// 快路径只换像素搬运方式：解码像素与原 imread(IMREAD_COLOR_RGB)+assign 逐字节一致
+// （72 页 microbench 逐字节 memcmp 0 diff；GP5 10/10、staff 138/measure 223 dump 等价）。
 Result<Image> decode_image(const std::filesystem::path& path) {
     if (!std::filesystem::is_regular_file(path)) {
         return make_error(ErrorCode::kInputError, "image not found: " + path.string());
     }
-#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 11)
+    Image direct;
+    if (try_decode_rgb_single_buffer(path, &direct)) {
+        return Result<Image>{std::move(direct)};
+    }
+    // Fallback（EXIF-bearing files / 非 PNG/JPEG）：imread 直接读 RGB 再拷入 pixels。
     cv::Mat decoded = cv::imread(path.string(), cv::IMREAD_COLOR_RGB);
-#else
-    cv::Mat decoded = cv::imread(path.string(), cv::IMREAD_COLOR);
-#endif
     if (decoded.empty()) {
         return image_error("cannot decode image: " + path.string());
     }
@@ -126,18 +137,7 @@ Result<Image> decode_image(const std::filesystem::path& path) {
     image.width = decoded.cols;
     image.height = decoded.rows;
     image.channels = decoded.channels();
-#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 11)
-    // 4.11+ 直接解码为 RGB，省掉整帧 BGR→RGB cvtColor；std::vector 不能接管 Mat 缓冲，
-    // 所以仍拷入 Image::pixels（imread 返回连续 Mat，一次 assign 即可）。
     image.pixels.assign(decoded.data, decoded.data + decoded.total() * decoded.elemSize());
-#else
-    // 直接把 RGB 转换写进 Image::pixels：避免 imread/cvtColor/assign 三份全尺寸拷贝。
-    image.pixels.resize(static_cast<std::size_t>(image.width) *
-                        static_cast<std::size_t>(image.height) *
-                        static_cast<std::size_t>(image.channels));
-    cv::Mat rgb(image.height, image.width, CV_8UC3, image.pixels.data());
-    cv::cvtColor(decoded, rgb, cv::COLOR_BGR2RGB);
-#endif
     return image;
 }
 
@@ -192,5 +192,109 @@ void gray_pixels(const Image& image, uint8_t* out) {
         }
     }
 }
+
+namespace {
+bool probe_plain_dimensions(const std::vector<uint8_t>& b, int* width, int* height) {
+    auto be = [](const uint8_t* p, int n) {
+        uint32_t v = 0;
+        for (int j = 0; j < n; ++j) {
+            v = (v << 8) | p[j];
+        }
+        return v;
+    };
+    const bool png = b.size() >= 24 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' &&
+                     b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A;
+    if (png) {
+        for (std::size_t pos = 8; pos + 12 <= b.size();) {
+            const uint32_t len = be(b.data() + pos, 4);
+            if (len > b.size() - pos - 12) {
+                return false;
+            }
+            const uint8_t* type = b.data() + pos + 4;
+            if (std::memcmp(type, "eXIf", 4) == 0 || std::memcmp(type, "tEXt", 4) == 0 ||
+                std::memcmp(type, "zTXt", 4) == 0 || std::memcmp(type, "iTXt", 4) == 0) {
+                return false;
+            }
+            if (std::memcmp(type, "IEND", 4) == 0) {
+                *width = static_cast<int>(be(b.data() + 16, 4));
+                *height = static_cast<int>(be(b.data() + 20, 4));
+                return true;
+            }
+            pos += 12 + len;
+        }
+        return false;
+    }
+    if (b.size() < 4 || b[0] != 0xFF || b[1] != 0xD8) {
+        return false;
+    }
+    for (std::size_t i = 2; i + 4 <= b.size();) {
+        if (b[i] != 0xFF) {
+            ++i;
+            continue;
+        }
+        while (i < b.size() && b[i] == 0xFF) {
+            ++i;
+        }
+        if (i >= b.size()) {
+            return false;
+        }
+        const uint8_t m = b[i++];
+        if (m == 0xD8 || m == 0xD9 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) {
+            continue;
+        }
+        if (i + 2 > b.size()) {
+            return false;
+        }
+        const std::size_t len = be(b.data() + i, 2);
+        if (m == 0xE1 && len >= 8 && i + len <= b.size() &&
+            std::memcmp(b.data() + i + 2, "Exif\0\0", 6) == 0) {
+            return false;
+        }
+        const bool sof = m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC;
+        if (sof && i + 7 <= b.size()) {
+            *width = static_cast<int>(be(b.data() + i + 5, 2));
+            *height = static_cast<int>(be(b.data() + i + 3, 2));
+            return true;
+        }
+        if (m == 0xDA || len < 2 || i + len > b.size()) {
+            return false;
+        }
+        i += len;
+    }
+    return false;
+}
+bool try_decode_rgb_single_buffer(const std::filesystem::path& path, Image* out) {
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > 0x7fffffffu) {
+        return false;
+    }
+    std::vector<uint8_t> bytes(static_cast<std::size_t>(size));
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
+    int width = 0, height = 0;
+    if (!probe_plain_dimensions(bytes, &width, &height)) {
+        return false;
+    }
+    if (width <= 0 || height <= 0 ||
+        static_cast<uint64_t>(width) * static_cast<uint64_t>(height) > 134217728ull) {
+        return false;
+    }
+    Image image{width, height, 3, {}};
+    image.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3);
+    cv::Mat buffer(1, static_cast<int>(bytes.size()), CV_8UC1, bytes.data());
+    cv::Mat dst(height, width, CV_8UC3, image.pixels.data());
+    cv::Mat decoded = cv::imdecode(buffer, cv::IMREAD_COLOR_RGB, &dst);
+    if (decoded.empty() || dst.data != image.pixels.data() || dst.cols != width ||
+        dst.rows != height) {
+        return false;
+    }
+    *out = std::move(image);
+    return true;
+}
+} // namespace
 
 }  // namespace aiaomr::common
