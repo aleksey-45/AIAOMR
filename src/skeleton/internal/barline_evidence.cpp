@@ -1,15 +1,15 @@
 #include "barline_evidence.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
-
-#include <opencv2/imgproc.hpp>
 
 namespace aiaomr::skeleton::detail {
 namespace {
 
-constexpr double kRepeatDotRows[] = {1.5, 2.5};
+constexpr double kRepeatDotRows[] = {1.5, 2.5}; // 圆点行位：相对带顶的 deg。
 
 } // namespace
 
@@ -24,28 +24,62 @@ std::vector<Run> scan_bar_runs(const Gray& gray, const BarScanSpec& spec) {
     }
     const double rows = static_cast<double>(bottom - top);
     const double core_cut = spec.cut * spec.core_ratio;
-    for (int x = left; x < right; ++x) {
-        int dark = 0;
-        int core = 0;
-        for (int y = top; y < bottom; ++y) {
-            const double value = static_cast<double>(gray.at(x, y));
-            if (value >= spec.cut) {
-                continue;
-            }
-            ++dark;
-            core += (spec.core_ratio > 0.0 && value < core_cut) ? 1 : 0;
-        }
+    // 256 桶查表把逐像素的 cut/core_cut 比较和分支换成一次查表 + 位计数；`!(value >= cut)`
+    // 保留 NaN cut 时“全暗”的原语义。bit0=暗，bit1=深墨。
+    std::array<uint8_t, 256> flags{};
+    for (int value = 0; value < 256; ++value) {
+        const double numeric = static_cast<double>(value);
+        const bool dark = !(numeric >= spec.cut);
+        const bool core = dark && spec.core_ratio > 0.0 && numeric < core_cut;
+        flags[static_cast<std::size_t>(value)] =
+            static_cast<uint8_t>((dark ? 1 : 0) | (core ? 2 : 0));
+    }
+    auto append_column = [&](int x, int dark, int core) {
         const double coverage = static_cast<double>(dark) / rows;
         if (spec.coverage_inclusive ? coverage < spec.coverage : coverage <= spec.coverage) {
-            continue;
+            return;
         }
         if (spec.core_ratio > 0.0 && static_cast<double>(core) / rows < 0.5) {
-            continue;
+            return;
         }
         if (!runs.empty() && x - runs.back().last <= spec.column_gap) {
             runs.back().last = x;
         } else {
             runs.push_back(Run{x, x});
+        }
+    };
+    // 行主序按 8 列分块：沿行带连续读像素、暗/深墨计数留在寄存器；比按列跨行读缓存更友好，
+    // 计数与旧按列实现逐位一致（纯整数累加，coverage/core 判定与合并顺序不变）。
+    const int kBlock = 8;
+    for (int block_x = left; block_x < right; block_x += kBlock) {
+        const int count = std::min(kBlock, right - block_x);
+        if (count == kBlock) {
+            int dark[kBlock] = {};
+            int core[kBlock] = {};
+            for (int y = top; y < bottom; ++y) {
+                const uint8_t* row =
+                    gray.pixels.data() + static_cast<std::size_t>(y) * gray.width + block_x;
+                for (int k = 0; k < kBlock; ++k) {
+                    const uint8_t value = flags[row[k]];
+                    dark[k] += value & 1;
+                    core[k] += value >> 1;
+                }
+            }
+            for (int k = 0; k < kBlock; ++k) {
+                append_column(block_x + k, dark[k], core[k]);
+            }
+            continue;
+        }
+        for (int k = 0; k < count; ++k) {
+            const int x = block_x + k;
+            int dark = 0;
+            int core = 0;
+            for (int y = top; y < bottom; ++y) {
+                const uint8_t value = flags[gray.at(x, y)];
+                dark += value & 1;
+                core += value >> 1;
+            }
+            append_column(x, dark, core);
         }
     }
     if (spec.thin_filter_min_width > 0 &&
@@ -80,14 +114,17 @@ int count_repeat_dots(const Gray& gray, double cut, double staff_top, double sta
     if (right - left < 2 || y1 - y0 < 4) {
         return 0;
     }
-    cv::Mat mat(y1 - y0, right - left, CV_8UC1);
-    for (int y = 0; y < mat.rows; ++y) {
-        for (int x = 0; x < mat.cols; ++x) {
-            mat.at<uchar>(y, x) = gray.at(left + x, y0 + y) < cut ? 255 : 0;
+    const int width = right - left;
+    const int height = y1 - y0;
+    // 圆点窗很小（约 deg×2.4deg）；自写 8 邻域连通域计数避免每簇建 cv::Mat + OpenCV 调用，
+    // 面积/外接框/行位统计口径与 connectedComponentsWithStats 相同（计数与标签顺序无关）。
+    std::vector<uint8_t> ink(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            ink[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                static_cast<std::size_t>(x)] = gray.at(left + x, y0 + y) < cut ? 1 : 0;
         }
     }
-    cv::Mat labels, stats, centroids;
-    const int count = cv::connectedComponentsWithStats(mat, labels, stats, centroids, 8, CV_32S);
     const bool page_rows = row_frame == RepeatDotRowFrame::kPageStaffTop;
     const double max_side = thresholds.common.repeat_dot_max_deg * deg;
     const double tolerance = thresholds.common.repeat_dot_row_tol_deg * deg;
@@ -95,15 +132,55 @@ int count_repeat_dots(const Gray& gray, double cut, double staff_top, double sta
     const int min_area =
         static_cast<int>(std::lround(thresholds.common.repeat_dot_min_area_deg2 * deg * deg));
     int dots = 0;
-    for (int index = 1; index < count; ++index) {
-        const int width = stats.at<int>(index, cv::CC_STAT_WIDTH);
-        const int height = stats.at<int>(index, cv::CC_STAT_HEIGHT);
-        const int area = stats.at<int>(index, cv::CC_STAT_AREA);
-        if (width > max_side || height > max_side || area < min_area) {
+    std::vector<int> stack;
+    for (int start = 0; start < width * height; ++start) {
+        if (ink[static_cast<std::size_t>(start)] != 1) {
             continue;
         }
-        const double center_y = (page_rows ? static_cast<double>(y0) : 0.0) +
-                                stats.at<int>(index, cv::CC_STAT_TOP) + height / 2.0;
+        ink[static_cast<std::size_t>(start)] = 2; // 已访问
+        stack.clear();
+        stack.push_back(start);
+        int min_x = start % width;
+        int max_x = min_x;
+        int min_y = start / width;
+        int max_y = min_y;
+        int area = 0;
+        while (!stack.empty()) {
+            const int index = stack.back();
+            stack.pop_back();
+            ++area;
+            const int x = index % width;
+            const int y = index / width;
+            min_x = std::min(min_x, x);
+            max_x = std::max(max_x, x);
+            min_y = std::min(min_y, y);
+            max_y = std::max(max_y, y);
+            for (int dy = -1; dy <= 1; ++dy) {
+                const int ny = y + dy;
+                if (ny < 0 || ny >= height) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = x + dx;
+                    if ((dx == 0 && dy == 0) || nx < 0 || nx >= width) {
+                        continue;
+                    }
+                    const int neighbor = ny * width + nx;
+                    if (ink[static_cast<std::size_t>(neighbor)] != 1) {
+                        continue;
+                    }
+                    ink[static_cast<std::size_t>(neighbor)] = 2;
+                    stack.push_back(neighbor);
+                }
+            }
+        }
+        const int box_width = max_x - min_x + 1;
+        const int box_height = max_y - min_y + 1;
+        if (box_width > max_side || box_height > max_side || area < min_area) {
+            continue;
+        }
+        const double center_y =
+            (page_rows ? static_cast<double>(y0) : 0.0) + min_y + box_height / 2.0;
         for (const double row_deg : kRepeatDotRows) {
             if (std::abs(center_y - (row_base + row_deg * deg)) <= tolerance) {
                 ++dots;
