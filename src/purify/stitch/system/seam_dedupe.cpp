@@ -40,44 +40,42 @@ int row_compare_edge_cols(int sampled_cols) {
 // 会被噪声方差压低（hanabi noise: 同一行 σ8 0.966→0.776、σ15→0.524），而行结构/音符位置
 // 并没有变。盒式均值把独立噪声方差压到 1/25，成块的谱线/音符/数字仍保留；谱线行判据
 // 仍用原始样本（见 row_content_ncc_impl），避免平滑把 1px 线行抬到暗门之外。
-GrayImage smooth_row_sample(const GrayImage& sample) {
-    if (sample.empty() || sample.width <= 0 || sample.height <= 0) {
-        return sample;
+// 只对列采样后的列做平滑：列采样取整列，盒式均值可与采样交换顺序——先对每个被采样列做
+// 横向 5 像素盒和，再沿 y 做与整幅平滑相同的 5 行滑动和，逐像素整数结果不变（整数加法
+// 可交换/结合），省掉整幅 W×H 平滑、中间缓冲与再采样。
+GrayImage smoothed_column_sample(const GrayImage& sample, int max_cols) {
+    if (sample.empty() || max_cols <= 0) {
+        return GrayImage{};
     }
     constexpr int half = kRowNoiseSmoothHalfSpanPx;
     const int kernel_area = (2 * half + 1) * (2 * half + 1);
     const int rounding = kernel_area / 2;
-    const int width = sample.width;
-    const int height = sample.height;
-    std::vector<int> horizontal(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-    for (int y = 0; y < height; ++y) {
-        const uint8_t* row = sample.pixels.data() + static_cast<std::size_t>(y) * width;
-        int sum = 0;
-        for (int dx = -half; dx <= half; ++dx) {
-            sum += row[std::clamp(dx, 0, width - 1)];
-        }
-        horizontal[static_cast<std::size_t>(y) * width] = sum;
-        for (int x = 1; x < width; ++x) {
-            sum += row[std::min(width - 1, x + half)] - row[std::max(0, x - half - 1)];
-            horizontal[static_cast<std::size_t>(y) * width + x] = sum;
-        }
-    }
+    const int stride = std::max(1, (sample.width + max_cols - 1) / max_cols);
     GrayImage out;
-    out.width = width;
-    out.height = height;
-    out.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-    for (int x = 0; x < width; ++x) {
+    out.width = (sample.width + stride - 1) / stride;
+    out.height = sample.height;
+    out.pixels.resize(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height));
+    std::vector<int> horizontal(static_cast<std::size_t>(sample.height));
+    for (int out_x = 0; out_x < out.width; ++out_x) {
+        const int source_x = std::min(sample.width - 1, out_x * stride);
+        for (int y = 0; y < sample.height; ++y) {
+            const uint8_t* row = sample.pixels.data() + static_cast<std::size_t>(y) * sample.width;
+            int sum = 0;
+            for (int dx = -half; dx <= half; ++dx) {
+                sum += row[std::clamp(source_x + dx, 0, sample.width - 1)];
+            }
+            horizontal[static_cast<std::size_t>(y)] = sum;
+        }
         int sum = 0;
         for (int dy = -half; dy <= half; ++dy) {
-            sum += horizontal[static_cast<std::size_t>(std::clamp(dy, 0, height - 1)) * width + x];
+            sum += horizontal[static_cast<std::size_t>(std::clamp(dy, 0, sample.height - 1))];
         }
-        out.pixels[static_cast<std::size_t>(x)] =
+        out.pixels[static_cast<std::size_t>(out_x)] =
             static_cast<uint8_t>((sum + rounding) / kernel_area);
-        for (int y = 1; y < height; ++y) {
-            sum +=
-                horizontal[static_cast<std::size_t>(std::min(height - 1, y + half)) * width + x] -
-                horizontal[static_cast<std::size_t>(std::max(0, y - half - 1)) * width + x];
-            out.pixels[static_cast<std::size_t>(y) * width + x] =
+        for (int y = 1; y < sample.height; ++y) {
+            sum += horizontal[static_cast<std::size_t>(std::min(sample.height - 1, y + half))] -
+                   horizontal[static_cast<std::size_t>(std::max(0, y - half - 1))];
+            out.pixels[static_cast<std::size_t>(y) * out.width + out_x] =
                 static_cast<uint8_t>((sum + rounding) / kernel_area);
         }
     }
@@ -88,7 +86,7 @@ GrayImage smooth_row_sample(const GrayImage& sample) {
 BandRowSample make_row_sample(const GrayImage& sample, int first_line) {
     BandRowSample out;
     out.raw = column_sample(sample, kRowSampleCols);
-    out.smooth = column_sample(smooth_row_sample(sample), kRowSampleCols);
+    out.smooth = smoothed_column_sample(sample, kRowSampleCols);
     out.first_line = first_line;
     return out;
 }
@@ -260,13 +258,6 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
 // - 搜索小范围行偏移：两帧的 first_line 都是检测值，常差 1–3px；像素级 NCC 对细音符线
 //   极敏感，差 1px 就能把同一条系统压到 0.2。只搜小范围，避免靠“错一行”对上别的系统。
 namespace {
-struct RowStats {
-    std::vector<int> sum;
-    std::vector<int> sq;
-    std::vector<uint8_t> line;
-    std::vector<int> dark;
-};
-
 int dark_in_row(const GrayImage& image, int y, int edge_cols, int cols) {
     int dark = 0;
     for (int x = edge_cols; x < edge_cols + cols; ++x) {
@@ -302,6 +293,19 @@ RowStats build_row_stats(const GrayImage& line_source, const GrayImage& value, i
     return stats;
 }
 
+// 取/建带的逐行统计缓存：内容 NCC 用 (raw 线行, smooth 取值)，号行 NCC 用 (raw, raw)；
+// 键为公共列窗 (edge_cols, cols)，同一带在 build/dedupe 的多次配对里复用同一份数组。
+const RowStats& row_stats_cached(const BandRowSample& sample, bool raw_value, int edge_cols,
+                                 int cols) {
+    std::optional<RowStats>& slot = raw_value ? sample.number_stats : sample.content_stats;
+    if (!slot || slot->edge_cols != edge_cols || slot->cols != cols) {
+        slot = build_row_stats(sample.raw, raw_value ? sample.raw : sample.smooth, edge_cols, cols);
+        slot->edge_cols = edge_cols;
+        slot->cols = cols;
+    }
+    return *slot;
+}
+
 double ncc_from_sums(int count, long long sum_a, long long sum_b, long long sq_a, long long sq_b,
                      long long cross) {
     if (count <= 0) {
@@ -325,8 +329,6 @@ double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& low
     if (upper.raw.empty() || lower.raw.empty() || upper.smooth.empty() || lower.smooth.empty()) {
         return -1.0;
     }
-    const GrayImage& raw_a = upper.raw;
-    const GrayImage& raw_b = lower.raw;
     const GrayImage& a = upper.smooth;
     const GrayImage& b = lower.smooth;
     const int base_upper = std::clamp(upper.first_line, 0, a.height - 1);
@@ -337,8 +339,8 @@ double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& low
     if (cols < 8) {
         return -1.0;
     }
-    const RowStats stats_upper = build_row_stats(raw_a, a, edge_cols, cols);
-    const RowStats stats_lower = build_row_stats(raw_b, b, edge_cols, cols);
+    const RowStats& stats_upper = row_stats_cached(upper, false, edge_cols, cols);
+    const RowStats& stats_lower = row_stats_cached(lower, false, edge_cols, cols);
     double best_score = -1.0;
     int best_abs_shift = kMaxRowShift + 1;
     for (int shift = -kMaxRowShift; shift <= kMaxRowShift; ++shift) {
@@ -445,8 +447,8 @@ double row_number_ncc_impl(const BandRowSample& upper, bool upper_has_number_row
     if (cols < 8) {
         return -2.0;
     }
-    const RowStats stats_upper = build_row_stats(a, a, edge_cols, cols);
-    const RowStats stats_lower = build_row_stats(b, b, edge_cols, cols);
+    const RowStats& stats_upper = row_stats_cached(upper, true, edge_cols, cols);
+    const RowStats& stats_lower = row_stats_cached(lower, true, edge_cols, cols);
     // 一侧号行墨量不到另一侧一半：该侧号行被遮挡/裁掉（旋转后帧顶/水印），NCC 没有比较
     // 意义，按“号行不可用”交给内容门（≥0.93）；否则半截号行会把同一行误判成号不同。
     int upper_ink = 0;

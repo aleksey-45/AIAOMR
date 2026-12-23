@@ -811,10 +811,10 @@
 | `cal.ex.purify.stitch.row.row_pairing.kMaxVerifyCandidates` | `4` | src/purify/stitch/row/row_pairing.cpp:83 | 页序校验候选数上限（性能限制） |
 | `cal.ex.purify.stitch.row.row_residual.kMaxGraphDistance` | `2` | src/purify/stitch/row/row_residual.cpp:175 | overlap graph 搜索距离上限（搜索参数） |
 | `cal.ex.purify.stitch.system.seam_dedupe.kRowSampleCols` | `160` | src/purify/stitch/system/seam_dedupe.cpp:29 | 行去重采样列数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kSegmentRows` | `24` | src/purify/stitch/system/seam_dedupe.cpp:323 | 行去重分段行数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift` | `6` | src/purify/stitch/system/seam_dedupe.cpp:324 | 去重行移搜索上限（搜索范围） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kNumberStripRows` | `36` | src/purify/stitch/system/seam_dedupe.cpp:419 | 号条采样行数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift.occ2` | `6` | src/purify/stitch/system/seam_dedupe.cpp:462 | 去重行移搜索上限（搜索范围） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kSegmentRows` | `24` | src/purify/stitch/system/seam_dedupe.cpp:327 | 行去重分段行数（采样/性能） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift` | `6` | src/purify/stitch/system/seam_dedupe.cpp:328 | 去重行移搜索上限（搜索范围） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kNumberStripRows` | `36` | src/purify/stitch/system/seam_dedupe.cpp:421 | 号条采样行数（采样/性能） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift.occ2` | `6` | src/purify/stitch/system/seam_dedupe.cpp:464 | 去重行移搜索上限（搜索范围） |
 | `cal.ex.purify.stitch.system_seam.kBandSampleWidth` | `160` | src/purify/stitch/system_seam.cpp:17 | 拼接带采样宽（性能/采样） |
 | `cal.ex.purify.stitch.system_seam.kMaxOverlapBands` | `3` | src/purify/stitch/system_seam.cpp:18 | 拼接重叠带上限（性能限制） |
 | `cal.ex.purify.system.apply.kPageLabelWidth` | `3` | src/purify/system/apply.cpp:24 | 页标签编号宽度（输出布局） |

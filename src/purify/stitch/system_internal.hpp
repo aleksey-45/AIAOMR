@@ -74,12 +74,27 @@ inline int band_extra_bottom(int source_height, double spacing = 0.0) {
     return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.05)));
 }
 
+// 行匹配逐行统计（行内容 NCC / 号行 NCC 共用）：只依赖 (line_source, value) 与公共列窗
+// (edge_cols, cols)；同一带在 build/dedupe 的多次配对里复用，不重复分配 4 条数组。
+struct RowStats {
+    std::vector<int> sum;
+    std::vector<int> sq;
+    std::vector<uint8_t> line;
+    std::vector<int> dark;
+    int edge_cols{-1};
+    int cols{-1};
+};
+
 // 行匹配输入（P2 缓存）：一个带的 160 列原始样本（线行判定/号行 NCC）、160 列平滑样本
 // （内容 NCC 取值），以及样本坐标里的五线首线行（band.first_line - sample_top）。
 struct BandRowSample {
     GrayImage raw;
     GrayImage smooth;
     int first_line{0};
+    // 内容 NCC 用 (raw 线行, smooth 取值)；号行 NCC 用 (raw, raw)。按 (edge_cols, cols)
+    // 缓存，键不同（不同采样宽度/边裁）才重算。
+    mutable std::optional<RowStats> content_stats;
+    mutable std::optional<RowStats> number_stats;
 };
 
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
