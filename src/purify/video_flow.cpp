@@ -35,7 +35,14 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
         stitch_video_frames(prepared, frames, options, stitch_options, set.report.warnings);
     set.report.dropped_frames += stitched.dropped_frames;
     set.report.stitch_assembly_json = std::move(stitched.assembly_json);
+    // 清洗帧只在 stitch 内部使用；页面收口/最终页只依赖 source_map 与已产出的页。
+    prepared.images.clear();
+    prepared.images.shrink_to_fit();
+    prepared.masks.clear();
+    prepared.masks.shrink_to_fit();
     append_stitched_pages(stitched.output, prepared.source_map, "frame_", options, set);
+    stitched.output.pages.clear();
+    stitched.output.pages.shrink_to_fit();
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");

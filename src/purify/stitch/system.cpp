@@ -56,11 +56,11 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     }
     OrderedStitchContext ctx{images, masks, options};
     if (!extract_all_bands(ctx)) {
-        return ctx.out;
+        return std::move(ctx.out);
     }
     ctx.page_width = stitch_page_width(images);
     if (ctx.page_width < 2) {
-        return ctx.out;
+        return std::move(ctx.out);
     }
     // 系统带拼接按整页高度切页：优先保留原分辨率，避免一页过高被 finalize 缩到很小。
     ctx.max_stitch_height = effective_page_max_side(options);
@@ -86,7 +86,7 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
         warning.message = "system stitching produced no page";
         ctx.out.warnings.push_back(std::move(warning));
     }
-    return ctx.out;
+    return std::move(ctx.out);
 }
 
 StitchOutput stitch_systems(std::span<const common::Image> images, std::span<const Mask> masks,

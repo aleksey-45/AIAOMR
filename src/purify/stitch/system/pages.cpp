@@ -65,6 +65,7 @@ void render_incrementally(OrderedStitchContext& ctx, const std::vector<BandRef>&
 void render_cut_pages(OrderedStitchContext& ctx, const std::vector<BandRef>& deduped_sequence,
                       const std::vector<std::size_t>& span_band_indices,
                       const std::vector<CutPage>& cut_pages, const CutPolicy& cut_policy) {
+    ctx.out.pages.reserve(cut_pages.size());
     for (std::size_t page_index = 0; page_index < cut_pages.size(); ++page_index) {
         const CutPage& cut_page = cut_pages[page_index];
         if (ctx.page.image.height > 0) {
@@ -75,6 +76,24 @@ void render_cut_pages(OrderedStitchContext& ctx, const std::vector<BandRef>& ded
         ctx.page.cut_last_band = static_cast<int>(cut_page.last_band);
         ctx.page.cut_preserve_input_pages =
             cut_policy.preserve_input_pages && !cut_policy.legacy_pack_by_height;
+        // 预留本页最终高度，避免 append_band 的 vector 倍增扩容在页面增长过程中同时持有
+        // 新旧两份页图（峰值内存与拷贝开销）。只影响容量，不改变像素/判定。
+        int page_height = 0;
+        for (std::size_t slot = cut_page.first_band; slot <= cut_page.last_band; ++slot) {
+            const BandRef& ref = deduped_sequence[span_band_indices[slot]];
+            const int band_height = estimate_band_height(ctx, ref);
+            if (band_height <= 0) {
+                continue;
+            }
+            if (page_height > 0) {
+                page_height += page_band_gap(ctx, ref, band_height);
+            }
+            page_height += band_height;
+        }
+        if (page_height > 0) {
+            ctx.page.image.pixels.reserve(static_cast<std::size_t>(page_height) *
+                                          static_cast<std::size_t>(ctx.page_width) * 3);
+        }
         for (std::size_t slot = cut_page.first_band; slot <= cut_page.last_band; ++slot) {
             const std::size_t sequence_index = span_band_indices[slot];
             append_band(ctx, deduped_sequence[sequence_index],
