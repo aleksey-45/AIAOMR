@@ -22,6 +22,10 @@ PreparedFrames prepare_frames(std::span<const common::Image> frames, const Purif
     PreparedFrames prepared;
     const int max_side = effective_input_max_side(options);
     const double max_ui_cover = effective_max_ui_cover(options.max_ui_cover);
+    // 逐帧掩码只服务两处：抹白/裁剪（由 rects 直接驱动）与 keep_page_mask / 行模式的
+    // 页面证据或质量统计；都不需要时不落整张 W*H 掩码。
+    const bool need_frame_mask =
+        options.keep_page_mask || options.stitch_domain == StitchDomain::kVideoRow;
     prepared.images.reserve(frames.size());
     prepared.masks.reserve(frames.size());
     prepared.source_map.reserve(frames.size());
@@ -53,18 +57,18 @@ PreparedFrames prepare_frames(std::span<const common::Image> frames, const Purif
         if (options.enable_denoise && !options.system_stitch) {
             median_denoise(frame);
         }
-        UiMaskResult ui = detect_ui_mask(frame);
+        UiMaskResult ui = detect_ui_mask(frame, need_frame_mask);
         if (ui.coverage > max_ui_cover) {
             add_warning(warnings, "mask_high_coverage",
                         "frame " + std::to_string(index) + " ui mask covers " +
                             std::to_string(ui.coverage) + " (> " + std::to_string(max_ui_cover) +
                             ")",
-                        mask_bbox(ui.mask));
+                        ui.bbox);
         }
         CleanFrame clean;
         if (options.clean_video_ui) {
-            clean = clean_frame_ui(std::move(frame), std::move(ui.mask), options,
-                                   static_cast<int>(index), warnings);
+            clean = clean_frame_ui(std::move(frame), std::move(ui.mask), std::move(ui.rects),
+                                   options, static_cast<int>(index), warnings);
         } else {
             clean.image = std::move(frame);
             clean.mask = std::move(ui.mask);

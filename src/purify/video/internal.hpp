@@ -18,10 +18,6 @@ namespace aiaomr::purify::detail {
 
 // ---- 帧内 UI 清理（frame_cleanup.cpp）：只改像素/掩码，不产 warning ----
 
-// UI 掩码只作无证据标记；拼页前把 UI 区域抹白，避免标题栏/播放器条参与 NCC 与拼接。
-// 就地改写已拥有的帧；mask 与 image 尺寸不一致时不动。
-void whiten_masked(common::Image& image, const Mask& mask);
-
 // 半透明彩色叠加（小节高亮、播放头）在灰度上接近纸白，通道差却很明显。返回改动像素数。
 int wipe_tint_overlays(common::Image& image);
 
@@ -72,13 +68,15 @@ PreparedFrames prepare_frames(std::span<const common::Image> frames, const Purif
 // ---- 单帧 UI 清理（ui_trim.cpp）----
 
 // clean_video_ui 的逐帧清理：裁 UI 边带/抹白/去色/UI profile/裁 music ROI/裁内容/裁墨迹。
-// warning 顺序与拆分前一致（每次清理各追加自己的 item）。
+// mask_rects 是 UI 掩码并集矩形（全帧坐标，随后续裁剪平移/夹取）；mask 只在调用方要求
+// 保留整张证据掩码时非空。warning 顺序与拆分前一致（每次清理各追加自己的 item）。
 struct CleanFrame {
     common::Image image;
     Mask mask;
 };
-CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& options,
-                          int frame_index, std::vector<PurifyWarning>& warnings);
+CleanFrame clean_frame_ui(common::Image frame, Mask mask, std::vector<common::Rect> mask_rects,
+                          const PurifyOptions& options, int frame_index,
+                          std::vector<PurifyWarning>& warnings);
 
 // ---- 拼接规划（stitch_plan.cpp）----
 

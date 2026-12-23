@@ -15,26 +15,6 @@
 
 namespace aiaomr::purify::detail {
 
-// UI 掩码只作无证据标记；拼页前把 UI 区域抹白，避免标题栏/播放器条参与 NCC 与拼接（就地改写）。
-void whiten_masked(common::Image& image, const Mask& mask) {
-    if (mask.empty() || mask.width != image.width || mask.height != image.height) {
-        return;
-    }
-    for (int y = 0; y < image.height; ++y) {
-        uint8_t* row = image.row(y);
-        const uint8_t* mask_row = mask.bits.data() + mask.index(0, y);
-        for (int x = 0; x < image.width; ++x) {
-            if (mask_row[x] == 0) {
-                continue;
-            }
-            uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            for (int channel = 0; channel < image.channels; ++channel) {
-                pixel[channel] = 255;
-            }
-        }
-    }
-}
-
 // 半透明彩色叠加（小节高亮、播放头）在灰度上接近纸白，通道差却很明显。
 // 高亮是半透明的：直接涂白会连下面的谱线一起抹掉，所以去色（三通道取最大），
 // 纸白回到 255、被压亮的谱线仍保留为浅灰线。播放头这类高饱和深色 UI 是不透明的，

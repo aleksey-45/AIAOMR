@@ -687,11 +687,11 @@
 | `cal.ce.purify.system.detect.kMinResidualRows` | 40 | count | src/purify/system/detect.cpp:91 | none |
 | `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` | 0.05 | ratio | src/purify/system/detect/band_spacing.cpp:51 | measured |
 | `cal.ce.purify.system.detect.internal.kDarkThreshold` | 170.0 | luma8 | src/purify/system/detect/internal.hpp:20 | none |
-| `cal.ce.purify.video.frame_cleanup.kMinChroma` | 8 | chroma8 | src/purify/video/frame_cleanup.cpp:46 | none |
-| `cal.ce.purify.video.frame_cleanup.kMinBright` | 120 | luma8 | src/purify/video/frame_cleanup.cpp:47 | none |
-| `cal.ce.purify.video.frame_cleanup.kStrongChroma` | 60 | chroma8 | src/purify/video/frame_cleanup.cpp:48 | none |
-| `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` | 4096 | count | src/purify/video/frame_cleanup.cpp:53 | comment_only: hanabi |
-| `cal.ce.purify.video.frame_cleanup.kSolidRunMinPageFraction` | 0.1 | ratio | src/purify/video/frame_cleanup.cpp:236 | measured |
+| `cal.ce.purify.video.frame_cleanup.kMinChroma` | 8 | chroma8 | src/purify/video/frame_cleanup.cpp:26 | none |
+| `cal.ce.purify.video.frame_cleanup.kMinBright` | 120 | luma8 | src/purify/video/frame_cleanup.cpp:27 | none |
+| `cal.ce.purify.video.frame_cleanup.kStrongChroma` | 60 | chroma8 | src/purify/video/frame_cleanup.cpp:28 | none |
+| `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` | 4096 | count | src/purify/video/frame_cleanup.cpp:33 | comment_only: hanabi |
+| `cal.ce.purify.video.frame_cleanup.kSolidRunMinPageFraction` | 0.1 | ratio | src/purify/video/frame_cleanup.cpp:216 | measured |
 | `cal.ce.purify.video.music_roi.kLineRowFraction` | 0.15 | ratio | src/purify/video/music_roi.cpp:74 | comment_only: hanabi |
 | `cal.ce.purify.warnings.kSkewSearchDeg` | 15.0 | deg | src/purify/warnings.hpp:14 | none |
 | `cal.ce.purify.warnings.kFallbackSkewThresholds` | [215, 205, 190, 170, 150] | luma8 | src/purify/warnings.hpp:17 | none |
@@ -968,12 +968,12 @@
 | sr-100 | src/purify/system/detect/band_spacing.cpp:157 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-101 | src/purify/system/detect/band_spacing.cpp:262 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-102 | src/purify/system/layout.cpp:246 | staff_gallery | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-103 | src/purify/video/frame_cleanup.cpp:50 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
-| sr-104 | src/purify/video/frame_cleanup.cpp:213 | da_shi, hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-105 | src/purify/video/frame_cleanup.cpp:214 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-103 | src/purify/video/frame_cleanup.cpp:30 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
+| sr-104 | src/purify/video/frame_cleanup.cpp:193 | da_shi, hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-105 | src/purify/video/frame_cleanup.cpp:194 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-106 | src/purify/video/music_roi.cpp:71 | hanabi | sample_name | attached_comment: `cal.ce.purify.video.music_roi.kLineRowFraction` |
 | sr-107 | src/purify/video/stitch_plan.cpp:25 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-108 | src/purify/video/ui_trim.cpp:73 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-108 | src/purify/video/ui_trim.cpp:100 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-109 | src/skeleton/api/measure_cell_rows.cpp:10 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-110 | src/skeleton/api/measure_cell_rows.cpp:367 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-111 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |

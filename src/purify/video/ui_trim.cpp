@@ -50,16 +50,43 @@ void crop_rows(Mask& mask, const common::Rect& rect) {
     mask = crop_mask(mask, rect);
 }
 
+// UI 掩码矩形随同样裁剪平移/夹取（掩码矩形都是整宽行带或整高列带，交集仍是矩形）。
+void crop_mask_rects(std::vector<common::Rect>& rects, const common::Rect& crop) {
+    std::size_t kept = 0;
+    for (const common::Rect& rect : rects) {
+        const common::Rect clipped = common::intersect(rect, crop);
+        if (clipped.empty()) {
+            continue;
+        }
+        rects[kept++] =
+            common::Rect{clipped.x - crop.x, clipped.y - crop.y, clipped.width, clipped.height};
+    }
+    rects.resize(kept);
+}
+
+// 掩码矩形并集直接抹白：与先逐位填整张掩码再扫描改写是同一批像素。
+void whiten_mask_rects(common::Image& image, const std::vector<common::Rect>& rects) {
+    for (const common::Rect& rect : rects) {
+        const std::size_t row_bytes = static_cast<std::size_t>(rect.width) * image.channels;
+        for (int y = rect.y; y < rect.y1(); ++y) {
+            uint8_t* pixel = image.row(y) + static_cast<std::size_t>(rect.x) * image.channels;
+            std::memset(pixel, 255, row_bytes);
+        }
+    }
+}
+
 } // namespace
 
-CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& options,
-                          int frame_index, std::vector<PurifyWarning>& warnings) {
+CleanFrame clean_frame_ui(common::Image frame, Mask mask, std::vector<common::Rect> mask_rects,
+                          const PurifyOptions& options, int frame_index,
+                          std::vector<PurifyWarning>& warnings) {
     // 视频截图适配：先按整行暗比例裁掉标题栏/播放器边带，再抹白 UI mask，
     // 然后裁到内容/墨迹边界，让帧的上/下边缘就是乐谱内容，重叠搜索才有意义。
     const common::Rect edge = edge_ui_bounds(frame);
     if (!edge.empty() && (edge.y > 0 || edge.y1() < frame.height)) {
         crop_rows(frame, edge);
         crop_rows(mask, edge);
+        crop_mask_rects(mask_rects, edge);
     }
     // UI profile 判的是抹白/去色前的帧：与原先在独立帧副本上计算时输入相同，故先算再原地清理。
     const bool use_ui_profile =
@@ -68,7 +95,7 @@ CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& o
     if (use_ui_profile) {
         ui_profile = detect_ui_profile(frame);
     }
-    whiten_masked(frame, mask);
+    whiten_mask_rects(frame, mask_rects);
     // 抹掉半透明彩色叠加（小节高亮/播放头）：灰度上接近纸白，但带色；
     // 不抹的话会整块留在拼页上（vuai 7-8 / 26-27、stay 5-6 / 24 实测）。
     const int tint_pixels = wipe_tint_overlays(frame);
@@ -112,6 +139,7 @@ CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& o
         if (!music_roi.empty() && roi_spacing > 0 && roi_outside_ink >= min_outside_ink) {
             crop_rows(clean, music_roi);
             crop_rows(clean_mask, music_roi);
+            crop_mask_rects(mask_rects, music_roi);
             add_warning(warnings, "music_roi_trimmed",
                         "frame " + std::to_string(frame_index) + ": music ROI y=[" +
                             std::to_string(music_roi.y) + "," + std::to_string(music_roi.y1()) +
@@ -140,6 +168,7 @@ CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& o
                 : content.value();
         crop_rows(clean, content_rect);
         crop_rows(clean_mask, content_rect);
+        crop_mask_rects(mask_rects, content_rect);
     }
     const common::Rect ink = ink_bounds(clean, 4);
     if (!ink.empty() && (ink.width < clean.width || ink.height < clean.height)) {
@@ -147,6 +176,7 @@ CleanFrame clean_frame_ui(common::Image frame, Mask mask, const PurifyOptions& o
             options.system_stitch ? common::Rect{0, ink.y, clean.width, ink.height} : ink;
         crop_rows(clean, ink_rect);
         crop_rows(clean_mask, ink_rect);
+        crop_mask_rects(mask_rects, ink_rect);
     }
     return CleanFrame{std::move(clean), std::move(clean_mask)};
 }

@@ -72,7 +72,7 @@ int scaled_end(int value, double scale, int limit) {
 
 }  // namespace
 
-UiMaskResult detect_ui_mask(const common::Image& image) {
+UiMaskResult detect_ui_mask(const common::Image& image, bool build_mask) {
     UiMaskResult result;
     if (!common::validate_image(image)) {
         return result;
@@ -222,28 +222,56 @@ UiMaskResult detect_ui_mask(const common::Image& image) {
         col_bands.clear();
     }
 
-    result.mask = make_mask(image.width, image.height);
+    // 先把行/列带映射回全帧坐标；行带之间、列带之间互不相交（collect_bands 至少隔一行，
+    // 缩放 >= 1 只会让相邻带贴合），并集面积 = 行带面积 + 列带面积 - 行列交集面积。
     const double scale_x = static_cast<double>(image.width) / width;
     const double scale_y = static_cast<double>(image.height) / height;
+    int row_height = 0;
     for (const Band& band : row_bands) {
         const int y0 = scaled_begin(band.begin, scale_y);
         const int y1 = scaled_end(band.end, scale_y, image.height);
         if (y0 < y1) {
-            fill_mask_rect(result.mask, common::Rect{0, y0, image.width, y1 - y0}, 255);
+            row_height += y1 - y0;
+            result.rects.push_back(common::Rect{0, y0, image.width, y1 - y0});
         }
     }
+    int col_width = 0;
     for (const Band& band : col_bands) {
         const int x0 = scaled_begin(band.begin, scale_x);
         const int x1 = scaled_end(band.end, scale_x, image.width);
         if (x0 < x1) {
-            fill_mask_rect(result.mask, common::Rect{x0, 0, x1 - x0, image.height}, 255);
+            col_width += x1 - x0;
+            result.rects.push_back(common::Rect{x0, 0, x1 - x0, image.height});
         }
     }
-    result.coverage = mask_coverage(result.mask);
+    const std::size_t total =
+        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
+    const std::size_t marked = static_cast<std::size_t>(row_height) * image.width +
+                               static_cast<std::size_t>(col_width) * image.height -
+                               static_cast<std::size_t>(row_height) * col_width;
+    result.coverage = static_cast<double>(marked) / static_cast<double>(total);
     if (result.coverage > kOvermaskGuard) {
         // 极可能把整页背景误判成 UI；放弃掩码，交给人眼 review。
-        result.mask = make_mask(image.width, image.height);
+        result.rects.clear();
         result.coverage = 0.0;
+    } else if (!result.rects.empty()) {
+        int left = image.width;
+        int top = image.height;
+        int right = 0;
+        int bottom = 0;
+        for (const common::Rect& rect : result.rects) {
+            left = std::min(left, rect.x);
+            top = std::min(top, rect.y);
+            right = std::max(right, rect.x1());
+            bottom = std::max(bottom, rect.y1());
+        }
+        result.bbox = common::Rect{left, top, right - left, bottom - top};
+    }
+    if (build_mask) {
+        result.mask = make_mask(image.width, image.height);
+        for (const common::Rect& rect : result.rects) {
+            fill_mask_rect(result.mask, rect, 255);
+        }
     }
     return result;
 }
