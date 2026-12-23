@@ -69,8 +69,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         runtime.content = common::Rect{0, 0, runtime.gray.width, runtime.gray.height};
         // 视频页常带光照/半透明 UI 留下的亮度渐变：先归一化纸底，再算页级阈值，
         // 否则同一页里亮区的淡笔画会整体落到阈值之上（左半页 255、右半页 211 之类）。
-        detail::flatten_illumination(runtime.gray);
-        runtime.cut = detail::adaptive_cut(runtime.gray);
+        // 融合入口共享页级直方图扫描：纸底均匀的页 1 遍、需归一化的页 2 遍。
+        runtime.cut = detail::flatten_and_adaptive_cut(runtime.gray);
         std::vector<detail::ConsumedSystem> systems =
             detail::collect_page_systems(page, static_cast<int>(page_index), runtime.content,
                                          runtime.gray, runtime.cut, options, polish_warned, result);
