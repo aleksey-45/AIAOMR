@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include <opencv2/core.hpp>
+#include <opencv2/core/version.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -113,20 +114,30 @@ Result<Image> decode_image(const std::filesystem::path& path) {
     if (!std::filesystem::is_regular_file(path)) {
         return make_error(ErrorCode::kInputError, "image not found: " + path.string());
     }
-    cv::Mat bgr = cv::imread(path.string(), cv::IMREAD_COLOR);
-    if (bgr.empty()) {
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 11)
+    cv::Mat decoded = cv::imread(path.string(), cv::IMREAD_COLOR_RGB);
+#else
+    cv::Mat decoded = cv::imread(path.string(), cv::IMREAD_COLOR);
+#endif
+    if (decoded.empty()) {
         return image_error("cannot decode image: " + path.string());
     }
     Image image;
-    image.width = bgr.cols;
-    image.height = bgr.rows;
-    image.channels = bgr.channels();
+    image.width = decoded.cols;
+    image.height = decoded.rows;
+    image.channels = decoded.channels();
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 11)
+    // 4.11+ 直接解码为 RGB，省掉整帧 BGR→RGB cvtColor；std::vector 不能接管 Mat 缓冲，
+    // 所以仍拷入 Image::pixels（imread 返回连续 Mat，一次 assign 即可）。
+    image.pixels.assign(decoded.data, decoded.data + decoded.total() * decoded.elemSize());
+#else
     // 直接把 RGB 转换写进 Image::pixels：避免 imread/cvtColor/assign 三份全尺寸拷贝。
     image.pixels.resize(static_cast<std::size_t>(image.width) *
                         static_cast<std::size_t>(image.height) *
                         static_cast<std::size_t>(image.channels));
     cv::Mat rgb(image.height, image.width, CV_8UC3, image.pixels.data());
-    cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
+    cv::cvtColor(decoded, rgb, cv::COLOR_BGR2RGB);
+#endif
     return image;
 }
 
