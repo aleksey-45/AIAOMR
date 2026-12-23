@@ -340,6 +340,10 @@
   PyGuitarPro 读回 Bass/33、trombone/57、keys/4；`--write-tracks target` 与默认字节相同；
   未知 id `E_WRITE` exit2。p12（旋转页）T20 目标 20 measures、2-track GP5 2813B（key
   未知 16 留 T23/T21）。parade 2 staff 无 TAB 页 exit0（见 CP2 报告）。
+- **target-only GP5 最终基线**：T19D 当时 10/10 与 T19D 前逐字节相同仍成立；T21 key 修复后
+  部分单元有意变化（night_dancer 6771→6767、slur_tie_slide_stress 5747→5783、da_shi
+  12003→12021、tenshi 11263→11243、yuai 同尺寸 SHA 变化），最终基线改为
+  `build/tmp/cp3_gp5/gp5_runs_summary.json`；不再以 `cp2_gp5_post_t19d` 为最终门。
 - **测试/门禁**：C++ 8 套件 **352 cases / 16,443 assertions**（lead 最终 skeleton 45/711、
   assemble 65/1,127；measure 单跑 97/12,121）；truth **5/5**；pytest **104 passed**；
   `make_expected.py --check` 16/16；T24 registry 473 条（c4.4）/strict-evidence PASS/
