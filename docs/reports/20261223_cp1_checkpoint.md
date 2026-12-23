@@ -1,7 +1,7 @@
 # CP1 检查点：基线与契约、spike 结果（2026-12-23）
 
-状态：**CP1 完成，进入 CP2（M1 目标轨主链）**。本轮只改工作树，尚未创建 checkpoint commit；
-未改 archive/assessment 原图。HEAD 冻结时为 `e348297d`；工作期间外部提交 `22c5bcc5` 进入 HEAD
+状态：**CP1 完成，进入 CP2（M1 目标轨主链）**。CP1–CP4 实现已提交为 `2ce17faa`
+（checkpoint commit）；未改 archive/assessment 原图。HEAD 冻结时为 `e348297d`；工作期间外部提交 `22c5bcc5` 进入 HEAD
 （未读出的拍号不再切掉首音），当前构建含该提交，见 §4。
 
 ## 0. 四个检查点
