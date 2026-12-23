@@ -125,7 +125,7 @@ Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
         // S 的 order 是段序；段去重不是丢输入帧，不累加到 report.dropped_frames。
         StitchOutput stitched = stitch_sequence(segments, segment_masks, ordered.order, options);
         append_warnings(set.report.warnings, stitched.warnings);
-        append_stitched_pages(stitched, segment_ids, "segment_", options, set);
+        append_stitched_pages(std::move(stitched), segment_ids, "segment_", options, set);
     }
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,

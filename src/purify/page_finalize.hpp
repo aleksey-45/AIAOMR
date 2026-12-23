@@ -31,7 +31,7 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
                            const PurifyOptions& options, std::vector<PurifyWarning>& warnings,
                            const GrayImage* precomputed_gray = nullptr);
 
-void append_stitched_pages(const StitchOutput& stitched, std::span<const int> source_map,
+void append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
                            const std::string& prefix, const PurifyOptions& options,
                            PurifiedSet& set);
 

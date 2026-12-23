@@ -40,9 +40,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
     prepared.images.shrink_to_fit();
     prepared.masks.clear();
     prepared.masks.shrink_to_fit();
-    append_stitched_pages(stitched.output, prepared.source_map, "frame_", options, set);
-    stitched.output.pages.clear();
-    stitched.output.pages.shrink_to_fit();
+    append_stitched_pages(std::move(stitched.output), prepared.source_map, "frame_", options, set);
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");

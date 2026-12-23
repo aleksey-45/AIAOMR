@@ -190,15 +190,15 @@ inline std::optional<std::vector<int>> plan_seam_cuts(const StitchedPage& page,
     return cuts;
 }
 
-inline std::vector<SplitPart> whole_page_parts(const StitchedPage& page) {
+inline std::vector<SplitPart> whole_page_parts(StitchedPage& page) {
     std::vector<SplitPart> one;
     SplitPart part;
-    part.image = page.image;
-    part.mask = page.mask;
-    part.seams = page.seams;
-    part.origins = page.system_origins;
+    part.image = std::move(page.image);
+    part.mask = std::move(page.mask);
+    part.seams = std::move(page.seams);
+    part.origins = std::move(page.system_origins);
     part.y0 = 0;
-    part.y1 = page.image.height;
+    part.y1 = part.image.height;
     one.push_back(std::move(part));
     return one;
 }
@@ -230,7 +230,7 @@ inline SplitPart make_split_part(const StitchedPage& page, int start, int end) {
     return part;
 }
 
-inline std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
+inline std::vector<SplitPart> split_by_seams(StitchedPage& page, int max_side) {
     // 宽度超限靠切页解决不了；无 seam 也无法按页来源切。
     if (page.image.empty() || page.image.height <= max_side || page.image.width > max_side ||
         page.seams.empty()) {
@@ -339,8 +339,7 @@ inline std::vector<int> collect_unique_source_indices(const StitchedPage& page,
 }
 
 // 把切好的段逐段收口为页；返回 true 表示达到 max_pages 截断（已记 warning）。
-inline bool append_split_parts(const std::vector<SplitPart>& parts,
-                               const std::string& base_source_id,
+inline bool append_split_parts(std::vector<SplitPart>&& parts, const std::string& base_source_id,
                                const std::vector<int>& original_indices,
                                const PurifyOptions& options, int max_pages, PurifiedSet& set) {
     for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
@@ -350,13 +349,14 @@ inline bool append_split_parts(const std::vector<SplitPart>& parts,
                         std::nullopt);
             return true;
         }
-        const SplitPart& part = parts[part_index];
+        SplitPart& part = parts[part_index];
         std::string source_id = base_source_id;
         if (parts.size() > 1) {
             source_id += "-part" + std::to_string(part_index + 1);
         }
-        PurifiedPage page = finalize_page(part.image, part.mask, part.seams, part.origins,
-                                          source_id, options, set.report.warnings);
+        PurifiedPage page =
+            finalize_page(std::move(part.image), std::move(part.mask), std::move(part.seams),
+                          std::move(part.origins), source_id, options, set.report.warnings);
         if (page.image.empty()) {
             continue;
         }
@@ -528,29 +528,37 @@ std::string source_names_for_page(const std::vector<int>& indices, const PurifyO
     return joined;
 }
 
-void append_stitched_pages(const StitchOutput& stitched, std::span<const int> source_map,
+void append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
                            const std::string& prefix, const PurifyOptions& options,
                            PurifiedSet& set) {
     const int max_pages = detail::effective_max_pages(options.max_pages);
     const int max_side = effective_page_max_side(options);
     bool truncated = false;
-    for (const StitchedPage& stitched_page : stitched.pages) {
+    for (StitchedPage& stitched_page : stitched.pages) {
         if (truncated) {
             break;
         }
-        // P0-3：超 max_side 先按 stitch 页来源（seams）切页；切不动才在 finalize_page 里缩放。
-        const std::vector<SplitPart> parts = split_by_seams(stitched_page, max_side);
-        if (parts.size() > 1) {
-            add_warning(set.report.warnings, "page_split",
-                        "stitched page split by seams into " + std::to_string(parts.size()) +
-                            " pages (height=" + std::to_string(stitched_page.image.height) +
-                            " > max_side=" + std::to_string(max_side) + ")",
-                        common::Rect{0, 0, stitched_page.image.width, stitched_page.image.height});
-        }
+        const int page_width = stitched_page.image.width;
+        const int page_height = stitched_page.image.height;
         const std::vector<int> original_indices =
             collect_unique_source_indices(stitched_page, source_map);
         const std::string base_source_id = source_names_for_page(original_indices, options, prefix);
-        if (append_split_parts(parts, base_source_id, original_indices, options, max_pages, set)) {
+        // P0-3：超 max_side 先按 stitch 页来源（seams）切页；切不动才在 finalize_page 里缩放。
+        std::vector<SplitPart> parts = split_by_seams(stitched_page, max_side);
+        if (parts.size() > 1) {
+            add_warning(set.report.warnings, "page_split",
+                        "stitched page split by seams into " + std::to_string(parts.size()) +
+                            " pages (height=" + std::to_string(page_height) +
+                            " > max_side=" + std::to_string(max_side) + ")",
+                        common::Rect{0, 0, page_width, page_height});
+        }
+        // 分段已各自持有裁片；整页已被 move，清掉本页剩余缓冲，避免收口时仍保留两份页图。
+        stitched_page.image = common::Image{};
+        stitched_page.mask = Mask{};
+        stitched_page.seams.clear();
+        stitched_page.system_origins.clear();
+        if (append_split_parts(std::move(parts), base_source_id, original_indices, options,
+                               max_pages, set)) {
             truncated = true;
         }
     }
