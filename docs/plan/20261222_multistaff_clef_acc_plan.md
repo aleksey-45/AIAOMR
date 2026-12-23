@@ -108,6 +108,9 @@ Bass / Gtr.1 / vocal”，也无法在 Hello 这类 11 行乐队谱里按乐器�
 - `RowKind` 不动：只表达布局（staff/tab/number），不加 vocal/guitar 等 kind。
 - `Instrument` 从 recognition 上移 `common` 并扩充：至少 `vocal, trumpet, sax, trombone, keys,
   piano, guitar, bass, drums, other, unknown`；CLI 用 canonical 名（可加常见别名），未知=`unknown`。
+- **8vb 规则（固定）**：**忽略印刷的 `8`/8vb 谱号标记，不做 8vb clef 检测/枚举**；八度只由
+  instrument 决定：**一定 8vb（−12）= guitar、bass；一定不 8vb（0）= vocal、trumpet、sax、trombone、
+  keys、piano**；drums 无音高；unknown 按 0、不猜并 warn。其它移调（Eb/Bb 等）不在本期。
 - `RowDisposition { kKeep, kDrop }`；CLI `~` 解析为 `kDrop`。
 - `RowSpec { RowKind kind; Instrument instrument; RowDisposition disposition; }`；可再加 `target` 标记。
 - `ImageProfile` 增 `row_specs`（或 `row_instruments`/`row_dispositions` 平行表，与 `rows` 等长）；
@@ -141,6 +144,8 @@ Bass / Gtr.1 / vocal”，也无法在 Hello 这类 11 行乐队谱里按乐器�
   目标轨 = target row(s)，其它 kept staff 各一轨；`~` 不会出现。
 - 每轨独立 `StaffSymbols`/measure/rhythm/pitch；`assemble` 产 per-track `ScoreDocument`/`ScoreHeader`，
   带 track 名与 instrument；目标轨仍写主 `.gp5`，其它轨先独立产物；多轨 GP5/MusicXML 另案。
+- 八度：`ScoreHeader.clef_transpose` 从全局默认改为 **per-track**，取 instrument 规则（bass/guitar
+  = −12，其它 0）；目标 bass 仍 −12，旧单轨默认不变。谱号只给 kTreble/kBass，不携带 8vb。
 - 若进入 writers：instrument 由 assemble 的 track/header 传入，用于 track 名/part/program；writer
   不反查 recognition，也不硬编码 bass。单轨 GP5 当前行为不变（instrument 可仅作 metadata）。
 - 评估：truth/expected 按 track/instrument 对齐；clef/key 逐轨比较；`~` 不计入目标或其它轨。
@@ -151,6 +156,7 @@ Bass / Gtr.1 / vocal”，也无法在 Hello 这类 11 行乐队谱里按乐器�
 ### 3.2 谱号
 
 - `Clef` 增 `kTreble`；更新 JSON/assemble/measure/CLI switch 与测试。
+- **不识别 8vb 谱号**：印刷的 8 忽略；八度按 3.1.1 的 instrument 固定表（guitar/bass −12，其它 0）。
 - 先做**高谱号带**（按 clef_max_height 推导，仅用于找谱号候选）；key/time 仍用窄带。候选 = 宽
   1.2–3.2deg、高≥3.3deg 的 ink 块；gClef 2/fClef 2 按 deg 重采样匹配，proposal→verify 取 max；
   几何（宽高/aspect/位置）硬门；`kBass` 仍要圆点对；`kTreble` 用 gClef 高分+margin；模糊 → unknown。
@@ -215,18 +221,18 @@ T21–T24、T30），最后 T31。
 | T02 | 共用 glyph 匹配内核：soft 加权 ZNCC + binary F1；measure rest/acc 迁移复用；单测 | T01 | `include/aiaomr/common/glyph_match/**`, `src/common/glyph_match/**`, `src/measure/internal/template_match.*`, `src/measure/tests/**` | 旧 rest 行为等价；无重复实现；单测 |
 | T03 | 评估计量：`clef_ok`/`key_ok`/`time_ok` 子项、`clef_changes`/`key_changes`、报告、单测 | T00 | `python/aiaomr_assess/skeleton/**`, `python/aiaomr_assess/report/**`, `python/aiaomr_assess/tests/**` | 合并 gate 兼容；报告能区分 key；P/V 语义不变 |
 | T04 | 本地 dev-only 压力页：p7/p8/p12、hello 11 行、Gtr.1 hollow/Bass high note 实例；坐标/裁剪记录 | T00 | `build/tmp/**`（不提交）, `docs/reports/**` | 可复现；不把检测器输出当 truth；原书不入库 |
-| T10 | 公共行元数据 + recognition：`RowSpec{kind,instrument,disposition}`、`Instrument` 上移 common、`ImageProfile.row_specs`、per-system rows、schema | T00 | `include/aiaomr/common/row_spec.hpp`, `include/aiaomr/recognition/api.hpp`, `src/recognition/**`, `src/recognition/tests/**` | 旧 `rows` 兼容；schema 升版；roundtrip 单测 |
+| T10 | 公共行元数据 + recognition：`RowSpec{kind,instrument,disposition}`、`Instrument` 上移 common + **八度表**（guitar/bass −12，其它 0；忽略印刷 8vb）、`ImageProfile.row_specs`、per-system rows、schema | T00 | `include/aiaomr/common/row_spec.hpp`, `include/aiaomr/recognition/api.hpp`, `src/recognition/**`, `src/recognition/tests/**` | 旧 `rows` 兼容；schema 升版；八度映射/roundtrip 单测 |
 | T11 | CLI `--rows`：`~`、`:instrument`、`;`、`*`、行数上限≥16、help；传 recognition/skeleton/manifest | T10 | `src/cli/core/**`, `src/cli/pipeline/pipeline_stages.cpp`, `src/cli/tests/**`, `docs/spec/**` | 语法/错误信息/旧语法兼容；CLI 单测 |
 | T12 | purify band 模型：`SystemBand` N staff 块 + TAB/无 TAB；detect 连续 staff 合 system；块类型证据 | T10 | `include/aiaomr/purify/api.hpp`, `src/purify/internal/system_band.hpp`, `src/purify/system/**`, `src/purify/tests/**` | p7/p8 一条 staff+staff+tab；hello 11 staff 可成一条；旧 1+1 等价 |
 | T13 | purify declared 匹配 + 元数据：per-system 模式、instrument/disposition、`~` 缺失 warning、旧 rows 兼容 | T11, T12 | `src/purify/system/layout.*`, `src/purify/api.cpp`, `src/purify/tests/**` | `--rows staff,staff,tab` 不再 `layout_conflict`/丢 TAB/notes=0；`~` 行参与布局 |
 | T14 | 行归属/切割：per-row ink ownership 或折线边界、行 crop、`~` 切后丢弃 | T13 | `src/purify/crop/**`, `src/purify/system/cut*`, `src/purify/tests/**` | p3 例：Bass crop 不含 Gtr.1 hollow、保留 Bass high note；`~` 不进 ScoreSystem |
 | T15 | skeleton 多行：不合并独立轨（`merge_staff_rows` 仅钢琴）、`SystemRow.instrument`、目标选择（TAB 上方 bass / 唯一 kept）、layout 对齐 | T11, T14 | `include/aiaomr/skeleton/api.hpp`, `src/skeleton/**`, `src/skeleton/tests/**` | p7/p8 目标可读；p7/p12 回归；目标不被首行覆盖 |
-| T16 | measure 目标轨：per-row `StaffSymbols`，bass+TAB 主链，多 staff 不合并 | T15 | `include/aiaomr/measure/api.hpp`, `src/measure/**`（除 `staff/marks`）, `src/measure/tests/**` | p7 88 notes、p8 89 notes；staff truth 不回归 |
-| T17 | measure 其它轨：staff-only 无 TAB 的节奏/时值/tie/rest 路径，per-row | T16 | `src/measure/staff/**`, `src/measure/tests/**` | 非目标 staff 有完整事件；目标主链不受影响 |
-| T18 | assemble per-track：track 名/instrument/ScoreHeader；目标主输出；其它轨 per-track 结果 | T16 | `include/aiaomr/assemble/api.hpp`, `src/assemble/**`, `src/assemble/tests/**` | 目标 GP5 不变；其它轨结果可导出；旧单轨路径不变 |
+| T16 | measure 目标轨：per-row `StaffSymbols`，bass+TAB 主链，多 staff 不合并；目标 bass 八度 −12 | T15 | `include/aiaomr/measure/api.hpp`, `src/measure/**`（除 `staff/marks`）, `src/measure/tests/**` | p7 88 notes、p8 89 notes；staff truth 不回归；目标八度不变 |
+| T17 | measure 其它轨：staff-only 无 TAB 的节奏/时值/tie/rest 路径，per-row；音高按 instrument 八度表 | T16 | `src/measure/staff/**`, `src/measure/tests/**` | 非目标 staff 有完整事件；guitar −12/其它 0；目标主链不受影响 |
+| T18 | assemble per-track：track 名/instrument/ScoreHeader、per-track `clef_transpose`；目标主输出；其它轨 per-track 结果 | T16 | `include/aiaomr/assemble/api.hpp`, `src/assemble/**`, `src/assemble/tests/**` | 目标 GP5 不变；其它轨结果可导出；旧单轨路径不变 |
 | T19 | writers 目标轨：track/instrument 元数据、目标单轨 GP5、writer 接口；GP5 字节不回归 | T18 | `include/aiaomr/writers/api.hpp`, `src/writers/**`, `src/writers/tests/**` | golden 不变；多轨容器不做 |
 | T19B | 其它轨 per-track 产物接线/验收（consume T17）：独立产物/清单，不影响主 GP5 | T17, T19 | `src/assemble/**`, `src/writers/**`, `src/assemble/tests/**`, `src/writers/tests/**` | 其它 kept 轨有完整结果；目标主 `.gp5` 不变；整页无失败 |
-| T20 | 谱号：高谱号带、g/f 2×2 模板分类、`kTreble`、谱号变化；bass 圆点保留 | T01, T02, T15 | `include/aiaomr/skeleton/api.hpp`（Clef）, `src/skeleton/meta/**`, `src/skeleton/tests/**` | plan_b treble；p7/p12 treble/bass；低音不回归；模糊 unknown |
+| T20 | 谱号：高谱号带、g/f 2×2 模板分类、`kTreble`、谱号变化；bass 圆点保留；**忽略印刷 8vb** | T01, T02, T15 | `include/aiaomr/skeleton/api.hpp`（Clef）, `src/skeleton/meta/**`, `src/skeleton/tests/**` | plan_b treble；p7/p12 treble/bass；低音不回归；模糊 unknown；不新增 8vb 枚举 |
 | T21 | 调号：♯/♭/♮ 模板分类、调号小号、♮/换调、stroke fallback；初始门 | T20, T01, T02 | `src/skeleton/meta/**`, `src/skeleton/tests/**` | 调号计数/♮/changes；单测；C4 后；与 T20 串行 |
 | T22 | 临时记号：5 原型 bank、proposal/verify、♭ vs 8th rest 复判、阈值 | T01, T02 | `src/measure/staff/marks/**`, `src/measure/tests/**` | staff truth 不回归；old/new A/B；C4 后 |
 | T23 | 逐行/逐轨 meta：per-row/per-track clef/key/time；目标轨 meta | T15, T20, T21 | `src/skeleton/meta/finalize*`, `include/aiaomr/skeleton/api.hpp`（meta）, `src/skeleton/tests/**` | 多轨各自 clef/key；目标不被首行覆盖 |
@@ -267,8 +273,8 @@ T21–T24、T30），最后 T31。
 
 - 9 模板闭集 ♭ .921、bass .941 < .95；全 ≥.95 需 12；LOO 明显更低，不能称 open-set 泛化；
   不为本书字体特调；旧真实裁片模板 A/B 决定保留/预算。
-- Hello 乐队谱（22 页 landscape、11 staves/system、1–2 system/页、无 TAB、Bass/Gtr.1 为 8vb 谱号）
-  不能只靠改 `--rows` 合法：还需 N-staff band、`~`、无 TAB 目标、staff-only 节奏/八度谱号、行归属
+- Hello 乐队谱（22 页 landscape、11 staves/system、1–2 system/页、无 TAB；印刷 8vb 忽略，Gtr.1/Bass
+  按 instrument −12、其它 0）不能只靠改 `--rows` 合法：还需 N-staff band、`~`、无 TAB 目标、staff-only 节奏、行归属
   切割；超出本期 bass+TAB 主链，仅作行声明/切割压力样本。staff-only 其它轨与多轨容器后置。
 - per-system recognition 的 AI 可靠性（`--class` 时靠 `--rows`/manifest）；混合 intro/verse
   需人工/几何兜底。
