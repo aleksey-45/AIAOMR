@@ -42,11 +42,10 @@
 
 - 9 个 BLSME 原型（`build/tmp/font_study/clef_acc_templates/`）：K=**高音 2、低音 2、♯ 1、♭ 2、♮ 2**
   （mean，max-min 分区）；BLSME 闭集最差 NCC：.950/.941/.961/.921/.954；♭、bass < .95，全 ≥.95
-  最少 2/3/1/4/2=12（k-medoids 14）；LOO 最差约 .86/.82/.94/.79/.86 → 只是闭集覆盖，不是未见字体。
+  最少 2/3/1/4/2=12；LOO 最差约 .86/.82/.94/.79/.86 → 只是闭集覆盖，不是未见字体。
 - 字体范围按 BLSME 五字体（Bravura/Leland/Sebastian/Finale Maestro/Finale Engraver）；
   **不为本书字体做专门适配，不生成 book-derived 原型、不按本书字形调阈值**。
-- 模板匹配统一用 **1px 容差 coverage/precision/F1 + 谱线 mask**，不用 raw NCC 判“像不像”
-  （去谱线与严格逐像素会显著压低 NCC）。
+- 模板匹配统一用 **1px 容差 coverage/precision/F1 + 谱线 mask**，不用 raw NCC 判“像不像”。
 - 旧 accidental 真实裁片模板 vs 新 BLSME 模板必须 A/B；不先验认为新模板更好。
 
 ### 1.4 head/rest 的 B1 写法（照抄结构）
@@ -81,8 +80,10 @@
 
 ### 3.1 系统结构与目标/其它轨
 
-- `ImageProfile` 保留 `rows` 兼容；新增 **per-system 行结构**（`system_rows`，由 recognition 或
-  manifest/CLI 指定）；`--rows` 单列表仅作旧单布局快捷；Page/System 消费 per-system layout。
+- 数据流：recognition 的 `rows`（现状 `profile.rows`）是 **purify 输入**；新增的 per-system
+  `system_rows` 也必须是 purify 输入；purify 产出的
+  `ScoreSystem`（band/rows/deg）才是输出、供 skeleton 消费。skeleton `layout_rows` 只是冲突提示
+  （purify wins），不能事后修正分带；`--rows` 单列表仅作旧单布局快捷。
 - purify：`SystemBand` 扩为 N 个 staff 块 + 1 TAB 块；`detect` 把 TAB 前连续 staff 块合成一条
   system；`match_declared_rows` 按 per-system 匹配；保留 `missing_rows`/全页 fallback；旧 1staff+1TAB
   路径保持等价。
@@ -157,4 +158,4 @@
   需人工/几何兜底。
 - `ScoreMeta` 全局改 per-track 触及 assemble/writers/评估；保留旧单轨行为。
 - 本书是出版曲集：只用本地 dev-only 样本，不入库、不公开；论文/公开数据需授权。
-- 旧 `clef_key_time_ok` 的 P/V 语义、formal 降级与 gate_summary 不能因拆项而改变。
+- 旧 `clef_key_time_ok` 的 P/V 语义与 formal 降级不变；gate_summary 需同步。
