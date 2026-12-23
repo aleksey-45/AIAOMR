@@ -273,8 +273,15 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     }
     if (!stream_purify) {
         ScopedTimer purify_timer(timings, "purify");
-        auto purified_result = purify::purify(std::span<const Image>(images.data(), images.size()),
-                                              context.profiles.front(), purify_options.value());
+        // V 批量走占用式入口：预处理/逐帧清洗原地移走帧，原始帧只在 raw-deskew 回退时
+        // 按 image_paths 惰性重解码（不再保留原图 + 预处理/清洗帧两份）。
+        const bool owned_video = context.profiles.front().cls == recognition::InputClass::kV;
+        auto purified_result =
+            owned_video ? purify::purify_owned(std::move(images),
+                                               std::span<const fs::path>(context.image_paths),
+                                               context.profiles.front(), purify_options.value())
+                        : purify::purify(std::span<const Image>(images.data(), images.size()),
+                                         context.profiles.front(), purify_options.value());
         if (!purified_result) {
             return fail(purified_result.error(), run.json);
         }

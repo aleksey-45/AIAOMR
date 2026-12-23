@@ -181,6 +181,16 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);
 
+// 占用式批量净化（V 走原地预处理/逐帧清洗，不保留“原图 + 预处理/清洗帧”两份全帧拷贝）。
+// raw_paths 与 frames 一一对应；仅在 V 首轮系统带拼接无页且启用去斜、进入
+// raw-deskew-before-clean 回退时惰性重解码并重放输入尺度预处理（空或解码失败则跳过
+// raw 回退，仍走已清理帧去斜/整帧回退）。P/S 等同借用路径，忽略 raw_paths；输出与
+// purify(span) 一致（duration_ms 除外）。
+Result<PurifiedSet> purify_owned(std::vector<common::Image> frames,
+                                 std::span<const std::filesystem::path> raw_paths,
+                                 const recognition::ImageProfile& profile,
+                                 const PurifyOptions& options);
+
 Result<PurifiedSet> purify(const common::Image& image,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);

@@ -4,6 +4,7 @@
 // 编排；帧内 UI 清理、music ROI 检测、逐帧预处理与拼接规划分在 video/ 下的多个 TU 里。
 // 内部头，只在 src/purify/ 内使用，不属于 public API。
 
+#include <filesystem>
 #include <span>
 #include <string>
 #include <vector>
@@ -65,6 +66,12 @@ struct PreparedFrames {
 PreparedFrames prepare_frames(std::span<const common::Image> frames, const PurifyOptions& options,
                               std::vector<PurifyWarning>& warnings);
 
+// 占用式逐帧预处理：校验/归一/降采样后直接接管或移走 frames 里的像素，再原地做
+// clean_video_ui（旧路径的 downscale_rgb→to_rgb 会为每帧整页复制一份）。帧内容随
+// 处理被移走/清空；warning 产出顺序与 prepare_frames 一致。
+PreparedFrames prepare_frames_owned(std::span<common::Image> frames, const PurifyOptions& options,
+                                    std::vector<PurifyWarning>& warnings);
+
 // ---- 单帧 UI 清理（ui_trim.cpp）----
 
 // clean_video_ui 的逐帧清理：裁 UI 边带/抹白/去色/UI profile/裁 music ROI/裁内容/裁墨迹。
@@ -93,11 +100,11 @@ struct VideoStitchResult {
 
 // 按 system_stitch 选择系统带拼接/整帧拼接；首轮系统带拼接无页且 enable_deskew 时先做
 // raw-deskew-before-clean 回退（用 raw_frames 估角→转正→重新 clean），失败再走旧的已清理帧
-// 去斜回退。warning 顺序：clean warnings → 回退 warning → 拼接 warnings。
-VideoStitchResult stitch_video_frames(const PreparedFrames& prepared,
-                                      std::span<const common::Image> raw_frames,
-                                      const PurifyOptions& options,
-                                      const PurifyOptions& stitch_options,
-                                      std::vector<PurifyWarning>& warnings);
+// 去斜回退。借用路径传 raw_frames；owned 路径 raw_frames 为空、由 raw_paths 在回退触发时
+// 惰性重解码并重放输入尺度预处理。warning 顺序：clean warnings → 回退 warning → 拼接 warnings。
+VideoStitchResult
+stitch_video_frames(const PreparedFrames& prepared, std::span<const common::Image> raw_frames,
+                    std::span<const std::filesystem::path> raw_paths, const PurifyOptions& options,
+                    const PurifyOptions& stitch_options, std::vector<PurifyWarning>& warnings);
 
 } // namespace aiaomr::purify::detail

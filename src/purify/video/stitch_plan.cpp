@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "aiaomr/recognition/api.hpp"
 #include "../deskew/estimate.hpp"
 #include "../deskew/rotate.hpp"
+#include "../internal/input_scale.hpp"
 #include "../stitch/order.hpp"
 #include "../stitch/overlap.hpp"
 #include "../stitch/system.hpp"
@@ -103,6 +105,25 @@ deskew_raw_frames_for_stitch(std::span<const common::Image> raw_frames,
             "frame " + std::to_string(raw_index) + "=" + std::to_string(angle) + "deg";
     }
     return attempt;
+}
+
+// owned 路径的 raw 回退输入：只有首轮系统带拼接无页且启用去斜时才按路径重解码原始帧，
+// 并重放与 purify 相同的输入尺度预处理，得到与借用路径 raw_frames（有效帧）逐像素相同的
+// 帧组。任一路径解码失败则整体放弃 raw 回退（返回空，由已清理帧去斜/整帧回退兜底）。
+std::vector<common::Image>
+decode_raw_frames_for_fallback(std::span<const std::filesystem::path> raw_paths,
+                               const PurifyOptions& options) {
+    std::vector<common::Image> frames;
+    frames.reserve(raw_paths.size());
+    for (const std::filesystem::path& path : raw_paths) {
+        auto decoded = common::decode_image(path);
+        if (!decoded) {
+            return {};
+        }
+        frames.push_back(decoded.take());
+    }
+    scale_input_frames_in_place(frames, PurifyClass::kV, options);
+    return frames;
 }
 
 // V 系统带拼接首轮失败后的去斜回退（第二级，兜底）：倾斜页的行投影被打断（±2° 时单行暗
@@ -201,11 +222,10 @@ PurifyOptions stitch_options_for(const PurifyOptions& options,
     return stitch_options;
 }
 
-VideoStitchResult stitch_video_frames(const PreparedFrames& prepared,
-                                      std::span<const common::Image> raw_frames,
-                                      const PurifyOptions& options,
-                                      const PurifyOptions& stitch_options,
-                                      std::vector<PurifyWarning>& warnings) {
+VideoStitchResult
+stitch_video_frames(const PreparedFrames& prepared, std::span<const common::Image> raw_frames,
+                    std::span<const std::filesystem::path> raw_paths, const PurifyOptions& options,
+                    const PurifyOptions& stitch_options, std::vector<PurifyWarning>& warnings) {
     const std::span<const common::Image> images = prepared.images;
     const std::span<const Mask> masks = prepared.masks;
     VideoStitchResult result;
@@ -217,14 +237,24 @@ VideoStitchResult stitch_video_frames(const PreparedFrames& prepared,
         // warning，失败/无候选/关闭去斜保持原整帧回退路径与其警告。
         bool deskew_rescued = false;
         if (result.output.pages.empty() && options.enable_deskew) {
-            const std::optional<RawDeskewAttempt> raw_attempt =
-                deskew_raw_frames_for_stitch(raw_frames, prepared.source_map, options);
+            // 借用路径直接给 raw_frames（有效帧）；owned 路径的原帧已被消费，仅在此处按
+            // raw_paths 惰性重解码（未给路径/解码失败则不进入 raw 回退）。
+            std::vector<common::Image> owned_raw;
+            if (raw_frames.empty() && !raw_paths.empty()) {
+                owned_raw = decode_raw_frames_for_fallback(raw_paths, options);
+            }
+            const std::span<const common::Image> fallback_raw =
+                raw_frames.empty() ? std::span<const common::Image>(owned_raw) : raw_frames;
+            std::optional<RawDeskewAttempt> raw_attempt =
+                deskew_raw_frames_for_stitch(fallback_raw, prepared.source_map, options);
             if (raw_attempt.has_value()) {
                 // 转正后的 raw 帧重跑与正常路径相同的 clean；成功时用这次 clean 的 warnings
                 // 替换首轮（已丢弃的原始帧）clean warnings，保持“warning 对应实际输出帧”。
                 std::vector<PurifyWarning> retry_warnings;
-                PreparedFrames retry = prepare_frames(raw_attempt->images, options, retry_warnings);
-                if (retry.images.size() == raw_attempt->images.size()) {
+                const std::size_t raw_count = raw_attempt->images.size();
+                PreparedFrames retry =
+                    prepare_frames_owned(raw_attempt->images, options, retry_warnings);
+                if (retry.images.size() == raw_count) {
                     StitchOutput retried =
                         stitch_systems(retry.images, retry.masks, stitch_options);
                     if (!retried.pages.empty()) {

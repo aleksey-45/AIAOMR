@@ -38,6 +38,32 @@ PurifyClass to_purify_class(recognition::InputClass cls) {
     return PurifyClass::kP;
 }
 
+// 批量入口共用收尾：回填输入尺度事件 → 系统行识别/重排 → 计时与页数。结果本身失败时
+// 不动它（调用方原样返回失败结果）；仅收尾步骤自身失败时返回错误。
+common::Result<void> finalize_batch(Result<PurifiedSet>& result,
+                                    const recognition::ImageProfile& profile,
+                                    const PurifyOptions& options,
+                                    std::vector<PurifyScaleEvent> scale_events,
+                                    std::chrono::steady_clock::time_point started) {
+    if (!result) {
+        return {};
+    }
+    if (!scale_events.empty()) {
+        result.value().report.input_scale_events = std::move(scale_events);
+    }
+    // 系统行识别/重排放在各流程产出页之后统一做：V/S 要先拼页才有稳定的行几何，
+    // 行结构来自 profile.rows（声明），不从 options 传。
+    if (auto applied = detail::apply_system_layout(result.value(), profile.rows, options);
+        !applied) {
+        return applied.error();
+    }
+    const auto finished = std::chrono::steady_clock::now();
+    result.value().report.duration_ms =
+        std::chrono::duration<double, std::milli>(finished - started).count();
+    result.value().report.output_pages = static_cast<int>(result.value().pages.size());
+    return {};
+}
+
 } // namespace
 
 std::string_view purify_class_name(PurifyClass cls) {
@@ -63,91 +89,24 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
         return common::make_error(common::ErrorCode::kImageInvalid, "no input frames");
     }
     const auto started = std::chrono::steady_clock::now();
-    const bool p_class = to_purify_class(profile.cls) == PurifyClass::kP;
+    const PurifyClass cls = to_purify_class(profile.cls);
     // 顺序：先按 input_max_side 预降采样，再做尺度归一化；避免放大后又被 input_max_side
     // 二次压回。预处理结果只在确有帧被改尺寸时才接管（否则继续用原图，避免整页拷贝）。
     std::vector<common::Image> prepared_frames(frames.size());
     std::vector<uint8_t> frame_prepared(frames.size(), false);
     bool any_prepared = false;
     std::vector<PurifyScaleEvent> scale_events;
-    const int input_side = effective_input_max_side(options);
     for (std::size_t frame_index = 0; frame_index < frames.size(); ++frame_index) {
-        const common::Image& frame = frames[frame_index];
-        const int longest = std::max(frame.width, frame.height);
-        const bool needs_downscale = input_side > 0 && longest > input_side;
-        common::Image base;
-        const common::Image* working = &frame;
-        if (needs_downscale) {
-            const double scale = static_cast<double>(input_side) / static_cast<double>(longest);
-            const int width = std::max(1, static_cast<int>(std::lround(frame.width * scale)));
-            const int height = std::max(1, static_cast<int>(std::lround(frame.height * scale)));
-            base = detail::resize_rgb(frame, width, height);
-            working = &base;
-        }
-        if (p_class) {
-            // P 的尺度归一化在 p_flow 页内完成（实测 staff 线距 → 20–30deg）；这里只保留
-            // input_max_side 预降采样，不按 V/S 的 [min,max] 上下界重采样。
-            if (needs_downscale) {
-                prepared_frames[frame_index] = std::move(base);
-                frame_prepared[frame_index] = true;
-                any_prepared = true;
-            }
-            continue;
-        }
-        const double estimated = detail::estimate_staff_spacing_px(*working);
-        PurifyScaleEvent event;
-        event.frame = static_cast<int>(frame_index);
-        event.estimated_deg = static_cast<int>(std::lround(estimated));
-        event.target_deg = event.estimated_deg;
-        event.scale = 1.0;
-        if (estimated <= 0.0) {
-            event.code = "input_scale_unknown";
-            scale_events.push_back(std::move(event));
-            if (needs_downscale) {
-                prepared_frames[frame_index] = std::move(base);
-                frame_prepared[frame_index] = true;
-                any_prepared = true;
-            }
-            continue;
-        }
-        double target = estimated;
-        if (options.min_staff_spacing_px > 0.0 && estimated < options.min_staff_spacing_px * 0.8) {
-            target = options.min_staff_spacing_px;
-        } else if (options.max_staff_spacing_px > 0.0 &&
-                   estimated > options.max_staff_spacing_px * 1.2) {
-            target = options.max_staff_spacing_px;
-        }
-        double scale = target / estimated;
-        if (scale > 1.0) {
-            scale = std::min(scale, std::max(1.0, options.max_input_upscale));
-        } else {
-            scale = std::max(scale, 1.0 / std::max(1.0, options.max_input_downscale));
-        }
-        // 放大后长边不超过 input_max_side（否则流程内会二次重采样变糊）。
-        if (scale > 1.0 && input_side > 0) {
-            const int base_longest = std::max(working->width, working->height);
-            if (base_longest > 0) {
-                scale = std::min(scale, static_cast<double>(input_side) / base_longest);
-            }
-        }
-        event.target_deg = static_cast<int>(std::lround(target));
-        event.scale = scale;
-        if (std::abs(scale - 1.0) < 0.01) {
-            event.code = "input_scale_ok";
-            if (needs_downscale) {
-                prepared_frames[frame_index] = std::move(base);
-                frame_prepared[frame_index] = true;
-                any_prepared = true;
-            }
-        } else {
-            event.code = scale > 1.0 ? "input_upscaled" : "input_downscaled";
-            const int width = std::max(1, static_cast<int>(std::lround(working->width * scale)));
-            const int height = std::max(1, static_cast<int>(std::lround(working->height * scale)));
-            prepared_frames[frame_index] = detail::resize_rgb(*working, width, height);
+        detail::InputScaleChange change = detail::scale_input_frame(
+            frames[frame_index], static_cast<int>(frame_index), cls, options);
+        if (change.image.has_value()) {
+            prepared_frames[frame_index] = std::move(*change.image);
             frame_prepared[frame_index] = true;
             any_prepared = true;
         }
-        scale_events.push_back(std::move(event));
+        if (change.event.has_value()) {
+            scale_events.push_back(std::move(*change.event));
+        }
     }
     // 有任一帧被预处理才切换到副本；未被处理的帧按原图补齐（保持输入顺序/页数）。
     if (any_prepared) {
@@ -160,7 +119,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
     const std::span<const common::Image> effective_frames =
         any_prepared ? std::span<const common::Image>(prepared_frames) : frames;
     Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
-        switch (to_purify_class(profile.cls)) {
+        switch (cls) {
         case PurifyClass::kP:
             // P 的尺度由页面内实测 staff 线距决定；recognition 不再提供页级尺度估计。
             return detail::purify_pages(effective_frames, options);
@@ -171,21 +130,50 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
         }
         return detail::purify_pages(effective_frames, options);
     }();
-    if (result && !scale_events.empty()) {
-        result.value().report.input_scale_events = scale_events;
+    if (auto finalized = finalize_batch(result, profile, options, std::move(scale_events), started);
+        !finalized) {
+        return finalized.error();
     }
-    if (result) {
-        // 系统行识别/重排放在各流程产出页之后统一做：V/S 要先拼页才有稳定的行几何，
-        // 行结构来自 profile.rows（声明），不从 options 传。
-        if (auto applied = detail::apply_system_layout(result.value(), profile.rows, options);
-            !applied) {
-            return applied.error();
+    return result;
+}
+
+Result<PurifiedSet> purify_owned(std::vector<common::Image> frames,
+                                 std::span<const std::filesystem::path> raw_paths,
+                                 const recognition::ImageProfile& profile,
+                                 const PurifyOptions& options) {
+    if (frames.empty()) {
+        return common::make_error(common::ErrorCode::kImageInvalid, "no input frames");
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const PurifyClass cls = to_purify_class(profile.cls);
+    // 原地输入尺度预处理：只对真的改尺寸的帧重采样，不再给全部帧复制一份 prepared；
+    // V 的 raw-deskew-before-clean 回退需要原图时按 raw_paths 惰性重解码。
+    std::vector<PurifyScaleEvent> scale_events;
+    for (std::size_t frame_index = 0; frame_index < frames.size(); ++frame_index) {
+        detail::InputScaleChange change = detail::scale_input_frame(
+            frames[frame_index], static_cast<int>(frame_index), cls, options);
+        if (change.image.has_value()) {
+            frames[frame_index] = std::move(*change.image);
         }
-        const auto finished = std::chrono::steady_clock::now();
-        const double duration_ms =
-            std::chrono::duration<double, std::milli>(finished - started).count();
-        result.value().report.duration_ms = duration_ms;
-        result.value().report.output_pages = static_cast<int>(result.value().pages.size());
+        if (change.event.has_value()) {
+            scale_events.push_back(std::move(*change.event));
+        }
+    }
+    Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
+        switch (cls) {
+        case PurifyClass::kV:
+            // V 接管所有权：预处理/清洗原地移走帧；raw_paths 只服务惰性 raw 回退。
+            return detail::purify_video_owned(std::move(frames), raw_paths, profile, options);
+        case PurifyClass::kP:
+            return detail::purify_pages(std::span<const common::Image>(frames), options);
+        case PurifyClass::kS:
+            return detail::purify_scroll(std::span<const common::Image>(frames), options);
+        }
+        return detail::purify_pages(std::span<const common::Image>(frames), options);
+    }();
+    if (auto finalized = finalize_batch(result, profile, options, std::move(scale_events), started);
+        !finalized) {
+        return finalized.error();
     }
     return result;
 }
@@ -244,6 +232,91 @@ common::Result<void> dump(const PurifiedSet& set, const common::DumpOptions& opt
 }
 
 namespace detail {
+
+InputScaleChange scale_input_frame(const common::Image& frame, int frame_index, PurifyClass cls,
+                                   const PurifyOptions& options) {
+    InputScaleChange change;
+    const int input_side = effective_input_max_side(options);
+    const int longest = std::max(frame.width, frame.height);
+    const bool needs_downscale = input_side > 0 && longest > input_side;
+    common::Image base;
+    const common::Image* working = &frame;
+    if (needs_downscale) {
+        const double scale = static_cast<double>(input_side) / static_cast<double>(longest);
+        const int width = std::max(1, static_cast<int>(std::lround(frame.width * scale)));
+        const int height = std::max(1, static_cast<int>(std::lround(frame.height * scale)));
+        base = resize_rgb(frame, width, height);
+        working = &base;
+    }
+    if (cls == PurifyClass::kP) {
+        // P 的尺度归一化在 p_flow 页内完成（实测 staff 线距 → 20–30deg）；这里只保留
+        // input_max_side 预降采样，不按 V/S 的 [min,max] 上下界重采样。
+        if (needs_downscale) {
+            change.image = std::move(base);
+        }
+        return change;
+    }
+    const double estimated = estimate_staff_spacing_px(*working);
+    PurifyScaleEvent event;
+    event.frame = frame_index;
+    event.estimated_deg = static_cast<int>(std::lround(estimated));
+    event.target_deg = event.estimated_deg;
+    event.scale = 1.0;
+    if (estimated <= 0.0) {
+        event.code = "input_scale_unknown";
+        change.event = std::move(event);
+        if (needs_downscale) {
+            change.image = std::move(base);
+        }
+        return change;
+    }
+    double target = estimated;
+    if (options.min_staff_spacing_px > 0.0 && estimated < options.min_staff_spacing_px * 0.8) {
+        target = options.min_staff_spacing_px;
+    } else if (options.max_staff_spacing_px > 0.0 &&
+               estimated > options.max_staff_spacing_px * 1.2) {
+        target = options.max_staff_spacing_px;
+    }
+    double scale = target / estimated;
+    if (scale > 1.0) {
+        scale = std::min(scale, std::max(1.0, options.max_input_upscale));
+    } else {
+        scale = std::max(scale, 1.0 / std::max(1.0, options.max_input_downscale));
+    }
+    // 放大后长边不超过 input_max_side（否则流程内会二次重采样变糊）。
+    if (scale > 1.0 && input_side > 0) {
+        const int base_longest = std::max(working->width, working->height);
+        if (base_longest > 0) {
+            scale = std::min(scale, static_cast<double>(input_side) / base_longest);
+        }
+    }
+    event.target_deg = static_cast<int>(std::lround(target));
+    event.scale = scale;
+    if (std::abs(scale - 1.0) < 0.01) {
+        event.code = "input_scale_ok";
+        if (needs_downscale) {
+            change.image = std::move(base);
+        }
+    } else {
+        event.code = scale > 1.0 ? "input_upscaled" : "input_downscaled";
+        const int width = std::max(1, static_cast<int>(std::lround(working->width * scale)));
+        const int height = std::max(1, static_cast<int>(std::lround(working->height * scale)));
+        change.image = resize_rgb(*working, width, height);
+    }
+    change.event = std::move(event);
+    return change;
+}
+
+void scale_input_frames_in_place(std::vector<common::Image>& frames, PurifyClass cls,
+                                 const PurifyOptions& options) {
+    for (std::size_t frame_index = 0; frame_index < frames.size(); ++frame_index) {
+        InputScaleChange change =
+            scale_input_frame(frames[frame_index], static_cast<int>(frame_index), cls, options);
+        if (change.image.has_value()) {
+            frames[frame_index] = std::move(*change.image);
+        }
+    }
+}
 
 double estimate_staff_spacing_px(const common::Image& image) {
     // task-82（Lead 指定 v3）：灰度阈值≈max(150,min(215,otsu+70))；
