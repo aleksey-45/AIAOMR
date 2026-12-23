@@ -1,6 +1,7 @@
 #include "color.hpp"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 #include <opencv2/core.hpp>
@@ -155,11 +156,55 @@ int otsu_threshold(const GrayImage& gray) {
     if (gray.empty()) {
         return 0;
     }
-    cv::Mat src(gray.height, gray.width, CV_8UC1, const_cast<uint8_t*>(gray.pixels.data()));
-    cv::Mat binary;
-    double threshold = cv::threshold(src, binary, 0, 255,
-                                     cv::THRESH_BINARY | cv::THRESH_OTSU);
-    const int value = static_cast<int>(std::lround(threshold));
+    // 与 cv::threshold(THRESH_BINARY | THRESH_OTSU) 同一判据：这里只需要阈值，不再写
+    // 1 B/px 的二值图（省一整遍扫描与分配）。Otsu 只依赖 256 档直方图，逐位复刻 OpenCV
+    // getThreshVal_Otsu_8u 的通用路径（同顺序 double 累计与 max_sigma 取等规则）。
+    int h0[256] = {};
+    int h1[256] = {};
+    int h2[256] = {};
+    int h3[256] = {};
+    const int width = gray.width;
+    const int height = gray.height;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
+        int x = 0;
+        for (; x <= width - 4; x += 4) {
+            ++h0[row[x]];
+            ++h1[row[x + 1]];
+            ++h2[row[x + 2]];
+            ++h3[row[x + 3]];
+        }
+        for (; x < width; ++x) {
+            ++h0[row[x]];
+        }
+    }
+    const double scale = 1.0 / static_cast<double>(width * height);
+    double mu = 0.0;
+    for (int level = 0; level < 256; ++level) {
+        mu += level * static_cast<double>(h0[level] + h1[level] + h2[level] + h3[level]);
+    }
+    mu *= scale;
+    double mu1 = 0.0;
+    double q1 = 0.0;
+    double max_sigma = 0.0;
+    double max_val = 0.0;
+    for (int level = 0; level < 256; ++level) {
+        const double p_i = (h0[level] + h1[level] + h2[level] + h3[level]) * scale;
+        mu1 *= q1;
+        q1 += p_i;
+        const double q2 = 1.0 - q1;
+        if (std::min(q1, q2) < FLT_EPSILON || std::max(q1, q2) > 1.0 - FLT_EPSILON) {
+            continue;
+        }
+        mu1 = (mu1 + level * p_i) / q1;
+        const double mu2 = (mu - q1 * mu1) / q2;
+        const double sigma = q1 * q2 * (mu1 - mu2) * (mu1 - mu2);
+        if (sigma > max_sigma) {
+            max_sigma = sigma;
+            max_val = level;
+        }
+    }
+    const int value = static_cast<int>(std::lround(max_val));
     // 单色图 Otsu 无定义（返回 0 或 255）：按“无墨迹”处理，避免把整幅当墨。
     if (value <= 0) {
         return 0;

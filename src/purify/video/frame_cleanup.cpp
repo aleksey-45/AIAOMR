@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -35,11 +36,10 @@ int wipe_tint_overlays(common::Image& image) {
     if (total == 0) {
         return 0;
     }
-    // 非噪声页 min_chroma 恒为 kMinChroma：直方图一遍顺手记录 chroma>=kMinChroma 的像素偏移，
-    // 第二遍只回访这些候选；噪声页判色看 5×5 均值色，不能按原像素 chroma 预筛，仍走整帧扫描。
+    // 非噪声页 min_chroma 恒为 kMinChroma：算 chroma 后扫一遍，SWAR 每 8 像素同时判
+    // chroma>=kMinChroma（回填候选偏移）与 chroma<=3（累计低色差像素数）。噪声底 < 4 等价于
+    // 低色差像素不足 25%，不必为“是否噪声页”再建 256 档直方图；噪声页才走 5×5 均值色判色。
     cv::Mat chroma;
-    int noise_floor_chroma = 0;
-    std::vector<std::size_t> tint_candidates;
     {
         const cv::Mat source(image.height, image.width, CV_8UC3, image.pixels.data());
         cv::Mat channels[3];
@@ -51,32 +51,52 @@ int wipe_tint_overlays(common::Image& image) {
         cv::min(channels[0], channels[1], min_channel);
         cv::min(min_channel, channels[2], min_channel);
         cv::subtract(max_channel, min_channel, chroma);
-        cv::Mat histogram;
-        const int bins = 256;
-        const float range[] = {0.0f, 256.0f};
-        const float* ranges[] = {range};
-        const int channel = 0;
-        cv::calcHist(&chroma, 1, &channel, cv::Mat(), histogram, 1, &bins, ranges);
-        std::size_t accumulated = 0;
-        for (int value = 0; value < 256; ++value) {
-            accumulated += static_cast<std::size_t>(histogram.at<float>(value));
-            if (total >= kMinNoiseSamplePixels && accumulated * 4 >= total) {
-                noise_floor_chroma = value;
-                break;
+    }
+    std::vector<std::size_t> tint_candidates;
+    tint_candidates.reserve(total / 16);
+    constexpr std::uint64_t kHighBits = 0x8080808080808080ULL;
+    constexpr std::uint64_t kValueBits = 0x7F7F7F7F7F7F7F7FULL;
+    constexpr std::uint64_t kOnePerByte = 0x0101010101010101ULL;
+    constexpr std::uint64_t kCandidateBias = kOnePerByte * (0x80 - kMinChroma);
+    constexpr std::uint64_t kLowBias = kOnePerByte * (0x80 - 4);
+    std::size_t low_count = 0;
+    for (int y = 0; y < image.height; ++y) {
+        const uint8_t* row = chroma.ptr<uint8_t>(y);
+        const std::size_t row_offset = static_cast<std::size_t>(y) * image.stride();
+        int x = 0;
+        for (; x + 8 <= image.width; x += 8) {
+            std::uint64_t word;
+            std::memcpy(&word, row + x, sizeof(word));
+            // 逐字节加 0x80-门限（值域 0..0x7F，无跨字节进位），高位置位即 >= 门限；
+            // 原值本身带高位（>=128）时直接由 high_bits 置位。再按字节高位把 0/1 求和。
+            const std::uint64_t values = word & kValueBits;
+            const std::uint64_t high_bits = word & kHighBits;
+            const std::uint64_t candidates = ((values + kCandidateBias) | high_bits) & kHighBits;
+            const std::uint64_t lows = ~((values + kLowBias) | high_bits) & kHighBits;
+            if (candidates != 0) {
+                for (int i = 0; i < 8; ++i) {
+                    if (row[x + i] >= kMinChroma) {
+                        tint_candidates.push_back(row_offset + static_cast<std::size_t>(x + i) * 3);
+                    }
+                }
+            }
+            low_count += static_cast<std::size_t>(((lows >> 7) * kOnePerByte) >> 56);
+        }
+        for (; x < image.width; ++x) {
+            const int value = row[x];
+            if (value >= kMinChroma) {
+                tint_candidates.push_back(row_offset + static_cast<std::size_t>(x) * 3);
+            } else if (value < 4) {
+                ++low_count;
             }
         }
     }
-    bool noisy = noise_floor_chroma >= 4;
-    if (!noisy) {
-        for (int y = 0; y < image.height; ++y) {
-            const uint8_t* row = chroma.ptr<uint8_t>(y);
-            const std::size_t row_offset = static_cast<std::size_t>(y) * image.stride();
-            for (int x = 0; x < image.width; ++x) {
-                if (row[x] >= kMinChroma) {
-                    tint_candidates.push_back(row_offset + static_cast<std::size_t>(x) * 3);
-                }
-            }
-        }
+    // 噪声底 < 4 ⇔ chroma<=3 的像素不足 25%（精确计数与原直方图累计判定等价：比较在
+    // total/4 附近敏感时各档计数 < 2^24，float 直方图无舍入）；total < 4096 沿用常数门。
+    const bool noisy = total >= kMinNoiseSamplePixels && low_count * 4 < total;
+    if (noisy) {
+        // 噪声页判色看 5×5 均值色，不能按原像素 chroma 预筛；丢掉这批候选。
+        tint_candidates.clear();
     }
     int min_chroma = kMinChroma;
     int strong_chroma = kStrongChroma;
