@@ -86,8 +86,7 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
     }
     const int y0 = static_cast<int>(std::lround(staff_top));
     const int y1 = static_cast<int>(std::lround(staff_bottom)) + 1;
-    const InkBand dots =
-        ink_band(gray, cut, x0, y0, x1, y1, lines, common::kLineRowPadPx, true);
+    const InkBand dots = ink_band(gray, cut, x0, y0, x1, y1, lines, common::kLineRowPadPx, true);
     for (const GlyphComponent& component : glyph_components(dots)) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
@@ -97,8 +96,7 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
             continue;
         }
         if (component.area <
-            static_cast<int>(
-                std::lround(thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
+            static_cast<int>(std::lround(thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
             continue;
         }
         ++scan.count;
@@ -106,8 +104,6 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
     }
     return scan;
 }
-
-
 
 // 和弦/音符前的临时升降号也会出现在小节左缘，形状与调号完全一样。
 // 区别在上下文：临时号紧挨着右侧、同一线/间中心高度的符头；调号后面不是这种符头。
@@ -128,25 +124,23 @@ bool accidental_has_following_notehead(const Gray& gray, double cut, const Heade
     if (band.empty()) {
         return false;
     }
-    const double item_center_y =
-        static_cast<double>(item.run.top + item.run.bottom) / 2.0;
+    const double item_center_y = static_cast<double>(item.run.top + item.run.bottom) / 2.0;
     for (const GlyphComponent& component : glyph_components(band)) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
-        if (width_deg < 0.55 || width_deg > 2.2 || height_deg < 0.45 ||
-            height_deg > 1.5) {
+        if (width_deg < 0.55 || width_deg > 2.2 || height_deg < 0.45 || height_deg > 1.5) {
             continue;
         }
         const double aspect = width_deg / height_deg;
         if (aspect < 0.75 || aspect > 1.45) {
-            continue;   // 整休止/半休止等扁长小条不是符头
+            continue; // 整休止/半休止等扁长小条不是符头
         }
         if (static_cast<double>(component.area) < 0.03 * deg * deg) {
             continue;
         }
         // 临时号与所修饰符头在同一线/间（中心 y 几乎相等）；相邻线/间的音符要排除。
-        const double center_y = static_cast<double>(component.y) +
-                                static_cast<double>(component.height) / 2.0;
+        const double center_y =
+            static_cast<double>(component.y) + static_cast<double>(component.height) / 2.0;
         if (std::abs(center_y - item_center_y) <= 0.35 * deg) {
             return true;
         }
@@ -154,17 +148,16 @@ bool accidental_has_following_notehead(const Gray& gray, double cut, const Heade
     return false;
 }
 
-
 // 拍号数字模板在 V 视频帧上常读不出（笔迹糊成一块），但系统首格的拍号结构可靠：
 // 上半、下半各有一个数字块，中心 x 对齐，中间有一条横向空白缝。
 // 用列投影验证这个结构，确认后只负责裁切（不猜拍数）。
-std::optional<SignatureGlyph> time_signature_from_components(
-    const InkBand& band, const HeaderItem& item, int staff_middle_y, double deg,
-    int row_index) {
+std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band,
+                                                             const HeaderItem& item,
+                                                             int staff_middle_y, double deg,
+                                                             int row_index) {
     const int middle = staff_middle_y - band.origin_y;
     const int gap_rows = std::max(1, static_cast<int>(std::lround(0.3 * deg)));
-    const double item_height_deg =
-        static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+    const double item_height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
     if (item_height_deg < 3.0) {
         return std::nullopt;
     }
@@ -234,8 +227,8 @@ std::optional<SignatureGlyph> key_cluster_glyph(const InkBand& band, const Heade
         const int page_bottom = page_top + component.height - 1;
         if (page_top < static_cast<int>(std::lround(lines.front() -
                                                     thresholds.header.item_staff_tol_deg * deg)) ||
-            page_bottom > static_cast<int>(std::lround(lines.back() +
-                                                       thresholds.header.item_staff_tol_deg * deg))) {
+            page_bottom > static_cast<int>(std::lround(
+                              lines.back() + thresholds.header.item_staff_tol_deg * deg))) {
             continue;
         }
         const double width_deg = static_cast<double>(component.width) / deg;
@@ -251,10 +244,9 @@ std::optional<SignatureGlyph> key_cluster_glyph(const InkBand& band, const Heade
     if (comps.empty() || comps.size() > 8) {
         return std::nullopt;
     }
-    std::stable_sort(comps.begin(), comps.end(),
-                     [](const GlyphComponent& left, const GlyphComponent& right) {
-                         return left.x < right.x;
-                     });
+    std::stable_sort(
+        comps.begin(), comps.end(),
+        [](const GlyphComponent& left, const GlyphComponent& right) { return left.x < right.x; });
     // 拍号数字是上下叠放：中心 x 基本重合；调号是横向并排（x 中心逐个右移）。
     const double min_dx = std::max(1.0, 0.25 * deg);
     for (std::size_t index = 1; index < comps.size(); ++index) {
@@ -295,13 +287,12 @@ std::optional<SignatureGlyph> key_cluster_glyph(const InkBand& band, const Heade
     SignatureGlyph glyph;
     glyph.row_index = row_index;
     glyph.kind = SignatureKind::kKey;
-    glyph.box = common::Rect{band.origin_x + min_x, band.origin_y + min_y,
-                             max_x - min_x + 1, max_y - min_y + 1};
+    glyph.box = common::Rect{band.origin_x + min_x, band.origin_y + min_y, max_x - min_x + 1,
+                             max_y - min_y + 1};
     glyph.fifths = (sharps == 0 || flats == 0) ? (sharps > 0 ? sharps : -flats) : 0;
     glyph.confidence = unknown ? 0.4 : 1.0;
     return glyph;
 }
-
 
 // 更粗糙的兜底：整串调号被粘成一个连通域时，按竖笔分布再判一次。
 // 时间签名（上下叠的数字）竖笔中心 x 基本同列；调号竖笔横向铺开（x 跨度 ≥1.2deg）。
@@ -404,19 +395,19 @@ int resolve_band_time_right(const Gray& gray, double cut, const std::vector<floa
     if (timesig_index >= 0) {
         const HeaderItem& item = items[static_cast<std::size_t>(timesig_index)];
         const TimesigGlyph glyph = read_timesig_glyph(band, item, staff_middle_y, deg, thresholds);
-        result.time_box = common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
-                                       item.run.bottom - item.run.top + 1};
         if (glyph.digits_ok) {
+            result.time_box = common::Rect{item.abs_x0, band.origin_y + item.run.top,
+                                           item.run.width(), item.run.bottom - item.run.top + 1};
             result.beats = glyph.beats;
             result.beat_type = glyph.beat_type;
             result.time_explicit = true;
+            timesig_right = item.abs_x1;
         } else {
             result.warnings.push_back(
                 {"time_uncertain", "time signature glyph found but digits unreadable",
                  common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
                               item.run.bottom - item.run.top + 1}});
         }
-        timesig_right = item.abs_x1;
     }
     if (clef_index >= 0) {
         const double window_px = thresholds.header.window_deg * deg;
@@ -453,4 +444,4 @@ void resolve_band_key(const std::vector<AccidentalKind>& kinds,
     }
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail
