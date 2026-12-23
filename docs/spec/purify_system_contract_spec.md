@@ -367,7 +367,7 @@ purify systems。
   page-01 8 格、target 0 noteheads（T15/T16）；T14 新测试 `row_ownership_cut_test.cpp`
   覆盖 tight 2-staff、kDrop 移除、legacy 1staff+TAB；T14E 实验 6 页/63 rows（Python
   参考标签，不是 C++ 实测准确率）。
-- 限制：p7/p8 整页原件缺失未验；p12/parade multi-staff 的网格/归属 e2e 未由 T14 实测；
+- 限制：p7/p8 整页来源未定位未验；p12/parade multi-staff 的网格/归属 e2e 未由 T14 实测；
   C++ ownership 精度/耗时未单独量；T14 `shared_barlines` 只给切分，`detect_structure_marks`
   仍走自身五线带扫描（多 staff 的内部 barline marks/反复记号可能缺，未验）；未决 gap
   ink 兜底 shared 仅内部计数，无 warning/JSON。详见

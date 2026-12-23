@@ -125,7 +125,9 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   track/staff/instrument/transpose/target 并用 `common::resolve_track_layout` 分组（keys/piano
   同轨 staff 0/1；目标 bass 每系统恰一；TAB 复用目标 track/staff；legacy 1 staff+TAB 兼容）；
   多 staff 不合并独立轨，目标/轨道冲突按稳定错误码硬失败（见 `skeleton_spec.md` §2/§7.1）。
-  T20 起谱号支持 `kBass/kTreble/kUnknown`（逐行高谱号带检测；目标仍须 bass）。
+  T20 起谱号支持 `kBass/kTreble/kUnknown`（逐行高谱号带检测；目标仍须 bass）；T20 结构
+  修复后高谱号带 soft-NCC 在 F 路径返回 bass 时仍复检并覆盖假 bass（Hello vocal/trumpet/
+  alto_sax/keys-top/piano-top=treble；guitar treble-8 仍 bass，已知 gap；见 T25 报告）。
 - 失败语义：purify 缺 systems 的页记 `skeleton_systems_missing` warning 并跳过（不回退整页行检测）；
   单系统失败记 warning 并跳过；所有页都没有可用系统才报错（`E_SKELETON_FAILED`，Error 拼入根因 warning）。
 
@@ -220,14 +222,17 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 - 只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
   T19D 起支持 canonical 多轨（最多 7 轨；`WriteOptions.tracks` 选择；共享 MeasureHeader、
   时间优先 bodies、通道对/program、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key
-  投影；见 `gp5_format_notes.md` §12）；空选择保持 target-only/legacy 单轨字节。
+  投影）；T25 起 keys/piano 非 TAB 2-staff 轨可写双谱表（上 treble 下 bass、`clef_transpose`
+  0/12、voice1=staff0/voice2=staff1、`string_count=0`；>2 staff/TAB 多谱表/谱号顺序不符仍
+  `E_WRITE`）；见 `gp5_format_notes.md` §12.1.1；空选择保持 target-only/legacy 单轨字节。
   `writers` 只保留 GP5 writer（`src/writers/api.cpp`、`src/writers/gp5/`）：不再负责拼装，也不
   直接 include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
   `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`/`WriteResult`/`ScoreWriteResult`、
   `write_gp5` 与两个 `write_score` 重载；模型类型与 `assemble_layout`/`validate_score`/
   `to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
 - 单轨覆盖 4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；多轨/非吉他投影及不支持项（>7 轨、多谱表轨、staff-only 滑音、
+  滑音、拍号/调号、反复；多轨/非吉他/双谱表投影及不支持项（>7 轨、>2 staff、TAB 多谱表、
+  staff-only 滑音、
   虚拟网格无解和弦、未知 TrackId → `E_WRITE`）见 `gp5_format_notes.md` §12；GP5 表达不了的内容由 assemble 拼装阶段标记为 **lossy**（结构化 code）并
   继续写出，目标格式特有的缺口（导航记号）由 GP5 writer 追加 `navigation_dropped`；
   `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。

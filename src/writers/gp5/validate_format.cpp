@@ -59,9 +59,19 @@ void validate_measure_repeats(const assemble::ScoreDocument& document,
 // canonical 轨的 GP5 可表示范围（模型不变量由 assemble::validate_score 负责）。
 void validate_track(const assemble::Track& track, std::vector<std::string>& errors) {
     const std::string where = "track '" + track.header.id + "': ";
-    if (track.staves.size() > 1) {
+    if (track.staves.size() > 2) {
         errors.push_back(where + "多谱表（" + std::to_string(track.staves.size()) +
-                         " staff）GP5 写出未验证（T05），本期仅支持单谱表轨");
+                         " staff）GP5 写出仅支持单谱表或双谱表轨");
+    } else if (track.staves.size() == 2) {
+        // 双谱表轨：GP5 仅以 clefTranspose 0/12（treble/bass）表达大谱表；TAB 轨没有
+        // 大谱表语义，且多谱表内容需 voice1/voice2 单声部承载，不做混排。
+        if (track.header.string_count > 0) {
+            errors.push_back(where + "TAB 轨不支持双谱表写出");
+        } else if (track.staves[0].clef != skeleton::Clef::kTreble ||
+                   track.staves[1].clef != skeleton::Clef::kBass) {
+            errors.push_back(where + "双谱表轨仅支持上谱表 treble + 下谱表 bass"
+                                     "（GP5 clefTranspose 0/12）");
+        }
     }
     const assemble::TrackHeader& header = track.header;
     if (header.string_count > 0) {

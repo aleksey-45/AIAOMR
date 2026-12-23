@@ -70,7 +70,7 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数（T31 快照，2026-12-23，T21/T23 后）**：C++ 8 套件 **352 cases / 16,443 assertions**（common 4/25、recognition 27/310、purify 46/983、skeleton 45/711、measure 97/12,121、assemble 65/1,127、writers 30/407、cli 38/759；串行全量运行时 measure 两个 gallery 重负载 case 曾因环境内存不足失败，单独复跑 97/12,121 通过；lead 最终 CP4 复跑为准）；pytest **104 passed**；health **7/7**；C4 registry **473 条**（T24 重建：calibrated=2、derived=92、legacy=379；thresholds 120/120 keys、measure 4/4 structures/136 keys；strict-evidence PASS，含 471 条缺 measured 分布/378 条 owner 未分配的基线 WARN）。2026-12-19 TEST-DELETE 与历史数字见 git。
+- **当前计数（T31 最终快照，2026-12-23，T21/T23/T25 后）**：C++ 8 套件 **354 cases / 16,459 assertions**（common 4/25、recognition 27/310、purify 46/983、skeleton 46/717、measure 97/12,121、assemble 65/1,127、writers 31/417、cli 38/759；串行全量运行时 measure 两个 gallery 重负载 case 曾因环境内存不足失败，单独复跑 97/12,121 通过；lead 最终 CP4 复跑为准）；pytest **104 passed**；health **7/7**；C4 registry **473 条**（T24/T25 重建/冻结：calibrated=2、derived=92、legacy=379；sample refs 137（T25 +1），thresholds 120/120 keys、measure 4/4 structures/136 keys；strict-evidence PASS，含 471 条缺 measured 分布/378 条 owner 未分配的基线 WARN）。2026-12-19 TEST-DELETE 与历史数字见 git。
 - T31 运行 `make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当前 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
@@ -264,6 +264,19 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 - 失败主因（诊断，不改门/truth 迁就）：slide 召回/方向最大单门（10/11）；skeleton cell/bar 对齐与 multi-rest/印号/尾页截断（black_shout、aitsura、yuushinron、plan_b、go_go、doukoukai、tenkyuu）；whole-rest 漏检和 rest_tab_clear；dead note(X)/grace 漏检；合成渲染仅作 baseline。black_shout 的 PDF 未编号 pickup 与 GP 空 anacrusis 的收录策略未定；plan_b 仍 whole 0/62、cell166/167 一格对齐；seiza cell21 raw ticks/duration 不一致（truth 采集侧另核）。
 - 限制：新 P 无 `staff_truth`/writers 回写评分；`expected/skeleton.json` 新单元 `layout_pending=true`（布局未冻结）；`expected/measure.json` 的 `frozen_at` 沿用构建固定值；tenkyuu/seiza 的 mid-piece 拍号/tempo 只在 truth/structure 记录，不硬门。证据/生成脚本未入库（`build/tmp/bass_import/`；`eval_report.md`、`staged/gp_truth_report.md`）。
 - **plan_b / target=bass 已知缺口（T31/CP3）**：`plan_b` 是 ready P 中唯一的 guitar 目标谱（treble 谱号 staff + TAB；T30 expected `track="guitar"`）；T15 目标规则锁定 **bass 目标**（无 TAB 时唯一 bass / 有 TAB 时上方最近 kept staff 须 bass 或省略），故当前产品链对 plan_b 报 `target_unknown`（非 bass 目标 `target_not_bass`），不能作为 CP3 target-bass 通过样本。expected/truth 保持不变、不隐藏；若需支持 guitar 目标，需另行评审“显式 `*` 非 bass 目标 / legacy guitar target”规则，不在本轮暗中放宽。
+- **T25 双谱表写出与 T20 结构修复（CP4 后续）**：T20 起高谱号带 treble soft-NCC 即使在 F
+  路径返回 bass 时也复检并覆盖假 bass（无新阈值/constexpr）；Hello 逐行 vocal/trumpet/
+  alto/keys-top/piano-top=treble、trombone/keys-bottom/piano-bottom/bass=bass，**guitar
+  treble-8 仍为 bass（已知 gap）**。T25 起 keys/piano 非 TAB 2-staff 轨可写为 GP5 双谱表
+  （每轨恰 2 staff、上 treble+下 bass、`string_count=0`；`clef_transpose` 0/12，
+  voice1=staff0/voice2=staff1；TAB 多谱表/>2 staff/谱号顺序不符仍 `E_WRITE`；单谱表
+  字节不变；golden 1732B `08c32b7f…`）。Hello `--write-tracks "keys,bass"` exit0 → 2 轨
+  1930B（`00f8d768…`），但**内容仅部分读出**：m1 whole-rest 1920 残差、m3–8 `%` 反复
+  未展开为空、4 处 duration_sum_mismatch/gap、6 处 empty_measure lossy；不是 truth/
+  准确率通过。p12 旋转页 20 measures 2 tracks **2812B**（非 truth；key unknown 16）。
+  **未验证**：GP5 真实客户端的大谱表渲染/归属、voice1=staff0/voice2=staff1 假设、真实
+  钢琴双谱表跨 staff 读取；不得写成已通过。详见
+  `docs/reports/20261223_t25_writer_twostaff.md`（lead 撰写）。
 - P0 修复后剩余：aitsura cell120 nominal 8th×2 vs actual 16th×2（既有对齐/识别）、doukoukai cell120 1 格对齐、plan_b whole 0/62、seiza tab_slide_notes/rest_tab_clear、black_shout pickup；均非 B1 检测器问题。
 
 ## 8. 相关文档

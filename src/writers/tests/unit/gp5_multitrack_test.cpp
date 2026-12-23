@@ -160,6 +160,34 @@ TEST_CASE("writers T19D: 7 轨上限 golden（通道对跳过打击乐通道 9�
     CHECK(sha256(bytes) == "456272eb829c25334fdae5a5bd380a34aa6638de6eb4d2222b3a9dbb5f909bf8");
 }
 
+TEST_CASE("writers T25: 双谱表 keys 轨（voice1=staff0/voice2=staff1）与 bass 双轨 golden",
+          "[writers][t25][twostaff][golden]") {
+    ScratchDir dir("writers_t25_twostaff");
+    const assemble::ScoreDocument document = two_staff_document();
+    const fs::path path = dir / "twostaff.gp5";
+    const auto result = writers::write_gp5(document, path, selecting({"keys", "bass"}));
+    if (!result.ok()) {
+        UNSCOPED_INFO(result.error().message);
+    }
+    REQUIRE(result.ok());
+    CHECK(result.value().tracks == 2);
+    CHECK(result.value().measures == 2);
+    CHECK_FALSE(result.value().lossy);
+    CHECK(result.value().warnings.empty());
+    const std::vector<std::uint8_t> bytes = read_bytes(path);
+    CHECK(bytes.size() == 1732);
+    CHECK(sha256(bytes) == "08c32b7fb7bda4bb8c37cc4648361b351831ef6160cc129fdfd11439d62b1585");
+
+    // 双谱表 selection 的默认 target-only 仍只写 bass；显式 keys 单轨仍带两谱表/两 voice。
+    const fs::path target_path = dir / "target_only.gp5";
+    REQUIRE(writers::write_gp5(document, target_path).ok());
+    CHECK(read_bytes(target_path) != bytes);
+    const fs::path keys_only = dir / "keys_only.gp5";
+    const auto keys_result = writers::write_gp5(document, keys_only, selecting({"keys"}));
+    REQUIRE(keys_result.ok());
+    CHECK(keys_result.value().tracks == 1);
+}
+
 TEST_CASE("writers T19D: 非目标 staff-only 单轨虚拟 7 弦网格覆盖 MIDI 0..127 golden",
           "[writers][t19d][virtual][golden]") {
     ScratchDir dir("writers_t19d_virtual128");

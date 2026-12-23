@@ -84,9 +84,10 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                       clef_index, clef_component_box, result);
     int effective_clef_index = clef_index;
     bool override_chain_start = false;
-    if (result.clef != Clef::kBass) {
-        // T20：F 圆点对未确认（或未找到谱号几何）时，用高谱号带 + T02 soft NCC 判 gClef；
-        // 过门才设 kTreble，未过门保留原 F 路径的 warning / unknown（模糊不猜）。
+    {
+        // T20/T25：F 路径不是可靠优先证据——treble 行紧跟谱号的调号黑块可被圆点扫描
+        // 误计（Hello page-01 实测 dots=3）而先判成 bass。每次都用高谱号带 + T02 soft NCC
+        // 独立复核；只有 treble 过门才覆盖 F 路径，未过门保留原 warning / unknown（不猜）。
         if (const auto high =
                 detect_clef_in_high_band(gray, cut, x_left, item_x1, lines, deg, thresholds);
             high.has_value() && clef_match_is_treble(*high, thresholds)) {

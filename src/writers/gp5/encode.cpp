@@ -505,7 +505,7 @@ common::Result<void> write_beat(ByteWriter& writer, const Gp5Beat& beat, bool ha
     return {};
 }
 
-// 单轨单小节 body：voice1（beats）、voice2（空）、lineBreak。
+// 单轨单小节 body：voice1（beats）、voice2（双谱表下谱表；单谱表空）、lineBreak。
 common::Result<void> write_track_measure(ByteWriter& writer, const Gp5TrackMeasure& measure) {
     writer.i32(static_cast<std::int32_t>(measure.beats.size())); // voice 1
     for (const Gp5Beat& beat : measure.beats) {
@@ -513,8 +513,13 @@ common::Result<void> write_track_measure(ByteWriter& writer, const Gp5TrackMeasu
             return written.error();
         }
     }
-    writer.i32(0); // voice 2 空
-    writer.u8(0);  // line break
+    writer.i32(static_cast<std::int32_t>(measure.voice2.size())); // voice 2
+    for (const Gp5Beat& beat : measure.voice2) {
+        if (auto written = write_beat(writer, beat, beat.hammer); !written) {
+            return written.error();
+        }
+    }
+    writer.u8(0); // line break
     return {};
 }
 
@@ -547,6 +552,10 @@ common::Result<std::vector<std::uint8_t>> encode_gp5(const assemble::ScoreHeader
         for (const Gp5TrackMeasure& measure : track.measures) {
             beat_count += measure.beats.size();
             for (const Gp5Beat& beat : measure.beats) {
+                note_count += beat.notes.size();
+            }
+            beat_count += measure.voice2.size();
+            for (const Gp5Beat& beat : measure.voice2) {
                 note_count += beat.notes.size();
             }
         }

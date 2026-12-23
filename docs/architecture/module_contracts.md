@@ -98,6 +98,9 @@
   `clef/key` 从 header+变化字形传播为生效值并回填 `SystemRow/MeasureRow`，输出
   `meta.tracks=[{track,staves:[{staff,clef,key,clef_changes,key_changes}]}]`；
   `time_signatures` 仍 shared；旧全局 `meta.clef/key/changes` 仅兼容视图。
+  **T20 结构修复（T25 同期）**：高谱号带 soft-NCC 在 F 路径返回 bass 时仍复检并覆盖假
+  bass（无新阈值/constexpr；Hello vocal/trumpet/alto/keys-top/piano-top=treble，
+  trombone/keys-bottom/piano-bottom/bass=bass；guitar treble-8 仍 bass，已知 gap）。
 
 ### 2.5 measure（TAB / staff 符号 / 休止 / 审计）
 
@@ -157,7 +160,7 @@
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/写层 lossy+warnings 与 strict；`write_gp5` 写出前调 `assemble::validate_score` + `writers::detail::validate_gp5_format`，并对 `navigations` 记 warning+`navigation_dropped` lossy；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp`、`src/writers/gp5/validate_format.*` |
-| `gp5` | native GP5 子集编码器/文本编码；T19D `project.*` 投影多轨（共享 MeasureHeader、时间优先 bodies、通道对/程序、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key）；`validate_format.*` 做 GP5 可表示范围校验；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）+ `WriteOptions.tracks` → 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`project.*`、`text.*`、`validate_format.*`） |
+| `gp5` | native GP5 子集编码器/文本编码；T19D `project.*` 投影多轨（共享 MeasureHeader、时间优先 bodies、通道对/程序、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key）；T25 双谱表轨（仅非 TAB 2-staff；上 treble+下 bass、`clef_transpose` 0/12、`Gp5TrackMeasure.voice2=staff1`、`string_count=0`；单谱表字节不变）；`validate_format.*` 做 GP5 可表示范围校验（>2 staff/TAB 多谱表/谱号顺序不符 **`E_WRITE`**）；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）+ `WriteOptions.tracks` → 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`project.*`、`text.*`、`validate_format.*`） |
 
 - 旧的 `score_doc`（装配）与 `dump`（模型 JSON/alignment）已迁至 `src/assemble/layout/` 与
   `src/assemble/evidence/dump.cpp`；writers 不再直接 include `skeleton`/`measure`（经

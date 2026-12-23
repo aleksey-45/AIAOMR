@@ -15,7 +15,7 @@ legacy 路径（字节不变）。T19B（`--write-tracks` CLI 接线）不在本
 | 非目标 staff-only 单轨虚拟网格 | 写谱/实音 MIDI 0..127 全覆盖；notation-only、无 TAB/和弦图 | golden `825bbffd…`（3000B），读回 128 个 `realValue` = 0..127 |
 | 实调 key 投影 | 写谱 key + 移调换算为共享实调 key；冲突/越界 `E_WRITE`；未知 key → `key_unknown` lossy + 占位 | 测试（alto_sax -9：写谱 A→实调 C；trumpet 写谱 C→实调 Bb 冲突等） |
 | 单轨字节保持 | 目标-only 默认路径（空选择）与显式只列 target 字节相同；legacy 路径不变 | 测试 |
-| 不支持项 | 多谱表轨、>7 轨、staff-only 滑音、虚拟网格无可用弦和弦、name>40B、未知 TrackId → `E_WRITE` 不落盘 | 测试 |
+| 不支持项 | 多谱表轨（T19D 当时；T25 起非 TAB 2-staff 已支持，见文末 T25 后续）、>7 轨、staff-only 滑音、虚拟网格无可用弦和弦、name>40B、未知 TrackId → `E_WRITE` 不落盘 | 测试 |
 
 ## 2. API
 
@@ -156,6 +156,13 @@ GP5 SHA 与 T19D 前一致（`cp2_gp5_base` vs `cp2_gp5_post_t19d`）。T19B 将
 （不再以 `cp2_gp5_post_t19d` 为最终门）；多轨写出逻辑未变，不能把 T21 的预期调号变化当
 T19D/T19B 回归。T19B（CLI 写轨选择/T17 rows 接线）已在 CP3 完成并验证。
 
+**T25 后续（lead 2026-12-23，双谱表支持）**：T19D 当时对多谱表轨 `E_WRITE` 的记录是历史
+事实；T25 起非 TAB、恰 2 staff 轨（上 treble+下 bass、`string_count=0`）可写为 GP5 双谱表：
+`Gp5TrackMeasure.voice2`=staff1、`clefTranspose` 0/12、单谱表字节不变；TAB 双谱表/>2 staff/
+谱号顺序不符仍 `E_WRITE`。golden `build/tmp/t19d_verify/oracle_twostaff.gp5` 1732B
+（sha256 `08c32b7f…`）；writers 31/417。GP5 真实客户端大谱表渲染/归属未验证，详见
+`docs/reports/20261223_t25_writer_twostaff.md`。
+
 **静态门禁（writers 范围）**：`tools/check_format.py` 无 writers 差异（新文件已 clang-format）；
 `tools/check_layers.py`（默认+`--strict-submodules`）无 writers 错误（writers api.hpp 74/80 非空行；
 新文件档位已登记）；`git diff --check` exit 0。运行 `check_layers` 时另见非本任务在飞改动：
@@ -165,7 +172,9 @@ T19D/T19B 回归。T19B（CLI 写轨选择/T17 rows 接线）已在 CP3 完成�
 ## 9. 未验证项 / 限制
 
 - 未用真实 Guitar Pro 5 / MuseScore 客户端渲染验证；仅 PyGuitarPro 0.11 读回/字节。
-- 多谱表（piano/keys 一轨两 staff）**不支持**：E_WRITE；T05 仅验证元数据可读写，客户端显示/归属未验证。
+- 多谱表（piano/keys 一轨两 staff）**T19D 当时不支持**：E_WRITE；T05 仅验证元数据可读写，
+  客户端显示/归属未验证。**T25 后续已支持非 TAB 2-staff（上 treble+下 bass、voice1/2、
+  clefTranspose 0/12）；真实客户端显示/归属仍未验证**（见文末 T25 后续）。
 - 非 TAB 轨谱号固定 `(0,0)`（单谱表 treble）；canonical `kBass`/`kTreble` 不投影（T05 未验证；T20 后
   如需按谱号显示需另验证）。TAB 轨仍按旧口径 `clef_transpose` + secondary(最低弦<35→12)。
 - 虚拟 7 弦网格是音高承载网格，不是真实指法；和弦映射仅单测/本报告样本验证，T05 未验证；不可表示

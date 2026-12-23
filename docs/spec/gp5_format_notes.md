@@ -329,8 +329,28 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
   `key_unknown` lossy + warning，实调取其它已知轨或前一小节/C 大调占位，strict 拒绝。
   GP5 无乐器半音移调字段 → 非目标轨写谱面为**实音**（非原印刷移调谱；MusicXML 后置
   再保留写谱）；`song.key` 恒写 C 与旧 golden 一致；clefTranspose 取
-  `TrackHeader.clef_transpose`（T18B 非目标 0），canonical `kBass/kTreble` 不单独投影
+  `TrackHeader.clef_transpose`（T18B 非目标 0）；单谱表非 TAB 轨 primary==secondary；
+  **双谱表轨按 T25 固定 0/12（见 §12.1.1）**；canonical `kBass/kTreble` 单谱表不单独投影
   （T05 未验证 per-track 谱号显示）。
+
+### 12.1.1 双谱表 notation-only 轨（T25，2026-12-23）
+
+- 目前**仅 keys/piano 等非 TAB 2-staff 轨**可按一轨双谱表写出（GP5 无 per-note staff；
+  T25 用 `clefTranspose` primary/secondary 声明大谱表）：
+  - 校验（`validate_gp5_format`）：一轨恰 2 个 staff、`string_count==0`（TAB 轨不支持双谱表
+    → `E_WRITE`）、上谱表 `kTreble` + 下谱表 `kBass`（否则 `E_WRITE`）；>2 staff 仍
+    `E_WRITE`（仅支持单谱表或双谱表轨）。单谱表轨字节不变。
+  - 投影（`project.cpp`）：`Gp5TrackMeasure` 增 `voice2`（单谱表轨为空 = GP5 voice 2 空）；
+    双谱表轨 `voice1 = staff 0`（上谱表）、`voice2 = staff 1`（下谱表），`flags2=0x02`
+    notation-only、虚拟 7 弦网格不变；`clef_transpose=0`、`clef_transpose_secondary=12`
+    （上 treble / 下 bass）；`encode.cpp` 每小节 body 先写 voice1 再写 voice2（beat 计数
+    计入两 voice）；每个 staff 独立 `previous` 映射（tie 不跨 staff）。
+  - key：所选轨每物理小节在两 staff 上解析同一有效写谱 key，再按 `transpose_semitones`
+    换算实调（跨轨/两 staff 冲突仍 `E_WRITE`；`key_unknown` 口径不变）。
+  - 证据（lead）：`build/tmp/t19d_verify/oracle_twostaff.gp5` 1732B，sha256
+    `08c32b7fb7bda4bb8c37cc4648361b351831ef6160cc129fdfd11439d62b1585`（双谱表 keys +
+    bass 双轨 golden）；`gp5_multitrack_test.cpp` T25 case；原“多谱表拒绝”错误测试改名；
+    单谱表既有 golden 全过。详见 `docs/reports/20261223_t25_writer_twostaff.md`。
 
 ### 12.2 CLI 写轨接线（T19B）
 
@@ -350,14 +370,26 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
   时由 writer `empty_measure` lossy / strict `E_WRITE` 显式暴露，不静默漏轨。
 - 证据：Hello page-01 `--write-tracks "bass,trombone,keys"` → 3-track GP5 2129B、8 小节，
   PyGuitarPro 读回 Bass/33、trombone/57、keys/4；未知 id `E_WRITE` 退出码 2；CLI 38/759
-  通过。
+  通过。T25 后 Hello `--write-tracks "keys,bass"`（11 行 plan 含 `~drums`）exit0：
+  `hello.gp5` 1930B、sha256 `00f8d76805d6822111d8ed34c8de4d30163b3ec529432b4b574110423955127a`；
+  PyGuitarPro 读回 2 轨：keys clef `0/12`、虚拟 7 弦、program 4、notation-only，voice1
+  m1=2/m2=8 音、m3–8 空、voice2 各小节休止；Bass TAB 4 弦 clef -12/12、program 33、
+  全休止。**内容只部分可读**：m3–8 为 `%` 一小节反复记号未展开（空）、m1 whole-rest 读成
+  1920、4 处 duration_sum_mismatch/duration_gap、6 处 empty_measure lossy + 上下谱表
+  时值合计 1920≠3840 warning；这是结构写出 OK，不是 truth/准确率通过。p12 旋转页
+  exit0 20 measures 2 tracks **2812B**（T25 校验/投影变化后 2813→2812；非 truth；key
+  unknown 16 口径不变）。
 
 ### 12.3 限制 / 未验证
 
-- 多谱表轨（一轨 >1 staff）未验证：T19D 对多 staff track 显式 `E_WRITE`，未承诺双谱表
-  写 GP5（T05 结论）。
-- 钢琴双谱表跨 staff 归属、非吉他真实曲目的音高/节奏准确率未验（T17 只提供内容读取；
-  无其它轨 truth）；GP5 全局实调 key 要求所有所选轨兼容，不同写谱调经移调换算后冲突
-  会拒绝写出。
+- **双谱表支持范围（T25）**：仅非 TAB 2-staff（上 treble + 下 bass、`string_count=0`）
+  可写；>2 staff、TAB 多 staff、上/下谱号顺序不符仍 `E_WRITE`。**GP5 真实客户端的大谱表
+  渲染/归属未验证**（仅 PyGuitarPro 读回 + 字节 golden）；voice1=staff0/voice2=staff1
+  是 GP5 承载假设，非 per-note staff 证据；多 voice/多声部仍不在本期。
+- **钢琴/其它轨真实内容未验**：Hello keys 上下 voice 仅部分读出（m1 whole-rest 1920
+  残差、m3–8 `%` 反复未展开为空、时值合计/empty_measure lossy），不能当 truth/准确率
+  通过；无其它轨 truth；真实钢琴双谱表跨 staff 归属/符干梁/符头读取未验证。
+- GP5 全局实调 key 要求所有所选轨兼容，不同写谱调经移调换算后冲突会拒绝写出；非 TAB
+  单谱表轨仍用实音/实调投影（非原印刷移调谱）。
 - `--write-tracks all/ids` 对不存在的轨道/无内容轨依赖 writer `E_WRITE`/lossy；未对
-  跨端口 channel≥16、轨道数 >7、双谱表做支持承诺。
+  跨端口 channel≥16、>7 轨做支持承诺。

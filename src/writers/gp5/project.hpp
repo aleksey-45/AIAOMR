@@ -44,8 +44,11 @@ struct Gp5Beat {
 
 // 一轨在一个物理小节里的内容；beats 为空 = 空小节（也用于 present=false 的缺席占位：
 // GP5 每轨每小节必有 measure body，缺席写 0 beat，不补休止/音符）。
+// beats = GP5 voice 1（单谱表轨唯一 voice；双谱表轨为 staff 0 上谱表）；
+// voice2 = 双谱表轨 staff 1 下谱表（单谱表轨为空 = GP5 voice 2 空）。
 struct Gp5TrackMeasure {
     std::vector<Gp5Beat> beats;
+    std::vector<Gp5Beat> voice2;
 };
 
 // 共享 MeasureHeader（time/key/barline/repeat 跨轨共享）。

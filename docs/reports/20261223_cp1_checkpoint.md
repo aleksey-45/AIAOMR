@@ -9,7 +9,7 @@
 | 检查点 | 范围（T#） | 出口 |
 |---|---|---|
 | **CP1 基线与契约**（本报告） | T00、T01、T03、T05、T10、T11、T12、T14E | 基线冻结/样本盘点；BLSME 资产+合成验证集；GP5-only 能力矩阵；RowPlan/CLI 单权威；N-staff band；评估子项；ownership 实验 go/no-go |
-| **CP2 M1 目标轨** | T13、T14、T15、T16、T18A、T18B、T19 | 目标 bass 轨贯通；旧单轨/truth 不回归；target-only GP5 可复现；p7/p8 原件缺失项显式记录 |
+| **CP2 M1 目标轨** | T13、T14、T15、T16、T18A、T18B、T19 | 目标 bass 轨贯通；旧单轨/truth 不回归；target-only GP5 可复现；p7/p8 整页来源未定位项显式记录 |
 | **CP3 其它轨与多轨 GP5** | T17、T19D、T19B、T20、T21、T23 | 其它 kept 轨可读；GP5 多轨/非吉他投影；写轨选择；treble/key/per-track meta |
 | **CP4 字形/C4/评估/门禁** | T22、T24、T30、T31 | 临时记号 BLSME 化并删旧真实裁片；C4/合成证据；全 changes/truth 校验；全量门禁与报告 |
 

@@ -123,7 +123,7 @@ parade `b96a4420…`、staff_gallery `fc9419c7…`（完整见 JSON）。
 
 - 冻结 exe 的测试计数仅作 compare baseline；任何最终门禁必须重建当前 HEAD 后重跑。
 - 本次冻结后其他 agent 开始改源码；build 串行，由 lead/一个 agent 统一执行。
-- **p7/p8 原图缺失**是 M1 验收的**真实未验证项**（p12 整页在 `build/tmp/font_study/` 可用，
+- **p7/p8 整页来源未定位**是 M1 验收的**真实未验证项**（p12 整页在 `build/tmp/font_study/` 可用，
   可做 p12 回归）；T15/T16 的合成/单测与 p12/Hello/parade 可先验证机制，p7/p8 整页
   88/89 notes 验收待原件。
 - health 计数漂移由最终 `tools/calibration_registry.py --build` / `calibration_evidence.py --freeze`

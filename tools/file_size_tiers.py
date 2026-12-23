@@ -304,7 +304,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/unit/systems_from_purify_test.cpp",
         "src/skeleton/tests/unit/tab_only_warning_test.cpp",
         "src/skeleton/tests/unit/tail_box_evidence_test.cpp",
-        "src/skeleton/tests/unit/treble_clef_test.cpp",
         "src/skeleton/meta/key_match.cpp",
         "src/writers/api.cpp",
         "src/writers/gp5/text.cpp",
@@ -393,6 +392,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp5/encode.cpp",
         "src/writers/gp5/project.cpp",
         "src/writers/tests/unit/multitrack_fixtures.hpp",
+        "src/skeleton/tests/unit/treble_clef_test.cpp",
     ),
     "X": (
         "src/assemble/evidence/dump.cpp",

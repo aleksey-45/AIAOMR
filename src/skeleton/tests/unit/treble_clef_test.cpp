@@ -289,3 +289,34 @@ TEST_CASE("T20: skeleton.json 输出 treble 名称（meta/行/clef_changes）", 
     CHECK(json["systems"][0]["rows"][0]["clef"] == "treble");
     CHECK(json["systems"][0]["rows"][0]["clef_explicit"] == true);
 }
+
+TEST_CASE("T20/T25: treble 后的点状墨迹不让 F 圆点路径抢判成 bass", "[skeleton][meta][clef]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    const std::vector<float> lines = treble_lines();
+    draw_staff(gray, lines);
+    const DrawnClef drawn = draw_treble(gray, lines, 68);
+    // 真实 treble 行紧跟谱号的调号/拍号黑块会被旧 F 路径圆点扫描误计成 ≥2 个“圆点”
+    // （Hello page-01 实测 dots=3）；高谱号带必须在 F 判 bass 后仍独立复核并纠正为 treble。
+    const int center_x = drawn.x0 + drawn.width + 8;
+    const int centers_y[2] = {static_cast<int>(std::lround((lines[1] + lines[2]) / 2.0)),
+                              static_cast<int>(std::lround((lines[2] + lines[3]) / 2.0))};
+    for (const int center_y : centers_y) {
+        for (int dy = -4; dy <= 4; ++dy) {
+            for (int dx = -4; dx <= 4; ++dx) {
+                if (dx * dx + dy * dy <= 16) {
+                    aiaomr::skeleton::test_support::plot(gray, center_x + dx, center_y + dy, kInk);
+                }
+            }
+        }
+    }
+    detail::SystemCore core = make_core({lines}, 16.0f);
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, core, kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(header.rows.size() == 1);
+    const detail::RowHeader& row = header.rows.front();
+    CHECK(row.clef == skeleton::Clef::kTreble);
+    CHECK(row.clef_explicit);
+    CHECK(row.clef_box.x >= drawn.x0 - 1);
+    CHECK(row.clef_box.x1() <= drawn.x0 + drawn.width + 2);
+    CHECK_FALSE(has_warning(header, "clef_dots_missing"));
+}

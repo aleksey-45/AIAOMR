@@ -300,7 +300,7 @@
 ## 5. 风险 / 未决
 
 - **GP5-only 格式边界**：T05 未做前，不能承诺多轨非吉他、双谱表、所有移调记谱/回放同时满足。若要求 GP5 显示原印刷移调谱且回放正确，可能需后置 MusicXML 或改范围。非吉他虚拟弦/品映射的准确性和可读性需实测。
-- **钢琴/keys 两 staff**：GP5 一轨两 staff 若无可靠表示，默认“两行一轨”与写出一致性冲突；T05 后需在“拆两轨/本期不支持双谱表其它轨/其它”中选一项。多 voice 不在本期。
+- **钢琴/keys 两 staff**：GP5 一轨两 staff 若无可靠表示，默认“两行一轨”与写出一致性冲突；T05 后需在“拆两轨/本期不支持双谱表其它轨/其它”中选一项。多 voice 不在本期。**后续结论（T25）**：选择一轨双谱表承载（仅非 TAB 2-staff、上 treble+下 bass、GP5 voice1=staff0/voice2=staff1、clefTranspose 0/12）；真实客户端显示/归属仍未验证，见 §6。
 - **T14 ownership**：ownership 可能优于边界，但共享小节线/跨谱表/相连墨迹是硬点；p3 一例不足，必须看 T14E 分层结果；不改而造成 crop 丢墨或网格破坏。无 TAB 的 system 分组（T12）是独立风险，T14E 不覆盖。
 - **行声明歧义**：同行数/同 kind 不同 instrument、跨页不同结构时，CLI pattern 不能在没有绑定/识别的情况下区分；必须显式绑定或报歧义，不能悄悄取第一条，也不能回退 AI（违背单权威）。
 - **旧单 staff+TAB 兼容**：目标要求 clef==bass 后，旧路径若谱号被判 unknown 可能从“可读”收紧为 `target_unknown`。建议：唯一 kept staff + TAB 且无其它候选时仍选目标并 warning；多候选必须 bass。此项待 T15 前评审拍板。
@@ -326,7 +326,12 @@
 - **M2**：T17 `read_measure_rows` 其它 kept 轨读取完成；T19D 多轨/非吉他投影完成；
   T19B `--write-tracks target|all|ids` 已接线并 e2e 验证；T22 临时记号 BLSME 替换完成；
   T20 高音谱号检测/逐行读取/treble 音高/序列化完成（skeleton 36/482 等，报告
-  `20261223_t20_treble.md`）。
+  `20261223_t20_treble.md`）；**T25 后续**：T20 结构修复（F 返回 bass 时仍复检高谱号带
+  soft-NCC 并覆盖假 bass，无新阈值/constexpr；Hello 逐行 vocal/trumpet/alto/keys-top/
+  piano-top=treble，trombone/keys-bottom/piano-bottom/bass=bass，**guitar treble-8 仍
+  bass 已知 gap**）；T25 writers 支持 keys/piano 非 TAB 2-staff 双谱表写出（voice1=
+  staff0/voice2=staff1，clefTranspose 0/12，单谱表字节不变；报告
+  `20261223_t25_writer_twostaff.md`）。
 - **M3**：T03 签名子项（`clef_ok/key_ok/time_ok` + changes 明细）、T30 expected/truth
   per-track/staff 迁移与全量签名校验完成（pytest 104，报告 `20261223_t30_expected_truth.md`）；
   T21 调号模板/♮/换调（报告 `20261223_t21_key.md`；lead 最终：night_dancer/tenshi
@@ -339,21 +344,28 @@
   target 0 noteheads；`--write-tracks "bass,trombone,keys"` → 3-track GP5 2129B，
   PyGuitarPro 读回 Bass/33、trombone/57、keys/4；`--write-tracks target` 与默认字节相同；
   未知 id `E_WRITE` exit2。p12（旋转页）T20 目标 20 measures、2-track GP5 2813B（key
-  未知 16 留 T23/T21）。parade 2 staff 无 TAB 页 exit0（见 CP2 报告）。
+  未知 16 留 T23/T21）；**T25 后 p12 仍 exit0 20 measures/2 tracks 2812B（非 truth）**。
+  parade 2 staff 无 TAB 页 exit0（见 CP2 报告）。**T25 Hello `--write-tracks
+  "keys,bass"`** exit0 → 2-track `hello.gp5` 1930B（sha `00f8d768…`），PyGuitarPro 读回
+  keys clef 0/12/虚拟 7 弦/program4/notation-only（voice1 m1=2/m2=8 音、m3–8 空、voice2
+  各小节休止）+ Bass TAB 4 弦 clef -12/12/program33 全休止；**仅部分可读**：m3–8 `%`
+  一小节反复未展开为空、m1 whole-rest 读成 1920、4 处 duration_sum_mismatch/gap、6 处
+  empty_measure lossy + 上下谱表 sum 1920≠3840 warning；结构写出 OK，不是 truth/准确率通过。
 - **target-only GP5 最终基线**：T19D 当时 10/10 与 T19D 前逐字节相同仍成立；T21 key 修复后
   部分单元有意变化（night_dancer 6771→6767、slur_tie_slide_stress 5747→5783、da_shi
   12003→12021、tenshi 11263→11243、yuai 同尺寸 SHA 变化），最终基线改为
   `build/tmp/cp3_gp5/gp5_runs_summary.json`；不再以 `cp2_gp5_post_t19d` 为最终门。
-- **测试/门禁**：C++ 8 套件 **352 cases / 16,443 assertions**（lead 最终 skeleton 45/711、
-  assemble 65/1,127；measure 单跑 97/12,121）；truth **5/5**；pytest **104 passed**；
+- **测试/门禁**：C++ 8 套件 **354 cases / 16,459 assertions**（T25 后 lead 最终 skeleton
+  46/717、writers 31/417；assemble 65/1,127、measure 97/12,121、cli 38/759 等）；
+  truth **5/5**；pytest **104 passed**；
   `make_expected.py --check` 16/16；T24 registry 473 条（c4.4）/strict-evidence PASS/
-  health **7/7**；`check_layers --strict-submodules`、`check_format`、`check_config_defaults`、
+  sample_refs 137（T25 +1）；health **7/7**；`check_layers --strict-submodules`、`check_format`、`check_config_defaults`、
   `check_spec_counts`（thresholds=120）、`check_px_thresholds --strict`、`git diff --check`
   均 PASS（详见 `docs/reports/20261223_cp3_cp4_final.md`）。
 
 ### 6.2 明确未验证 / 缺口
 
-- **p7/p8 整页原件缺失**：p7 88 / p8 89 notes 目标对齐、真实 2px 紧邻多 staff 页无法复现；
+- **p7/p8 整页来源未定位**：p7 88 / p8 89 notes 目标对齐、真实 2px 紧邻多 staff 页无法复现；
   p3 仅局部。不得把合成/局部结果当作其通过。
 - **p12/parade 多 staff 归属/网格**：T14 ownership 的 C++ 真实页像素级 own_loss/foreign/
   runtime 未单独量（T14E 为 Python 参考标签，非 C++ 实测）；p12 brace-only 左界、真实
@@ -361,9 +373,12 @@
   e2e 已跑，parade 无 TAB 空占位）；`detect_structure_marks` 仍未消费 shared_barlines，
   多 staff 页的内部 barline marks/反复记号可能缺（未修）。
 - **其它轨真实内容**：T17/T18B-Consumer/T19B 只验证合成多行读取/装配与 Hello 多轨写出的
-  结构/可读性；无其它轨 truth，非目标轨真实识别准确率未验证。双谱表轨（一轨 >1 staff）
-  T19D 显式 `E_WRITE`，未支持；GP5 无 per-track chromatic transpose，非目标轨按实音/
-  实调写谱（已知取舍）。
+  结构/可读性；无其它轨 truth，非目标轨真实识别准确率未验证。T19D 时多谱表 `E_WRITE`
+  **T25 起已支持非 TAB 2-staff 双谱表**（上 treble+下 bass、`string_count=0`、voice1=
+  staff0/voice2=staff1、clefTranspose 0/12；>2 staff/TAB 多谱表/谱号顺序不符仍 `E_WRITE`）；
+  GP5 真实客户端大谱表渲染/归属、voice→staff 假设、钢琴跨 staff 真实读取未验证；
+  Hello keys/bass 仅部分内容可读（反复 `%` 未展开、whole-rest 1920 残差等），不是准确率
+  通过。GP5 无 per-track chromatic transpose，非目标轨按实音/实调写谱（已知取舍）。
 - **treble/key**：T20 已加 treble 检测/读取/`staff_pitch`/dump/schema；T21 调号模板/♮/
   换调已实现（根因：符干被旧 header 链当第 3 枚 ♭；分类门与序列规则见
   `skeleton_spec.md` §3.2）；lead 最终验证 night_dancer/tenshi 额外 `key_changes` 清零，
@@ -374,8 +389,9 @@
   `meta.tracks` 首已知值的故意差异见 T23 报告 §5）；当前 expected 已迁移 per-track/staff，
   但 truth 只有 track 0，多轨 truth 对齐缺口显式。T24 registry/C4 重建后
   `check_calibration_registry --strict-evidence`、`check_config_defaults`（豁免 fields=224）、
-  `check_spec_counts`（thresholds=120）均 PASS；最终门禁见 CP3/CP4 报告。
-- **rows/targets**：`rows[]` 行数/目标硬错误由单测覆盖；p7/p8 原件缺失使真实目标
+  `check_spec_counts`（thresholds=120）均 PASS；T25 同期 T20 结构修复后 Hello 逐行
+  treble/bass 如 §6.1，guitar treble-8 仍为 bass（已知 gap）；最终门禁见 CP3/CP4 报告。
+- **rows/targets**：`rows[]` 行数/目标硬错误由单测覆盖；p7/p8 整页来源未定位使真实目标
   轨对齐未能验证；p12/Hello 仅 target 主链；评估 `clef_ok/key_ok` 多轨 truth 缺口未闭。
 - **plan_b（guitar ready P）与 target=bass 决策（lead 2026-12-23 记录）**：T30 迁移后
   `plan_b` expected 的 track 为 `guitar`（treble 谱号 staff + TAB 的真实吉他谱），但

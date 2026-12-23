@@ -58,6 +58,11 @@ transpose=-12）。`clef/clef_explicit/key_fifths/key_explicit` 从 T15 header �
 逐格传播为生效写谱值（`explicit=false`=unknown≠0；`key_fifths=0` 为合法 C/Am）。
 `MeasureInput.rows` 原样拷贝 `MeasureRow`（A4 投影；含上述元数据）；目标缺失/多 target/
 track 与 meta 不一致由 measure 的 `validate_target_rows` 报 `E_MEASURE_FAILED`。
+**T20/T25 更新**：逐行 header clef 的 treble 判定在 F 路径返回 bass 时仍会复检高谱号带
+并覆盖假 bass（Hello 的 vocal/trumpet/alto/keys-top/piano-top=treble，trombone/
+keys-bottom/piano-bottom/bass=bass；guitar treble-8 仍为 bass，已知 gap）。keys/piano
+双 staff 的 T17 行读取/元数据不变；T25 写层把 staff0 作 voice1（treble）、staff1 作
+voice2（bass）仅消费每 staff 有效 clef/key（见 `gp5_format_notes.md` §12.1.1）。
 
 补充（多行小节）：`MeasureInput.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
 TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，

@@ -9,7 +9,7 @@ T19D 多轨 GP5 重写也已完成（归 CP3），**target-only 10/10 可写单�
 CP2：T13 purify RowPlan/匹配 → T14 行 ownership/切割 → T15 skeleton 多行/target →
 T16 measure 目标行读取 → T18A canonical track 模型 → T18B assemble per-track 接线 →
 T19 target 写出。出口：旧单轨/truth 不回归、目标 bass 链可跑、target-only GP5 可复现、
-p7/p8 原件缺失显式记录。
+p7/p8 整页来源未定位显式记录。
 
 ## 2. 完成项与验证
 
@@ -126,7 +126,8 @@ p7/p8 原件缺失显式记录。
   **真实多轨非目标轨内容/truth 未验证**；T19B 尚未把 `staff_stage.rows` 接进 CLI；
   per-row effective clef/key 为 T23；当前 target-only GP5 10 单元已在 T19D 后逐字节回归。
 - T19D 多轨/非吉他已完成（T05 设计）；T05 已知：GP5 无 per-track chromatic transpose、
-  钢琴双谱表无 per-note staff（T19D 对多 staff track E_WRITE，未承诺）。
+  钢琴双谱表无 per-note staff（T19D 对多 staff track E_WRITE，未承诺；**后续 T25 已支持
+  非 TAB 2-staff 上 treble+下 bass 双谱表，见 `20261223_t25_writer_twostaff.md`**）。
 - `parade` 无 TAB/无 bass 的目标规则：当前 default target_unknown（exit1）；是否允许显式
   `*` 指向非 bass/piano 目标属产品决策（计划只允许 bass target；本轮未放宽）。
 - 全部改动未提交；HEAD 22c5bcc5 为外部提交；CP2 target-only GP5 基线需随 T19D 再冻结。

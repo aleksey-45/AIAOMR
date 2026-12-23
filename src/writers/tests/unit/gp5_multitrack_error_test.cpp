@@ -103,7 +103,7 @@ TEST_CASE("writers T19D: 不支持的写出显式 E_WRITE 且不落盘", "[write
               std::string::npos);
         CHECK_FALSE(fs::exists(path));
     }
-    SECTION("多谱表（一轨 >1 staff）T05 未验证 → E_WRITE") {
+    SECTION("双谱表谱号非 treble 上/bass 下 → E_WRITE（T25 只支持大谱表 0/12）") {
         assemble::ScoreDocument document = simple_document();
         assemble::Track piano;
         piano.header = make_header("piano", "Piano", common::Instrument::kPiano, 0, 0, {}, 24, 0,
@@ -127,8 +127,8 @@ TEST_CASE("writers T19D: 不支持的写出显式 E_WRITE 且不落盘", "[write
         const fs::path path = dir / "multistaff.gp5";
         const auto result = writers::write_gp5(document, path, selecting({"piano"}));
         REQUIRE_FALSE(result.ok());
-        CHECK(result.error().message.find("track 'piano': 多谱表（2 staff）") != std::string::npos);
-        CHECK(result.error().message.find("T05") != std::string::npos);
+        CHECK(result.error().message.find(
+                  "track 'piano': 双谱表轨仅支持上谱表 treble + 下谱表 bass") != std::string::npos);
         CHECK_FALSE(fs::exists(path));
         // 默认 target-only 不受非目标多谱表轨影响（Piano 占位仍只写 Bass）。
         const fs::path target_path = dir / "multistaff_target.gp5";

@@ -222,6 +222,15 @@ score ≥ `clef_match_accept`(0.65)、margin ≥ `clef_match_min_margin`(0.45) �
 默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待可靠调式/音符证据再修）；
 V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
 
+**T20 结构修复（T25 同期）**：F 路径即使已返回 `kBass`，高谱号带 soft NCC 仍参与判定；
+treble 过门且被确认时**覆盖假 bass**（旧行为下 Hello 页的调号墨迹块被 F 路径数成 3 个
+圆点而误判 bass）。**不新增阈值/constexpr**；回归 `treble_clef_test` “treble 后的点状
+墨迹…” case。Hello page-01 当前逐行：vocal/trumpet/alto_sax/keys-top/piano-top =
+`kTreble`，trombone/keys-bottom/piano-bottom/bass = `kBass`；**guitar 仍为 bass**
+（treble-8 高八度谱号未单独检测，已知 gap）。该修复改变的是逐行 header 生效谱号，
+T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
+`docs/reports/20261223_t25_writer_twostaff.md`。
+
 **调号/换调（T21，2026-12-23）**：header 与系统内 mid-measure 调号段共用
 `classify_key_glyph` + `resolve_key_sequence`（`src/skeleton/meta/key_match.cpp`）：
 - 候选列 run 紧框二值目标与 T01 `sharp/flat/natural` 原型做 **binary F1（1px 容差）**；

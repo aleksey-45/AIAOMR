@@ -208,6 +208,58 @@ inline assemble::ScoreDocument canonical_minimal_document() {
     return document;
 }
 
+// T25 双谱表（上 treble / 下 bass）keys 轨 + 目标 bass；PyGuitarPro 等价 golden 见
+// build/tmp/t19d_verify/make_twostaff_golden.py。keys 的 m1 voice1=staff0，voice2=staff1；
+// m2 两谱表各整小节休止；bass 同旧目标口径（TAB 4 弦）。
+inline assemble::ScoreDocument two_staff_document() {
+    assemble::ScoreDocument document;
+    document.header.title = "TwoStaffGolden";
+    document.header.artist = "AIAOMR";
+    document.header.tabber = "aiaomr";
+    document.header.tempo = 100;
+    document.measures = {shared_measure(1), shared_measure(2)};
+    const assemble::KeySignature c_major{0, true};
+    assemble::Track keys;
+    keys.header =
+        make_header("keys", "Keys", common::Instrument::kKeys, 0, 0, {}, 24, 0, std::nullopt);
+    assemble::Staff upper;
+    upper.index = 0;
+    upper.clef = skeleton::Clef::kTreble;
+    upper.key = c_major;
+    assemble::Staff lower;
+    lower.index = 1;
+    lower.clef = kBassClef;
+    lower.key = c_major;
+    keys.staves = {upper, lower};
+    assemble::TrackMeasure keys_m1;
+    keys_m1.measure_index = 1;
+    keys_m1.present = true;
+    keys_m1.staves.push_back(
+        staff_measure(skeleton::Clef::kTreble, c_major,
+                      {note_beat(kQuarter, {staff_note(72)}), note_beat(kQuarter, {staff_note(64)}),
+                       rest_beat(kQuarter), rest_beat(kQuarter)}));
+    assemble::Note low_note = staff_note(48);
+    low_note.staff = 1;
+    keys_m1.staves.push_back(
+        staff_measure(kBassClef, c_major,
+                      {note_beat(kQuarter, {low_note}), rest_beat(kQuarter), rest_beat(kHalf)}));
+    assemble::TrackMeasure keys_m2;
+    keys_m2.measure_index = 2;
+    keys_m2.present = true;
+    keys_m2.staves.push_back(staff_measure(skeleton::Clef::kTreble, c_major, {rest_beat(kWhole)}));
+    keys_m2.staves.push_back(staff_measure(kBassClef, c_major, {rest_beat(kWhole)}));
+    keys.measures = {std::move(keys_m1), std::move(keys_m2)};
+    assemble::Track bass = make_tab_track(
+        "bass", "Bass", {28, 33, 38, 43}, c_major,
+        {present_measure(1, c_major,
+                         {note_beat(kQuarter, {tab_note(1, 0, 40, 0)}), rest_beat(kQuarter),
+                          rest_beat(kQuarter), rest_beat(kQuarter)}),
+         present_measure(2, c_major, {rest_beat(kWhole)})});
+    document.tracks = {std::move(keys), std::move(bass)};
+    document.target = assemble::TargetRef{"bass", 0};
+    return document;
+}
+
 inline assemble::ScoreDocument legacy_features_document() {
     assemble::ScoreDocument document;
     document.header.title = "TestScore";

@@ -260,33 +260,35 @@ KeyResolution resolve_concert_keys(const assemble::ScoreDocument& document,
             if (!track_measure.present || track_measure.staves.empty()) {
                 continue;
             }
-            const assemble::StaffMeasure& staff_measure = track_measure.staves[0];
-            if (!staff_measure.key.has_value()) {
-                ++present_unknown;
-                continue;
-            }
             const int shift = transpose_key_fifths_shift(track->header.transpose_semitones);
-            const int concert_fifths = staff_measure.key->fifths + shift;
-            if (concert_fifths < -7 || concert_fifths > 7) {
-                out.error = track_prefix(*track) + "measure " + std::to_string(number) +
-                            ": 实调 fifths=" + std::to_string(concert_fifths) + "（写谱 " +
-                            std::to_string(staff_measure.key->fifths) + " + 移调 " +
-                            std::to_string(shift) + "）超出 GP5 的 -7..7";
-                return out;
-            }
-            const ConcertKey candidate{concert_fifths, staff_measure.key->major};
-            if (!has_known) {
-                has_known = true;
-                known = candidate;
-                known_track = track;
-            } else if (candidate.fifths != known.fifths || candidate.major != known.major) {
-                out.error = "measure " + std::to_string(number) + ": 实调 key 冲突：track '" +
-                            known_track->header.id + "' (fifths=" + std::to_string(known.fifths) +
-                            ", major=" + std::to_string(known.major ? 1 : 0) + ") 与 track '" +
-                            track->header.id + "' (fifths=" + std::to_string(candidate.fifths) +
-                            ", major=" + std::to_string(candidate.major ? 1 : 0) +
-                            ")（GP5 MeasureHeader 跨轨共享，不能按轨各写调号）";
-                return out;
+            for (const assemble::StaffMeasure& staff_measure : track_measure.staves) {
+                if (!staff_measure.key.has_value()) {
+                    ++present_unknown;
+                    continue;
+                }
+                const int concert_fifths = staff_measure.key->fifths + shift;
+                if (concert_fifths < -7 || concert_fifths > 7) {
+                    out.error = track_prefix(*track) + "measure " + std::to_string(number) +
+                                ": 实调 fifths=" + std::to_string(concert_fifths) + "（写谱 " +
+                                std::to_string(staff_measure.key->fifths) + " + 移调 " +
+                                std::to_string(shift) + "）超出 GP5 的 -7..7";
+                    return out;
+                }
+                const ConcertKey candidate{concert_fifths, staff_measure.key->major};
+                if (!has_known) {
+                    has_known = true;
+                    known = candidate;
+                    known_track = track;
+                } else if (candidate.fifths != known.fifths || candidate.major != known.major) {
+                    out.error = "measure " + std::to_string(number) + ": 实调 key 冲突：track '" +
+                                known_track->header.id +
+                                "' (fifths=" + std::to_string(known.fifths) +
+                                ", major=" + std::to_string(known.major ? 1 : 0) + ") 与 track '" +
+                                track->header.id + "' (fifths=" + std::to_string(candidate.fifths) +
+                                ", major=" + std::to_string(candidate.major ? 1 : 0) +
+                                ")（GP5 MeasureHeader 跨轨共享，不能按轨各写调号）";
+                    return out;
+                }
             }
         }
         if (has_known) {
@@ -450,9 +452,16 @@ common::Result<Gp5Projection> project_canonical(const assemble::ScoreDocument& d
                 out_track.tuning.push_back(kVirtualTuningHighToLow[index]);
             }
             out_track.fret_count = kVirtualFretCount;
-            // 非 TAB 轨：concert 谱面，单谱表（primary == secondary）；T05 仅验证 0/0 读回。
-            out_track.clef_transpose = track.header.clef_transpose;
-            out_track.clef_transpose_secondary = track.header.clef_transpose;
+            if (track.staves.size() == 2) {
+                // 双谱表轨（T25）：GP5 以 primary!=secondary 显示大谱表；校验已限定上 treble
+                // (0) / 下 bass (12)。voice1=staff0、voice2=staff1。
+                out_track.clef_transpose = 0;
+                out_track.clef_transpose_secondary = 12;
+            } else {
+                // 非 TAB 单谱表轨：concert 谱面（primary == secondary）；T05 仅验证 0/0 读回。
+                out_track.clef_transpose = track.header.clef_transpose;
+                out_track.clef_transpose_secondary = track.header.clef_transpose;
+            }
         }
         out_track.channel = kChannelPairs[track_index].first;
         out_track.effect_channel = kChannelPairs[track_index].second;
@@ -465,13 +474,15 @@ common::Result<Gp5Projection> project_canonical(const assemble::ScoreDocument& d
                     "' 没有可用的 GM program 缺省，需显式 program");
         }
         out_track.program = *program;
-        std::map<int, VirtualMapping> previous;
+        std::array<std::map<int, VirtualMapping>, 2> previous;
         for (std::size_t measure_index = 0; measure_index < document.measures.size();
              ++measure_index) {
             Gp5TrackMeasure out_measure;
             const assemble::TrackMeasure& track_measure = track.measures[measure_index];
-            if (track_measure.present && !track_measure.staves.empty()) {
-                const assemble::StaffMeasure& staff_measure = track_measure.staves[0];
+            const auto project_staff =
+                [&](const assemble::StaffMeasure& staff_measure,
+                    std::map<int, VirtualMapping>& staff_previous,
+                    std::vector<Gp5Beat>& out_beats) -> std::optional<std::string> {
                 const std::vector<bool> hammer =
                     hammer_flags(static_cast<int>(staff_measure.beats.size()), staff_measure.slurs);
                 for (std::size_t beat_index = 0; beat_index < staff_measure.beats.size();
@@ -489,19 +500,37 @@ common::Result<Gp5Projection> project_canonical(const assemble::ScoreDocument& d
                                 ? project_tab_beat(track, static_cast<int>(measure_index) + 1,
                                                    static_cast<int>(beat_index), beat, out_beat)
                                 : project_virtual_beat(track, static_cast<int>(measure_index) + 1,
-                                                       static_cast<int>(beat_index), beat, previous,
-                                                       out_beat);
+                                                       static_cast<int>(beat_index), beat,
+                                                       staff_previous, out_beat);
                         if (error.has_value()) {
-                            return common::make_error(ErrorCode::kWriteFailed, *error);
+                            return error;
                         }
                     } else {
-                        previous.clear();
+                        staff_previous.clear();
                     }
-                    out_measure.beats.push_back(std::move(out_beat));
+                    out_beats.push_back(std::move(out_beat));
+                }
+                return std::nullopt;
+            };
+            if (track_measure.present && !track_measure.staves.empty()) {
+                if (const auto error =
+                        project_staff(track_measure.staves[0], previous[0], out_measure.beats);
+                    error.has_value()) {
+                    return common::make_error(ErrorCode::kWriteFailed, *error);
+                }
+                if (!tablature && track_measure.staves.size() == 2) {
+                    if (const auto error =
+                            project_staff(track_measure.staves[1], previous[1], out_measure.voice2);
+                        error.has_value()) {
+                        return common::make_error(ErrorCode::kWriteFailed, *error);
+                    }
+                } else {
+                    previous[1].clear();
                 }
             } else {
                 // 缺席小节：GP5 每轨每小节必有 measure body，写 0 beat（不补休止/音符）。
-                previous.clear();
+                previous[0].clear();
+                previous[1].clear();
             }
             out_track.measures.push_back(std::move(out_measure));
         }
