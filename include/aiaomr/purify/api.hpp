@@ -201,9 +201,8 @@ Result<PurifiedSet> purify(const common::Image& image,
 // 逐页等价于批量 purify：同一组帧按顺序 append，结果与 purify(span) 相同
 // （report.duration_ms 例外，它是各页耗时之和，不是整批墙钟）。
 // 非 P 类返回 kPurifyFailed：V/S 需要跨帧拼接状态，必须走批量入口。
-Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
-                           const recognition::ImageProfile& profile,
-                           const PurifyOptions& options);
+Result<void> purify_append(PurifiedSet& sink, common::Image frame,
+                           const recognition::ImageProfile& profile, const PurifyOptions& options);
 
 // 从合并后的 config JSON 读取本层参数（缺键/坏类型回退默认值）。
 Result<PurifyOptions> load_options(const common::Json& config);

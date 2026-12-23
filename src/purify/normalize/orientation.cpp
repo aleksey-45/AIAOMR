@@ -4,9 +4,12 @@
 
 namespace aiaomr::purify::detail {
 
-Result<common::Image> orient(const common::Image& image) {
+Result<common::Image> orient(common::Image image) {
     if (auto valid = common::validate_image(image); !valid) {
         return valid.error();
+    }
+    if (image.channels == 3) {
+        return image;
     }
     return to_rgb(image);
 }

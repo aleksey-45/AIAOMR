@@ -178,7 +178,7 @@ Result<PurifiedSet> purify_owned(std::vector<common::Image> frames,
     return result;
 }
 
-Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
+Result<void> purify_append(PurifiedSet& sink, common::Image frame,
                            const recognition::ImageProfile& profile, const PurifyOptions& options) {
     if (frame.empty()) {
         return common::make_error(common::ErrorCode::kImageInvalid, "no input frames");
@@ -189,8 +189,6 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
             common::ErrorCode::kPurifyFailed,
             "purify_append: streaming is only implemented for class P; use purify(span) for V/S");
     }
-    const common::Image* effective_frame = &frame;
-    common::Image upscaled;
     const int stream_input_side = effective_input_max_side(options);
     if (stream_input_side > 0) {
         const int longest = std::max(frame.width, frame.height);
@@ -199,13 +197,12 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
                 static_cast<double>(stream_input_side) / static_cast<double>(longest);
             const int width = std::max(1, static_cast<int>(std::lround(frame.width * scale)));
             const int height = std::max(1, static_cast<int>(std::lround(frame.height * scale)));
-            upscaled = detail::resize_rgb(frame, width, height);
-            effective_frame = &upscaled;
+            frame = detail::resize_rgb(frame, width, height);
         }
     }
     const auto started = std::chrono::steady_clock::now();
     // P 的尺度归一化（实测 staff 线距 → 20–30deg）在 append_clean_page/p_flow 内完成。
-    auto appended = detail::append_clean_page(sink, *effective_frame, options);
+    auto appended = detail::append_clean_page(sink, std::move(frame), options);
     if (!appended) {
         return appended;
     }

@@ -13,7 +13,7 @@ Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
 
 // 流式单页：P 类逐页独立（无跨页状态），把一页结果直接累加进 sink。
 // 帧序号取自 sink.report.input_frames，source_id 与批量路径同口径。
-Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
+Result<void> append_clean_page(PurifiedSet& sink, common::Image frame,
                                const PurifyOptions& options);
 
 }  // namespace aiaomr::purify::detail

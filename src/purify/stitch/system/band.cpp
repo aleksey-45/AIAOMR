@@ -284,18 +284,32 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int band_
         ctx.page.image = std::move(merged);
     }
     if (ctx.options.keep_page_mask) {
-        Mask merged_mask = make_mask(band_width, new_height);
-        for (int y = 0; y < old_height && y < ctx.page.mask.height; ++y) {
-            std::copy(ctx.page.mask.bits.data() + ctx.page.mask.index(0, y),
-                      ctx.page.mask.bits.data() + ctx.page.mask.index(0, y) + band_width,
-                      merged_mask.bits.data() + merged_mask.index(0, y));
+        if (ctx.page.mask.width == band_width) {
+            // 与页图一样只往末尾追加：resize 保留旧行并零填新增行（含 gap/mask 缺口），
+            // 省掉每带重建整页 mask 的 O(页高²) 拷贝与双份瞬时缓冲。
+            ctx.page.mask.bits.resize(
+                static_cast<std::size_t>(new_height) * static_cast<std::size_t>(band_width), 0);
+            ctx.page.mask.height = new_height;
+            for (int y = 0; y < band_height && y < composed.mask.height; ++y) {
+                std::copy(composed.mask.bits.data() + composed.mask.index(0, y),
+                          composed.mask.bits.data() + composed.mask.index(0, y) + band_width,
+                          ctx.page.mask.bits.data() +
+                              static_cast<std::size_t>(old_height + gap + y) * band_width);
+            }
+        } else {
+            Mask merged_mask = make_mask(band_width, new_height);
+            for (int y = 0; y < old_height && y < ctx.page.mask.height; ++y) {
+                std::copy(ctx.page.mask.bits.data() + ctx.page.mask.index(0, y),
+                          ctx.page.mask.bits.data() + ctx.page.mask.index(0, y) + band_width,
+                          merged_mask.bits.data() + merged_mask.index(0, y));
+            }
+            for (int y = 0; y < band_height && y < composed.mask.height; ++y) {
+                std::copy(composed.mask.bits.data() + composed.mask.index(0, y),
+                          composed.mask.bits.data() + composed.mask.index(0, y) + band_width,
+                          merged_mask.bits.data() + merged_mask.index(0, old_height + gap + y));
+            }
+            ctx.page.mask = std::move(merged_mask);
         }
-        for (int y = 0; y < band_height && y < composed.mask.height; ++y) {
-            std::copy(composed.mask.bits.data() + composed.mask.index(0, y),
-                      composed.mask.bits.data() + composed.mask.index(0, y) + band_width,
-                      merged_mask.bits.data() + merged_mask.index(0, old_height + gap + y));
-        }
-        ctx.page.mask = std::move(merged_mask);
     }
     if (ctx.page.sources.empty() || ctx.page.sources.back() != page_source) {
         ctx.page.sources.push_back(page_source);

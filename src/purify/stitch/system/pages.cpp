@@ -93,6 +93,10 @@ void render_cut_pages(OrderedStitchContext& ctx, const std::vector<BandRef>& ded
         if (page_height > 0) {
             ctx.page.image.pixels.reserve(static_cast<std::size_t>(page_height) *
                                           static_cast<std::size_t>(ctx.page_width) * 3);
+            if (ctx.options.keep_page_mask) {
+                ctx.page.mask.bits.reserve(static_cast<std::size_t>(page_height) *
+                                           static_cast<std::size_t>(ctx.page_width));
+            }
         }
         for (std::size_t slot = cut_page.first_band; slot <= cut_page.last_band; ++slot) {
             const std::size_t sequence_index = span_band_indices[slot];

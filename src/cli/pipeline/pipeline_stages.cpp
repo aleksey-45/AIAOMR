@@ -221,8 +221,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         if (stream_purify) {
             // 与批量口径一致：P 的缩放下限取首个 profile（批量入口只用 profiles.front()）。
             ScopedTimer purify_timer(timings, "purify");
-            auto appended = purify::purify_append(context.purified, page_image, profiles.front(),
-                                                  purify_options.value());
+            auto appended = purify::purify_append(context.purified, std::move(page_image),
+                                                  profiles.front(), purify_options.value());
             if (!appended) {
                 return fail(appended.error(), run.json);
             }

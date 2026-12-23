@@ -9,7 +9,8 @@ namespace aiaomr::purify::detail {
 
 using common::Result;
 
-// 校验并统一 RGB；无方向元数据时等价于透传。失败返回 E_IMAGE_INVALID。
-Result<common::Image> orient(const common::Image& image);
+// 校验并统一 RGB；无方向元数据时把已拥有的帧原样移出（调用方 move 进来即可零拷贝透传）。
+// 失败返回 E_IMAGE_INVALID。
+Result<common::Image> orient(common::Image image);
 
 }  // namespace aiaomr::purify::detail

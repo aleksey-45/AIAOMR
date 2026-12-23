@@ -181,11 +181,11 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out, GrayI
     return measured;
 }
 
-Result<PurifiedPage> process_clean_page(const common::Image& frame, const PurifyOptions& options,
+Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions& options,
                                         std::vector<PurifyWarning>& warnings,
                                         std::vector<PurifyScaleEvent>* scale_events,
                                         int frame_index) {
-    auto oriented = detail::orient(frame);
+    auto oriented = detail::orient(std::move(frame));
     if (!oriented) {
         return oriented.error();
     }
@@ -328,10 +328,10 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
 
 } // namespace
 
-Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
+Result<void> append_clean_page(PurifiedSet& sink, common::Image frame,
                                const PurifyOptions& options) {
     const std::size_t index = static_cast<std::size_t>(sink.report.input_frames);
-    auto page = process_clean_page(frame, options, sink.report.warnings,
+    auto page = process_clean_page(std::move(frame), options, sink.report.warnings,
                                    &sink.report.input_scale_events, static_cast<int>(index));
     if (!page) {
         return page.error();
