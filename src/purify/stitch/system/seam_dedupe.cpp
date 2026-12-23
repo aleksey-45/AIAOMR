@@ -260,6 +260,64 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
 // - 搜索小范围行偏移：两帧的 first_line 都是检测值，常差 1–3px；像素级 NCC 对细音符线
 //   极敏感，差 1px 就能把同一条系统压到 0.2。只搜小范围，避免靠“错一行”对上别的系统。
 namespace {
+struct RowStats {
+    std::vector<int> sum;
+    std::vector<int> sq;
+    std::vector<uint8_t> line;
+    std::vector<int> dark;
+};
+
+int dark_in_row(const GrayImage& image, int y, int edge_cols, int cols) {
+    int dark = 0;
+    for (int x = edge_cols; x < edge_cols + cols; ++x) {
+        dark += image.at(x, y) < 200 ? 1 : 0;
+    }
+    return dark;
+}
+
+// 逐行统计只与样本和列窗口有关；同一对样本的 13 个 shift 复用，避免每段重复
+// 扫描全部像素与谱线行判据。整数累加在 double 中可精确表示，结果与逐像素求和一致。
+RowStats build_row_stats(const GrayImage& line_source, const GrayImage& value, int edge_cols,
+                         int cols) {
+    RowStats stats;
+    stats.sum.resize(static_cast<std::size_t>(value.height), 0);
+    stats.sq.resize(static_cast<std::size_t>(value.height), 0);
+    stats.line.resize(static_cast<std::size_t>(value.height), 0);
+    stats.dark.resize(static_cast<std::size_t>(value.height), 0);
+    for (int y = 0; y < value.height; ++y) {
+        const int dark = dark_in_row(line_source, y, edge_cols, cols);
+        stats.dark[static_cast<std::size_t>(y)] = dark;
+        stats.line[static_cast<std::size_t>(y)] = dark * 100 >= cols * 35 ? 1 : 0;
+        const uint8_t* row = value.pixels.data() + value.index(edge_cols, y);
+        int sum = 0;
+        int sq = 0;
+        for (int x = 0; x < cols; ++x) {
+            const int pixel = row[x];
+            sum += pixel;
+            sq += pixel * pixel;
+        }
+        stats.sum[static_cast<std::size_t>(y)] = sum;
+        stats.sq[static_cast<std::size_t>(y)] = sq;
+    }
+    return stats;
+}
+
+double ncc_from_sums(int count, long long sum_a, long long sum_b, long long sq_a, long long sq_b,
+                     long long cross) {
+    if (count <= 0) {
+        return -1.0;
+    }
+    const double inv = 1.0 / static_cast<double>(count);
+    const double mean_a = static_cast<double>(sum_a) * inv;
+    const double mean_b = static_cast<double>(sum_b) * inv;
+    const double var_a = std::max(0.0, static_cast<double>(sq_a) * inv - mean_a * mean_a);
+    const double var_b = std::max(0.0, static_cast<double>(sq_b) * inv - mean_b * mean_b);
+    if (var_a < 1e-6 || var_b < 1e-6) {
+        return -1.0;
+    }
+    return (static_cast<double>(cross) * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+}
+
 double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& lower,
                             int min_segments) {
     constexpr int kSegmentRows = 24;
@@ -279,6 +337,8 @@ double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& low
     if (cols < 8) {
         return -1.0;
     }
+    const RowStats stats_upper = build_row_stats(raw_a, a, edge_cols, cols);
+    const RowStats stats_lower = build_row_stats(raw_b, b, edge_cols, cols);
     double best_score = -1.0;
     int best_abs_shift = kMaxRowShift + 1;
     for (int shift = -kMaxRowShift; shift <= kMaxRowShift; ++shift) {
@@ -294,13 +354,38 @@ double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& low
         std::vector<double> segment_scores;
         for (int segment_begin = 0; segment_begin < rows; segment_begin += kSegmentRows) {
             const int segment_end = std::min(rows, segment_begin + kSegmentRows);
-            const RowNccWindow window = row_ncc_window_values(
-                raw_a, raw_b, a, b, upper_start + segment_begin, lower_start + segment_begin,
-                segment_end - segment_begin, cols, edge_cols);
-            if (window.samples < 50 || window.ncc < 0.0) {
+            int count = 0;
+            long long sum_a = 0;
+            long long sum_b = 0;
+            long long sq_a = 0;
+            long long sq_b = 0;
+            long long cross = 0;
+            for (int y = 0; y < segment_end - segment_begin; ++y) {
+                const int upper_y = upper_start + segment_begin + y;
+                const int lower_y = lower_start + segment_begin + y;
+                if (stats_upper.line[static_cast<std::size_t>(upper_y)] != 0 ||
+                    stats_lower.line[static_cast<std::size_t>(lower_y)] != 0) {
+                    continue;
+                }
+                sum_a += stats_upper.sum[static_cast<std::size_t>(upper_y)];
+                sum_b += stats_lower.sum[static_cast<std::size_t>(lower_y)];
+                sq_a += stats_upper.sq[static_cast<std::size_t>(upper_y)];
+                sq_b += stats_lower.sq[static_cast<std::size_t>(lower_y)];
+                count += cols;
+                const uint8_t* row_a = a.pixels.data() + a.index(edge_cols, upper_y);
+                const uint8_t* row_b = b.pixels.data() + b.index(edge_cols, lower_y);
+                for (int x = 0; x < cols; ++x) {
+                    cross += static_cast<int>(row_a[x]) * static_cast<int>(row_b[x]);
+                }
+            }
+            if (count < 50) {
                 continue;
             }
-            segment_scores.push_back(window.ncc);
+            const double score = ncc_from_sums(count, sum_a, sum_b, sq_a, sq_b, cross);
+            if (score < 0.0) {
+                continue;
+            }
+            segment_scores.push_back(score);
         }
         if (static_cast<int>(segment_scores.size()) < min_segments) {
             continue;
@@ -360,15 +445,15 @@ double row_number_ncc_impl(const BandRowSample& upper, bool upper_has_number_row
     if (cols < 8) {
         return -2.0;
     }
+    const RowStats stats_upper = build_row_stats(a, a, edge_cols, cols);
+    const RowStats stats_lower = build_row_stats(b, b, edge_cols, cols);
     // 一侧号行墨量不到另一侧一半：该侧号行被遮挡/裁掉（旋转后帧顶/水印），NCC 没有比较
     // 意义，按“号行不可用”交给内容门（≥0.93）；否则半截号行会把同一行误判成号不同。
     int upper_ink = 0;
     int lower_ink = 0;
     for (int y = 0; y < strip_rows; ++y) {
-        for (int x = edge_cols; x < edge_cols + cols; ++x) {
-            upper_ink += a.at(x, upper_base + y) < 200 ? 1 : 0;
-            lower_ink += b.at(x, lower_base + y) < 200 ? 1 : 0;
-        }
+        upper_ink += stats_upper.dark[static_cast<std::size_t>(upper_base + y)];
+        lower_ink += stats_lower.dark[static_cast<std::size_t>(lower_base + y)];
     }
     if (upper_ink * 2 < lower_ink || lower_ink * 2 < upper_ink) {
         return -2.0;
@@ -377,32 +462,27 @@ double row_number_ncc_impl(const BandRowSample& upper, bool upper_has_number_row
     constexpr int kMaxRowShift = 6;
     double best = -1.0;
     int best_abs_shift = kMaxRowShift + 1;
-    const auto window_ncc = [&a, &b, cols, edge_cols](int start_a, int start_b, int rows) {
-        double sum_a = 0.0;
-        double sum_b = 0.0;
-        double sq_a = 0.0;
-        double sq_b = 0.0;
-        double cross = 0.0;
+    const auto window_ncc = [&a, &b, cols, edge_cols, &stats_upper,
+                             &stats_lower](int start_a, int start_b, int rows) {
+        long long sum_a = 0;
+        long long sum_b = 0;
+        long long sq_a = 0;
+        long long sq_b = 0;
+        long long cross = 0;
         for (int y = 0; y < rows; ++y) {
-            for (int x = edge_cols; x < edge_cols + cols; ++x) {
-                const double va = static_cast<double>(a.at(x, start_a + y));
-                const double vb = static_cast<double>(b.at(x, start_b + y));
-                sum_a += va;
-                sum_b += vb;
-                sq_a += va * va;
-                sq_b += vb * vb;
-                cross += va * vb;
+            const int upper_y = start_a + y;
+            const int lower_y = start_b + y;
+            sum_a += stats_upper.sum[static_cast<std::size_t>(upper_y)];
+            sum_b += stats_lower.sum[static_cast<std::size_t>(lower_y)];
+            sq_a += stats_upper.sq[static_cast<std::size_t>(upper_y)];
+            sq_b += stats_lower.sq[static_cast<std::size_t>(lower_y)];
+            const uint8_t* row_a = a.pixels.data() + a.index(edge_cols, upper_y);
+            const uint8_t* row_b = b.pixels.data() + b.index(edge_cols, lower_y);
+            for (int x = 0; x < cols; ++x) {
+                cross += static_cast<int>(row_a[x]) * static_cast<int>(row_b[x]);
             }
         }
-        const double inv = 1.0 / (static_cast<double>(rows) * static_cast<double>(cols));
-        const double mean_a = sum_a * inv;
-        const double mean_b = sum_b * inv;
-        const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
-        const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
-        if (var_a < 1e-6 || var_b < 1e-6) {
-            return -1.0;
-        }
-        return (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+        return ncc_from_sums(rows * cols, sum_a, sum_b, sq_a, sq_b, cross);
     };
     for (int shift = -kMaxRowShift; shift <= kMaxRowShift; ++shift) {
         const int start_a = upper_base + shift;
