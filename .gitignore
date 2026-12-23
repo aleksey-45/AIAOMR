@@ -29,9 +29,9 @@ test_tmp/
 # Python 工具缓存
 .ruff_cache/
 
-# 参赛提交材料/官方模板：只放本地，不进代码仓库
+# 参赛 / 答辩 / 宣传材料：只放本地，不进代码仓库
 docs/submission/
-AIAOMR_submission_20261130/
+AIAOMR_materials/
 
 # 旧 Python 版（v0）：只保留在本地作 oracle，不入库（仅根目录；docs/archive/ 是入库的过期文档）
 /archive/
