@@ -22,11 +22,20 @@ struct PitchContext {
 };
 
 // staff 符头 → 发声音高（MIDI）；谱号未知/位置越界/调号非法时返回 nullopt，不猜。
+// 小节内临时记号按其谱面位置（字母+八度）延续到后续同位置符头（如 A♯ 之后的 A 仍是 A♯）；
+// 同位置后出现显式还原号时由还原号覆盖。
 std::optional<int> staff_head_pitch(int head_index, const measure::StaffSymbols& symbols,
                                     const PitchContext& context);
 
 // 发声音高 → (弦号 1=最低弦, 品)；所有弦都放不下（0..fret_count）时返回 nullopt。
 std::optional<std::pair<int, int>> locate_fret(int sounding_midi, const std::vector<int>& tuning,
                                                int fret_count);
+
+// 同拍同时发声的一组音高 → 每音 (弦号, 品)；弦互不相同，blocked_strings 里的弦不可用
+// （tie 延续占用）。先选最高品最小，再选和品最小、品跨度最小，最后按弦号字典序定序，
+// 保证确定性；无可行分配时返回 nullopt（不猜）。单音结果与 locate_fret 一致。
+std::optional<std::vector<std::pair<int, int>>>
+locate_chord_frets(const std::vector<int>& sounding_midis, const std::vector<int>& tuning,
+                   int fret_count, const std::vector<int>& blocked_strings);
 
 } // namespace aiaomr::assemble::detail

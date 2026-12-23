@@ -307,6 +307,13 @@ std::optional<SignatureGlyph> stroke_key_cluster(const InkBand& band, const Head
     float min_center = strokes.front().center_x;
     float max_center = strokes.front().center_x;
     for (const Stroke& stroke : strokes) {
+        // 调号升降号的竖笔高度应落在调号字形高度带内（≥ key_min_height_deg）。首格内容里
+        // 符梁贴谱表顶时，裁进谱带的“符干+符梁”块也能给出横跨 ≥1.2deg 的两根竖笔，但竖笔
+        // 只有谱带内那一段（实测 1.6deg < 1.8deg）；按单笔高度排除这类内容块。
+        const double stroke_height_deg = static_cast<double>(stroke.bottom - stroke.top + 1) / deg;
+        if (stroke_height_deg < thresholds.header.key_min_height_deg) {
+            return std::nullopt;
+        }
         min_center = std::min(min_center, stroke.center_x);
         max_center = std::max(max_center, stroke.center_x);
     }
