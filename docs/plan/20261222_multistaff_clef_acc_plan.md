@@ -183,26 +183,85 @@ Bass / Gtr.1 / vocal”，也无法在 Hello 这类 11 行乐队谱里按乐器�
 - 为 songbook 结构建本地 dev-only 页（不提交），只检布局/谱号/调号/临时记号回归，不用于模板/字体
   选型；不以检测器输出为 truth。
 
-## 4. 分阶段与验收
+## 4. 工作分解（WBS）、顺序与团队模式
 
-- **P0 基线/资产**：冻结现有 P/V/S 与 staff truth 基线；9 原型导出 `.inc`；记 BLSME 闭集/LOO。
-- **P1 行声明 + per-system 布局 + 多 staff 不合并**：CLI/ImageProfile `RowSpec`（kind/instrument/`~`），
-  行数上限、`;` 模式；recognition/manifest per-system rows；purify N-staff band；skeleton layout；
-  `--rows staff,staff,tab` 不再 `layout_conflict`/丢 TAB；目标/其它行可区分。
-  验收：p7/p8 整页读到 staff+staff+tab，目标 notes 与 bass-only 裁片一致或差异可解释，failures=0；
-  旧 P/V 不回归。
-- **P2 谱号**：高谱号带 + g/f 模板 + `kTreble` + 逐行/每轨 clef + 目标选择（TAB 上方 bass）；
-  p7/p12 的 treble vocal/bass 均识别；低音现有规则不回退。
-- **P3 其它轨完整流程**：instrument 贯穿 `SystemRow`/`MeasureRow`/assemble/writers；按轨
-  `StaffSymbols`/measure；非目标 staff-only 轨道需新增无 TAB 的节奏/时值读取路径（当前
-  `read_measure` 依赖 TAB）；per-track assemble/写出到独立产物；`merge_staff_rows` 只留钢琴兼容路径。
-  验收：目标主 `.gp5` 不变；其它轨有完整结果；整页无失败。
-- **P4 调号/临时记号模板**：9 原型的 key/acc 分类、proposal/verify、♮/换调、阈值重测、C4；
-  old/new A/B；回归 staff truth 与现有单元。
-- **P5 评估度量 + 回归**：clef/key/time 子项、key_changes、逐轨比较、expected 校验；新 dev-only 页。
-  门禁：C++ 测试、pytest、health 7/7、`check_layers`（默认+strict）、
-  `check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、
+**本节取代旧 P0–P5 粗阶段。当前只评审计划：不建共享 task、不开工、不改产品代码。** 确认后再按
+T# 建 team task（一个 T# = 一个可独立验收任务，写好 blocked_by/write scope）。
+
+### 4.1 车道与总顺序
+
+- **L0 基础/资产**（T00–T04）：基线、9 原型导出、共用匹配内核、评估计量、本地压力页。
+- **L1 行结构主链**（T10–T19，关键路径）：行声明/CLI → purify N-staff 分带 → declared 匹配 →
+  行归属/切割 → skeleton 多行 → measure 目标轨/其它轨 → assemble/writers per-track。
+- **L2 字形模板**（T20–T24）：谱号/调号/临时记号匹配、逐轨 meta、C4；可与 L1 并行。
+- **L3 评估/验收**（T30–T31）：expected/truth、集成回归、门禁、报告。
+
+关键路径：`T00 → T10 → T11 → T12 → T13 → T14 → T15 → T16 → T17/T18 → T19 → T31`。
+可并行起点：`T01/T02/T03/T04`；T10 后可开 `T11/T12/T30`；T22 在 T01/T02 后可开；T20 在 T15
+后可开，T21 在 T20 后（共享 meta 文件，串行）；T20–T23 后可开 `T24`。
+
+**最小验收切片（M1）**：只做目标 bass 轨，上层 vocal 用 `~` 丢：T00、T10–T16、T18、T19。
+过了再做 M2（保留其它轨：T17、T19B；T20 谱号可并行加），M3（调号/临时记号/度量：
+T21–T24、T30），最后 T31。
+
+### 4.2 任务表
+
+写作用域均相对仓库根；`**` 表示子树。同一共享文件同时只允许一个 writer，按依赖串行。
+
+| ID | 子任务（交付） | 依赖 | 写作用域 | 完成标准 |
+|---|---|---|---|---|
+| T00 | 基线冻结：HEAD、P/V/S、staff truth、health/测试、p7/p8/p12/hello 试跑命令与结果 | — | `docs/reports/**`, `build/tmp/**` | 基线报告可复跑；不改 src/include |
+| T01 | 9 原型资产：固定 K=2/2/1/2/2；导出 `.inc`（soft-nibble 或 ASCII、tight deg、proposal 标记）；BLSME 闭集/LOO | — | `tools/font_templates.py`, `tools/font_template_export.py`, `include/aiaomr/common/glyph_templates/**`, `src/common/glyph_templates/**`, `docs/research/figures/blsme/**`, `docs/reports/**` | 数据可被 C++ 解码/无运行时字体；报覆盖/LOO；不改 matcher |
+| T02 | 共用 glyph 匹配内核：soft 加权 ZNCC + binary F1；measure rest/acc 迁移复用；单测 | T01 | `include/aiaomr/common/glyph_match/**`, `src/common/glyph_match/**`, `src/measure/internal/template_match.*`, `src/measure/tests/**` | 旧 rest 行为等价；无重复实现；单测 |
+| T03 | 评估计量：`clef_ok`/`key_ok`/`time_ok` 子项、`clef_changes`/`key_changes`、报告、单测 | T00 | `python/aiaomr_assess/skeleton/**`, `python/aiaomr_assess/report/**`, `python/aiaomr_assess/tests/**` | 合并 gate 兼容；报告能区分 key；P/V 语义不变 |
+| T04 | 本地 dev-only 压力页：p7/p8/p12、hello 11 行、Gtr.1 hollow/Bass high note 实例；坐标/裁剪记录 | T00 | `build/tmp/**`（不提交）, `docs/reports/**` | 可复现；不把检测器输出当 truth；原书不入库 |
+| T10 | 公共行元数据 + recognition：`RowSpec{kind,instrument,disposition}`、`Instrument` 上移 common、`ImageProfile.row_specs`、per-system rows、schema | T00 | `include/aiaomr/common/row_spec.hpp`, `include/aiaomr/recognition/api.hpp`, `src/recognition/**`, `src/recognition/tests/**` | 旧 `rows` 兼容；schema 升版；roundtrip 单测 |
+| T11 | CLI `--rows`：`~`、`:instrument`、`;`、`*`、行数上限≥16、help；传 recognition/skeleton/manifest | T10 | `src/cli/core/**`, `src/cli/pipeline/pipeline_stages.cpp`, `src/cli/tests/**`, `docs/spec/**` | 语法/错误信息/旧语法兼容；CLI 单测 |
+| T12 | purify band 模型：`SystemBand` N staff 块 + TAB/无 TAB；detect 连续 staff 合 system；块类型证据 | T10 | `include/aiaomr/purify/api.hpp`, `src/purify/internal/system_band.hpp`, `src/purify/system/**`, `src/purify/tests/**` | p7/p8 一条 staff+staff+tab；hello 11 staff 可成一条；旧 1+1 等价 |
+| T13 | purify declared 匹配 + 元数据：per-system 模式、instrument/disposition、`~` 缺失 warning、旧 rows 兼容 | T11, T12 | `src/purify/system/layout.*`, `src/purify/api.cpp`, `src/purify/tests/**` | `--rows staff,staff,tab` 不再 `layout_conflict`/丢 TAB/notes=0；`~` 行参与布局 |
+| T14 | 行归属/切割：per-row ink ownership 或折线边界、行 crop、`~` 切后丢弃 | T13 | `src/purify/crop/**`, `src/purify/system/cut*`, `src/purify/tests/**` | p3 例：Bass crop 不含 Gtr.1 hollow、保留 Bass high note；`~` 不进 ScoreSystem |
+| T15 | skeleton 多行：不合并独立轨（`merge_staff_rows` 仅钢琴）、`SystemRow.instrument`、目标选择（TAB 上方 bass / 唯一 kept）、layout 对齐 | T11, T14 | `include/aiaomr/skeleton/api.hpp`, `src/skeleton/**`, `src/skeleton/tests/**` | p7/p8 目标可读；p7/p12 回归；目标不被首行覆盖 |
+| T16 | measure 目标轨：per-row `StaffSymbols`，bass+TAB 主链，多 staff 不合并 | T15 | `include/aiaomr/measure/api.hpp`, `src/measure/**`（除 `staff/marks`）, `src/measure/tests/**` | p7 88 notes、p8 89 notes；staff truth 不回归 |
+| T17 | measure 其它轨：staff-only 无 TAB 的节奏/时值/tie/rest 路径，per-row | T16 | `src/measure/staff/**`, `src/measure/tests/**` | 非目标 staff 有完整事件；目标主链不受影响 |
+| T18 | assemble per-track：track 名/instrument/ScoreHeader；目标主输出；其它轨 per-track 结果 | T16 | `include/aiaomr/assemble/api.hpp`, `src/assemble/**`, `src/assemble/tests/**` | 目标 GP5 不变；其它轨结果可导出；旧单轨路径不变 |
+| T19 | writers 目标轨：track/instrument 元数据、目标单轨 GP5、writer 接口；GP5 字节不回归 | T18 | `include/aiaomr/writers/api.hpp`, `src/writers/**`, `src/writers/tests/**` | golden 不变；多轨容器不做 |
+| T19B | 其它轨 per-track 产物接线/验收（consume T17）：独立产物/清单，不影响主 GP5 | T17, T19 | `src/assemble/**`, `src/writers/**`, `src/assemble/tests/**`, `src/writers/tests/**` | 其它 kept 轨有完整结果；目标主 `.gp5` 不变；整页无失败 |
+| T20 | 谱号：高谱号带、g/f 2×2 模板分类、`kTreble`、谱号变化；bass 圆点保留 | T01, T02, T15 | `include/aiaomr/skeleton/api.hpp`（Clef）, `src/skeleton/meta/**`, `src/skeleton/tests/**` | plan_b treble；p7/p12 treble/bass；低音不回归；模糊 unknown |
+| T21 | 调号：♯/♭/♮ 模板分类、调号小号、♮/换调、stroke fallback；初始门 | T20, T01, T02 | `src/skeleton/meta/**`, `src/skeleton/tests/**` | 调号计数/♮/changes；单测；C4 后；与 T20 串行 |
+| T22 | 临时记号：5 原型 bank、proposal/verify、♭ vs 8th rest 复判、阈值 | T01, T02 | `src/measure/staff/marks/**`, `src/measure/tests/**` | staff truth 不回归；old/new A/B；C4 后 |
+| T23 | 逐行/逐轨 meta：per-row/per-track clef/key/time；目标轨 meta | T15, T20, T21 | `src/skeleton/meta/finalize*`, `include/aiaomr/skeleton/api.hpp`（meta）, `src/skeleton/tests/**` | 多轨各自 clef/key；目标不被首行覆盖 |
+| T24 | C4/px/证据：新阈值 measured/derivation、registry/freeze、报告 | T20, T21, T22, T23 | `tools/calibration_registry.py`, `tools/calibration_evidence.py`, `docs/reports/**`, 对应阈值注释（owner） | `--build`→`--strict-evidence`→`--freeze` 通过；px 不增；owner/selection |
+| T30 | 评估 expected/truth：per-track/instrument、全 `key_changes` 校验、manifest row_specs、测试 | T03, T10 | `python/aiaomr_assess/core/**`, `python/aiaomr_assess/truth/**`, `python/aiaomr_assess/cli/cli_run.py`, `python/aiaomr_assess/tests/**` | expected 自洽；key changes 全检；旧 truth 兼容 |
+| T31 | 集成回归/门禁/报告/文档：跑全量，汇总验收、未验证项、净行数 | T19B, T24, T30, T04 | `docs/reports/**`, `docs/architecture/**`, `docs/spec/**`（必要时） | 见 4.4；不改产品代码（缺陷路由回对应 T#） |
+
+### 4.3 写作用域互斥与并发建议
+
+- `include/aiaomr/skeleton/api.hpp`：**T15 → T20 → T23** 串行；`src/skeleton/meta/**`：**T20 → T21
+  → T23** 串行；`src/purify/api.cpp`：T12 → T13 → T14 串行。
+- `include/aiaomr/measure/api.hpp` 归 T16；T22 默认只改 `src/measure/staff/marks/**`，阈值保持内部常量，
+  若必须改 api 先改成依赖 T16 并通知 lead。
+- measure 内部：T16（目标轨）→ T17（其它轨）串行；T22 只碰 `staff/marks/**`，与 T16/T17 并行时
+  各自新建测试文件、不改对方文件；`src/measure/tests/**` 同目录仅新增。
+- `src/common` 三块不重叠：T01 `glyph_templates/`、T02 `glyph_match/`、T10 `row_spec.hpp`；若改
+  `common/api.hpp` 由 T10 负责。
+- `src/cli/pipeline/pipeline_stages.cpp` 归 T11；`tools/calibration_registry.py` 归 T24；各任务只在
+  `docs/reports/` 写自己的短报告，最终由 T31 合并，减少文档冲突。
+- 可并行起跑：**T00、T01、T02、T04**；T00 后加 **T03、T10**；T01/T02 后加 **T22**；
+  T10 后加 **T11、T12、T30**；T15 后加 **T20**，T20 后加 **T21**。其余按依赖。
+
+### 4.4 团队模式约定与完成门禁
+
+- 确认开工后，每个 T# 建一个未认领 team task：`blocked_by`=本表依赖，`write_scopes`=本表作用域；
+  一个任务一个 owner；完成前自查，完成后由 lead/verify 验收；不得顺手改作用域外文件或并任务。
+- 每任务：改行为必须有对应单测/回归；`git diff --check`；阈值变更须 measured/derivation + owner +
+  selection；px 不新增；报告写清未验证项；不删除已 calibrated 规则。
+- T31 最终门禁：全部 C++ 测试、pytest、health 7/7、`check_layers`（默认+strict）、`check_format`、
+  `check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、
   `check_calibration_registry --strict-evidence`、`git diff --check`。
+- 验收样本：既有 P/V/S 与 staff truth（符头/符干/横梁/附点/临时记号）不回归；p7/p8 目标 notes
+  对齐 bass-only 裁片（88/89 notes, failures=0）；p7/p12 treble/bass 有效；key/key_changes 子项；
+  Hello 只验行声明/切割（Bass crop 不含 Gtr.1 hollow），不要求本期完整转写。
+- **未确认前不开工、不建 team task、不改产品代码**。
 
 ## 5. 风险 / 未决
 
