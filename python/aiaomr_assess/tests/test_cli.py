@@ -81,7 +81,7 @@ def test_clean_review_root_rejects_uncontrolled(tmp_path: Path, kind: str) -> No
     keep.parent.mkdir(parents=True, exist_ok=True)
     keep.write_text("keep", encoding="utf-8")
     with pytest.raises(cli.UnsafeCleanError):
-        cli._clean_review_root(bad_root)
+        cli._clean_review_root(bad_root, root=bad_root)
     assert keep.is_file()
 
 
