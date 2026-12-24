@@ -287,6 +287,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/test_main.cpp",
         "src/skeleton/tests/unit/barline_evidence_test.cpp",
         "src/skeleton/tests/unit/header_cut_remap_test.cpp",
+        "src/skeleton/tests/unit/key_signature_timeline_test.cpp",
         "src/skeleton/tests/unit/measure_split_system_edge_test.cpp",
         "src/skeleton/tests/unit/measure_split_thin_right_edge_test.cpp",
         "src/skeleton/tests/unit/multirest_test.cpp",

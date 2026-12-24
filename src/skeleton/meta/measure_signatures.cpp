@@ -403,9 +403,6 @@ void apply_signature_meta_changes(SkeletonResult& result,
         current_fifths = result.meta.key->fifths;
     }
     for (const KeySignature& change : result.meta.key_changes) {
-        if (change.fifths == 0) {
-            continue;
-        }
         if (!have_key) {
             result.meta.key = change;   // 首个可读调号当生效值
             have_key = true;
