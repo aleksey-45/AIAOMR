@@ -58,6 +58,7 @@ CPU/GPU 上推理，而且多数只处理五线谱，对 TAB（吉他/贝斯记�
 - [已知限制](#已知限制)
 - [接下来的开发目标](#接下来的开发目标)
 - [文档](#文档)
+- [致谢](#致谢)
 - [使用边界与版权](#使用边界与版权)
 
 ## 核心能力
@@ -469,6 +470,14 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 | 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp7_format_notes.md](docs/spec/gp7_format_notes.md)、[event_schema_spec.md](docs/spec/event_schema_spec.md) |
 | 重构审计与方案对比（历史） | [旧版 Python v0 调研（历史）](docs/archive/survey/survey.md) |
 | 历史资料归档索引（不作当前指令） | [docs/archive/README.md](docs/archive/README.md) |
+
+## 致谢
+
+感谢以下贡献者与支持者：
+
+- @我是袁某人不是元谋人
+- @jΔthø_
+- @galliumnitride-dl
 
 ## 使用边界与版权
 
