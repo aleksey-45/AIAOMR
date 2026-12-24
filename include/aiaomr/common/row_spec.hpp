@@ -60,6 +60,43 @@ struct RowPlan {
     bool operator==(const RowPlan&) const = default;
 };
 
+// 显式“乐器→谱”两级结构（从上到下）：顶层每个乐器条目 = 一个 track（同乐器不同演奏声部用
+// 不同 id）；条目内 staves 从上到下就是它下辖的 staff/tab 谱。staves 为空才使用乐器默认。
+struct StaffEntry {
+    RowKind kind{RowKind::kStaff};
+    bool operator==(const StaffEntry&) const = default;
+};
+
+struct InstrumentEntry {
+    TrackId id; // 空=默认乐器规范名；同乐器多个条目必须给不同 id
+    Instrument instrument{Instrument::kUnknown};
+    std::vector<StaffEntry> staves; // 空=按乐器默认（见 default_staff_kinds）
+    bool target{false};             // 显式目标：该条目的第一个 staff 行
+    std::optional<int> transpose_semitones;
+    bool drop{false}; // 仅布局/切割丢弃的原始行（如 ~drums）；不写成轨，不参与 staves 默认
+    bool operator==(const InstrumentEntry&) const = default;
+};
+
+struct InstrumentPlan {
+    std::vector<InstrumentEntry> instruments;
+    bool operator==(const InstrumentPlan&) const = default;
+};
+
+// 仅 staves 未列/为空时的“谱”缺省：guitar/bass=staff+tab；piano/keys=staff+staff；
+// 其它 pitched=staff；unknown/drums 为空（不可作为可写轨）。TAB 只对 fretted 乐器存在。
+inline std::vector<RowKind> default_staff_kinds(Instrument instrument) {
+    if (instrument == Instrument::kGuitar || instrument == Instrument::kBass) {
+        return {RowKind::kStaff, RowKind::kTab};
+    }
+    if (instrument == Instrument::kPiano || instrument == Instrument::kKeys) {
+        return {RowKind::kStaff, RowKind::kStaff};
+    }
+    if (instrument_is_pitched(instrument)) {
+        return {RowKind::kStaff};
+    }
+    return {};
+}
+
 inline std::string_view row_disposition_name(RowDisposition disposition) {
     return disposition == RowDisposition::kDrop ? "drop" : "keep";
 }
@@ -237,13 +274,219 @@ inline Result<void> validate_row_plan(const RowPlan& plan) {
     return Result<void>{};
 }
 
+// 显式“乐器→谱”结构 → 平铺 RowPlan（单 pattern；每行带显式 @track，顺序=乐器顺序×谱顺序）。
+// 这是写入口的归一化：下游 purify/skeleton/assemble/writers 继续消费同一 RowPlan；层级语义
+// （同乐器多轨=不同 id、同 id 多 staff=一轨多谱、staves 列了就必须严格按它）在这里固化。
+inline Result<RowPlan> row_plan_from_instruments(const InstrumentPlan& input) {
+    using namespace row_spec_detail;
+    RowPlan plan;
+    if (input.instruments.empty()) {
+        return row_plan_error("instruments: must list at least one instrument");
+    }
+    SystemRowPattern pattern;
+    std::vector<TrackId> ids;
+    int target_entries = 0;
+    for (std::size_t index = 0; index < input.instruments.size(); ++index) {
+        const InstrumentEntry& entry = input.instruments[index];
+        const std::string where = "instruments[" + std::to_string(index) + "]";
+        if (entry.drop) {
+            if (!entry.staves.empty() || entry.target) {
+                return row_plan_error(where + ": drop entry must not list staves or target");
+            }
+            TrackId id = entry.id.empty() ? TrackId(instrument_name(entry.instrument)) : entry.id;
+            if (id.empty()) {
+                return row_plan_error(where + ": id must not be empty");
+            }
+            if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
+                return row_plan_error(where + ": duplicate instrument id '" + id + "'");
+            }
+            ids.push_back(id);
+            if (pattern.rows.size() >= kMaxRowsPerSystem) {
+                return row_plan_error("instruments: more than " +
+                                      std::to_string(kMaxRowsPerSystem) + " rows in one system");
+            }
+            RowSpec row;
+            row.kind = RowKind::kStaff;
+            row.instrument = entry.instrument;
+            row.track = id;
+            row.disposition = RowDisposition::kDrop;
+            pattern.rows.push_back(std::move(row));
+            continue;
+        }
+        if (entry.instrument == Instrument::kUnknown || entry.instrument == Instrument::kDrums ||
+            !instrument_is_pitched(entry.instrument)) {
+            return row_plan_error(where + ": instrument '" +
+                                  std::string(instrument_name(entry.instrument)) +
+                                  "' is not a writable pitched instrument");
+        }
+        const auto transpose =
+            resolve_transpose_semitones(entry.instrument, entry.transpose_semitones);
+        if (!transpose.has_value()) {
+            return row_plan_error(where + ": instrument '" +
+                                  std::string(instrument_name(entry.instrument)) +
+                                  "' requires an explicit transpose_semitones");
+        }
+        TrackId id = entry.id.empty() ? TrackId(instrument_name(entry.instrument)) : entry.id;
+        if (id.empty()) {
+            return row_plan_error(where + ": id must not be empty");
+        }
+        if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
+            return row_plan_error(where + ": duplicate instrument id '" + id +
+                                  "'; same instrument entries need distinct ids");
+        }
+        ids.push_back(id);
+        std::vector<RowKind> kinds;
+        if (entry.staves.empty()) {
+            kinds = default_staff_kinds(entry.instrument);
+        } else {
+            for (const StaffEntry& staff : entry.staves) {
+                kinds.push_back(staff.kind);
+            }
+        }
+        if (kinds.empty()) {
+            return row_plan_error(where + ": no staves and no instrument default");
+        }
+        int tab_count = 0;
+        bool has_staff = false;
+        for (const RowKind kind : kinds) {
+            if (kind == RowKind::kNumber) {
+                return row_plan_error(where + ": staves must be staff or tab, not number");
+            }
+            if (kind == RowKind::kTab) {
+                ++tab_count;
+            } else if (kind == RowKind::kStaff) {
+                has_staff = true;
+            }
+        }
+        if (tab_count > 0 && !instrument_has_tab(entry.instrument)) {
+            return row_plan_error(where + ": instrument '" +
+                                  std::string(instrument_name(entry.instrument)) +
+                                  "' does not support tab (only guitar/bass have TAB)");
+        }
+        if (tab_count > 1) {
+            return row_plan_error(where + ": at most one tab score per instrument");
+        }
+        if (!has_staff) {
+            return row_plan_error(where + ": staves need at least one staff score; "
+                                          "TAB-only instrument output is not supported");
+        }
+        if (entry.target) {
+            ++target_entries;
+            if (target_entries > 1) {
+                return row_plan_error("instruments: at most one target '*' entry is allowed");
+            }
+        }
+        bool target_set = false;
+        for (const RowKind kind : kinds) {
+            if (pattern.rows.size() >= kMaxRowsPerSystem) {
+                return row_plan_error("instruments: more than " +
+                                      std::to_string(kMaxRowsPerSystem) + " staves in one system");
+            }
+            RowSpec row;
+            row.kind = kind;
+            row.instrument = entry.instrument;
+            row.track = id;
+            row.disposition = RowDisposition::kKeep;
+            if (entry.target && kind == RowKind::kStaff && !target_set) {
+                row.target = true;
+                target_set = true;
+            }
+            row.transpose_semitones = entry.transpose_semitones;
+            pattern.rows.push_back(std::move(row));
+        }
+    }
+    plan.patterns.push_back(std::move(pattern));
+    if (auto valid = validate_row_plan(plan); !valid) {
+        return valid.error();
+    }
+    return plan;
+}
+
 inline Result<RowPlan> row_plan_from_json(const Json& json) {
     using namespace row_spec_detail;
     if (!json.is_object()) {
         return row_plan_error("row plan: must be an object");
     }
+    // 新一代写入口：{"instruments":[{id,instrument,staves:[staff|tab...],target,transpose}]}；
+    // 与旧 {"patterns":[...]} 二选一；归一化为同一 RowPlan。
+    if (json.contains("instruments")) {
+        if (json.contains("patterns")) {
+            return row_plan_error("row plan: use either 'instruments' or 'patterns', not both");
+        }
+        if (!json["instruments"].is_array()) {
+            return row_plan_error("instruments: must be an array");
+        }
+        InstrumentPlan input;
+        for (const Json& entry : json["instruments"]) {
+            if (!entry.is_object()) {
+                return row_plan_error("instruments: each entry must be an object");
+            }
+            InstrumentEntry item;
+            auto instrument_name_value = required_string(entry, "instrument");
+            if (!instrument_name_value)
+                return instrument_name_value.error();
+            const auto instrument = parse_instrument(instrument_name_value.value());
+            if (!instrument.has_value()) {
+                return row_plan_error("instruments: unknown instrument '" +
+                                      instrument_name_value.value() + "'");
+            }
+            item.instrument = *instrument;
+            if (entry.contains("id")) {
+                if (!entry["id"].is_string() || entry["id"].get<std::string>().empty()) {
+                    return row_plan_error("instruments: field 'id' must be a non-empty string");
+                }
+                item.id = entry["id"].get<std::string>();
+            }
+            if (entry.contains("staves")) {
+                if (!entry["staves"].is_array()) {
+                    return row_plan_error("instruments: field 'staves' must be an array");
+                }
+                for (const Json& staff : entry["staves"]) {
+                    std::string kind_name;
+                    if (staff.is_string()) {
+                        kind_name = staff.get<std::string>();
+                    } else if (staff.is_object()) {
+                        auto kind_value = required_string(staff, "kind");
+                        if (!kind_value)
+                            return kind_value.error();
+                        kind_name = kind_value.value();
+                    } else {
+                        return row_plan_error(
+                            "instruments: each staves entry must be a kind string or object");
+                    }
+                    const auto kind = parse_row_kind(kind_name);
+                    if (!kind.has_value()) {
+                        return row_plan_error("instruments: unknown staves kind '" + kind_name +
+                                              "'");
+                    }
+                    item.staves.push_back(StaffEntry{*kind});
+                }
+            }
+            if (entry.contains("target")) {
+                if (!entry["target"].is_boolean()) {
+                    return row_plan_error("instruments: field 'target' must be a boolean");
+                }
+                item.target = entry["target"].get<bool>();
+            }
+            if (entry.contains("transpose_semitones")) {
+                if (!entry["transpose_semitones"].is_number_integer()) {
+                    return row_plan_error(
+                        "instruments: field 'transpose_semitones' must be an integer");
+                }
+                item.transpose_semitones = entry["transpose_semitones"].get<int>();
+            }
+            if (entry.contains("drop")) {
+                if (!entry["drop"].is_boolean()) {
+                    return row_plan_error("instruments: field 'drop' must be a boolean");
+                }
+                item.drop = entry["drop"].get<bool>();
+            }
+            input.instruments.push_back(std::move(item));
+        }
+        return row_plan_from_instruments(input);
+    }
     if (!json.contains("patterns") || !json["patterns"].is_array()) {
-        return row_plan_error("row plan: missing array field 'patterns'");
+        return row_plan_error("row plan: missing array field 'instruments' or 'patterns'");
     }
     RowPlan plan;
     for (const Json& entry : json["patterns"]) {

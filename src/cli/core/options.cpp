@@ -96,6 +96,11 @@ int run_cli(int argc, char** argv) {
                     "row plan: '[ @page.system: ]row[,row...]' patterns ';'-separated; row token "
                     "[~]kind[:instrument][@track][*] (legacy 'staff,tab' accepted; max 16 rows "
                     "per system; skips AI row detection)");
+    run->add_option("--instruments", options.instruments_arg,
+                    "explicit instrument→staves plan (top to bottom): "
+                    "'[id=]instrument[:kind,kind...][*]' entries ';'-separated; omitted kinds use "
+                    "instrument defaults, listed kinds are written exactly; implies CLI rows "
+                    "(combine with --class to skip AI entirely)");
     run->add_option("--write-tracks", options.write_tracks_arg,
                     "tracks to write: target|all|<TrackId,...> (default target; explicit ids "
                     "select exactly those tracks)");
@@ -201,7 +206,17 @@ int run_cli(int argc, char** argv) {
             options.stitch_domain = stitch_domain_arg;
         }
         // --rows/--write-tracks 语义参数错误统一退出码 3（在进入读图/清理前拒绝）。
-        if (run->count("--rows") > 0) {
+        if (run->count("--rows") > 0 && run->count("--instruments") > 0) {
+            return fail_bad_arguments("--rows and --instruments are mutually exclusive",
+                                      options.json);
+        }
+        if (run->count("--instruments") > 0) {
+            auto row_plan = parse_instruments(options.instruments_arg);
+            if (!row_plan) {
+                return fail_bad_arguments(row_plan.error().message, options.json);
+            }
+            options.row_plan = row_plan.take();
+        } else if (run->count("--rows") > 0) {
             auto row_plan = parse_row_plan(options.rows_arg);
             if (!row_plan) {
                 return fail_bad_arguments(row_plan.error().message, options.json);

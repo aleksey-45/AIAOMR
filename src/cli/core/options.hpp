@@ -50,6 +50,7 @@ struct RunOptions {
     std::string provider{"deepseek"};
     std::filesystem::path stub_path;         // --stub-path：provider=stub 的回放文件或目录
     std::string rows_arg;                    // --rows 原值；run_cli 解析到 row_plan
+    std::string instruments_arg;             // --instruments 原值（乐器→谱两级结构）
     std::optional<common::RowPlan> row_plan; // --rows 有效计划：覆盖 recognition 观察
     std::string write_tracks_arg{"target"};  // --write-tracks 原值
     WriteTrackSelection write_tracks;        // 解析结果（T19B 写轨阶段消费）
@@ -93,6 +94,11 @@ std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& t
 // 未绑定 pattern（keep/unknown/无显式目标）。sax/other/drums/显式 unknown 不可作 kept 轨
 // （CLI 无 transpose 语法；显式移调量走 RowSpec/API/manifest）。
 common::Result<common::RowPlan> parse_row_plan(std::string_view text);
+
+// --instruments：`[id=]instrument[:kind,kind...][*]` 用 ';' 分隔（从上到下），归一化为
+// RowPlan；省略 kind 才用乐器默认（guitar/bass=staff+tab、piano/keys=staff+staff、其它=staff），
+// 列了就严格按列表。与 --rows 二选一。
+common::Result<common::RowPlan> parse_instruments(std::string_view text);
 
 // --write-tracks：target|all|<TrackId,...>；显式 ids 不自动补 target（不静默漏写）。
 common::Result<WriteTrackSelection> parse_write_tracks(std::string_view text);

@@ -164,6 +164,36 @@ TEST_CASE("writers T19D: 不支持的写出显式 E_WRITE 且不落盘", "[write
         REQUIRE(seven_result.ok());
         CHECK(seven_result.value().tracks == 7);
     }
+    SECTION("一轨 3 个 staff → E_WRITE（GP5 仅单谱表或双谱表轨，不拆轨）") {
+        assemble::ScoreDocument document = simple_document();
+        assemble::Track organ;
+        organ.header = make_header("organ", "Organ", common::Instrument::kOrgan, 0, 0, {}, 24, 0,
+                                   std::nullopt);
+        for (int staff = 0; staff < 3; ++staff) {
+            assemble::Staff entry;
+            entry.index = staff;
+            entry.clef = kBassClef;
+            entry.key = assemble::KeySignature{0, true};
+            organ.staves.push_back(entry);
+        }
+        assemble::TrackMeasure measure;
+        measure.measure_index = 1;
+        measure.present = true;
+        for (int staff = 0; staff < 3; ++staff) {
+            measure.staves.push_back(
+                staff_measure(kBassClef, assemble::KeySignature{0, true}, {rest_beat(kWhole)}));
+        }
+        organ.measures.push_back(std::move(measure));
+        document.tracks.push_back(std::move(organ));
+        const fs::path path = dir / "three_staff.gp5";
+        const auto result = writers::write_gp5(document, path, selecting({"organ"}));
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(result.error().message.find(
+                  "track 'organ': 多谱表（3 staff）GP5 写出仅支持单谱表或双谱表轨") !=
+              std::string::npos);
+        CHECK_FALSE(fs::exists(path));
+    }
     SECTION("跨轨实调 key 冲突 → E_WRITE（不挑一轨覆盖）") {
         assemble::ScoreDocument document = simple_document();
         // 写谱 C 的 Bb 小号(transpose -2) → 实调 Bb(-2) != bass 实调 C(0)。

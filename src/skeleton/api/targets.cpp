@@ -143,20 +143,33 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
                                     at + ": explicit target clef is unknown on multi-staff system");
             }
         } else {
-            std::vector<int> candidates;
+            // 无 TAB 的隐式目标保持旧 bass 缺省：优先唯一 bass；没有 bass 时才看唯一 guitar；
+            // 再没有 fretted 候选时才允许唯一其它 pitched staff（violin/vocal/piano…）。
+            std::vector<int> bass_candidates;
+            std::vector<int> guitar_candidates;
             for (const int index : staff_rows) {
                 const SystemRow& row = core.rows[static_cast<std::size_t>(index)];
-                if (assignable_target(row) && tab_target(row.instrument) &&
-                    clef_of(index) != Clef::kUnknown) {
-                    candidates.push_back(index);
+                if (!assignable_target(row) || clef_of(index) == Clef::kUnknown) {
+                    continue;
+                }
+                if (row.instrument == Instrument::kBass || row.instrument == Instrument::kUnknown) {
+                    bass_candidates.push_back(index);
+                } else if (row.instrument == Instrument::kGuitar) {
+                    guitar_candidates.push_back(index);
                 }
             }
-            if (candidates.size() == 1) {
-                target_row = candidates.front();
-            } else if (candidates.size() > 1) {
+            if (bass_candidates.size() == 1) {
+                target_row = bass_candidates.front();
+            } else if (bass_candidates.size() > 1) {
                 return target_error("target_ambiguous",
-                                    at + ": " + std::to_string(candidates.size()) +
-                                        " kept fretted/bass staff rows; give explicit '*' target");
+                                    at + ": " + std::to_string(bass_candidates.size()) +
+                                        " kept bass staff rows; give explicit '*' target");
+            } else if (guitar_candidates.size() == 1) {
+                target_row = guitar_candidates.front();
+            } else if (guitar_candidates.size() > 1) {
+                return target_error("target_ambiguous",
+                                    at + ": " + std::to_string(guitar_candidates.size()) +
+                                        " kept guitar staff rows; give explicit '*' target");
             } else if (single_staff) {
                 // 无 TAB 的单谱表页：唯一可写 staff 可以是任意常见旋律乐器；
                 // clef unknown 仍给 legacy warning（旧兼容）。

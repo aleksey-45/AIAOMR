@@ -9,6 +9,10 @@
 - 用户方向：乐器列表取**摇滚乐队 + 交响乐团常见乐器（打击乐除外）+ unknown**；
   **只有 guitar/bass 需要 TAB/弦数/调弦/品数**，其它乐器（含小提琴）不走 TAB；
   一个乐器多少轨/staff 应可显式写出；能缺省的信息不写死。
+- CLI 与识别层边界（回答“是否短路识别层”）：`--rows`/`--instruments` 只覆盖行计划；
+  **同时给 `--class P|V|S` 时** recognition 走 `class-hint` 短路（不加载 prompt、不联网、
+  不调 AI，CLI 计划直接覆盖 row_plan）；只给结构而**不给 `--class`** 时仍会跑 AI 取
+  class/instrument，AI 行观察随后被 CLI 计划无条件覆盖（缓存只存 AI 观察、不固化 CLI 计划）。
 
 ## 1. 乐器表扩展（`include/aiaomr/common/instrument.hpp`）
 
@@ -35,7 +39,8 @@
 | `instrument_has_tab` | **仅 bass、guitar**；其它全部 false |
 | `default_string_count` | bass=4，guitar=6，其它=0（不适用/未知） |
 | `default_tuning` | bass 4/5/6/7 弦=原 E1A1D2G2 表；guitar 6 弦=E2A2D3G3B3E4，7 弦加 B1；其它 nullopt |
-| `default_staves` | piano/keys/electric_piano/organ/harpsichord/harp=2；其它 pitched=1；unknown/drums=0（缺省建议；可被显式 rows 覆盖） |
+| `default_staves` | 仅 piano/keys=2；其它 pitched=1；unknown/drums=0（用户确认；仅缺省，可被显式 instruments/staves 覆盖） |
+| `default_staff_kinds`（`common/row_spec.hpp`） | 仅 staves 未列时：guitar/bass=`staff+tab`；piano/keys=`staff+staff`；其它 pitched=`staff`；unknown/drums 空 |
 | `default_program` | 原有 GM program 保持不变；新增如 violin 40、viola 41、cello 42、double_bass 43、harp 46、flute 73、piccolo 72、oboe 68、english_horn 69、clarinet/bass_clarinet 71、bassoon/contrabassoon 70、french_horn 60、tuba 58、bass_trombone 57、organ 19、harpsichord 6、electric_piano 4 |
 
 `sax`/`other` 仍无隐式 transpose（必须显式给量）；`drums`/`unknown` 无音高、无 program。
@@ -43,6 +48,21 @@
 
 ## 2. 缺省/目标接线（本轮最小闭环）
 
+- **显式两级“乐器→谱”写入口（用户确认结构）**：
+  - `common::InstrumentPlan/InstrumentEntry/StaffEntry`：顶层乐器条目从上到下；条目内 `staves`
+    从上到下；`staves` 为空/未列才用 `default_staff_kinds`，列了就严格按列表（数量/顺序/kind）；
+    同乐器不同演奏声部/轨用相同 instrument、不同 id 的多个条目；同一条目多 staff = 一轨多谱；
+  - CLI `--instruments '[id=]instrument[:kind,kind...][*]'` 用 `;` 分隔条目（例：
+    `keys;k=keys:staff,staff;p1=piano:staff,staff;bass=bass:staff,tab`），与 `--rows` 二选一；
+    `*` 标该条目目标（第一个 staff）；`~drums` 保留为 drop 行（不写成轨）；省略 kind 才用缺省；
+  - JSON/RowPlan 同样接受 `{"instruments":[{"id","instrument","staves":["staff","tab"],"target","transpose_semitones","drop"}]}`
+    （与旧 `patterns` 二选一），归一化为同一 RowPlan；`--rows` 保留低层入口；
+  - 归一化在 `common::row_plan_from_instruments`：每行带显式 @track；逐条校验（非 guitar/bass
+    列 tab 报错、不得自动补默认、至少一个 staff、一个 target、id 唯一；3 staff 可进入结构层）；
+  - 无 TAB 目标选择：优先唯一 bass；无 bass 时唯一 guitar；再无 fretted 才唯一其它 pitched
+    staff；显式 `*` 可指定任意可赋值 pitched；TAB 目标仍 guitar/bass/省略。
+  - 缺省明确为缺省：显式 `bass:staff` 不补 TAB；显式 `guitar:staff` 不补 TAB；`piano` 条目缺省
+    2 staff 同一轨；`vocal` 等 1 staff；`organ:staff,staff,staff` 作为结构可接受。
 - `fill_header`（`src/assemble/layout/assemble.cpp`）：
   - **先取目标乐器**（来自 skeleton 目标行的 `target`/`instrument`；旧单行缺失默认 bass）；
   - 非 TAB 乐器：不使用弦数/调弦/品数（显式 tuning 报错，recognition string_count 忽略）；
@@ -75,12 +95,17 @@
 
 ## 3. 验证状态
 
-- 本轮修改后：C++ 8 套件 + health 7/7 全部通过；pytest 104 passed。
+- 最终全量复跑（本报告增量 + CP5-B 同工作树，15:34 构建）：ctest **15/15**（8 个 C++
+  套件 + health 7/7）；recognition 30 cases/533 assertions、cli 39/819、writers 31/421、
+  skeleton 50/764、measure 97/12084；pytest 104 passed。
+  GP5 新增 3-staff E_WRITE 回归：若调用者要求 GP5 产物且同一轨 ≥3 staff，报错不落盘。
 - **non-fretted 目标端到端探测（已通过）**：
   `build/ninja/src/cli/aiaomr.exe run --input assessment/P/gallery_without_tab/images/page_001.png
   --out build/tmp/cp6_violin5 --rows "staff:violin" --class P --until write --write-tracks violin`
   → exit 0；写出 `page_001.gp5` 3683 B、22 小节、0 incomplete beats；PyGuitarPro 读回：
   1 轨名 `violin`、channel instrument 40（GM Violin）、`clefTranspose=0/0`、非 TAB。
+  另用新入口复测：`--instruments "violin" --class P --until write --write-tracks violin`
+  → exit 0、`page_001.gp5` 3647 B、22 measures。
   修复点：`rhythm.cpp` 的 TAB 列只对 `tuning` 非空的 TAB 目标启用（staff-only 不得消费
   TAB 数字列）；`tracks/model.cpp` 的 target note canonical 补全在非 TAB 目标保留
   `written_pitch` 且不把 target instrument 强制改为 bass；`validate.cpp` 的 target 只要求
@@ -88,15 +113,17 @@
   gallery 原 truth/lossy 口径，不是本次新增。
 - T25 真实 multi-track（Hello `--write-tracks keys,bass`）目标仍是 bass；本次未改变
   bass target 的 header/tuning 字节路径（bass program 33/transpose -12/name 保持）。
-- 未在本轮重跑 Hello/p12/truth 全链；作为后续回归。
+- 未在本轮重跑 p12/truth 全链；作为后续回归。
+- 用新入口跑 Hello page-01：`--instruments "vocal;trumpet;alto_sax;trombone;keys;piano;guitar:staff;bass:staff;~drums" --write-tracks keys,bass`
+  → exit 0、8 measures、1915 B（keys 缺省 2 staff 同一轨；guitar/bass 显式只 staff；~drums drop）。
 
 ## 4. 仍未做的边界（诚实记录）
 
-1. **显式“一个乐器多少轨/staff”的可写入口**：当前 rows 自然列出多个 staff，但 T25 writer
-   仍仅支持单谱表或“treble+bass 双谱表轨”（`validate_track` >2 staff、TAB 双谱表、
-   非 treble/bass 双谱表报错）；`default_staves` 目前只是缺省表，未接入 writer 的 GP5
-   多声部映射。需要在下一笔把每乐器 staff/track 数与 clef 列表作为显式元数据并扩展
-   GP5 voice/staff 投影；本轮未宣称完成。
+1. **GP5 的 staff 上限（用户确认）**：两级结构可显式列 1..N 个 staff（入口接受 3+，如
+   `organ:staff,staff,staff`）；但**若调用者要求产物是 GP5 且某乐器 ≥3 个 staff，写出必须报错**
+   （T25 `validate_track` 已对 >2 staff / TAB 多谱表 / 非 treble+bass 双谱表 E_WRITE）；
+   不拆轨。当前 GP5 仅支持非 TAB 单谱表或 T25 的 treble+bass 双谱表轨。MusicXML writer
+   （一个 part 多 staves）尚未实现，未来可直接消费该两级结构；本轮不宣称 MusicXML 可写。
 2. **clef 扩充**：当前 `skeleton::Clef` 仅 unknown/bass/treble；viola 的 alto clef、
    cello/bassoon/trombone 的 tenor clef 尚未有枚举/读取/默认值，因此这些乐器的默认
    谱号/缺省 staves 只是“缺省建议”，不能声称全链可读；需要下一笔加入。

@@ -486,3 +486,58 @@ TEST_CASE("T11: --write-tracks parses target/all/explicit ids and rejects malfor
         CHECK(selection.error().message.find("invalid --write-tracks") != std::string::npos);
     }
 }
+
+TEST_CASE("T11: --instruments writes ordered instrument→staves structure; defaults only if omitted",
+          "[cli][rows]") {
+    auto simple = aiaomr::cli::parse_instruments("keys;bass;violin*");
+    REQUIRE(simple.ok());
+    const auto& rows = simple.value().patterns[0].rows;
+    REQUIRE(rows.size() == 5);
+    CHECK(rows[0].instrument == common::Instrument::kKeys);
+    CHECK(rows[0].kind == common::RowKind::kStaff);
+    CHECK(rows[0].track == std::optional<std::string>{"keys"});
+    CHECK(rows[1].instrument == common::Instrument::kKeys);
+    CHECK(rows[1].kind == common::RowKind::kStaff);
+    CHECK(rows[2].instrument == common::Instrument::kBass);
+    CHECK(rows[2].kind == common::RowKind::kStaff);
+    CHECK(rows[3].instrument == common::Instrument::kBass);
+    CHECK(rows[3].kind == common::RowKind::kTab);
+    CHECK(rows[4].instrument == common::Instrument::kViolin);
+    CHECK(rows[4].track == std::optional<std::string>{"violin"});
+    CHECK(rows[4].target);
+
+    auto explicit_plan = aiaomr::cli::parse_instruments(
+        "stage=keys:staff,staff;bass=bass:staff,tab;lead=violin:staff*");
+    REQUIRE(explicit_plan.ok());
+    const auto& custom = explicit_plan.value().patterns[0].rows;
+    REQUIRE(custom.size() == 5);
+    CHECK(custom[0].track == std::optional<std::string>{"stage"});
+    CHECK(custom[2].track == std::optional<std::string>{"bass"});
+    CHECK(custom[3].kind == common::RowKind::kTab);
+    CHECK(custom[4].track == std::optional<std::string>{"lead"});
+    CHECK(custom[4].target);
+
+    // 显式只列 staff 的 bass 不得自动补 tab。
+    auto staff_only = aiaomr::cli::parse_instruments("bass=bass:staff");
+    REQUIRE(staff_only.ok());
+    REQUIRE(staff_only.value().patterns[0].rows.size() == 1);
+    CHECK(staff_only.value().patterns[0].rows[0].kind == common::RowKind::kStaff);
+
+    // 打击乐不写成轨，但可通过 ~ 保留其在输入行序中的 drop 位置。
+    auto with_drums = aiaomr::cli::parse_instruments("vocal;~drums;bass:staff");
+    REQUIRE(with_drums.ok());
+    const auto& drum_rows = with_drums.value().patterns[0].rows;
+    REQUIRE(drum_rows.size() == 3);
+    CHECK(drum_rows[1].instrument == common::Instrument::kDrums);
+    CHECK(drum_rows[1].disposition == common::RowDisposition::kDrop);
+    CHECK(drum_rows[2].instrument == common::Instrument::kBass);
+
+    for (const char* text : {"", ";keys", "keys;", "keys=", "=keys", "keys:bogus", "keys:",
+                             "violin:staff,tab", "keys@x", "keys:staff*extra", "a=violin;a=cello",
+                             "violin*;cello*", "bass:bass:tab", "~drums:staff", "~drums*", "~"}) {
+        INFO("input: " << text);
+        auto plan = aiaomr::cli::parse_instruments(text);
+        REQUIRE_FALSE(plan.ok());
+        CHECK(plan.error().message.find("invalid --instruments") != std::string::npos);
+    }
+}

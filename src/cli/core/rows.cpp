@@ -27,7 +27,7 @@ bool valid_track_id(std::string_view id) {
     for (const unsigned char ch : id) {
         if (ch <= 0x20 || ch >= 0x7f)
             return false;
-        if (ch == ',' || ch == ';' || ch == ':' || ch == '@' || ch == '*')
+        if (ch == ',' || ch == ';' || ch == ':' || ch == '@' || ch == '*' || ch == '=')
             return false;
     }
     return true;
@@ -232,6 +232,120 @@ common::Result<common::RowPlan> parse_row_plan(std::string_view text) {
         return row_error(valid.error().message);
     }
     return plan;
+}
+
+// 显式“乐器→谱”两级入口：';' 分隔乐器条目（从上到下）；token `[id=]instrument[:kind,kind...][*]`。
+// 同乐器多轨/多声部 = 多个不同 id 的条目；同条目内 kind 列表从上到下；末尾 `*` = 该条目目标
+// （其第一个 staff 行）。省略 `:kind,...` 才用乐器缺省；列了就严格按列表。
+common::Result<common::RowPlan> parse_instruments(std::string_view text) {
+    const auto error = [](std::string message) {
+        return make_error(ErrorCode::kInputError, "invalid --instruments: " + std::move(message));
+    };
+    if (text.empty()) {
+        return error("must not be empty");
+    }
+    common::InstrumentPlan plan;
+    std::size_t begin = 0;
+    int entry_index = 0;
+    while (begin <= text.size()) {
+        const std::size_t semi = text.find(';', begin);
+        const std::string_view segment = text.substr(
+            begin, semi == std::string_view::npos ? std::string_view::npos : semi - begin);
+        if (segment.empty()) {
+            return error("entry " + std::to_string(entry_index) + " is empty (check ';')");
+        }
+        const std::string_view token = segment;
+        common::InstrumentEntry entry;
+        std::string_view rest = token;
+        bool drop = false;
+        if (!rest.empty() && rest.front() == '~') {
+            drop = true;
+            rest.remove_prefix(1);
+        }
+        const std::size_t eq = rest.find('=');
+        if (eq != std::string_view::npos) {
+            const std::string_view id = rest.substr(0, eq);
+            if (!valid_track_id(id)) {
+                return error("entry " + std::to_string(entry_index) + ": invalid id '" +
+                             std::string(id) + "'");
+            }
+            entry.id = std::string(id);
+            rest = rest.substr(eq + 1);
+        }
+        bool target = false;
+        if (!rest.empty() && rest.back() == '*') {
+            target = true;
+            rest.remove_suffix(1);
+        }
+        const std::size_t colon = rest.find(':');
+        const std::string_view instrument_name =
+            rest.substr(0, colon == std::string_view::npos ? std::string_view::npos : colon);
+        if (instrument_name.empty()) {
+            return error("entry " + std::to_string(entry_index) + ": missing instrument");
+        }
+        const auto instrument = common::parse_instrument(instrument_name);
+        if (!instrument.has_value()) {
+            return error("entry " + std::to_string(entry_index) + ": unknown instrument '" +
+                         std::string(instrument_name) + "'");
+        }
+        entry.instrument = *instrument;
+        if (drop) {
+            if (target) {
+                return error("entry " + std::to_string(entry_index) +
+                             ": drop '~' entry must not have target '*'");
+            }
+            if (colon != std::string_view::npos) {
+                return error("entry " + std::to_string(entry_index) +
+                             ": drop '~' entry must not list staves");
+            }
+            entry.drop = true;
+            plan.instruments.push_back(std::move(entry));
+            ++entry_index;
+            if (semi == std::string_view::npos) {
+                break;
+            }
+            begin = semi + 1;
+            continue;
+        }
+        entry.target = target;
+        if (colon != std::string_view::npos) {
+            const std::string_view kinds = rest.substr(colon + 1);
+            if (kinds.empty()) {
+                return error("entry " + std::to_string(entry_index) +
+                             ": empty staves after ':' (omit ':' for defaults)");
+            }
+            std::size_t kbegin = 0;
+            while (kbegin <= kinds.size()) {
+                const std::size_t comma = kinds.find(',', kbegin);
+                const std::string_view kind_text =
+                    kinds.substr(kbegin, comma == std::string_view::npos ? std::string_view::npos
+                                                                         : comma - kbegin);
+                if (kind_text.empty()) {
+                    return error("entry " + std::to_string(entry_index) +
+                                 ": empty staff kind (check ',')");
+                }
+                const auto kind = common::parse_row_kind(kind_text);
+                if (!kind.has_value()) {
+                    return error("entry " + std::to_string(entry_index) + ": unknown staff kind '" +
+                                 std::string(kind_text) + "' (expected staff|tab)");
+                }
+                entry.staves.push_back(common::StaffEntry{*kind});
+                if (comma == std::string_view::npos)
+                    break;
+                kbegin = comma + 1;
+            }
+        }
+        plan.instruments.push_back(std::move(entry));
+        ++entry_index;
+        if (semi == std::string_view::npos)
+            break;
+        begin = semi + 1;
+    }
+    auto normalized = common::row_plan_from_instruments(plan);
+    if (!normalized) {
+        return error(normalized.error().message);
+    }
+    return normalized.take();
 }
 
 std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text) {
