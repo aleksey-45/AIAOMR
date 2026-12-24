@@ -1,5 +1,5 @@
 // AIAOMR WebUI — 极简 Node.js 演示服务（无第三方依赖）。
-// 上传贝斯谱图片 -> 调用本机 aiaomr CLI -> 返回 Guitar Pro 7/8 .gp。
+// 上传贝斯谱和其他有音高乐谱图片（不含打击乐/鼓谱）-> 调用本机 aiaomr CLI -> 返回 Guitar Pro 7/8 .gp。
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";

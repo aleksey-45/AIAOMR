@@ -1,7 +1,7 @@
 # AIAOMR 重构纲要（outline）
 
 > 状态：Draft v0.2（2026-11-12）。详细审计、方案对比与风险见 [survey/survey.md](../archive/survey/survey.md) 与 [survey/](../archive/survey/README.md)；
-> 冲突时以本文为准。目标：贝斯谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 4.0，先做六层流水线（`recognition → purify → skeleton
+> 冲突时以本文为准。目标：贝斯谱和其他有音高乐谱图片（**不含打击乐/鼓谱**）→ Guitar Pro 7/8（`.gp`）与 MusicXML 4.0，先做六层流水线（`recognition → purify → skeleton
 > → measure → assemble → writers`），GUI 后置。
 
 ## 0. 摘要

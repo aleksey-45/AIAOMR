@@ -1,6 +1,6 @@
 # AGENTS.md
 
-AIAOMR：贝斯谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 4.0（C++20）。六层单向：`recognition → purify → skeleton → measure → assemble → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-24。
+AIAOMR：贝斯谱和其他乐谱图片（仅限有音高 TAB/五线谱；**不含打击乐/鼓谱**）→ Guitar Pro 7/8（`.gp`）与 MusicXML 4.0（C++20）。六层单向：`recognition → purify → skeleton → measure → assemble → writers`。每层一个目录 + public API；`cli/` 只编排；`common/` 只放值类型/工具；Python 仅用于评估/开发工具，产品运行链不依赖 Python。**本文件只留操作摘要，细节以 `docs/` 为准。** 最近修订：2026-12-25。
 
 必读：[outline.md](docs/architecture/outline.md)、[module_contracts.md](docs/architecture/module_contracts.md)、[coding_style.md](docs/architecture/coding_style.md)、[threshold_policy.md](docs/architecture/threshold_policy.md)、[assessment.md](docs/architecture/assessment.md)、[build.md](docs/build.md)；待办见 [20261217_remaining_items.md](docs/plan/20261217_remaining_items.md)。
 

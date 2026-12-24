@@ -1,6 +1,6 @@
 # AIAOMR WebUI（演示用）
 
-极简 Node.js 页面：上传贝斯谱图片 → 调用本机 CLI → 下载 Guitar Pro 7/8 `.gp`。无第三方依赖。
+极简 Node.js 页面：上传贝斯谱和其他有音高乐谱图片（不含打击乐/鼓谱）→ 调用本机 CLI → 下载 Guitar Pro 7/8 `.gp`。无第三方依赖。
 
 ## 启动
 

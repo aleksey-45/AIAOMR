@@ -28,6 +28,8 @@
 - 评估报告字段去掉旧格式前缀：`truth_measures`、`truth_marks`、`final_gp`、
   `review_final_gp`。
 - README/AGENTS/架构与规格文档、WebUI、校准 registry 同步 GP7 与 MusicXML 现状。
+- 对外定位改为“贝斯谱和其他乐谱图片”，并明确能力边界：只处理有音高 TAB/五线谱，
+  **不含打击乐/鼓谱**（README/AGENTS/outline/WebUI/GitHub 简介）。
 - 版本号改为 `0.5.0`（开发中，尚未打 tag/发布）。
 
 ### 修复

@@ -2,11 +2,14 @@
 
 *Artificial Intelligence and Automation Optical Music Recognition（人工智能与自动化光学乐谱识别）*
 
-**贝斯谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 的机械读谱流水线。**
+**贝斯谱和其他乐谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 的机械读谱流水线。**
 
-AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 7/8 文件（`.gp`，ZIP + GPIF XML），并可并列写出
-MusicXML 4.0：图片先分类、净化、切成小节，再由 TAB 读出弦号与品位、由五线谱符号读出时值，
-最后由内置的 C++ writer 写出 `.gp`（`--musicxml` 时另写 `.musicxml`）。
+AIAOMR 把贝斯谱和其他乐谱图片转成可编辑的 Guitar Pro 7/8 文件（`.gp`，ZIP + GPIF XML），
+并可并列写出 MusicXML 4.0：图片先分类、净化、切成小节，再由 TAB 读出弦号与品位、由五线谱
+符号读出时值，最后由内置的 C++ writer 写出 `.gp`（`--musicxml` 时另写 `.musicxml`）。
+
+能力边界：只处理**有音高**的 TAB / 五线谱记谱（贝斯、吉他、钢琴/键盘、单簧管等）；
+**不含打击乐/鼓谱**（无音高打击乐记谱不在支持范围内）。
 
 设计取向是「能确定读的不用 AI」：读谱由确定性几何与模板匹配完成，判不准就返回
 `Abstain{reason}` 而不猜；因此默认链路可离线运行，不需要 GPU，也不依赖 Python 运行链。
@@ -397,7 +400,9 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 
 - **V 类视频头部信息有缺口**：部分视频截图的拍号/谱号检测不完整，`--strict` 会拒绝写出；
   正式模式按最终 `.gp` 交付判定，具体缺口见报告的 `gate_status` 与 `degraded[]`。
-- **节奏推导只依赖 staff 符号**：简谱不支持，不含 TAB 的纯五线谱不在本期范围。
+- **能力边界：不含打击乐/鼓谱**（无音高打击乐记谱不在支持范围内）；简谱不支持。
+  纯 staff（不含 TAB 的五线谱）已有实现与 `gallery_without_tab` 评估单元；TAB 与五线谱
+  均有支持路径，节奏推导以 staff 符号为准。
 - **S 类（滚动长图）**尚无评估单元，仅有实现路径。
 - **Guitar Pro 7/8 `.gp` 写出限制**：反复/ending、小节线样式、导航记号（segno/coda/fine/D.C./D.S.）
   在 GP7 写层记 lossy（`repeat_unrepresented`/`barline_unrepresented`/`navigation_dropped`）；
@@ -425,8 +430,10 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 1. **支持 S 类（滚动条截图/长图）输出**：补齐 P/V/S 三种输入类别。复用 purify 的滚动区域检测、
    重叠对齐与拼接，重点补拼接后的页面语义、页序校验与 S 类评估单元；页门沿用
    `preserve_input_pages` 口径，做到页数、来源与顺序可核对。
-2. **覆盖吉他谱与贝斯谱**：TAB 是吉他/贝斯共用的记谱，读谱逻辑不绑定具体乐器；主要补 4–7 弦
-   各调弦下的音高语义、吉他谱常见记号，以及 Guitar Pro（GP7）的调弦/弦数/谱号映射；语料按乐器分组，评估门不混算。
+2. **扩展其他有音高乐谱图片**：在贝斯谱之外覆盖吉他谱、钢琴/键盘、单簧管等有音高记谱；
+   TAB 是吉他/贝斯共用的记谱，读谱逻辑不绑定具体乐器；主要补 4–7 弦各调弦下的音高语义、
+   吉他谱常见记号，以及 Guitar Pro（GP7）的调弦/弦数/谱号映射；语料按乐器分组，评估门不混算。
+   打击乐/鼓谱（无音高记谱）不在能力边界内。
 3. **实现基于开源计算机视觉项目的乐谱照片识别**：面向手机实拍，先解决透视矫正、光照与阴影归一、
    谱线与符干定位；优先接入成熟开源 CV 项目处理底层视觉，不在本仓库重写通用图像算法。
 
