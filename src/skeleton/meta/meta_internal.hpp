@@ -191,7 +191,8 @@ struct TimesigGlyph {
     double confidence{0.0};
 };
 TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int staff_middle_y,
-                                double deg, const SkeletonThresholds& thresholds);
+                                double deg, const SkeletonThresholds& thresholds,
+                                int split_abs_y = -1);
 
 // --- 签名字形几何 helper（signature_helpers.cpp） ---
 common::Rect item_page_box(const InkBand& band, const HeaderItem& item);

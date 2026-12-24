@@ -436,6 +436,11 @@ struct SkeletonThresholds {
         double key_head_gap_max_deg{0.9};
         double key_head_min_width_deg{0.75};
         double key_head_max_width_deg{1.40};
+        // 宽空心符头（全音符/二分音符）被临时号紧贴时容易比普通符头宽：eternal_flame m10
+        // C 大调首音 ♯ 后接空心符头 w1.67×h1.00deg（gap .27deg、dy 0、fill .45），
+        // 超出窄 head 上限 1.40；1.67 是 WIP 宽头实测，2.0 留余量。真调号→同 y 符头
+        // gap≥2.37，仍被 gap 门排除；拍号下一项由 lookahead 跳过本门。
+        double key_head_wide_max_width_deg{2.0};
         // 0.30：落在谱线上的实心符头被擦线切成半片，半片 h≈0.33（go_go m30/m149 的
         // 4♭+首音♮ 后带符尾实心符头下段 w1.0×h0.33 fill.73）；0.40 会漏判。dy 门仍把
         // 上方带符干/符尾的合并块排除，故只认下半片。

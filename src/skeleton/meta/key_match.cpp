@@ -346,7 +346,8 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
     // 半在 x 上高度重叠、纵向只隔擦除行（2*kLineRowPadPx+1 px）。先逐个组件判 head-like
     // （tenkyuu/seiza 的 hollow 符头落在间上，本身完整；若先合并会把下方符干/符尾残段并进来把
     // h 撑过 1.10 而漏判），单组件都不中再合并上下半（go_go 4♭+首音♭ 符头在 B2 线上）。
-    const auto head_like = [&](int min_x, int max_x, int min_y, int max_y, int area) {
+    const auto head_like = [&](int min_x, int max_x, int min_y, int max_y, int area,
+                               bool allow_wide) {
         const double gap = (static_cast<double>(roi.origin_x + min_x) - item.abs_x1) / deg;
         const double width = static_cast<double>(max_x - min_x + 1) / deg;
         const double height = static_cast<double>(max_y - min_y + 1) / deg;
@@ -355,9 +356,10 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
         const double dy = (comp_cy - item_center_y) / deg;
         const double fill = static_cast<double>(area) / (static_cast<double>(max_x - min_x + 1) *
                                                          static_cast<double>(max_y - min_y + 1));
+        const double max_width = allow_wide ? thresholds.header.key_head_wide_max_width_deg
+                                            : thresholds.header.key_head_max_width_deg;
         return gap >= 0.0 && gap <= thresholds.header.key_head_gap_max_deg &&
-               width >= thresholds.header.key_head_min_width_deg &&
-               width <= thresholds.header.key_head_max_width_deg &&
+               width >= thresholds.header.key_head_min_width_deg && width <= max_width &&
                height >= thresholds.header.key_head_min_height_deg &&
                height <= thresholds.header.key_head_max_height_deg &&
                dy >= thresholds.header.key_head_min_dy_deg &&
@@ -365,7 +367,8 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
                fill >= thresholds.header.key_head_min_fill_ratio;
     };
     for (const Comp& comp : comps) {
-        if (head_like(comp.min_x, comp.max_x, comp.min_y, comp.max_y, comp.area)) {
+        if (head_like(comp.min_x, comp.max_x, comp.min_y, comp.max_y, comp.area, false) ||
+            head_like(comp.min_x, comp.max_x, comp.min_y, comp.max_y, comp.area, true)) {
             return true;
         }
     }
@@ -405,7 +408,8 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
                 }
             }
         }
-        if (head_like(head.min_x, head.max_x, head.min_y, head.max_y, head.area)) {
+        if (head_like(head.min_x, head.max_x, head.min_y, head.max_y, head.area, false) ||
+            head_like(head.min_x, head.max_x, head.min_y, head.max_y, head.area, true)) {
             return true;
         }
     }

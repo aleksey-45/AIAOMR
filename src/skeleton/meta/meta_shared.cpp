@@ -139,6 +139,62 @@ double row_median_deg(const std::vector<float>& lines, double fallback) {
     return std::round(median * 10.0) / 10.0;
 }
 
+namespace {
+
+// 高谱号带里按 x 区间重叠把擦线后的字形碎片聚成谱号候选。不能再用整带的列投影
+// run：system 左上印的小节号会和谱号共享列区间（被连成 3.32×8.44deg），把真谱号
+// 挤出 clef 几何门；连通域碎片（谱线擦除把它切成上下几段）按 x 重叠串起来才是
+// 完整谱号 bbox（实测 system1/2 都是 2.53×7.03deg）。
+struct ClefCandidateBox {
+    int x0{0};
+    int y0{0};
+    int x1{0};
+    int y1{0};
+};
+
+std::vector<ClefCandidateBox>
+clef_component_clusters(const std::vector<GlyphComponent>& components) {
+    std::vector<ClefCandidateBox> clusters;
+    std::vector<bool> used(components.size(), false);
+    for (std::size_t start = 0; start < components.size(); ++start) {
+        if (used[start]) {
+            continue;
+        }
+        ClefCandidateBox cluster{components[start].x, components[start].y,
+                                 components[start].x + components[start].width,
+                                 components[start].y + components[start].height};
+        used[start] = true;
+        std::vector<std::size_t> pending{start};
+        while (!pending.empty()) {
+            const GlyphComponent& current = components[pending.back()];
+            pending.pop_back();
+            for (std::size_t other = 0; other < components.size(); ++other) {
+                if (used[other]) {
+                    continue;
+                }
+                const GlyphComponent& candidate = components[other];
+                const int overlap = std::min(cluster.x1, candidate.x + candidate.width) -
+                                    std::max(cluster.x0, candidate.x);
+                const int narrower = std::min(cluster.x1 - cluster.x0, candidate.width);
+                // 真谱号被擦线切出的碎片在 x 上互相覆盖 ≥ 较窄者一半；印刷小节号只是
+                // 擦到谱号列区间 1px 边（第3系统 9/clef 实测 overlap=1 of 18），不能算同组。
+                if (overlap > 0 && overlap * 2 >= narrower) {
+                    used[other] = true;
+                    pending.push_back(other);
+                    cluster.x0 = std::min(cluster.x0, candidate.x);
+                    cluster.x1 = std::max(cluster.x1, candidate.x + candidate.width);
+                    cluster.y0 = std::min(cluster.y0, candidate.y);
+                    cluster.y1 = std::max(cluster.y1, candidate.y + candidate.height);
+                }
+            }
+        }
+        clusters.push_back(cluster);
+    }
+    return clusters;
+}
+
+} // namespace
+
 std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double cut, int x0, int x1,
                                                       const std::vector<float>& lines, double deg,
                                                       const SkeletonThresholds& thresholds) {
@@ -156,9 +212,24 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
     if (band.empty()) {
         return std::nullopt;
     }
-    for (const ColumnRun& run : column_runs(band, 2)) {
-        const double width_deg = static_cast<double>(run.width()) / deg;
-        const double height_deg = static_cast<double>(run.bottom - run.top + 1) / deg;
+    std::vector<GlyphComponent> components = glyph_components(band);
+    // 高谱号带比 ordinary header 带高（要找伸出谱表的 gClef），会顺带收进谱号上方
+    // 印的小节号。完全落在谱表上方 band_pad 之外的独立连通域不可能是谱号本体；
+    // 先剔除，避免它被 x-overlap 聚类粘进谱号 bbox（system4 的“9”实测如此）。
+    const int above_staff_limit =
+        static_cast<int>(std::lround(lines.front() - thresholds.header.band_pad_deg * deg));
+    components.erase(std::remove_if(components.begin(), components.end(),
+                                    [&band, above_staff_limit](const GlyphComponent& component) {
+                                        return band.origin_y + component.y + component.height <
+                                               above_staff_limit;
+                                    }),
+                     components.end());
+    std::optional<ClefCandidate> best;
+    for (const ClefCandidateBox& cluster : clef_component_clusters(components)) {
+        const int width = cluster.x1 - cluster.x0;
+        const int height = cluster.y1 - cluster.y0;
+        const double width_deg = static_cast<double>(width) / deg;
+        const double height_deg = static_cast<double>(height) / deg;
         if (width_deg < thresholds.header.clef_min_width_deg ||
             width_deg > thresholds.header.clef_max_width_deg ||
             height_deg < thresholds.header.clef_min_height_deg ||
@@ -166,12 +237,16 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
             continue;
         }
         ClefCandidate candidate;
-        candidate.box = common::Rect{band.origin_x + run.x0, band.origin_y + run.top, run.width(),
-                                     run.bottom - run.top + 1};
+        candidate.box =
+            common::Rect{band.origin_x + cluster.x0, band.origin_y + cluster.y0, width, height};
         score_clef_candidate(candidate, gray, lines, deg);
-        return candidate;
+        if (!best.has_value() || candidate.score > best->score ||
+            (candidate.score == best->score && clef_match_is_treble(candidate, thresholds) &&
+             !clef_match_is_treble(*best, thresholds))) {
+            best = candidate;
+        }
     }
-    return std::nullopt;
+    return best;
 }
 
 bool clef_match_is_treble(const ClefCandidate& candidate, const SkeletonThresholds& thresholds) {
@@ -500,8 +575,14 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
                 page_bottom > staff_bottom + thresholds.header.item_staff_tol_deg * deg) {
                 // 调号/拍号会自然伸出谱表（4 升号常高 0.7deg）；只有非签名字形才在
                 // 这里截断 header 链，避免把正文内容字形收入。
+                // treble 5♯ 的 G♯ 槽位在顶线上方 −0.5deg（bbox 更上），会超出
+                // item_staff_tol_deg(0.35)；调号字形几何本身是合法签名证据。
+                const bool key_geometry = width_deg >= thresholds.header.key_run_min_width_deg &&
+                                          width_deg <= thresholds.header.key_run_max_width_deg &&
+                                          height_deg > thresholds.header.key_min_height_deg &&
+                                          height_deg <= thresholds.header.key_max_height_deg;
                 const bool signature_like =
-                    is_timesig_geometry(item, deg, thresholds) ||
+                    key_geometry || is_timesig_geometry(item, deg, thresholds) ||
                     !stroke_kinds(glyph_strokes(band, item.run, deg, thresholds), deg, thresholds)
                          .empty();
                 if (!signature_like) {

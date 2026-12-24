@@ -113,9 +113,9 @@ bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThres
 }
 
 TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int staff_middle_y,
-                                double deg, const SkeletonThresholds& thresholds) {
+                                double deg, const SkeletonThresholds& thresholds, int split_abs_y) {
     TimesigGlyph glyph;
-    const int middle = staff_middle_y - band.origin_y;
+    const int middle = (split_abs_y >= 0 ? split_abs_y : staff_middle_y) - band.origin_y;
     const int top_y1 = std::min(item.run.bottom + 1, middle);
     const int bottom_y0 = std::max(item.run.top, middle + 1);
     // CP5-B：拍号上下半片各自须是“数字级”宽块。go_go m43 首音（符干+符头列 run）被数字
@@ -233,6 +233,7 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                     ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                     : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
             const std::vector<HeaderItem> items = header_items(band, middle);
+            const std::size_t before_row = events.size();
             for (const HeaderItem& item : items) {
                 if (!is_timesig_geometry(item, deg, thresholds, true)) {
                     continue;
@@ -255,6 +256,125 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                 event.confidence = glyph.confidence;
                 events.push_back(event);
                 break; // 每个窗口/行只取第一个拍号字形
+            }
+            if (events.size() != before_row) {
+                continue;
+            }
+            // 跨小节 slur/连线会把 barline、拍号列连成一个宽列 run，使上面的
+            // header_items 几何门失败；且拍号数字（2/4）的上下分割不一定在谱表中线。
+            // 后备：按列竖向墨程挑出高数字列，取窄子带（剥掉横向连线），在子带内
+            // 枚举数字间分割行读数；无新阈值，复用 timesig_min_height / 最大宽。
+            const int min_span_rows = std::max(
+                1, static_cast<int>(std::lround(thresholds.header.timesig_min_height_deg * deg)));
+            std::vector<int> column_top(static_cast<std::size_t>(band.width), band.height);
+            std::vector<int> column_bottom(static_cast<std::size_t>(band.width), -1);
+            for (int col = 0; col < band.width; ++col) {
+                for (int row = 0; row < band.height; ++row) {
+                    if (band.at(col, row) == 0) {
+                        continue;
+                    }
+                    column_top[static_cast<std::size_t>(col)] =
+                        std::min(column_top[static_cast<std::size_t>(col)], row);
+                    column_bottom[static_cast<std::size_t>(col)] =
+                        std::max(column_bottom[static_cast<std::size_t>(col)], row);
+                }
+            }
+            const double min_width = thresholds.header.timesig_run_min_width_deg * deg;
+            const double max_width = 3.5 * deg; // allow_wide：与 is_timesig_geometry 一致
+            for (int start = 0; start < band.width;) {
+                const auto span_at = [&](int col) {
+                    const int bottom = column_bottom[static_cast<std::size_t>(col)];
+                    const int top = column_top[static_cast<std::size_t>(col)];
+                    return bottom < top ? 0 : bottom - top + 1;
+                };
+                if (span_at(start) < min_span_rows) {
+                    ++start;
+                    continue;
+                }
+                int end = start;
+                int top = band.height;
+                int bottom = -1;
+                while (end < band.width && span_at(end) >= min_span_rows) {
+                    top = std::min(top, column_top[static_cast<std::size_t>(end)]);
+                    bottom = std::max(bottom, column_bottom[static_cast<std::size_t>(end)]);
+                    ++end;
+                }
+                const int run_width = end - start;
+                if (run_width < min_width || run_width > max_width) {
+                    start = end;
+                    continue;
+                }
+                const double height_deg = static_cast<double>(bottom - top + 1) / deg;
+                if (height_deg < thresholds.header.timesig_min_height_deg || height_deg > 5.5) {
+                    start = end;
+                    continue;
+                }
+                // 窄子带：只拷这些高数字列，横向糊过来的连线列不进子带。
+                InkBand clean;
+                clean.origin_x = band.origin_x + start;
+                clean.origin_y = band.origin_y;
+                clean.width = run_width;
+                clean.height = band.height;
+                clean.bits.resize(static_cast<std::size_t>(clean.width) *
+                                  static_cast<std::size_t>(clean.height));
+                for (int row = 0; row < band.height; ++row) {
+                    for (int col = 0; col < run_width; ++col) {
+                        clean.bits[static_cast<std::size_t>(row) *
+                                       static_cast<std::size_t>(clean.width) +
+                                   static_cast<std::size_t>(col)] = band.at(start + col, row);
+                    }
+                }
+                HeaderItem item;
+                item.run = ColumnRun{0, run_width - 1, top, bottom};
+                item.abs_x0 = clean.origin_x;
+                item.abs_x1 = clean.origin_x + run_width - 1;
+                bool above = false;
+                bool below = false;
+                for (int row = top; row <= bottom; ++row) {
+                    bool any = false;
+                    for (int col = 0; col < run_width; ++col) {
+                        if (clean.at(col, row) != 0) {
+                            any = true;
+                            break;
+                        }
+                    }
+                    if (!any) {
+                        continue;
+                    }
+                    const int abs_y = clean.origin_y + row;
+                    above = above || abs_y < middle;
+                    below = below || abs_y > middle;
+                }
+                item.split = above && below;
+                TimesigGlyph best;
+                int best_split = -1;
+                if (item.split) {
+                    for (int split = top + 1; split <= bottom; ++split) {
+                        const TimesigGlyph glyph = read_timesig_glyph(
+                            clean, item, middle, deg, thresholds, clean.origin_y + split);
+                        if (!glyph.digits_ok ||
+                            glyph.confidence < thresholds.header.change_digit_accept ||
+                            glyph.confidence <= best.confidence) {
+                            continue;
+                        }
+                        best = glyph;
+                        best_split = split;
+                    }
+                }
+                if (best_split >= 0) {
+                    TimeSigEvent event;
+                    event.measure = measure;
+                    event.row_index = row.row_index;
+                    event.box = common::Rect{clean.origin_x, clean.origin_y + top, run_width,
+                                             bottom - top + 1};
+                    event.beats = best.beats;
+                    event.beat_type = best.beat_type;
+                    event.source = source;
+                    event.confidence = best.confidence;
+                    events.push_back(event);
+                    break;
+                }
+                start = end;
             }
         }
     };

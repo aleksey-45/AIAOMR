@@ -35,7 +35,7 @@ INTERNAL_EXEMPTIONS: tuple[InternalExemption, ...] = (
         header="include/aiaomr/skeleton/api.hpp",
         structs=("Header",),
         multiplier=1,
-        fields=48,  # CP5-B: T20/T21 +15 measured key/head/time thresholds
+        fields=49,  # CP5-B: T20/T21 +16 measured key/head/time thresholds
         reason="D6：谱号/调号/拍号与 header 链路阈值保留 api.hpp 默认常量，不扩 TOML；C4 registry 已登记",
         spec="docs/spec/skeleton_spec.md",
     ),

@@ -2330,6 +2330,30 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "head-like"
         ),
     },
+    "cal.th.header.key_head_wide_max_width_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5b_wide_hollow_head_geometry",
+        "derivation": (
+            "CP5-B eternal_flame m10: C-major first note has a tight sharp accidental "
+            "followed by a wide hollow head (x325..374, y2589..2618 at deg30 = 1.67x1.00deg, "
+            "gap 0.27deg, dy 0, fill 0.45); narrow head max 1.40deg misses it and lets the "
+            "sharp become a false +1 key. Wide hollow max 2.0deg leaves 0.33deg margin; "
+            "true key->head min gap 2.37deg still excluded by the gap gate; time next items "
+            "are skipped by lookahead"
+        ),
+    },
+    "cal.ce.skeleton.meta.meta.kTrebleKeyBandPadDeg": {
+        "owner": "skeleton.meta",
+        "selection_method": "treble_key_extent_vs_printed_number",
+        "derivation": (
+            "treble 5-sharp G# slot sits at -0.5deg above the top line with bbox half-height "
+            "~1.0deg => glyph reaches ~1.5deg above staff top; header band_pad_deg .7 clips "
+            "it to h~1.57deg below key_min_height 1.8 so only the first two sharps are read. "
+            "1.7deg covers the measured 1.5deg extent with margin and stays below printed "
+            "bar numbers whose bottom edge is ~1.9deg above the top line (p12/Hello treble "
+            "rows); bass/other rows keep the wider-of-.7/1.7 top padding"
+        ),
+    },
     "cal.th.header.key_head_min_height_deg": {
         "owner": "skeleton.meta.key",
         "selection_method": "cp5c_false_head_shape_distribution",

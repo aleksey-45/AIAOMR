@@ -189,6 +189,21 @@ void draw_notehead(detail::Gray& gray, int center_x, int center_y) {
     }
 }
 
+// 宽空心符头椭圆（全音符/二分音符，宽 ~1.68deg、高 ~1.0deg、fill≈0.45），
+// 用于 eternal_flame m10 的“紧贴 ♯ 临时号 + 宽空心头”回归。
+void draw_wide_hollow_head(detail::Gray& gray, int center_x, int center_y) {
+    for (int dy = -9; dy <= 9; ++dy) {
+        for (int dx = -16; dx <= 16; ++dx) {
+            const double outer = (dx * dx) / 256.0 + (dy * dy) / 81.0;
+            const double inner =
+                (dx * dx) / (256.0 * 0.72 * 0.72) + (dy * dy) / (81.0 * 0.72 * 0.72);
+            if (outer <= 1.0 && inner > 1.0) {
+                aiaomr::skeleton::test_support::plot(gray, center_x + dx, center_y + dy, kInk);
+            }
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE("T21: header 调号读 ♭/♯/♮（模板门）与已知 fifths=0", "[skeleton][meta][key]") {
@@ -415,6 +430,25 @@ TEST_CASE("CP5-B: 紧贴同 y 符头门——线位合法的临时号也不进�
     CHECK(row.key_fifths == -2); // 不因合法线位的临时号变成 -3
     CHECK_FALSE(row.key_box.empty());
     CHECK(row.key_box.x1() <= drawn.back().x1 + 1); // 临时号不并入 key_box
+}
+
+TEST_CASE("CP5-B: 紧贴的 ♯ 临时号后接宽空心符头也不进调号", "[skeleton][meta][key]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    draw_staff(gray, bass_lines());
+    draw_bass(gray, 68);
+    std::vector<DrawnKey> drawn;
+    draw_keys(gray, drawn, 6, KeyDraw::kSharp); // 1♯ 调号
+    // 合法下一序位（C♯ 槽 2.5）的临时 ♯，右侧 gap≈0.27deg 跟宽空心符头（宽1.68×高1.0deg）。
+    const DrawnKey accidental = draw_key(gray, KeyDraw::kSharp, drawn.back().x1 + 6, 1);
+    draw_wide_hollow_head(gray, accidental.x1 + 1 + 16, 248); // ♯ 槽 2.5 → 行 y=200+47.5
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, make_core(), kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(header.rows.size() == 1);
+    const detail::RowHeader& row = header.rows.front();
+    CHECK(row.clef == skeleton::Clef::kBass);
+    CHECK(row.key_explicit);
+    CHECK(row.key_fifths == 1); // 不因合法线位的临时号变成 +2
+    CHECK(row.key_box.x1() <= drawn.back().x1 + 1);
 }
 
 TEST_CASE("CP5-B: 粘连 ♯ 簇按双竖笔成对 + 标准 ♯ 序位读出（parade 2♯ / hanabi 5♯）",

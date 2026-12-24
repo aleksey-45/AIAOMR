@@ -22,6 +22,11 @@ constexpr double kHeaderClefFallbackEraseDeg = 0.12;
 // 约 0.2deg（p12 system4 bass body 实测 3.15–3.2deg，低于常规 3.3 门）。回退仍必须 F 圆点
 // ≥2 才认，故放宽到 3.0deg；常规路径仍用 clef_min_height_deg=3.3。
 constexpr double kFallbackClefMinHeightDeg = 3.0;
+// treble 5♯ 的最高调号字形（G♯ 槽 −0.5deg，bbox 半高约 1.0deg）会伸到顶线上方
+// ~1.5deg；header band_pad_deg=0.7 会把它裁成 h≈1.57deg 的矮块（key geometry 门
+// 1.8 拒掉），调号只读到前两个。1.7deg：覆盖实测的 1.5deg，同时仍在谱号上方印刷
+// 小节号（底缘距顶线 ~1.9deg）之下。
+constexpr double kTrebleKeyBandPadDeg = 1.7;
 
 // 高谱号带候选框 → 标准 header 链的 item 下标（取 x 重叠最大者）：treble 谱号可能因残线与
 // 左边线/括号粘成超宽 item 而未被 find_clef_index 选中，但链式调号/拍号仍要从它右侧开始。
@@ -49,7 +54,8 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     const int staff_middle_y =
         lines.size() >= 3 ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                           : static_cast<int>(std::lround((staff_top + staff_bottom) / 2.0));
-    const int y0 = static_cast<int>(std::lround(staff_top - thresholds.header.band_pad_deg * deg));
+    const int y0 = static_cast<int>(std::lround(
+        staff_top - std::max(thresholds.header.band_pad_deg, kTrebleKeyBandPadDeg) * deg));
     const int y1 =
         static_cast<int>(std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
     const double fallback_pad = thresholds.header.band_pad_deg;

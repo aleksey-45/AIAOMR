@@ -321,8 +321,8 @@ struct SkeletonOptions {
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
 - `string_count_hint` 是运行期提示（CLI 由 recognition 的 `string_count` 透传；无 TAB 的
   fretted 乐器需要弦数提示）；不来自 TOML，也不参与阈值/默认值三方表。
-- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 112 字段：
-  header 48（T20/T21 treble/key 门 + CP5-B 15 个真实数据 key-head/time 门）+ marks 33 +
+- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 113 字段：
+  header 49（T20/T21 treble/key 门 + CP5-B 16 个真实数据 key-head/time 门）+ marks 33 +
   printed 17 + count 14），
   默认值在 `include/aiaomr/skeleton/api.hpp`，不再从 TOML 覆盖；在
   `tools/check_config_defaults_lib/exemptions.py` 显式豁免并校验结构/字段数（C4 registry 已登记
