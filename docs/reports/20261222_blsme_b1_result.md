@@ -87,7 +87,7 @@
 ### Hard-negative 现有证据（acceptance-level；不是完整候选级分数集）
 
 - 5 truth 的 accepted heads / hollow 与 B0 **逐项相同**（kletka 480/1、night 352/5、staff_gallery 648/24、old_man 111/0、hanabi 303/19），extra 0、hollow 49/49；没有新增接受级 FP/FN。
-- `staff_gallery` 的 5 个已知高 coverage 负例（`hollow_analysis.md`）在 B1 下仍未被接受：B1 的 accepted head 集合与 B0 相同（648/648 truth、extra 0），若其中任一被收为头会破坏该集合；hollow 仅接受 24/24 truth。**注意：这只能证明 accepted-level 未新增 FP，不能证明候选分数分布/被拒原因逐项不变。**
+- `staff_gallery` 的 5 个已知高 coverage 负例（[`hollow_analysis.md`](../research/hollow_analysis.md)）在 B1 下仍未被接受：B1 的 accepted head 集合与 B0 相同（648/648 truth、extra 0），若其中任一被收为头会破坏该集合；hollow 仅接受 24/24 truth。**注意：这只能证明 accepted-level 未新增 FP，不能证明候选分数分布/被拒原因逐项不变。**
 - `tenshi` stress 仍 fail，与 B0 同为非门（结构/extra 等既有问题）；没有因 B1 新增通过或额外失败。
 - 尚未建立：全候选池 hard-negative 分数分布、逐候选 B0/B1 对账、以及非 truth 页面的未标注 hard-negative 集；论文只能按上述 acceptance-level 证据表述。
 

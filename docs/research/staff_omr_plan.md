@@ -86,7 +86,7 @@
 
 - 5 个干净 truth 单元合计：**1894 个匹配符头、49 个 hollow（45 半 + 4 全）、8133 个 verified 候选**。
 - `head_decision_trace.json` 目前只记录部分复核规则，**不是完整候选特征表**；需要导出所有 verified 候选。
-- **印刷风格/来源覆盖有限**：详见 [style_inventory.md](../reports/style_inventory.md)。有 staff truth 的 6 个单元（5 干净 + `tenshi`）画面均为 **GP-style**；但“画面像 GP”不等于已确认 GP 软件：`da_shi`/`stay_with_me`/`yuai` 无 truth 且无 GP 源，`kletka`/`night_dancer`/`old_man_and_sea` 是 scan + GP5 truth，只有 `hanabi`/`tenshi` 有用户 GP truth、`staff_gallery` 是 GP8 PNG。来源/获取类型为真实扫描 3、GP8 导出 1、V 截图 2（含 `tenshi`，干净集为 V 1）。**没有**非 GP 刻印单元的 staff truth；4 个 alphaTab 渲染 P 单元只有 measure/TAB truth。设计上：RQ1 获取链在同一单元内配对比较，并按 source/acquisition 分组报告；不要写“通用印刷 OMR”或“跨刻印泛化”。若要扩到正式 venue，优先补 alphaTab/独立公共谱面的 staff truth。
+- **印刷风格/来源覆盖有限**：详见 [style_inventory.md](style_inventory.md)。有 staff truth 的 6 个单元（5 干净 + `tenshi`）画面均为 **GP-style**；但“画面像 GP”不等于已确认 GP 软件：`da_shi`/`stay_with_me`/`yuai` 无 truth 且无 GP 源，`kletka`/`night_dancer`/`old_man_and_sea` 是 scan + GP5 truth，只有 `hanabi`/`tenshi` 有用户 GP truth、`staff_gallery` 是 GP8 PNG。来源/获取类型为真实扫描 3、GP8 导出 1、V 截图 2（含 `tenshi`，干净集为 V 1）。**没有**非 GP 刻印单元的 staff truth；4 个 alphaTab 渲染 P 单元只有 measure/TAB truth。设计上：RQ1 获取链在同一单元内配对比较，并按 source/acquisition 分组报告；不要写“通用印刷 OMR”或“跨刻印泛化”。若要扩到正式 venue，优先补 alphaTab/独立公共谱面的 staff truth。
 - **字体矩阵口径**：**BLSME** = Bravura（含 GPBravura/GP8）、Leland、Sebastian、Finale Maestro、Finale Engraver；独立字形设计 **5 个**。其中 GP8 的记谱字体是 **GPBravura**（Bravura 的 OFL 改名/子集，v1.204），GP8 只作 GP 渲染参考，不与 Bravura 重复计数；Finale Maestro / Finale Engraver 是 Finale v27 的 OFL SMuFL 字体。PGM（Petaluma、GoldenAge、MuseJazz）、Gonville、Sibelius Opus 明确不做、不训练、不纳入实验。字体/渲染只在 `build/tmp`（不提交、不分发）；统计模板见 [BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)。
 
 ### 4.2 标签定义
@@ -199,7 +199,7 @@
 
 ### M-1（第 1 周，前置）：机械基线稳定化 / hollow 审计
 
-- 首轮测量已完成：[hollow_analysis.md](../reports/hollow_analysis.md)（clean truth 49 hollow：half 45 / whole 4；0.55 落在负例最大 0.543 与 TP 最小 0.571 之间）。下一步仍须在 acquisition 条件下复测并补 calibration evidence；结论见该报告。
+- 首轮测量已完成：[hollow_analysis.md](hollow_analysis.md)（clean truth 49 hollow：half 45 / whole 4；0.55 落在负例最大 0.543 与 TP 最小 0.571 之间）。下一步仍须在 acquisition 条件下复测并补 calibration evidence；结论见该报告。
 - **先诊断再改**：导出 hollow 候选的 raw NCC、weighted NCC、coverage、hole ratio、hole aspect/circularity、ring white、template group 与标签；看 0.55 是“松的家族门”还是实际决定误差；检查不同 P/V/获取条件下分布。
 - **重点核对**：ring template 的 `inner_ratio`（half 0.58 / whole 0.55）只是模板形状参数，不是接受阈值；`kHollowNccMin=0.55` 是家族 NCC 下限（实测真值 p25≈0.73、med≈0.76），后面还有 coverage/hole/shape/ring 多道门。若实测分布/错误不支持 0.55，应以 dev 证据重定或改为几何/孔洞判据，不保留无依据的 magic number。
 - **候选改进**（取最小、可解释，不整锅重写）：多厚度/真实字形环模板或孔洞拓扑特征；去掉只在个别样本成立的 fallback/窄带；阈值按 dev 分布 + owner/selection_method 记录。

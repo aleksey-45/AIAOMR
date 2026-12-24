@@ -36,11 +36,11 @@
 | 32nd_rest | 3 | .946 | .793 | BLE / S / M |
 
 - 若 16th/32nd 继续由 eighth + hooks 派生，可只用 11 个模板（solid 2 + half 2 + whole 2 + quarter 2 + eighth 3）。
-- 完整方法、manifest、接触表与未验证项：[BLSME 模板生成报告](20261222_blsme_template_generation.md)；留档材料：[figures/blsme/](../research/figures/blsme/README.md)。
+- 完整方法、manifest、接触表与未验证项：[BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)；留档材料：[figures/blsme/](../research/figures/blsme/README.md)。
 - 这些是 **glyph-level、clean、闭集 BLSME** 原型；不能直接当产品阈值，也未接入 C++。
 
 ## 仓库/合规
 
 - 活跃字体：`build/tmp/font_study/fonts/{Bravura,Leland,Sebastian,FinaleMaestro,FinaleEngraver}.otf`；许可文本在 `build/tmp/font_study/licenses/`。
 - 模板产物：`build/tmp/font_study/templates/`（含 `manifest.json`、`blsme_templates_contact_sheet.png`、逐原型 PNG）。
-- 全部在 `build/` 下，git 忽略；`docs/reports` 只有文字与外部链接，无字体二进制；选定的论文材料图在 `docs/research/figures/blsme/`。
+- 全部在 `build/` 下，git 忽略；`docs/research` 只有文字与外部链接，无字体二进制；选定的论文材料图在 `docs/research/figures/blsme/`。
