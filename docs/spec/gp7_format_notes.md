@@ -80,7 +80,8 @@
   闭区间下标；要求两端 `voice` 相同，且只对 `[from,to]` 内该 voice 的拍标 Legato（中间夹着的
   其它 voice 拍跳过）。所有 `SlurKind`（kSlur/kHammerOn/kPullOff）都按乐句 Legato 写；
   HOPO 技法另议。
-  - 非法范围（负下标 / `to <= from` / 越界）→ `slur_invalid` lossy。
+  - 非法范围（负下标 / `to <= from` / 越界）由 `assemble::validate_score` 直接拒绝
+    （`E_WRITE`），不会进入投影。
   - 端点 voice 不同 → `slur_unrepresented` lossy。
   - 同 voice 区间内部重叠（如 `[0,3]` + `[2,5]`）会被 OR 合并成一条连续链 → 计
     `slur_overlap_merged` lossy；仅共享端点的相邻链（`[0,2]` + `[2,4]`）是正常连续链，不记 lossy。
@@ -101,7 +102,7 @@ GP7 写层对模型已有但当前不写出/有损的字段逐条记 warning + `
 | `dead_note_unrepresented` | `NoteKind::kDead`（闷音按普通音写出） |
 | `tie_unmatched` | 延续音找不到紧邻前拍同音高起点 |
 | `key_unknown` / `key_conflict` | 见 §3 |
-| `slur_invalid` / `slur_unrepresented` / `slur_overlap_merged` | 见 §4 |
+| `slur_unrepresented` / `slur_overlap_merged` | 见 §4；非法范围由 `validate_score` 拒绝，不在此表 |
 | 模型校验 lossy | `validate_score` 的 `empty_measure` / `incomplete_beat` / `duration_sum_mismatch` / `duration_gap` / `duration_overflow` / `tie_dropped` 等 |
 
 仅 warning（不 lossy）：`clef_unknown`、非 TAB 轨缺调弦的 `tuning` 占位。
@@ -126,7 +127,8 @@ navigation、tempo direction、逐 staff key/clef，以及 tie/slur；GP7 writer
   -7..7、TAB `tab.string`/`fret` 范围与实音 0..127 由 `assemble::validate_score`（模型不变量）
   检查；未知 `TrackId` / 缺 target 由 `resolve_write_tracks`/`validate_score` 报错。
 - 投影层另检查每 bar 每 staff 的 `beat.voice` 必须 0..3（最多 4 声部），以及 §3 的 tab/
-  written_pitch/实音/`key` 范围；越界即 `E_WRITE`。
+  written_pitch/实音范围（`validate_score` 目前只校验 voice 0/1，voice 2/3 与 legacy 回推由
+  这一层兜底）；`fifths` 越界、非法 slur 范围、缺省 program 缺失已由校验层拒绝。
 
 不设：轨数上限、TAB 弦数 4..7 的 writer 限制、虚拟弦网格/音域限制（旧二进制 writer 的
 7 轨 / 虚拟 6 弦 `40..109` 等限制已随旧 writer 删除）。canonical/assemble 仍对目标 TAB 轨的
@@ -136,8 +138,8 @@ navigation、tempo direction、逐 staff key/clef，以及 tie/slur；GP7 writer
 
 - 开发期 oracle（不进产品运行链）：
   `tools/assessment/gp7_oracle/`（`@coderline/alphatab` 1.9.0 pin）——`read_gp.mjs` 读回
-  `.gp` 并输出轨/staff/小节/音高/tie/legato 链摘要；`_probe_export.mjs` 为细粒度 probe；
-  `legacy_binary_to_gp7.mjs` 仅用于 Phase 3 truth 迁移（旧二进制 truth 转 `.gp`）。
+  `.gp` 并输出轨/staff/小节/音高/tie/legato 链摘要；`legacy_binary_to_gp7.mjs` 仅用于
+  Phase 3 truth 迁移（旧二进制 truth 转 `.gp`）。
   MuseScore Studio 4.7.8 可 CLI 导入 `.gp`/`.musicxml` 交叉验证。
 - 已验收证据（2026-12-24，详见 [迁移计划](../plan/20261224_guitarpro_gp7_migration.md) §0 与
   `build/tmp/migration_phase0/`）：

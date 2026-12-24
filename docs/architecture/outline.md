@@ -248,8 +248,8 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   找不到前音记 `tie_unmatched` lossy。
 - slur：Beat 级 `<Legato origin/destination>` 链（起点 T/F、中间 T/T、终点 F/T）；按端点 voice
   过滤区间内拍（中间夹其他 voice 的拍跳过）；所有 `SlurKind` 写 Legato、不写 `Hopo*`；端点
-  voice 不同/非法范围/区间内部重叠合并分别记 `slur_unrepresented`/`slur_invalid`/
-  `slur_overlap_merged` lossy（共享端点的相邻链是正常连续链）。
+  voice 不同/区间内部重叠合并分别记 `slur_unrepresented`/`slur_overlap_merged` lossy；非法
+  slur 范围由 `validate_score` 以 `E_WRITE` 拒绝，不进入投影（共享端点的相邻链是正常连续链）。
 - 结构：每小节 `MasterBar.Key`（跨轨共享：取第一个已知 key，冲突记 `key_conflict`、缺失记
   `key_unknown` lossy；`fifths` -7..7）、`Time`、`Bars`（staff-major）；每 bar `Clef`（G2/F4）；
   `MasterTrack` tempo automation（`tempo` 30..320）；`beat.text` → `FreeText`；`kEmpty` 无音符
@@ -257,7 +257,7 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 - 当前写层 lossy 清单（逐条 warning + `LossyReason{code,message}`，不静默）：`navigation_dropped`、
   `barline_unrepresented`、`repeat_unrepresented`（含 ending）、`ghost_unrepresented`、
   `slide_unrepresented`、`dead_note_unrepresented`、`tie_unmatched`、`key_unknown`/`key_conflict`、
-  `slur_invalid`/`slur_unrepresented`/`slur_overlap_merged`，以及 `validate_score` 的
+  `slur_unrepresented`/`slur_overlap_merged`，以及 `validate_score` 的
   `empty_measure`/`incomplete_beat`/`duration_*`/`tie_dropped` 等；未知谱号、非 TAB 调弦占位仅
   warning。`WriteOptions.strict` 时任何 lossy 都在落盘前 `E_WRITE` 拒绝。
 - 写出前校验与编码：`write_gp7` 先调 `assemble::validate_score`（模型不变量，selected tracks

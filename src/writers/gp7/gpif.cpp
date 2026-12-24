@@ -2,10 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -31,9 +29,14 @@
 //     （不写 HopoOrigin/HopoDestination；TAB HOPO 技法另议）。多条链按布尔 OR 合并：共享
 //     端点（[0,2]+[2,4]）是正常连续链，区间内部重叠（[0,3]+[2,5]，GPIF 每 voice 同时只能
 //     表示一条链）合并并记 slur_overlap_merged lossy；端点 voice 不同 -> slur_unrepresented；
-//     非法范围 -> slur_invalid。
+//     范围非法（负下标 / to<=from / 越界）由 assemble::validate_score 直接拒绝，不会到达投影。
 // 表达不了的内容（ghost/slide/dead/barline/repeat/未匹配 tie 等）逐条记 warning + LossyReason；
 // 未知谱号/非 TAB 调弦占位只 warning（lead 口径）。
+//
+// 前置条件：validate_score 与 validate_gp7_format 已通过（当前唯一调用方 write_gp7 保证）。
+// 投影自身只对两层未覆盖的约束返回错误：voice 2/3（validate 仅覆盖 0/1）的 tab/音高/缺
+// written_pitch，以及 legacy 文档由 tab 回推写谱音高后的范围；fifths 越界、program 缺失、
+// 非法 slur 范围均由校验层报错。
 
 namespace aiaomr::writers::detail {
 namespace {
@@ -93,12 +96,11 @@ struct KeyResolution {
     WrittenKey first_conflict_known{};
     WrittenKey first_conflict_other{};
     bool has_first_conflict{false};
-    std::string error;
 };
 
 // GPIF 的 Key 在 MasterBar 上跨轨共享：同一小节多个 known key 不同时按遍历顺序保留第一个
-// known key 写 MasterBar，其余记 key_conflict（lossy）不 E_WRITE；fifths 超 -7..7 仍是非法
-// 输入 E_WRITE。缺失按其它所选轨/上一小节/C 大调占位并记 key_unknown。
+// known key 写 MasterBar，其余记 key_conflict（lossy）不 E_WRITE。缺失按其它所选轨/上一
+// 小节/C 大调占位并记 key_unknown；fifths 越界（-7..7 之外）已由 validate_score 拒绝。
 KeyResolution resolve_written_keys(const assemble::ScoreDocument& document,
                                    const std::vector<const assemble::Track*>& tracks) {
     KeyResolution out;
@@ -118,14 +120,7 @@ KeyResolution resolve_written_keys(const assemble::ScoreDocument& document,
                     ++present_unknown;
                     continue;
                 }
-                const int written_fifths = staff_measure.key->fifths;
-                if (written_fifths < -7 || written_fifths > 7) {
-                    out.error =
-                        "track '" + track->header.id + "': measure " + std::to_string(number) +
-                        ": 写谱 fifths=" + std::to_string(written_fifths) + " 超出 GP7 的 -7..7";
-                    return out;
-                }
-                const WrittenKey candidate{written_fifths, staff_measure.key->major};
+                const WrittenKey candidate{staff_measure.key->fifths, staff_measure.key->major};
                 if (!has_known) {
                     has_known = true;
                     known = candidate;
@@ -231,14 +226,8 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
         }
         tracks = resolved.take();
     }
-    if (tracks.empty()) {
-        return common::make_error(common::ErrorCode::kWriteFailed, "没有可写出的轨");
-    }
     Gp7Projection out;
     KeyResolution keys = resolve_written_keys(document, tracks);
-    if (!keys.error.empty()) {
-        return common::make_error(common::ErrorCode::kWriteFailed, keys.error);
-    }
     out.keys = std::move(keys.keys);
     if (keys.unknown_count > 0) {
         const std::string message =
@@ -277,7 +266,6 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
 
     int clef_unknown_count = 0;
     int slur_unrepresented_count = 0;
-    int slur_invalid_count = 0;
     int slur_overlap_groups = 0;
     int slur_overlap_spans = 0;
     int ghost_count = 0;
@@ -290,7 +278,6 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
         const assemble::Track& track = *track_pointer;
         const assemble::TrackHeader& header = track.header;
         ProjectTrack projected;
-        projected.id = header.id;
         projected.name = header.name.empty() ? header.id : header.name;
         projected.instrument = header.instrument;
         projected.transpose = header.transpose_semitones;
@@ -304,14 +291,8 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                 tuning_placeholder_tracks.push_back(header.id);
             }
         }
-        const std::optional<int> program = resolve_program(header);
-        if (!program.has_value()) {
-            return common::make_error(common::ErrorCode::kWriteFailed,
-                                      "track '" + header.id + "': instrument '" +
-                                          std::string(common::instrument_name(header.instrument)) +
-                                          "' 没有可用的 GM program 缺省，需显式 program");
-        }
-        projected.program = *program;
+        // validate_gp7_format 已保证 program 合法或存在缺省（write_gp7 先校验后投影）。
+        projected.program = *resolve_program(header);
         const int staff_count = static_cast<int>(track.staves.size());
         projected.staff_count = staff_count;
         const std::size_t measure_count = document.measures.size();
@@ -370,11 +351,7 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                 for (const assemble::SlurSpan& slur : staff_measure.slurs) {
                     const int from = slur.from_beat;
                     const int to = slur.to_beat;
-                    if (from < 0 || to <= from ||
-                        to >= static_cast<int>(staff_measure.beats.size())) {
-                        ++slur_invalid_count;
-                        continue;
-                    }
+                    // from/to 范围已由 validate_score 保证（from < to < beats.size）。
                     const int voice = staff_measure.beats[static_cast<std::size_t>(from)].voice;
                     if (staff_measure.beats[static_cast<std::size_t>(to)].voice != voice) {
                         ++slur_unrepresented_count;
@@ -548,16 +525,9 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                                 if (projected.transpose == 0) {
                                     out_note.concert = written_spelling;
                                 } else {
-                                    const auto concert =
-                                        common::pitch_from_midi(out_note.sounding, key_fifths);
-                                    if (!concert.has_value()) {
-                                        return common::make_error(
-                                            common::ErrorCode::kWriteFailed,
-                                            "track '" + header.id + "': measure " +
-                                                std::to_string(number) + ": 实音 " +
-                                                std::to_string(out_note.sounding) + " 无法拼写");
-                                    }
-                                    out_note.concert = *concert;
+                                    // 实音已限定 0..127；pitch_from_midi 在该范围内必有结果。
+                                    out_note.concert =
+                                        *common::pitch_from_midi(out_note.sounding, key_fifths);
                                 }
                                 out_beat.notes.push_back(std::move(out_note));
                             }
@@ -635,13 +605,6 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
         const std::string message = "谱号未知 " + std::to_string(clef_unknown_count) +
                                     " 处，按 clef_transpose 缺省谱号写出";
         out.warnings.push_back(message);
-    }
-    if (slur_invalid_count > 0) {
-        const std::string message =
-            "slur 范围非法（from_beat/to_beat 越界或 to_beat <= from_beat），未写出（" +
-            std::to_string(slur_invalid_count) + " 处）";
-        out.warnings.push_back(message);
-        out.lossy_reasons.push_back(assemble::LossyReason{"slur_invalid", message});
     }
     if (slur_unrepresented_count > 0) {
         const std::string message =

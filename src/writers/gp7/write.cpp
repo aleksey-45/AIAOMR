@@ -22,10 +22,11 @@
 // MuseScore 4.7.8 读回验证（build/tmp/migration_phase0）。
 //
 // 写层行为：validate_score（tracks 非空时按 options.tracks 选择）+ GP7 格式校验；slur 写
-// Beat 级 <Legato origin/destination> 链（按端点 voice 过滤中间拍；端点 voice 不同/非法范围/
-// 重叠合并才 lossy）；有损内容（slur lossy、key 冲突、ghost/slide/dead/barline/repeat/
-// navigation/未匹配 tie/key 未知/空拍等）逐条 warning + LossyReason（未知谱号/非 TAB 调弦占位
-// 只 warning）；strict 时有损先拒绝且不落盘；先写 <path>.tmp 再原子改名；失败清理临时文件。
+// Beat 级 <Legato origin/destination> 链（按端点 voice 过滤中间拍；端点 voice 不同/重叠合并
+// 才 lossy；slur 范围非法由 validate_score 直接拒绝）；有损内容（slur lossy、key 冲突、ghost/
+// slide/dead/barline/repeat/navigation/未匹配 tie/key 未知/空拍等）逐条 warning +
+// LossyReason（未知谱号/非 TAB 调弦占位只 warning）；strict 时有损先拒绝且不落盘；先写
+// <path>.tmp 再原子改名；失败清理临时文件。
 // GP7 不设 7 轨/虚拟 6 弦音域上限。
 
 namespace aiaomr::writers {
@@ -134,13 +135,13 @@ Result<WriteResult> write_gp7(const assemble::ScoreDocument& document,
                                   "strict 写出被拒绝，文件有损: " + join_codes(lossy_reasons));
     }
 
-    const std::string xml = detail::build_gpif(document, projection);
+    std::string xml = detail::build_gpif(document, projection);
     std::vector<std::pair<std::string, std::string>> entries;
     entries.emplace_back("VERSION", "7.0");
     entries.emplace_back("Content/", "");
     entries.emplace_back("Content/PartConfiguration",
                          detail::build_part_configuration(projection.tracks));
-    entries.emplace_back("Content/score.gpif", xml);
+    entries.emplace_back("Content/score.gpif", std::move(xml));
     const std::string bytes = detail::build_zip(entries);
 
     const std::filesystem::path parent = output_path.parent_path();

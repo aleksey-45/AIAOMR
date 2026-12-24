@@ -1,7 +1,6 @@
 #include "write_stage.hpp"
 
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "aiaomr/assemble/api.hpp"
@@ -77,34 +76,25 @@ Result<WriteStageOutput> write_score(const skeleton::SkeletonResult& skeleton,
                                      const std::vector<measure::StaffSymbols>& staff_symbols,
                                      const std::vector<measure::StaffRowSymbols>& staff_rows,
                                      const WriteTrackSelection& write_tracks) {
-    writers::WriteOptions options;
-    options.strict = strict;
-    if (write_tracks.mode == WriteTracksMode::kTarget) {
-        // 默认 target-only：保持旧 writers::write_score 单轨路径（单轨 golden/文案不变）。
-        auto written = writers::write_score(skeleton, measures, metadata, output_path, options,
-                                            staff_symbols, staff_rows);
-        if (!written) {
-            return written.error();
-        }
-        writers::ScoreWriteResult result = written.take();
-        WriteStageOutput output;
-        output.layout = std::move(result.layout);
-        output.write = std::move(result.write);
-        return output;
-    }
-    // all/ids：显式选择必须在装配得到 canonical track 列表后解析，再交给 writer 统一校验/投影。
+    // 两条路径共用同一装配结果：target 保持空 options.tracks（默认 target 语义），
+    // all/ids 在装配得到 canonical track 列表后解析为显式 tracks；writers::write_score(layout)
+    // 负责合并装配 lossy/warnings、strict 判定与写出，与 skeleton 重载是同一实现。
     auto assembled =
         assemble::assemble_layout(skeleton, measures, metadata, staff_symbols, staff_rows);
     if (!assembled) {
         return assembled.error();
     }
-    auto selected = resolve_write_tracks(write_tracks, assembled.value().document);
-    if (!selected) {
-        return selected.error();
-    }
-    options.tracks = selected.take();
     WriteStageOutput output;
     output.layout = assembled.take();
+    writers::WriteOptions options;
+    options.strict = strict;
+    if (write_tracks.mode != WriteTracksMode::kTarget) {
+        auto selected = resolve_write_tracks(write_tracks, output.layout.document);
+        if (!selected) {
+            return selected.error();
+        }
+        options.tracks = selected.take();
+    }
     auto written = writers::write_score(output.layout, output_path, options);
     if (!written) {
         return written.error();

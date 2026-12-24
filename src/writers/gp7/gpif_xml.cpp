@@ -107,8 +107,6 @@ std::string join_ids(const std::vector<int>& ids) {
     return text;
 }
 
-constexpr std::array<int, 6> kDefaultTuning = {40, 45, 50, 55, 59, 64};
-
 // 与乐器无关的静态 InstrumentSet（原型验证：acousticPiano 类型对 pitched-only /
 // String+Fret 均被 alphaTab/MuseScore 接受；回放 program 由 Sounds/MIDI 决定）。
 constexpr const char* kInstrumentSet =

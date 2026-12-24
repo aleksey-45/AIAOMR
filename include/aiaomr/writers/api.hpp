@@ -64,7 +64,7 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
 // ConcertPitch/Midi=实音(written+transpose)、TransposedPitch=写谱拼写；tie 写 Note 级
 // <Tie origin/destination>（同 track/staff/voice 紧邻前一拍同音高起点，链中间音两者皆 true）。
 // slur 写 Beat 级 <Legato origin/destination> 链（起点 T/F、中间 T/T、终点 F/T；端点 voice 相同，
-// 只标该 voice 的拍；SlurKind 全写 Legato、不写 Hopo*；端点 voice 不同/非法/重叠合并 lossy）；
+// 只标该 voice 的拍；SlurKind 全写 Legato、不写 Hopo*；端点 voice 不同/重叠合并 lossy）；
 // key 冲突、ghost/slide/dead/barline/repeat/navigation lossy（调弦/谱号仅 warning）；strict 拒绝。
 Result<WriteResult> write_gp7(const assemble::ScoreDocument& document,
                               const std::filesystem::path& output_path,

@@ -53,7 +53,6 @@ struct ProjectBar {
 };
 
 struct ProjectTrack {
-    std::string id;
     std::string name;
     common::Instrument instrument{common::Instrument::kUnknown};
     int program{0};
@@ -78,10 +77,12 @@ std::vector<std::string> validate_gp7_format(const assemble::ScoreDocument& docu
                                              std::span<const common::TrackId> write_tracks);
 
 // 投影整份文档：选择为空 = canonical target 轨或旧单轨文档；显式选择按 TrackId。
-// 返回的错误：fifths 超 -7..7、beat.voice 超出 0..3、TAB 缺 tab、缺 written_pitch、音高越界。
-// slur 展开为 Beat 级 Legato 链（按端点 voice 过滤中间拍；端点 voice 不同/非法范围/重叠合并
-// 记 lossy）。warnings/lossy_reasons 还覆盖 key 冲突（按首个 known key 写）/key 未知/ghost/
-// slide/dead/barline/repeat/未匹配 tie（未知谱号/非 TAB 调弦占位仅 warning），顺序固定。
+// 前置条件：write_gp7 已通过 validate_score 与 validate_gp7_format（fifths 越界、非法 slur
+// 范围、缺省 program 缺失由它们拒绝）。返回的错误：beat.voice 超出 0..3、TAB 缺 tab、缺
+// written_pitch、音高越界（validate 只覆盖 voice 0/1；legacy 需由 tab 回推写谱音高）。
+// slur 展开为 Beat 级 Legato 链（按端点 voice 过滤中间拍；端点 voice 不同/重叠合并记 lossy；
+// 范围非法不会到达投影）。warnings/lossy_reasons 还覆盖 key 冲突（按首个 known key 写）/key
+// 未知/ghost/slide/dead/barline/repeat/未匹配 tie（未知谱号/非 TAB 调弦占位仅 warning），顺序固定。
 common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& document,
                                           std::span<const common::TrackId> write_tracks);
 
