@@ -205,10 +205,14 @@ void append_short_bottom_band(const GrayImage& gray, double dark_cut,
     SystemDetectParams relaxed = params;
     relaxed.drop_half_bands = false;
     std::vector<SystemBand> extra = bands_from_centers(crop, centers, relaxed);
-    const auto has_usable_band = [](const std::vector<SystemBand>& found) {
-        return std::any_of(found.begin(), found.end(), [](const SystemBand& band) {
-            return band.staff_lines >= kMinStaffLines && band.tab_lines >= kMinTabLines;
-        });
+    const auto usable_band = [&params](const SystemBand& band) {
+        if (band.staff_lines < kMinStaffLines) {
+            return false;
+        }
+        return !params.bottom_band_requires_tab || band.tab_lines >= kMinTabLines;
+    };
+    const auto has_usable_band = [&usable_band](const std::vector<SystemBand>& found) {
+        return std::any_of(found.begin(), found.end(), usable_band);
     };
     if (!has_usable_band(extra) && page_spacing > 0 &&
         params.retry_short_bottom_band_with_page_spacing) {
@@ -218,7 +222,7 @@ void append_short_bottom_band(const GrayImage& gray, double dark_cut,
         extra = bands_from_centers(crop, centers, relaxed, page_spacing);
     }
     for (SystemBand& band : extra) {
-        if (band.staff_lines < kMinStaffLines || band.tab_lines < kMinTabLines) {
+        if (!usable_band(band)) {
             continue;
         }
         band.y0 += crop_top;

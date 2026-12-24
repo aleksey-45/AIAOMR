@@ -32,6 +32,9 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         return common::make_error(common::ErrorCode::kSkeletonFailed,
                                   "skeleton: purified set has no pages");
     }
+    if (options.string_count_hint > 0) {
+        result.meta.string_count = options.string_count_hint;
+    }
     int system_index = 0;
     int measure_index = 0;
     int expected_printed = 0; // 印刷号链：上一格 printed + 该格展开小节数

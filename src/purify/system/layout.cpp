@@ -385,6 +385,17 @@ build_systems(const GrayImage& page, const common::RowPlan& plan, const SystemLa
     const int page_number = page_index + 1;
     const int grouping_k = grouping_staff_rows(plan, page_number);
     detect_params.declared_staff_rows = grouping_k;
+    // 纯 staff 声明页的页底短系统本来就没有 TAB 块；残区短带不能按“必须含 TAB”把它当
+    // 页脚残线丢掉。含 TAB 的 pattern 或推断布局仍保持原来的 TAB 要求。
+    detect_params.bottom_band_requires_tab =
+        plan.patterns.empty() ||
+        std::any_of(plan.patterns.begin(), plan.patterns.end(),
+                    [](const common::SystemRowPattern& pattern) {
+                        return std::any_of(pattern.rows.begin(), pattern.rows.end(),
+                                           [](const common::RowSpec& row) {
+                                               return row.kind == common::RowKind::kTab;
+                                           });
+                    });
     const std::vector<SystemBand> bands = detect_system_bands_by_spacing(page, detect_params);
     if (bands.empty()) {
         add_warning(warnings, "systems_not_found", "no system band detected on page");

@@ -112,8 +112,9 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # T15/T16 (2026-12-23): per-row track/staff/instrument/transpose/clef/key for multi-staff.
     # T20 (2026-12-23): high clef band + gClef soft NCC gates（3 个 Header 阈值）；477 非空行取 490。
     # T23 (2026-12-23): meta.tracks（TrackMeta/StaffMeta + ScoreMeta.tracks)+逐行生效口径注释；
-    # 498 非空行，+约 2% 余量取 510。
-    "include/aiaomr/skeleton/api.hpp": 510,
+    # 498 非空行，+约 2% 余量取 510。纯 staff 无 TAB 弦数提示 string_count_hint 运行期字段
+    # 为 T25 后多轨写出所需（1 字段 + 2 行 why 注释），512 非空行，+约 3% 余量取 525。
+    "include/aiaomr/skeleton/api.hpp": 525,
     "include/aiaomr/writers/api.hpp": 80,
 }
 

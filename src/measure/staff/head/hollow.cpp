@@ -30,7 +30,19 @@ void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate
     const double ecx = static_cast<double>(cx - exp_rect.x);
     const double ecy = static_cast<double>(cy - exp_rect.y);
     const cv::Rect local_rect(0, 0, exp_rect.width, exp_rect.height);
-    const cv::Mat exp_bin = context.binary(exp_rect);
+    cv::Mat exp_bin = context.binary(exp_rect).clone();
+    // 骑线空心头：谱线的抗锯齿上沿可能比 Otsu 阈值亮（实测行灰 158 > 阈值 146），二值化后
+    // 谱线只剩 1 行，洞的上/下半经缺墨行连通到外面 → 只统计到半个洞、coverage 掉到 ~0.69
+    // 被拒（gallery bar75 中音和弦的两个空心符头）。谱线属于墨：按已测线位把线行
+    // round(line_y)..+1（实测线墨总落在这两行）补成墨，让骑线空心头的两个半洞都被围住。
+    for (const float line_y : context.staff_lines) {
+        const int row = static_cast<int>(std::lround(line_y)) - exp_rect.y;
+        for (int offset = 0; offset <= 1; ++offset) {
+            if (row + offset >= 0 && row + offset < exp_bin.rows) {
+                exp_bin.row(row + offset).setTo(cv::Scalar(255));
+            }
+        }
+    }
     cv::Mat filled_patch = context.filled_buf(local_rect);
     const cv::Mat& exp_mask =
         cached_ellipse_mask(context.masks, exp_rect.width, exp_rect.height, ecx, ecy, 1.25 * a_px,

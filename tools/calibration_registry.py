@@ -2261,6 +2261,34 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "(old kRestExtraHookMinScore); not a new measured fit"
         ),
     },
+    "cal.ce.skeleton.measure_split.kMaxArmDeg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "measured_gallery_barline_arm_vs_stem",
+        "derivation": (
+            "staff_gallery pure-staff full-page check (23 systems, deg~30): true barlines "
+            "have lateral arm 0-2px (0-0.07deg), stems/beams 23px+ (0.77deg+); 0.60deg~18px "
+            "leaves margin for repeat dots/edge ink while rejecting stems (existing constant, "
+            "now explicitly cited as gallery derivation)"
+        ),
+    },
+    "cal.ce.skeleton.measure_split.kNeighborRowsDeg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "geometric_staff_extension_for_stem_search",
+        "derivation": (
+            "single-staff barline attachment search extends 2.0 staff spacings above/below "
+            "the five-line staff so stems/beams/ledger lines attached to a bar can be seen; "
+            "derived from staff geometry, not an empirical fit"
+        ),
+    },
+    "cal.ce.skeleton.measure_split.kAboveStaffMinArmDeg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "measured_gallery_bar_number_vs_above_staff_beam",
+        "derivation": (
+            "staff_gallery pure-staff pages: printed bar-number horizontal arms above the "
+            "staff are 19-36px (0.64-1.22deg at deg~30); real beams/ledger lines above staff "
+            "start at 49px (1.66deg); 1.5deg sits between the observed maxima with margin"
+        ),
+    },
 }
 
 

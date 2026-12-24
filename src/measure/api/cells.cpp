@@ -214,7 +214,7 @@ Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleto
         if (cell_input.multi_rest_count > 1) {
             // 输入契约禁读多小节字段：TAB-only 阶段只给空 columns（不标 abstain、不复制裁片）。
             data.index = crop.index;
-        } else if (string_count <= 0) {
+        } else if (string_count <= 0 || crop.tab_lines.empty()) {
             // 没有 TAB 行的谱面（如 staff+staff）：TAB 读数不在本谱范围内，跳过而不是弃权。
             data.index = crop.index;
             data.warnings.push_back(

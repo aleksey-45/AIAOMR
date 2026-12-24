@@ -710,3 +710,141 @@ TEST_CASE("assemble T23: 目标/非目标轨逐格生效 clef/key（含 unknown�
     CHECK(piano_validation.errors.empty());
     CHECK(piano_validation.lossy_reasons.empty());
 }
+
+TEST_CASE("assemble CP5-A: 非目标 staff-only 临时号作用域；TAB target 音高仍由 string/fret",
+          "[assemble][track][rows][accidental]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.meta.string_count = 4;
+    skeleton.meta.target_track = "bass";
+    skeleton.meta.target_staff = 0;
+    skeleton.meta.clef = skeleton::Clef::kBass;
+    skeleton.meta.key = skeleton::KeySignature{1, 0, true};
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SystemLayout system;
+    system.index = 1;
+    system.rows.push_back(staff_row({}, "vocal", 0, common::Instrument::kVocal, 0, false,
+                                    skeleton::Clef::kBass, 0, true));
+    system.rows.push_back(staff_row({}, "bass", 0, common::Instrument::kBass, -12, true,
+                                    skeleton::Clef::kBass, 0, true));
+    system.rows.push_back(tab_row("bass", 0, -12));
+    skeleton.meta.systems.push_back(system);
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.system = 1;
+    crop.time_beats = 4;
+    crop.time_beat_type = 4;
+    crop.multi_rest_count = 1;
+    crop.box = common::Rect{0, 0, 400, 200};
+    crop.deg = 17.0f;
+    crop.staff_local_box = common::Rect{0, 0, 400, 80};
+    crop.tab_local_box = common::Rect{0, 100, 400, 100};
+    fill_crop_rows(crop, system);
+    skeleton.measures.push_back(crop);
+    measure::MeasureResult measures;
+    {
+        measure::MeasureCell entry;
+        measure::MeasureData data;
+        data.index = 1;
+        data.time_beats = 4;
+        data.time_beat_type = 4;
+        for (int column = 0; column < 4; ++column) {
+            measure::TabColumn tab_column;
+            tab_column.x_ratio = 0.2f + static_cast<float>(column) * 0.2f;
+            measure::TabNote note;
+            note.string = 1;
+            note.fret = 0; // 空弦发声音高 28；写谱 = 40 (E2)，与谱面 A4 无关。
+            tab_column.notes.push_back(note);
+            data.columns.push_back(std::move(tab_column));
+        }
+        entry.measure = std::move(data);
+        measures.cells.push_back(std::move(entry));
+    }
+    const auto make_a4_heads = [](int index, const std::vector<float>& xs) {
+        measure::StaffSymbols symbols = make_heads(index, {4, 4, 4, 4});
+        for (std::size_t head = 0; head < xs.size(); ++head) {
+            measure::NoteHead& notehead = symbols.noteheads[head];
+            notehead.position = measure::NoteHeadPosition::kInSpace;
+            notehead.line_index = -1;
+            notehead.space_index = -4; // 低音谱表上方第 4 间 = A4
+            notehead.cx = xs[head];
+            notehead.cy = 86.0f;
+        }
+        return symbols;
+    };
+    const auto attach = [](measure::StaffSymbols& symbols, int head_index,
+                           measure::AccidentalKind kind) {
+        measure::Accidental accidental;
+        accidental.kind = kind;
+        accidental.notehead_index = head_index;
+        symbols.accidentals.push_back(accidental);
+    };
+
+    // 目标 TAB 链：谱面符号带♯/♮（应与 TAB 不一致），但 target 音高仍只取 string/fret。
+    measure::StaffSymbols target_symbols = make_a4_heads(1, {80.0f, 160.0f, 240.0f, 320.0f});
+    attach(target_symbols, 0, measure::AccidentalKind::kSharp);
+    attach(target_symbols, 2, measure::AccidentalKind::kNatural);
+    const std::vector<measure::StaffSymbols> staff_symbols{target_symbols};
+
+    std::vector<measure::StaffRowSymbols> rows;
+    {
+        auto vocal = row_base(1, 0, "vocal", 0, common::Instrument::kVocal, 0,
+                              skeleton::Clef::kBass, 0, true, false);
+        vocal.symbols = make_a4_heads(1, {40.0f, 100.0f, 160.0f, 220.0f});
+        attach(vocal.symbols, 0, measure::AccidentalKind::kSharp);
+        attach(vocal.symbols, 2, measure::AccidentalKind::kNatural);
+        rows.push_back(std::move(vocal));
+        rows.push_back(row_base(1, 1, "bass", 0, common::Instrument::kBass, -12,
+                                skeleton::Clef::kBass, 0, true, true));
+    }
+    const auto layout =
+        assemble::assemble_layout(skeleton, measures, metadata(), staff_symbols, rows);
+    REQUIRE(layout.ok());
+    const assemble::ScoreDocument& document = layout.value().document;
+    REQUIRE(document.tracks.size() == 2);
+    const assemble::Track& vocal = document.tracks[0];
+    REQUIRE(vocal.measures[0].staves[0].beats.size() == 4);
+    // 非目标 staff-only：A♯4 显式 → 后续同位置沿用 → 显式♮ → 后续沿用♮。
+    const std::vector<int> expected_midi = {70, 70, 69, 69};
+    for (std::size_t beat = 0; beat < expected_midi.size(); ++beat) {
+        const assemble::Beat& content = vocal.measures[0].staves[0].beats[beat];
+        REQUIRE(content.notes.size() == 1);
+        const assemble::Note& note = content.notes[0];
+        CHECK_FALSE(note.tab.has_value());
+        CHECK(note.string == 0);
+        CHECK(note.fret == 0);
+        REQUIRE(note.written_pitch.has_value());
+        CHECK(note.written_pitch->midi == expected_midi[beat]);
+    }
+    CHECK(vocal.measures[0].staves[0].beats[0].notes[0].written_pitch ==
+          (common::Pitch{common::PitchStep::kA, 1, 4, 70}));
+    CHECK(vocal.measures[0].staves[0].beats[1].notes[0].written_pitch ==
+          (common::Pitch{common::PitchStep::kA, 1, 4, 70}));
+    CHECK(vocal.measures[0].staves[0].beats[2].notes[0].written_pitch ==
+          (common::Pitch{common::PitchStep::kA, 0, 4, 69}));
+    CHECK(vocal.measures[0].staves[0].beats[3].notes[0].written_pitch ==
+          (common::Pitch{common::PitchStep::kA, 0, 4, 69}));
+
+    // 目标 bass：4 拍全部来自 TAB 列（string 1/fret 0），canonical written=E2(40)。
+    const assemble::Track& bass = document.tracks[1];
+    REQUIRE(bass.measures[0].staves[0].beats.size() == 4);
+    for (std::size_t beat = 0; beat < 4; ++beat) {
+        const assemble::Beat& content = bass.measures[0].staves[0].beats[beat];
+        REQUIRE(content.notes.size() == 1);
+        const assemble::Note& note = content.notes[0];
+        CHECK(note.tab == (common::TabPosition{1, 0}));
+        CHECK(note.string == 1);
+        CHECK(note.fret == 0);
+        CHECK(note.written_pitch == (common::Pitch{common::PitchStep::kE, 0, 2, 40}));
+        CHECK(note.written_pitch->midi == 40);
+    }
+    const std::vector<common::TrackId> all{"vocal", "bass"};
+    const assemble::ScoreValidation all_validation =
+        assemble::validate_score(document, std::span<const common::TrackId>(all));
+    CHECK(all_validation.errors.empty());
+    CHECK(assemble::validate_score(document).errors.empty());
+    const std::vector<common::TrackId> vocal_only{"vocal"};
+    const assemble::ScoreValidation vocal_validation =
+        assemble::validate_score(document, std::span<const common::TrackId>(vocal_only));
+    CHECK(vocal_validation.errors.empty());
+    CHECK(vocal_validation.lossy_reasons.empty());
+}

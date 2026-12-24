@@ -98,11 +98,12 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
     std::vector<int> gaps;
     gaps.reserve(centers.size() - 1);
     for (std::size_t index = 1; index < centers.size(); ++index) {
-        const int gap = centers[index] - centers[index - 1];
-        if (gap >= 6 && gap <= 90) {
-            gaps.push_back(gap);
-        }
+        gaps.push_back(centers[index] - centers[index - 1]);
     }
+    // 不能先把大间距（系统之间）过滤掉：纯 staff 页每个 system 都是等距 5 线组，
+    // 过滤后前后 system 的 5 线组会被拼成一条 20+ 线的假组，反而一个 5 线组都认不出。
+    // 把全部相邻间距保留下来，用范围检查作为组边界（有 TAB 时原有 45px TAB 间距仍靠
+    // 等距容差断开，结果不变）。
     if (gaps.size() < 3) {
         return false;
     }
@@ -111,9 +112,16 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
     std::vector<int> tab_spacings;
     std::size_t index = 0;
     while (index < gaps.size()) {
+        if (gaps[index] < 6 || gaps[index] > 90) {
+            ++index;
+            continue;
+        }
         std::size_t end = index + 1;
         long long sum = gaps[index];
         while (end < gaps.size()) {
+            if (gaps[end] < 6 || gaps[end] > 90) {
+                break;
+            }
             const double median = static_cast<double>(sum) / static_cast<double>(end - index);
             if (std::abs(gaps[end] - median) > 1.5) {
                 break;

@@ -275,3 +275,41 @@ TEST_CASE("skeleton 切分 helper: 不重复补线；远端伪线不补；无更
         CHECK(runs3.size() == 2);
     }
 }
+
+TEST_CASE("skeleton split: 谱表上方印刷小节号短横笔不算符干附着，长梁仍拒绝",
+          "[skeleton][split][isolated]") {
+    constexpr int kW = 1200;
+    constexpr int kH = 260;
+    detail::Gray gray = test_support::blank_page(kW, kH, 255);
+    const std::vector<float> lines = {40.0f, 57.0f, 74.0f, 91.0f, 108.0f};
+    for (const float line : lines) {
+        draw_bar(gray, 0, kW, static_cast<int>(line), static_cast<int>(line) + 1);
+    }
+    for (const int x : {100, 600, 1100}) {
+        draw_bar(gray, x, 3, 38, 111);
+    }
+    // 谱表顶线上方 (~0.8deg) 贴住中间小节线的短横笔：像印刷小节号数字，arm=20px (<1.5deg)。
+    draw_bar(gray, 580, 23, 25, 27);
+    // 符干 + 谱表上方长梁：arm ~67px (>1.5deg)，仍须判成符干、不能当小节线。
+    draw_bar(gray, 900, 4, 10, 115);
+    draw_bar(gray, 870, 71, 8, 12);
+
+    detail::SystemCore system;
+    system.page = 0;
+    system.top = 20;
+    system.bottom = 240;
+    system.deg = 17.0f;
+    system.staff_lines = lines;
+    skeleton::SystemRow staff;
+    staff.kind = skeleton::RowKind::kStaff;
+    staff.lines = lines;
+    system.rows.push_back(staff);
+
+    std::vector<skeleton::SkeletonWarning> warnings;
+    const auto boxes = boxes_of(gray, system, warnings, common::Rect{0, 0, kW, kH});
+    REQUIRE(boxes.size() == 2);
+    CHECK(boxes[0].x == 101);
+    CHECK(boxes[0].width == 500);
+    CHECK(boxes[1].x == 601);
+    CHECK(boxes[1].width == 500);
+}

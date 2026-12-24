@@ -18,6 +18,7 @@ void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>&
     bool have_clef = false;
     Clef clef = Clef::kUnknown;
     bool have_key = false;
+    bool have_any_key_evidence = false;
     KeySignature key;
     for (const HeaderRef& ref : headers) {
         const detail::RowHeader& header = ref.header.first_staff_row();
@@ -32,14 +33,27 @@ void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>&
             }
         }
         if (header.key_explicit) {
-            if (!have_key) {
-                key = KeySignature{ref.measure, header.key_fifths, header.key_major};
+            if (!have_any_key_evidence) {
+                have_any_key_evidence = true;
                 have_key = true;
-                result.meta.key = key;
+                key = KeySignature{ref.measure, header.key_fifths, header.key_major};
+                if (ref.measure <= 1) {
+                    result.meta.key = key;
+                } else {
+                    // 第一个可读调号不在开头：开头仍是 C 大调，而它是中途变化，不能把它当全曲
+                    // 初始调号（否则前 62 小节的 B 全被降成 Bb）。
+                    result.meta.key = KeySignature{1, 0, true};
+                    result.meta.key_changes.push_back(key);
+                }
             } else if (header.key_fifths != key.fifths || header.key_major != key.major) {
                 key = KeySignature{ref.measure, header.key_fifths, header.key_major};
                 result.meta.key_changes.push_back(key);
             }
+        } else if (have_any_key_evidence && key.fifths != 0) {
+            // 后续 system 没印调号、而当前生效调号非 C：调号已回到 C。缺印本身不改变
+            // 初始 C；只在已经见过调号且当前非零时才记回退，避免把“读没读到”当变化。
+            key = KeySignature{ref.measure, 0, true};
+            result.meta.key_changes.push_back(key);
         }
     }
     const bool have_time = !result.meta.time_signatures.empty();

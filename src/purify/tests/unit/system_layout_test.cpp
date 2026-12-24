@@ -179,6 +179,23 @@ GrayImage no_tab_page(int staffs_per_system, int systems, int inter_gap) {
     return gray;
 }
 
+// 1000×2350：4 条全宽 staff 系统 + 页底第 5 条只占 58% 页宽的纯 staff 短系统（只有 5 线，
+// 没有 TAB）；纯 staff 页的末行本来就是 staff-only，残区短带不能按“必须含 TAB”丢掉。
+GrayImage short_bottom_staff_only_page() {
+    GrayImage gray = blank(1000, 2350);
+    for (int system = 0; system < 4; ++system) {
+        const int base = 60 + system * 450;
+        for (const int offset : {0, 29, 59, 88, 118}) {
+            paint_line(gray, base + offset);
+        }
+    }
+    const int base = 1860;
+    for (const int offset : {0, 29, 59, 88, 118}) {
+        paint_line_span(gray, base + offset, 0, 580);
+    }
+    return gray;
+}
+
 std::vector<ScoreSystem> layout(const GrayImage& gray, std::vector<RowKind> declared,
                                 std::vector<PurifyWarning>& warnings) {
     auto systems =
@@ -321,6 +338,23 @@ TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify]
     CHECK(last.rows[1].lines == std::vector<float>{2100.0f, 2144.0f, 2189.0f, 2233.0f});
     CHECK(last.deg == Catch::Approx(29.5f));
     CHECK_FALSE(last.clipped_bottom);
+}
+
+TEST_CASE("system layout: 纯 staff 页的页底短系统（仅 5 线无 TAB）仍成带",
+          "[purify][system][layout]") {
+    // 只声明 staff：页底短系统只有 5 线、没有 TAB。修复前残区带因 tab_lines=0 被当页脚残线
+    // 丢弃，整页少最后一条 system；纯 staff 页（gallery_without_tab page3 bars85-88）同构。
+    const GrayImage gray = short_bottom_staff_only_page();
+    std::vector<PurifyWarning> warnings;
+    const auto systems = layout(gray, {RowKind::kStaff}, warnings);
+    REQUIRE(systems.size() == 5);
+    for (const ScoreSystem& system : systems) {
+        REQUIRE(system.rows.size() == 1);
+        CHECK(system.rows[0].kind == RowKind::kStaff);
+        CHECK(system.rows[0].lines.size() == 5);
+    }
+    const ScoreSystem& last = systems.back();
+    CHECK(last.rows[0].lines == std::vector<float>{1860.0f, 1889.0f, 1919.0f, 1948.0f, 1978.0f});
 }
 
 TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify][system][layout]") {

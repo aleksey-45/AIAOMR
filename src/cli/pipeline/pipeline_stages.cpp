@@ -349,6 +349,7 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
     // 默认运行让 measure 按 box 现裁。
     skeleton_options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
+    skeleton_options.string_count_hint = context.profiles.front().string_count;
     // 旧 layout_rows 仅作 legacy 冲突提示：有效 row_plan 恰一个 pattern 时给（kDrop 行已被
     // T14 丢弃，只投影 kept 行）；多 pattern 由 T13 按 pattern 匹配，不产生伪 layout_conflict。
     const recognition::ImageProfile& first_profile = context.profiles.front();

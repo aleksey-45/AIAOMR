@@ -310,6 +310,7 @@ struct SkeletonOptions {
     int max_pages = 64;             // 配置项
     int max_measures = 4096;        // 配置项
     std::vector<RowKind> layout_rows;  // 运行期：已知垂直结构（仅 layout_conflict 检查）
+    int string_count_hint{0};          // 运行期：无 TAB 谱面的弦数提示（来自 recognition/--strings）
     bool keep_crop_sub_images = true;  // 运行期；不对应 TOML 键
     bool polish_system_lines = true;   // 运行期；不对应 TOML 键
     SkeletonThresholds thresholds;     // 未配置的组使用层内默认常量
@@ -318,6 +319,8 @@ struct SkeletonOptions {
 
 - 配置面只保留 24 键：`[skeleton]` 的 `max_pages/max_measures`，以及
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
+- `string_count_hint` 是运行期提示（CLI 由 recognition 的 `string_count` 透传；无 TAB 的
+  fretted 乐器需要弦数提示）；不来自 TOML，也不参与阈值/默认值三方表。
 - `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 97 字段：
   header 33（T20/T21 新增 treble/key 门）+ marks 33 + printed 17 + count 14），
   默认值在 `include/aiaomr/skeleton/api.hpp`，不再从 TOML 覆盖；在

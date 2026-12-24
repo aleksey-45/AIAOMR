@@ -46,6 +46,9 @@ struct SystemDetectParams {
     // （页底短系统会因单系统 gap 计数不足被误分成 staff-only）；V 拼接保持 false，不改已
     // 冻结的末行短带行为。
     bool retry_short_bottom_band_with_page_spacing{false};
+    // 残区短带是否必须含 TAB 块：有 TAB 的页面/推断布局沿用 true（缺 TAB 的残区可能是页脚
+    // 残线）；声明行只有 staff 的纯 staff 页为 false，页底短系统本来就只有一个 5 线组。
+    bool bottom_band_requires_tab{true};
     // 布局路径的自适应灰度阈值（净化页线可能被缩放到 ~170–200，固定 170 会漏线）：
     // cut = clamp(p80 − offset, min, max)，与 skeleton 的 adaptive_cut 同口径。
     double layout_ink_percentile{0.80};

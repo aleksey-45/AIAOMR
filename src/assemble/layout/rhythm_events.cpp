@@ -476,6 +476,7 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
     // 按写谱音高匹配前驱。
     const bool staff_only = pitch_context.tuning.empty();
     // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
+    // 同拍多个音高必须落在不同弦上（GP5 不允许同拍同弦），整组一起分配弦/品。
     std::vector<uint8_t> tied_positions(event.heads.size(), 0);
     if (event.tie_in && event.tie_in_heads.empty()) {
         std::fill(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1));
@@ -487,7 +488,9 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
         }
     }
     std::vector<uint8_t> used_previous(previous_notes.size(), 0);
-    std::vector<assemble::Note> built;
+    std::vector<std::optional<assemble::Note>> ordered(event.heads.size());
+    std::vector<std::pair<std::size_t, int>> pending; // (head 下标, 发声音高)
+    std::vector<int> blocked_strings;                 // tie 延续已占用的弦
     int staff_pitch = 0;
     int dropped_ties = 0;
     bool complete = true;
@@ -518,7 +521,10 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
                 note.kind = NoteKind::kTie;
                 note.slides.clear();
                 used_previous[static_cast<std::size_t>(prior)] = 1;
-                built.push_back(std::move(note));
+                if (!staff_only) {
+                    blocked_strings.push_back(note.string);
+                }
+                ordered[head] = std::move(note);
                 continue;
             }
             // 没有可靠前驱（休止/空拍/dead 之后或和弦对不上）：tie 丢失，按普通音补写。
@@ -537,28 +543,41 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
             assemble::Note note;
             note.kind = NoteKind::kNormal;
             note.written_pitch = *written;
-            built.push_back(std::move(note));
+            ordered[head] = std::move(note);
             ++staff_pitch;
             continue;
         }
-        const auto position = locate_fret(pitch, pitch_context.tuning, pitch_context.fret_count);
-        if (!position.has_value()) {
-            complete = false;
-            continue;
+        pending.emplace_back(head, pitch);
+    }
+    if (complete && !pending.empty()) {
+        std::vector<int> pitches;
+        pitches.reserve(pending.size());
+        for (const auto& [head, pitch] : pending) {
+            pitches.push_back(pitch);
         }
-        assemble::Note note;
-        note.string = position->first;
-        note.fret = position->second;
-        note.kind = NoteKind::kNormal;
-        built.push_back(std::move(note));
-        ++staff_pitch;
+        const auto assigned = locate_chord_frets(pitches, pitch_context.tuning,
+                                                 pitch_context.fret_count, blocked_strings);
+        if (!assigned.has_value()) {
+            complete = false;
+        } else {
+            for (std::size_t index = 0; index < pending.size(); ++index) {
+                assemble::Note note;
+                note.string = (*assigned)[index].first;
+                note.fret = (*assigned)[index].second;
+                note.kind = NoteKind::kNormal;
+                ordered[pending[index].first] = std::move(note);
+            }
+            staff_pitch += static_cast<int>(pending.size());
+        }
     }
     if (complete) {
-        beat.notes = std::move(built);
+        for (std::optional<assemble::Note>& note : ordered) {
+            beat.notes.push_back(std::move(*note));
+        }
         staff_pitch_notes += staff_pitch;
         tie_dropped += dropped_ties;
     } else {
-        // 任一符头判不出音高：整拍保留 empty，不写半截和弦；该拍的 tie 全部算丢。
+        // 任一符头判不出音高/无可行弦分配：整拍保留 empty，不写半截和弦；该拍的 tie 全部算丢。
         beat.notes.clear();
         tie_dropped += static_cast<int>(
             std::count(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1)));

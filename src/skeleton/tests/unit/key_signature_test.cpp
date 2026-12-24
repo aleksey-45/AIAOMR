@@ -88,10 +88,10 @@ struct DrawnKey {
 
 // 用 T01 原型画调号字形：flat 0.865×2.484 / natural 0.668×2.871 / sharp 0.984×2.772 deg，
 // 纵向居中于谱表；返回实际占用的 x 范围（[x0, x1)）。
-DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0, int center_y = -1) {
+DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0) {
     const std::vector<float> lines = bass_lines();
     const double deg = 19.0;
-    const double mid = center_y < 0 ? (lines.front() + lines.back()) / 2.0 : center_y;
+    const double mid = (lines.front() + lines.back()) / 2.0;
     struct Dims {
         const common::glyph_match::BinaryTemplate* tmpl;
         double width_deg;
@@ -111,17 +111,6 @@ DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0, int center_y = -1) {
     const int y0 = static_cast<int>(std::lround(mid - height / 2.0));
     draw_binary(gray, *dims.tmpl, x0, y0, width, height);
     return DrawnKey{x0, x0 + width};
-}
-
-// 实心符头（宽 ~1.3deg、高 ~1.0deg），供“临时号紧邻符头”判定使用。
-void draw_notehead(detail::Gray& gray, int center_x, int center_y) {
-    for (int dy = -9; dy <= 9; ++dy) {
-        for (int dx = -12; dx <= 12; ++dx) {
-            if ((dx * dx) / 144.0 + (dy * dy) / 81.0 <= 1.0) {
-                aiaomr::skeleton::test_support::plot(gray, center_x + dx, center_y + dy, kInk);
-            }
-        }
-    }
 }
 
 detail::SystemCore make_core() {
