@@ -228,16 +228,19 @@ common::Result<void> build_canonical_tracks(const skeleton::SkeletonResult& skel
         staff.clef = target_meta.clef;
         target_info->staves.push_back(std::move(staff));
     }
-    target_info->instrument = common::Instrument::kBass;
+    if (target_info->instrument == common::Instrument::kUnknown) {
+        target_info->instrument = common::Instrument::kBass;
+    }
     target_info->transpose_semitones = target_meta.transpose_semitones;
 
     // 2) target 投影 Note 补 canonical 字段（TAB 声音事实为主；written = sounding - transpose；
     //    拼写按该小节写谱调号）。旧 writer 继续只读 string/fret，字节不变。
+    const bool target_tab_capable = common::instrument_has_tab(target_info->instrument);
     for (Measure& measure : document.measures) {
         for (Beat& beat : measure.beats) {
             for (Note& note : beat.notes) {
                 note.staff = target_meta.staff;
-                if (note.string >= 1 &&
+                if (target_tab_capable && note.string >= 1 &&
                     note.string <= static_cast<int>(document.header.tuning.size())) {
                     note.tab = common::TabPosition{note.string, note.fret};
                     const int sounding =
@@ -247,7 +250,11 @@ common::Result<void> build_canonical_tracks(const skeleton::SkeletonResult& skel
                     note.written_pitch = common::pitch_from_midi(written, measure.key_fifths);
                 } else {
                     note.tab.reset();
-                    note.written_pitch.reset();
+                    // 非 TAB 目标（staff-only）：保留 staff-only 路径已给出的 written_pitch；
+                    // 仅当它是没有 written_pitch 的 TAB 残留时才清空并保持无效。
+                    if (target_tab_capable) {
+                        note.written_pitch.reset();
+                    }
                 }
             }
         }

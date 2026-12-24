@@ -76,7 +76,17 @@
 ## 3. 验证状态
 
 - 本轮修改后：C++ 8 套件 + health 7/7 全部通过；pytest 104 passed。
-- T25 真实 multi-track（Hello `--write-tracks keys,bass`）目标仍是 bass；本次改动未改变
+- **non-fretted 目标端到端探测（已通过）**：
+  `build/ninja/src/cli/aiaomr.exe run --input assessment/P/gallery_without_tab/images/page_001.png
+  --out build/tmp/cp6_violin5 --rows "staff:violin" --class P --until write --write-tracks violin`
+  → exit 0；写出 `page_001.gp5` 3683 B、22 小节、0 incomplete beats；PyGuitarPro 读回：
+  1 轨名 `violin`、channel instrument 40（GM Violin）、`clefTranspose=0/0`、非 TAB。
+  修复点：`rhythm.cpp` 的 TAB 列只对 `tuning` 非空的 TAB 目标启用（staff-only 不得消费
+  TAB 数字列）；`tracks/model.cpp` 的 target note canonical 补全在非 TAB 目标保留
+  `written_pitch` 且不把 target instrument 强制改为 bass；`validate.cpp` 的 target 只要求
+  pitched，不再要求 bass。仍 lossy=true（tempo 默认 120、staff 音高 warning），这是
+  gallery 原 truth/lossy 口径，不是本次新增。
+- T25 真实 multi-track（Hello `--write-tracks keys,bass`）目标仍是 bass；本次未改变
   bass target 的 header/tuning 字节路径（bass program 33/transpose -12/name 保持）。
 - 未在本轮重跑 Hello/p12/truth 全链；作为后续回归。
 
@@ -90,9 +100,10 @@
 2. **clef 扩充**：当前 `skeleton::Clef` 仅 unknown/bass/treble；viola 的 alto clef、
    cello/bassoon/trombone 的 tenor clef 尚未有枚举/读取/默认值，因此这些乐器的默认
    谱号/缺省 staves 只是“缺省建议”，不能声称全链可读；需要下一笔加入。
-3. **目标选择默认的 non-fretted 端到端**：已改 skeleton 目标选择与 assemble header
-   路径，但尚未用真实/合成整页跑通 `--until write`（T25 writer 非 TAB 单 staff 路径、
-   measure target staff 读取、全链 truth 回归待验证）。
+3. **目标选择默认的 non-fretted 端到端**：单页 `gallery_without_tab`+`staff:violin` 已跑通
+   `--until write`（见 §3）；但真实弦乐/多 staff（piano/keys 多谱表、viola alto clef、
+   cello tenor clef 等）尚未做整页验证，3 页 gallery/truth 也未全量重跑；T25 >2 staff 限制
+   仍在。
 4. **`--clef-transpose`/`--fret-count`/`--title` 等仍为 CLI 全局默认**：本轮只把
    assemble 目标的 header 按乐器/是否 TAB 分支；非目标 `TrackHeader` 仍用 24/0；
    CLI 缺省解析尚未统一到一个乐器默认表（后续统一）。

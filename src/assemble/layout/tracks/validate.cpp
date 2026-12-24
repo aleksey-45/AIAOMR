@@ -403,8 +403,8 @@ void validate_track_structures(const ScoreDocument& document, int target_track_i
             errors.push_back(where + "没有任何 present 小节");
         }
         if (static_cast<int>(track_index) == target_track_index &&
-            header.instrument != common::Instrument::kBass) {
-            errors.push_back(where + "target track 的 instrument 必须是 bass（实际 " +
+            !common::instrument_is_pitched(header.instrument)) {
+            errors.push_back(where + "target track 必须是可写 pitched 乐器（实际 " +
                              std::string(common::instrument_name(header.instrument)) + "）");
         }
     }

@@ -157,7 +157,10 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     }
     const measure::MeasureData* data =
         cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
-    const bool tab_usable = data != nullptr && !data->abstain.has_value();
+    // staff-only 轨（无 TAB 调弦）不能消费 TAB 数字列：否则会把数字写成只有弦/品的
+    // Note（缺 written_pitch），且与谱面音高无关。TAB 目标（bass/guitar 有调弦）才用列。
+    const bool tab_usable =
+        !pitch_context.tuning.empty() && data != nullptr && !data->abstain.has_value();
     if (symbols == nullptr && !tab_usable) {
         previous_notes.clear();
         return; // 两方都没有：不产 beat
