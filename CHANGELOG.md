@@ -18,7 +18,8 @@
   对两种格式同语义。
 - **truth 迁移为 `.gp`**：新增纯 Python GP7 reader（zipfile + GPIF XML）；alphaTab 1.9.0
   仅作 dev oracle/旧 truth 转换；评估 expected 支持 `.gp`/`.json` 两种 truth。
-- **品牌资产**：`assets/brand/` 正式版 SVG / 透明 PNG / 预览 / 用户定稿源文件与重建脚本。
+- **品牌资产**：`assets/brand/` 正式版 SVG / 透明 PNG / 预览 / 用户定稿源文件与重建脚本；
+  README 顶部展示横版 logo。
 - GP7 格式说明 `docs/spec/gp7_format_notes.md`；新增多条 GP7 writer 单测与 truth reader 回归测试。
 
 ### 变更

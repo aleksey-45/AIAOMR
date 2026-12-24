@@ -1,5 +1,7 @@
 # AIAOMR
 
+<p align="center"><img src="assets/brand/png/AIAOMR-lockup-horizontal-black.png" alt="AIAOMR" width="520"></p>
+
 *Artificial Intelligence and Automation Optical Music Recognition（人工智能与自动化光学乐谱识别）*
 
 **贝斯谱和其他乐谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 的机械读谱流水线。**
