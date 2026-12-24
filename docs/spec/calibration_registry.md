@@ -8,7 +8,7 @@
 - thresholds（skeleton）：8/8 组、136/136 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，114 键为层内常量）。
 - measure 阈值结构（第二阶段）：4/4 结构、14/14 组、136/136 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，127 键为结构默认值）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
 - constexpr：扫描 331 条声明 / 322 个唯一名；登记阈值候选 222 条（220 名），豁免 109 条（格式不变量 43、运行限制 54、机械像素 7、哨兵/保护 5），未分类 0。
-- 样本引用：171 行（src 146 + include api 25；含样本名 57 行 = src 47 + api 10）；映射 48 行 → 38 条规则（constexpr + measure 阈值字段/组）；未映射 123 行（原因见 §7）。
+- 样本引用：172 行（src 147 + include api 25；含样本名 57 行 = src 47 + api 10）；映射 48 行 → 38 条规则（constexpr + measure 阈值字段/组）；未映射 124 行（原因见 §7）。
 - 证据：measured 2 / comment_only 36 / none 456（skeleton 136 + measure 136 + constexpr 222 = 494 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
 - 规则分类（494 条：**decision 432** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
 - status：calibrated 2 / comment_evidence 36 / uncalibrated 456；owner 已认领 112 / unassigned 382；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
@@ -37,15 +37,15 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,assemble,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 331 条声明 / 322 个唯一名（其中 src-only 329 条 / 321 名，api-only 2 条 / 2 名；另有 83 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 221 条、`unrecorded` 1 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 331 条声明 / 322 个唯一名（其中 src-only 329 条 / 321 名，api-only 2 条 / 2 名；另有 82 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 221 条、`unrecorded` 1 条（不编造单位）。
 
 ### 2.4 样本引用
 
-同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 171 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
+同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 172 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 329、样本引用 146（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+25 样本引用），故为 331/171；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 136 字段），不混入 136/8。
+`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 329、样本引用 147（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+25 样本引用），故为 331/172；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 136 字段），不混入 136/8。
 
 ## 3. 字段与状态
 
@@ -825,8 +825,8 @@
 | `cal.ex.skeleton.system.printed.chain.kPrintedMaxDigits` | `4` | src/skeleton/system/printed/chain.hpp:40 | 印刷小节号最多 4 位（格式限制） |
 | `cal.ex.skeleton.system.printed.chain.kCountMaxDigits` | `2` | src/skeleton/system/printed/chain.hpp:41 | 多小节休止计数最多 2 位（格式限制） |
 | `cal.ex.skeleton.system.printed.glyph.kTemplateBlurSigma` | `0.8` | src/skeleton/system/printed/glyph.cpp:28 | 字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定） |
-| `cal.ex.writers.musicxml.kDivisions` | `960` | src/writers/musicxml.cpp:20 | MusicXML divisions=960（每四分音符 tick 数；格式常量） |
-| `cal.ex.writers.musicxml.kDefaultVoiceStride` | `4` | src/writers/musicxml.cpp:21 | MusicXML 每 staff 预留的 voice 编号步长 4（格式布局常量） |
+| `cal.ex.writers.musicxml.kDefaultVoiceStride` | `4` | src/writers/musicxml.cpp:37 | MusicXML 每 staff 预留的 voice 编号步长 4（格式布局常量） |
+| `cal.ex.writers.musicxml_plan.kDivisions` | `960` | src/writers/musicxml_plan.hpp:17 | MusicXML divisions=960（每四分音符 tick 数；格式常量） |
 
 #### 6.2.2 operational_limit（54 条）
 
@@ -885,7 +885,7 @@
 | `cal.ex.skeleton.system.preprocess.kFlattenMinPaper` | `180` | src/skeleton/system/preprocess.cpp:34 | 预平铺纸白灰度下限（性能参数） |
 | `cal.ex.skeleton.system.printed.chain_check.kMaxBackfilledCount` | `99` | src/skeleton/system/printed/chain_check.cpp:53 | 印刷号回填数量上限（保护限制） |
 | `cal.ex.skeleton.system.printed.count_bar.kSamples` | `16` | src/skeleton/system/printed/count_bar.cpp:27 | 粗条测厚均匀采样数（测量协议，不是判定阈值） |
-| `cal.ex.writers.gp7.gpif.kMaxMeasuresShown` | `6` | src/writers/gp7/gpif.cpp:251 | GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值） |
+| `cal.ex.writers.gp7.gpif.kMaxMeasuresShown` | `6` | src/writers/gp7/gpif.cpp:240 | GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值） |
 
 #### 6.2.3 mechanical_pixel（7 条）
 
@@ -909,14 +909,14 @@
 | `cal.ex.purify.stitch.match.kFlatVariance` | `1e-6` | src/purify/stitch/match.cpp:15 | 数值保护 epsilon（方差≈0 判平） |
 | `cal.ex.purify.stitch.row.row_pairing.kInf` | `1 << 20` | src/purify/stitch/row/row_pairing.cpp:233 | 页序匹配代价哨兵值（无穷大） |
 
-## 7. 样本引用映射（171 行）
+## 7. 样本引用映射（172 行）
 
 未映射原因分布：
 
 | reason | 行数 |
 |---|---|
 | api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） | 15 |
-| 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） | 66 |
+| 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） | 67 |
 | 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） | 40 |
 | 注释块紧随 constexpr 豁免项（非阈值候选） | 2 |
 
@@ -1093,6 +1093,7 @@
 | sr-169 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-170 | src/skeleton/system/printed/number_match.cpp:14 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-171 | src/skeleton/system/printed/number_tokens.cpp:201 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-172 | src/writers/musicxml_plan.cpp:12 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 
 ## 8. 未覆盖 / 豁免 / 风险
 
