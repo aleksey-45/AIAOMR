@@ -8,20 +8,20 @@
   `b333d11d`：首个可读 key 不覆盖开头 C、记录回 C 变更、`key_signature_timeline_test`；CP5-A
   临时号 carry；乐器表/缺省；15 套件/health 7/7/pytest 104 绿）。
 - 日期：2026-12-24。
-- 状态：**定稿**。lead 最终重建（16:03）实测 **13/15 单元严格全 pass**（clef+key+time+key_changes）；
-  go_go key 读值已正确（8 个真 change）但严格 metrics 因 display-index drift 仍 fail（T30/T31）；
-  seiza key/kc pass、time 缺 m108 2/4 + m109 4/4（跨小节 slur 穿拍号的既有限制，见 §6）。
+- 状态：**最终（含 goal round 1 续修，commit `eee0af40`）**。clean worktree 实测 **14/15 单元严格全 pass**
+  （clef+key+time+key_changes）；go_go key 读值 8/8 正确但 display-index drift 仍 fail（T30/T31）；
+  seiza time 已修（m108 2/4 + m109 4/4 均读出）；Hello page-01 trumpet 现读 -2/4/4（见 §8）。
 
 ## 0. 结论摘要
 
-- **最终结果（最新重建 exe，`dumps4`/`dumps6` + `dumps_final` 其余；`_signature_metrics`）**：13/15 严格全 pass
+- **最终结果（clean worktree `wt_goal_eee` @ `eee0af40` + 续修；`_signature_metrics`）**：**14/15 严格全 pass**
   （aitsura、black_shout、doukoukai、eternal_flame、kletka、moujiki_natsu、night_dancer、
-  old_man_and_sea、tenkyuu、yuushinron、hanabi、tenshi_ni_fureta_yo、parade_yorushika）。
-  go_go_maniac：key 初值 -4、8 个真 change 全读对、time 4/4、m43 1/4 假事件消失；严格
-  `key_ok/key_changes` 仍 fail 仅因显示格索引 vs truth 小节号 drift（expected 33/69/92/129/
-  191/218 vs actual 34/71/94/133/194/219；值/顺序一致，T30/T31 口径，不是检测阈值错）。
-  seiza_ni_naretara：key/kc pass（m74/m117 假 key 消、m61 11/4 假 time 消），time 仍缺
-  m108 2/4 与随之的 m109 4/4 change（§6，系统内拍号事件检测的既有跨小节 slur 限制）。
+  old_man_and_sea、tenkyuu、yuushinron、hanabi、tenshi_ni_fureta_yo、parade_yorushika、seiza_ni_naretara）。
+  go_go_maniac：key 初值 -4、8 个真 change 全读对、time 4/4；严格 `key_ok/key_changes` 仍 fail
+  仅因显示格索引 vs truth 小节号 drift（expected 33/69/92/129/191/218 vs actual
+  34/71/94/133/194/219；值/顺序一致，T30/T31 口径，不是检测阈值错）。
+  seiza_ni_naretara：key/kc pass；time 3/3 pass（4/4@1、2/4@108、4/4@109；m108 系统内跨小节
+  slur 穿拍号已由 fallback 读出，§8）。
 - 以 `docs/reports/20261224_real_signature_data.md`（CP5-C，eval-metrics）的真实页测量为主线，
   在 header key 链加入三道**实测门**（替换 T21 的启发式/旧 4deg 窗）：
   1) **紧贴同 y 符头门**：调号字形右侧 gap≤0.9deg 内的 head-like 组件（实心/空心/连符干梁）→
@@ -51,7 +51,7 @@
   `python build/tmp/cp5b/final_table.py` 调 `aiaomr_assess.skeleton.skeleton_metrics._signature_metrics`。
 - 基线（787ad1f3 后重建，14:52 exe）：**4/15**（kletka、night_dancer、old_man_and_sea、tenshi）；
   其余 11 失败（见 §1.1）。
-- 最终：**13/15 严格全 pass**（clef+key+time+key_changes 全 pass）。
+- 最终：**14/15 严格全 pass**（clef+key+time+key_changes 全 pass；clean worktree @ `eee0af40` 实测）。
 
 | # | 单元 | clef | key（expected → 最终 actual） | time（expected → 最终 actual） | key_changes | 结论 |
 |---|---|---|---|---|---|---|
@@ -65,7 +65,7 @@
 | 8 | night_dancer | pass | -2 → -2 | 4/4@1 → 4/4@1 | 0 → 0 | PASS |
 | 9 | old_man_and_sea | pass | -1 → -1 | 4/4@1 → 4/4@1 | 0 → 0 | PASS |
 | 10 | parade_yorushika | pass | +2 → +2 | 4/4@1 → 4/4@1 | 0 → 0 | PASS |
-| 11 | seiza_ni_naretara | pass | 0(known) → 0(known) | 4/4@1, 2/4@108, 4/4@109 → **仅 4/4@1** | 0 → 0（m74:+1/m121:0 假消） | **FAIL（time m108/m109，§6）** |
+| 11 | seiza_ni_naretara | pass | 0(known) → 0(known) | 4/4@1, 2/4@108, 4/4@109 → **4/4@1, 2/4@108, 4/4@109** | 0 → 0（m74:+1/m121:0 假消） | **PASS** |
 | 12 | tenkyuu | pass | 0(known) → 0(known) | 4/4@1 → 4/4@1 | 0 → 0（16 个 ±1/0 假全消） | PASS |
 | 13 | yuushinron | pass | 0(known) → 0(known) | 4/4@1 → 4/4@1 | 0 → 0 | PASS |
 | 14 | hanabi（V） | pass | +5 → +5 | 4/4@1 → 4/4@1 | 0 → 0 | PASS |
@@ -73,10 +73,9 @@
 
 - “known” = `key_explicit=true, fifths=0`（C 大调无调号）；基线这 7 个 C 大调单元分别是 1/unknown/1/
   0+extra/1/0+extra/unknown/1+extra，最终全为 known 0 且无假 change。
-- 最终 13 个 PASS 单元：aitsura、black_shout、doukoukai、eternal_flame、kletka、moujiki_natsu、
-  night_dancer、old_man_and_sea、parade_yorushika、tenkyuu、yuushinron、hanabi、tenshi。
-- 基线 11 失败单元的根因与修复见 §1.1/§2；最终只剩 go_go（drift）与 seiza（time m108）两项，
-  均非 header key/time 门问题。
+- 最终 14 个 PASS 单元：上表除 go_go 外全部；seiza time 由 §8 fallback 修好。
+- 基线 11 失败单元的根因与修复见 §1.1/§2；最终只剩 go_go（display-index drift）一项，
+  非 header key/time 门问题。
 
 ### 1.1 根因分类（基线 + CP5-C 数据）
 
@@ -261,7 +260,7 @@
 
 ## 6. 已知限制 / 后续
 
-- **seiza m108 2/4 系统内拍号事件（未修，最终余留）**：m108 是 sys27（measures 106–108）内的
+- **seiza m108 2/4 系统内拍号事件（原余留；已由 §8 fallback 修好）**：m108 是 sys27（measures 106–108）内的
   小节头拍号，不是 header。`detect_time_signature_events` 的 m108 窗口把 **barline + 上一小节
   跨来的 slur 弧 + 2/4** 粘成一个列 run（x3067..3202 w4.69deg），`is_timesig_geometry(allow_wide)`
   的 max width 3.5 不过 → 无事件。实测：
@@ -311,7 +310,58 @@
 - `include/aiaomr/skeleton/api.hpp`：+15 Header 字段（+实测/推导注释），非空 554。
 - `tools/file_size_tiers.py`：key_match S→M→L（505 行）；signature_helpers M→L。
 - `tools/check_layers.py`：Header 预算 525→560。
-- 生产净行数（相对 787ad1f3，不含 tests；CP5-B 范围）：+690 / −99 / **净 +591**（api.hpp +42；meta 新增 648）；另有乐器/CLI 结构增量净 +389（见 `20261224_instrument_defaults.md`）。
+- 生产净行数（相对 787ad1f3 到 `eee0af40`，不含 tests）：CP5-B+treble +924 / −110 / **净 +814**（api.hpp +47；meta +877）；乐器/CLI 结构增量净 +388（总计 +1,330 / −128 / 净 +1,202；见 `20261224_instrument_defaults.md`）。
 - 报告 §1/§5 的 15 单元 actual 来自 `build/tmp/cp5b/dumps_final`（16:03 exe）与最终 `dumps4`/`dumps6`（m149 右向 ROI 修后）与
   `build/tmp/cp5b/final_table.py`；`dumps2` 为中间轮（11/15），`dumps4` 为 15:50 轮（parade/
   tenkyuu/m30 修复），均不作为最终结论。
+
+## 8. goal round 1 续修（commit `eee0af40`；clean worktree `wt_goal_eee` 实测）
+
+### 8.1 seiza m108 系统内 2/4（已修）
+
+- 根因：`detect_time_signature_events` 的 m108 窗口把 barline + 跨小节 slur + 2/4 列段粘成
+  x3067..3202（w4.69deg），`is_timesig_geometry(allow_wide)` 不过；2/4 数字实为
+  x3091..3138（h3.93deg），上「2」跨谱表中线到 y4311、下「4」在 y4315..4340，数字间分割
+  行≈4314，不是谱表中线 y4283；slur 在 y4256..4259 桥接列段。
+- 实现（`timesig_events.cpp`，无新阈值）：标准 `header_items` 未产出事件时，按列竖向墨程
+  ≥ `timesig_min_height_deg`(3.2deg) 取高数字列窄子带（剥掉横向 slur/barline 列），枚举
+  子带内分割行调用 `read_timesig_glyph`（新增可选 `split_abs_y` 参数；其它调用保持默认
+  谱表中线），取 confidence≥0.80 的最高分数字对。
+- 实测：`time_sig_events=[{m108,2/4,conf .889,box [3093,4227,3138,4341]}]`；
+  `time_signatures = 4/4@1, 2/4@108, 4/4@109`；time_ok **3/3 pass**；seiza 全 pass。
+- 未新增合成测试；seiza 真实 131 小节页作为回归（clean worktree dumps 实测）。
+
+### 8.2 eternal_flame m10 宽空心符头后紧贴 ♯（回归修复）
+
+- 续修前工作树中 `header_chain_end` 的 key_geometry 放行使 C 大调首音 ♯ 临时号进入 header，
+  tight-head 门因「符头过宽」漏判：真实为 face ♯ x287..317 + 空心符头 x325..374
+  y2589..2618（1.67×1.00deg，gap .27deg，dy0，fill .45），窄头上限 1.40deg 拒掉。
+- 新 `Header::key_head_wide_max_width_deg=2.0`（C4 derived seed：实测 1.67 + .33 余量；
+  真 key→head gap≥2.37deg 仍被 gap 门拒；time 后续由 lookahead 跳门）；tight-head 先按
+  窄头再按宽头判。新增合成单测「紧贴的 ♯ 临时号后接宽空心符头也不进调号」。
+- 实测 eternal_flame key/time/kc 全 pass（changes=[]）；15 单元中不再有回退。
+
+### 8.3 带出的 treble / clef 修复（Hello trumpet）
+
+- `meta.cpp` 顶带 pad 取 max(.7, 1.7deg)（treble 5♯ G♯ 伸出顶线 1.5deg；C4 seed
+  `kTrebleKeyBandPadDeg`）；`meta_shared.cpp` 高谱号带按连通域 x-overlap 聚类
+  （避免印刷小节号并入 clef 框）、`header_chain_end` 放行 key 几何；`signature_helpers.cpp`
+  对 `match.accepted=false` 但 top kind=sharp 且 margin≥key_match_min_margin 的弱字形交
+  位置门再判。
+- Hello page-01（10 kept+1 drop 行）：**trumpet treble 2♭ 现读 key=-2、time=4/4**；vocal/
+  alto_sax/trombone/keys(2)/piano(2)/bass 均 -2/4/4；**guitar 仍为 key unknown/time0**
+  （treble-8 高八度 gClef 未识别为 bass，T20 已知 gap，未在本轮修；不算 Hello 全行 pass）。
+  Hello 无 truth 硬门，此结果为逐行结构/读数核对。
+
+### 8.4 最终验证（clean worktree，无 WIP 干扰）
+
+- worktree `build/tmp/wt_goal_eee` @ `eee0af40`：全量重建后 **ctest 15/15**（8 套件+health 7/7）；
+  skeleton **51 cases/769 assertions**；measure 97/12084；pytest **104 passed**（clean worktree；
+  连接未入库的 assessment/V 后运行，见 §8.4 说明）。
+- 15 expected 单元（clean exe）：**14/15 严格全 pass**；go_go 仍仅 display-index drift
+  （8 个真 change 值/顺序与 truth 一致：actual 34/71/94/133/178/180/194/219）。
+- C4：Header 49 字段（+wide head）、threshold keys **136**、constexpr unique 323 /
+  registered 221；`calibration_registry --build` + `--strict-evidence` 在 clean worktree
+  **PASS**（derived 112；预算保持 362/17/379/378/378/58）；registry json/md 随文档提交更新。
+- 说明：当前主工作树还含另一笔未提交的 MusicXML/GP7/measure WIP（不属于本轮 key/time
+  提交）；本续修已只提交 key/time/treble 作用域，clean worktree 证据不受其影响。
