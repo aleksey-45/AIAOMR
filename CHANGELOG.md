@@ -1,12 +1,12 @@
 # Changelog
 
 本文件记录 AIAOMR 的版本变化，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
-`v0.2.1`–`v0.4.3` 为 2026-12-24 根据历史里程碑回填的版本标记；日期为对应提交的日期。
-未发布内容见文末 `[Unreleased]`（计划作为 `v0.5.0` 发布）。
+`v0.1.0`–`v0.4.3` 为 2026-12-25 根据历史里程碑回填的版本标记；日期为对应提交的日期。
+`v0.1.0` 指向 v0.2.0 之前最后一次推送（HUST 托管库 2026-11-30 23:20:30）时的最新提交。
 
-## [Unreleased] - 计划 v0.5.0（开发中）
+## [0.5.0] - 2026-12-25
 
-对应 `v0.4.3` 之后的提交（GP7/MusicXML 迁移，品牌资产，treble-8 修复与重构）。
+对应 `v0.4.3` 之后的提交与本日发布准备（GP7/MusicXML 迁移，品牌/科研归档，treble-8 修复与重构）。
 
 ### 新增
 
@@ -23,6 +23,7 @@
 - **科研归档**：OMR 五方基准（AIAOMR / homr / Audiveris / oemer / SMT-fp）最终报告与
   6 张对比图从 `build/tmp` 转正至 `docs/research/omr_benchmark/`，含 canonical 指标、
   manifest 与扣分审计。
+- **发布物料**：README 润色与致谢、品牌 logo、release 附 logo PNG 与 3 张主对比图。
 - GP7 格式说明 `docs/spec/gp7_format_notes.md`；新增多条 GP7 writer 单测与 truth reader 回归测试。
 
 ### 变更
@@ -34,7 +35,7 @@
 - README/AGENTS/架构与规格文档、WebUI、校准 registry 同步 GP7 与 MusicXML 现状。
 - 对外定位改为“贝斯谱和其他乐谱图片”，并明确能力边界：只处理有音高 TAB/五线谱，
   **不含打击乐/鼓谱**（README/AGENTS/outline/WebUI/GitHub 简介）。
-- 版本号改为 `0.5.0`（开发中，尚未打 tag/发布）。
+- 版本号改为 `0.5.0`，2026-12-25 发布。
 
 ### 修复
 
@@ -45,6 +46,9 @@
 - treble-8 谱号门放宽、去掉候选高度上限；读 slur 跨越的 2/4 拍号与宽空心符头。
 - 清理既有 `guard`/死分支、`write_stage` 重复装配路径、MusicXML 重复遍历与 Python 重复解析；
   MusicXML 拆出 `musicxml_plan.cpp`。
+- 发布前健康门：`check_px_thresholds --strict` 将 tempo BPM 数值域（40–400，非图像阈值）
+  登记为 `format_invariant`；`check_calibration_registry --strict-evidence` 为 4 条
+  rest/skeleton 阈值补齐 owner/unit/derivation 并重建 registry；health 7/7 通过。
 
 ### 移除
 
@@ -52,6 +56,7 @@
 - 退役旧二进制 truth Python reader 与 `tools/assessment/truth_to_score_doc.py`；
   转换工具仅保留 `legacy_binary_to_gp7.mjs`（dev-only）。
 - 活跃代码/文档/assessment 中旧二进制引用清零；旧格式说明归档至 `docs/archive/spec/`。
+  OMR 五方基准历史报告保留当时的 GP5 实验记录（不表示当前输出）。
 
 ### 安全
 
@@ -235,7 +240,7 @@
 ## [0.2.0] - 2026-12-05
 
 对应提交 `bc93777f`（v0.2.0 发布提交）；当时产品输出仍为 Guitar Pro 5 格式，后续版本已迁移至
-Guitar Pro 7/8 `.gp`（见 `[Unreleased]`）。
+Guitar Pro 7/8 `.gp`（见 `[0.5.0]`）。
 
 ### 新增
 
@@ -259,7 +264,28 @@ Guitar Pro 7/8 `.gp`（见 `[Unreleased]`）。
 
 - 失效的 V 模板标定脚本、未接入的 manifest schema 校验脚本、旧 `configs/default.toml` 等。
 
-[Unreleased]: https://github.com/aleksey-45/AIAOMR/compare/v0.4.3...HEAD
+## [0.1.0] - 2026-11-30
+
+对应提交 `4928adc2`（2026-11-30 23:19:42）；HUST 托管库在 23:20:30 推送该提交，是 v0.2.0
+之前最后一次推送时的最新状态（其后至 v0.2.0 共 95 个提交）。当时输出为 Guitar Pro 5 单轨格式。
+
+### 新增
+
+- 首个正式发布版：C++20 五层流水线（recognition → purify → skeleton → measure → writers）；
+  产品运行不依赖 Python/GPU，默认离线 stub，AI 仅用于 recognition。
+- 输入 P（扫描页）/ V（视频截图）；S（滚动长图）已有实现路径但尚无评估单元；机械读谱、
+  判不准返回 `Abstain{reason}`。
+- TAB 读谱（弦号、品位、连音、闷音、滑音、括号音）与五线谱符号（休止、符头、符干、横梁、
+  符尾钩、附点、临时记号、tie）。
+- 单轨 Guitar Pro 5 写出（4–7 弦、whole 至 64 分含附点、休止、闷音/括号音/滑音、拍号/
+  调号/反复）；lossy/strict 契约。
+- CLI `run` / `write`、极简 WebUI 演示页、人工审核图与评估/协议工具；Apache-2.0 许可。
+
+### 移除
+
+- 旧版 Python v0 与本地参赛材料移出版本库（历史 oracle 仅本地保留）。
+
+[0.5.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.0
 [0.4.3]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.3
 [0.4.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.2
 [0.4.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.1
@@ -271,3 +297,4 @@ Guitar Pro 7/8 `.gp`（见 `[Unreleased]`）。
 [0.2.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.2
 [0.2.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.1
 [0.2.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.0
+[0.1.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.1.0

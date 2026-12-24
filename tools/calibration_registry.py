@@ -366,6 +366,7 @@ CONSTEXPR_UNIT_OVERRIDES = {
     "kMinComponentArea": "count",
     "kAccidentalProposalMinPrecision": "ratio",
     "kAccidentalVerifyMinPrecision": "ratio",
+    "kRestAltVerifyMinPrecision": "ratio",
 }
 CLASSIFICATION_DECISION = "decision"
 CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
@@ -2261,6 +2262,48 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "derivation": (
             "16th/32nd whole-glyph verify preserves legacy accepts_hook() score >=0.80 "
             "(old kRestExtraHookMinScore); not a new measured fit"
+        ),
+    },
+    # 2026-12-25：锚线 rest 的放宽门与纯 staff 小节线宽度带补齐 derivation/owner/unit
+    # （source 注释里的 dev 实测，不是完整 measured 分布；用于 release health 7/7）。
+    "cal.ce.measure.staff.rest.rest_template.kRestAltVerifyMinScore": {
+        "owner": "measure.staff.rest",
+        "selection_method": "dev_relaxed_anchor_gate_from_observed_hits",
+        "derivation": (
+            "anchor-path relaxed gate for rests overlapping stems: rest_template.cpp comment "
+            "records dev observations true hits score .850-.867 and precision min .762. "
+            "score floor .85 equals the observed lower bound; strict long-rest gate .873 "
+            "still applies first. Dev observation, not a C4 measured distribution"
+        ),
+    },
+    "cal.ce.measure.staff.rest.rest_template.kRestAltVerifyMinPrecision": {
+        "owner": "measure.staff.rest",
+        "selection_method": "dev_relaxed_anchor_gate_from_observed_hits",
+        "derivation": (
+            "anchor-path relaxed precision floor .75 sits .012 below the observed dev "
+            "minimum precision .762 (rest_template.cpp comment); score floor .85 equals "
+            "the observed lower bound. Dev observation, not a C4 measured distribution"
+        ),
+    },
+    "cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "measured_gallery_barline_vs_stem_width_band",
+        "derivation": (
+            "single-staff pure-staff solid barline strokes measured 5-6px @deg30 = "
+            "0.17-0.20deg; stems admitted by coverage .90 are 3px = 0.10deg. Width band "
+            ".15-.21deg brackets true barline widths and excludes stems; runs in the band "
+            "are not vetoed by hairpin/slur arms. Dev gallery observation, not a full "
+            "C4 measured distribution"
+        ),
+    },
+    "cal.ce.skeleton.measure_split.kBarlineStrokeMaxWidthDeg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "measured_gallery_barline_vs_stem_width_band",
+        "derivation": (
+            "upper bound .21deg leaves .01deg margin above measured true barline stroke "
+            "widths .17-.20deg (5-6px @deg30), while still excluding 3px stems (.10deg); "
+            "paired with lower bound .15deg. Dev gallery observation, not a full C4 "
+            "measured distribution"
         ),
     },
     "cal.ce.skeleton.measure_split.kMaxArmDeg": {

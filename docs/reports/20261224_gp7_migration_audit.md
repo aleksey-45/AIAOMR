@@ -56,8 +56,9 @@
 - pytest 110 passed；make_expected --check skeleton=16/measure=16/failed=0；
   check_units --strict dev-only=8/ready=19；ruff 通过。
 - `check_format`、`check_layers --strict-submodules`、`check_config_defaults`、
-  `check_spec_counts` 通过；`check_px_thresholds`/`check_calibration_registry --strict-evidence`
-  仍有迁移前既有失败（见计划 §0），未在本轮处理。
+  `check_spec_counts` 通过；发布前（2026-12-25）补齐 tempo BPM 域 `format_invariant`
+  登记与 4 条 rest/skeleton 阈值 derivation 后，`check_px_thresholds --strict` /
+  `check_calibration_registry --strict-evidence` 通过，health 7/7。
 - fresh CLI `tempruyuan --write-tracks all --musicxml`：`.gp` sha `b3e88c3f…`、`.musicxml`
   sha `13b6b2cc…`，与拆分前基线逐字节一致；`aiaomr --version` → `0.5.0`。
 - 未验证：Guitar Pro 本体、MusicXML CLI 独有诊断上报/新测试（见上）；Guitar Pro 读回仍以

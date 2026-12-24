@@ -79,18 +79,21 @@
   skeleton 769/51、measure 12121/97、assemble 1265/71、writers 401/25、cli 823/39
   （assertions/test cases）；pytest `109 passed`；check_units --strict dev-only=8/
   ready=19；make_expected --check skeleton=16/measure=16/failed=0。
-- **健康门现状**：`check_format`、`check_layers --strict-submodules`、
-  `check_config_defaults`、`check_spec_counts`、`check_units` 通过。
-  `check_px_thresholds --strict` 仍有既有 `src/skeleton/system/marks/marks.cpp:40`
-  未登记阈值失败；`check_calibration_registry --strict-evidence` 仍有既有 dirty-worktree
-  的 rest_template/measure_split 阈值缺证据与预算超出失败（迁移前既有，未处理）。
-- **提交/发布准备**：迁移与品牌资产已提交（`d385cd44`、`c4b2a10f`，含此前
-  `eaebe400` 等已有提交）；开发版本号置为 `0.5.0`（未打 tag/未发布）；新增
-  `CHANGELOG.md` 并回溯补齐 `v0.2.1`–`v0.4.3` 的发布说明与真实里程碑 tag
-  （`v0.2.1` P0、`v0.2.2` P1 契约、`v0.3.0` 默认系统检测、`v0.3.1` 校准/C4、
+- **健康门现状（2026-12-25）**：`check_format`、`check_layers --strict-submodules`、
+  `check_config_defaults`、`check_spec_counts`、`check_units`、
+  `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence` **7/7 通过**。
+  发布前把 `marks.cpp:40` 的 tempo BPM 数值域 40–400 登记为 `format_invariant`（非图像阈值），
+  并为 `kRestAltVerifyMinScore`/`kRestAltVerifyMinPrecision`、`kBarlineStrokeMinWidthDeg`/
+  `MaxWidthDeg` 补齐 owner/unit/derivation（源码注释中的 dev 实测/几何推导，未伪造 measured 分布）后
+  重建 registry；原先的 1 条 px 与 4 条阈值/预算失败已清零。
+- **发布记录**：迁移与品牌资产已提交（`d385cd44`、`c4b2a10f`，含此前
+  `eaebe400` 等已有提交）；`CHANGELOG.md` 已回溯补齐 `v0.1.0`–`v0.4.3` 的发布说明与真实
+  里程碑 tag（`v0.1.0` 指向 v0.2.0 上一次推送（HUST 2026-11-30 23:20:30）时的最新提交
+  `4928adc2`；`v0.2.1` P0、`v0.2.2` P1 契约、`v0.3.0` 默认系统检测、`v0.3.1` 校准/C4、
   `v0.3.2` 滑线/slur/tie、`v0.3.3` assemble 抽层、`v0.4.0` BLSME 收尾、
-  `v0.4.1` 性能/内存、`v0.4.2` 多谱表、`v0.4.3` 纯 staff/乐器层级）；`v0.5.0`
-  release 待发布（届时附黑色 logo PNG 资产并内嵌 release 说明）。
+  `v0.4.1` 性能/内存、`v0.4.2` 多谱表、`v0.4.3` 纯 staff/乐器层级）。
+  **`v0.5.0` 于 2026-12-25 发布**：tag + GitHub Release；附 `AIAOMR-logo.png` 资产、
+  3 张主对比图（fig4/fig5/fig6，源自 `docs/research/omr_benchmark/`）与 CHANGELOG 说明。
 - **迁移后审计/精简**：3 个独立只读审计（GP7 writer/CLI、MusicXML/测试、Python
   truth/工具）+ lead 复核，报告与结论见 `docs/reports/20261224_gp7_migration_audit.md`。
   已实施：MusicXML 拆出 `musicxml_plan.{hpp,cpp}`（主文件 1000→602 行）、

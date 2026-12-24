@@ -1,6 +1,6 @@
 # OMR 基准最终汇总（v3）：gallery_without_tab 整页纯 staff 五方 + AIAOMR 调号时间线修复与扣分审计
 
-> 正式归档：2026-12-25 自 `build/tmp/omr_benchmark/final/` 转正。图 1–6 在 `figures/`，canonical 指标与 manifest 在 `data/`，扣分审计在 `audit/`；运行脚本与其余临时产物仍在 `build/tmp/omr_benchmark/`（不入库）。
+> 正式归档：2026-12-25 自 `build/tmp/omr_benchmark/final/` 转正。图 1–6 在 `figures/`，canonical 指标与 manifest 在 `data/`，扣分审计在 `audit/`；运行脚本与其余临时产物仍在 `build/tmp/omr_benchmark/`（不入库）。本报告记录 2026-12-24（GP7 迁移前）的实验，文中 GP5 指当时写出格式；v0.5.0 起产品默认输出 Guitar Pro 7/8 `.gp` 与 MusicXML 4.0。
 
 2026-12-24 · **主单元** `assessment/P/gallery_without_tab`（3 页 4960×7015，TAB 白掉；truth 与 staff_gallery 字节相同：88 bars / 648 notes / 78 rests）· **副单元** `staff_gallery`（含 TAB；附录 A）· truth 由 GP8 源派生（非独立人工标注）· 只汇总 `build/tmp` 真实运行；未改 unit / truth / src / master
 
