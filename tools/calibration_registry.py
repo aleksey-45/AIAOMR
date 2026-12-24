@@ -1462,31 +1462,36 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
     # T20 treble clef（T20 报告 §2.3/§6；T01 合成集推导，真实页未 measured）
     "cal.th.header.clef_max_height_deg": {
         "owner": "skeleton.meta",
-        "selection_method": "t01_synthetic_gclef_extent_envelope",
+        "selection_method": "t01_gclef_extent_plus_hello_treble8_band",
         "derivation": (
             "T01 BLSME gClef max prototype height 7.198deg x raster/AA/scale envelope 1.09 "
-            "= 7.85 -> 8.0deg; used only for treble search band half-height and candidate "
-            "height cap (clef_min_width/max_width/clef_min_height remain geometry gates). "
-            "T20 report §2.3/§6; real-page threshold performance not measured."
+            "= 7.85 -> 8.0deg; 8.0 now only sizes the treble search band half-height "
+            "(mid +/- (8.0/2 + band_pad)deg), NOT a candidate height cap (removed in CP8 "
+            "follow-up). Hello page01 treble-8 cluster 2.70x8.27deg (octave 8 + tail) fits "
+            "in the band; candidate height is bounded only by the lower gate plus width/"
+            "shape/score. T20 report; Hello page01 measured."
         ),
     },
     "cal.th.header.clef_match_accept": {
         "owner": "skeleton.meta",
-        "selection_method": "t01_synthetic_soft_ncc_envelope",
+        "selection_method": "t01_soft_ncc_plus_hello_treble8_candidates",
         "derivation": (
-            "T01 synthetic T02 soft-NCC: LOO mild positive min .716 / negative max -.034; "
-            "closed+LOO mild 400/400; 0.65 = .716 - .066 margin reserved for unmeasured "
-            "real-page raster/staff-line mask differences; stress min .429. T20 report "
-            "§2.3/§6; p12 only dev observation, not calibration."
+            "T01 synthetic T02 soft-NCC LOO mild positive min .716, stress min .429, negative "
+            "max -.034. Clefs are only treble/bass; Hello page01 real candidates: true treble "
+            ".934-.946, treble with octave-8 .427, geometry-valid non-clef candidates "
+            ".038-.166 (max .166). Accept 0.40 = .427-.027, still well above false max .166 "
+            "and above T01 negative max; 8.27deg treble-8 accepted. T20/T24 derivation relaxed "
+            "from .65 on 2026-12-24 CP8 follow-up."
         ),
     },
     "cal.th.header.clef_match_min_margin": {
         "owner": "skeleton.meta",
-        "selection_method": "t01_synthetic_soft_ncc_envelope",
+        "selection_method": "t01_soft_ncc_plus_hello_treble8_candidates",
         "derivation": (
-            "T01 synthetic soft-NCC: mild positive margin min .763/.789, stress min "
-            ".383/.423; 0.45 = above stress lower bound and far below mild, requiring "
-            "top-kind treble margin >= .45. T20 report §2.3/§6; not measured on real pages."
+            "T01 synthetic soft-NCC mild positive margin min .763/.789, stress .383/.423. "
+            "Hello page01 real: true treble margin .934-.946, treble-8 .350, geometry-valid "
+            "non-clef candidates <=.166. Margin 0.30 = .350-.050 and remains above false "
+            "max .166; relaxed from .45 on 2026-12-24 CP8 follow-up (clefs only two kinds)."
         ),
     },
     "cal.ce.skeleton.meta.meta_shared.kClefLineEraseRadiusDeg": {

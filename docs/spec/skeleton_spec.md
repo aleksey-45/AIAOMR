@@ -214,8 +214,10 @@ clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显�
 谱号枚举 T20 起为 `kBass`/`kTreble`/`kUnknown`：高谱号（G 谱号）在独立“高谱号带”
 （半高 `clef_max_height_deg/2 + band_pad_deg`）用 T02 soft NCC 原型（2 treble + 2 bass，
 观测墨浓度 `1-gray/255`，谱线 mask 排除线行）分类；仅 top=treble 且
-score ≥ `clef_match_accept`(0.65)、margin ≥ `clef_match_min_margin`(0.45) 才写
-`kTreble` + `clef_explicit=true`，否则保留原 warning 与 `kUnknown`（模糊不猜）。多 staff
+score ≥ `clef_match_accept`(0.40)、margin ≥ `clef_match_min_margin`(0.30) 才写
+`kTreble` + `clef_explicit=true`，否则保留原 warning 与 `kUnknown`（模糊不猜）。候选高度不设上限
+（`clef_max_height_deg` 只用于高谱号带半高；宽度下限/上限与高度下限仍是几何门）：Hello guitar
+treble-8 簇（G 谱号+八度 8，实测 2.70×8.27deg，score .427/margin .350）也写 `kTreble`。多 staff
 系统逐行用自身线距中位数（首行沿用 purify `system.deg`）；F 圆点对/谱号几何仍为 bass
 主路径，treble 候选返回未确认时保留原 `clef_not_found`/`clef_dots_missing`。T20 坐标/
 阈值/证据见 `docs/reports/20261223_t20_treble.md`。调号只能给出 `fifths`，`key_major`
@@ -226,8 +228,9 @@ V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
 treble 过门且被确认时**覆盖假 bass**（旧行为下 Hello 页的调号墨迹块被 F 路径数成 3 个
 圆点而误判 bass）。**不新增阈值/constexpr**；回归 `treble_clef_test` “treble 后的点状
 墨迹…” case。Hello page-01 当前逐行：vocal/trumpet/alto_sax/keys-top/piano-top =
-`kTreble`，trombone/keys-bottom/piano-bottom/bass = `kBass`；**guitar 仍为 bass**
-（treble-8 高八度谱号未单独检测，已知 gap）。该修复改变的是逐行 header 生效谱号，
+`kTreble`，trombone/keys-bottom/piano-bottom/bass = `kBass`；**guitar 也为 `kTreble`**
+（treble-8 不单独过滤 8：放宽接受门并移除候选高度上限后，8 所在簇 score .427/margin .350
+过门，key=-2、time=4/4）。该修复改变的是逐行 header 生效谱号，
 T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
 `docs/reports/20261223_t25_writer_twostaff.md`。
 

@@ -390,17 +390,15 @@ struct SkeletonThresholds {
         double clef_min_width_deg{1.2};   // 谱号宽/高下限（deg）
         double clef_max_width_deg{3.2};
         double clef_min_height_deg{3.3};
-        // T20 高谱号带（仅找谱号候选，不直接判类）：gClef 模板高 7.198deg（T01 最高原型），
-        // 真实栅格抗锯齿/缩放约 +9% → 7.198×1.09≈7.85，取 8.0deg 作为带半高推导上限。
-        // 高谱号带 = 行谱表中线 ±(clef_max_height_deg/2 + band_pad_deg)，只给 treble 候选搜索；
-        // 谱号几何硬门仍是 clef_min_width/max_width/clef_min_height。C4: derivation (T01/T02)。
+        // 高谱号带 = 中线 ±(clef_max_height_deg/2 + band_pad)，只给 treble 候选搜索；8.0 来自
+        // 7.198×1.09≈7.85 圆整，只决定带半高、不是候选高度上限（谱号仅 treble/bass；8.27deg
+        // treble-8 也收）。
         double clef_max_height_deg{8.0};
-        // T20 gClef soft NCC 接受门（T02 推荐 clef 用 soft NCC；T01 合成验证集 T24 再 freeze）：
-        // LOO mild 正样本 min score .716 / margin .763、负类 max −.034；stress 最低 .429/.383。
-        // 0.65 = LOO mild min − .066（给未 measured 的真实页栅格 + 谱线 mask 留余量）；
-        // 0.45 = 高于 stress 下界、远低于 mild 下界。模糊/低分样本按 unknown 处理，不猜。
-        double clef_match_accept{0.65};
-        double clef_match_min_margin{0.45};
+        // 谱号仅 treble/bass 两类，放宽接受门：Hello 真 treble .938-.946；treble-8 .427/.350；
+        // 几何合格非谱号候选 .038-.166。0.40/.30 落 .427/.350 与假最大 .166 之间（原 T01
+        // .65/.45）。
+        double clef_match_accept{0.40};
+        double clef_match_min_margin{0.30};
         double clef_dot_max_deg{0.9}; // 谱号圆点外接框上限（deg）
         double clef_dot_min_height_deg{0.20};
         double clef_dot_min_area_deg2{0.015}; // 圆点面积下限（deg^2；0.015deg²≈6px²@20deg）

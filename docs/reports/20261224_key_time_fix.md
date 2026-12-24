@@ -349,9 +349,9 @@
   对 `match.accepted=false` 但 top kind=sharp 且 margin≥key_match_min_margin 的弱字形交
   位置门再判。
 - Hello page-01（10 kept+1 drop 行）：**trumpet treble 2♭ 现读 key=-2、time=4/4**；vocal/
-  alto_sax/trombone/keys(2)/piano(2)/bass 均 -2/4/4；**guitar 仍为 key unknown/time0**
-  （treble-8 高八度 gClef 未识别为 bass，T20 已知 gap，未在本轮修；不算 Hello 全行 pass）。
-  Hello 无 truth 硬门，此结果为逐行结构/读数核对。
+  alto_sax/trombone/keys(2)/piano(2)/bass 均 -2/4/4；**guitar 在 §9 放宽谱号门后也读
+  treble/key=-2/time=4/4**——10/10 行全部 -2、4/4（先前 guitar 的 key unknown/time0
+  已修）。Hello 无 truth 硬门，此结果为逐行结构/读数核对。
 
 ### 8.4 最终验证（clean worktree，无 WIP 干扰）
 
@@ -365,3 +365,26 @@
   **PASS**（derived 112；预算保持 362/17/379/378/378/58）；registry json/md 随文档提交更新。
 - 说明：当前主工作树还含另一笔未提交的 MusicXML/GP7/measure WIP（不属于本轮 key/time
   提交）；本续修已只提交 key/time/treble 作用域，clean worktree 证据不受其影响。
+
+## 9. 谱号门放宽：不设候选最高高度 + treble-8（2026-12-24 续修）
+
+- 用户明确：**谱号就那么几种，门应该更宽松；不应设置最高高度；不需要过滤/删八度 8**。
+- 删除候选高度上限：`detect_clef_in_high_band` 不再检查 `height_deg > clef_max_height_deg`；
+  `clef_max_height_deg=8.0` 保留原值，仅用于高谱号带半高（中线 ±(8.0/2+band_pad)deg），候选高度
+  只受 `clef_min_height_deg`(3.3) 下限与宽/形状/NCC 门约束。
+- 放宽 T02 soft-NCC 接受门：`clef_match_accept 0.65→0.40`、`clef_match_min_margin 0.45→0.30`。
+  依据 Hello page-01 实测候选（deg19，真实高谱号带）：正常 treble .934–.946 / margin
+  .934–.946；treble-8（G 谱号+八度 8 同簇，bbox 2.70×8.27deg）score .427 / margin .350；
+  几何合格但非谱号候选 .038–.166 / margin≤.166。0.40=.427−.027、0.30=.350−.050，均高于
+  假候选最大 .166；谱号仅 treble/bass 两类，形状候选有限，故放宽而不猜。
+- 不再按底线剔组件、也不单独识别/删除八度 8；8 保留在簇内，靠真实软模板得分 + 放宽门通过。
+- 实测（clean worktree exe，Hello page-01，10 行）：vocal/trumpet/alto_sax/keys-top/
+  piano-top/**guitar** = `kTreble`（6 行），trombone/keys-bottom/piano-bottom/bass = `kBass`（4 行）；**10/10 行 key=-2(explicit)、time=4/4(explicit)**；`meta.time_signatures
+  =[4/4@1]`；guitar 现为 `treble, -2, 4, 4`。Hello 仍无 truth 硬门，此结果为逐行读数证据。
+- C4：改值 threshold 2 条（accept/margin）的 seed 改真实 Hello 候选分布 + T01 推导；max-height
+  seed 注明仅带半高、不再是候选 cap（值未变）。阈值 keys 仍 136；constexpr 未变；`--build` +
+  `--strict-evidence` clean **PASS**（derived112 / new_or_changed22）。
+- 回归：clean wt **ctest 15/15**（health 7/7）、skeleton 51/769、15 expected 单元仍 **14/15**
+  （仅 go_go drift）；`docs/spec/skeleton_spec.md` 同步（0.40/0.30、无高度上限、guitar treble）。
+- 未做：谱线真实墨迹上下沿擦除（删除旧 `kLineRowPadPx`/`erase_wide_rows`/
+  `kClefLineEraseRadiusDeg` 方案）仍是下一项；本轮仅谱号门放宽。

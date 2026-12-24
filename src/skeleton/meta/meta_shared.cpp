@@ -232,8 +232,7 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
         const double height_deg = static_cast<double>(height) / deg;
         if (width_deg < thresholds.header.clef_min_width_deg ||
             width_deg > thresholds.header.clef_max_width_deg ||
-            height_deg < thresholds.header.clef_min_height_deg ||
-            height_deg > thresholds.header.clef_max_height_deg) {
+            height_deg < thresholds.header.clef_min_height_deg) {
             continue;
         }
         ClefCandidate candidate;
