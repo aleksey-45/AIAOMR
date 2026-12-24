@@ -33,10 +33,21 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
     int side_total[4] = {0, 0, 0, 0};
     int side_white[4] = {0, 0, 0, 0};
     for (int y = y0; y <= y1; ++y) {
+        // 谱线在符头处与墨相连时，pure line mask 会把它排除在外的竖 run 判为“非纯线”
+        // （竖 run 超过线厚），整条谱线行因此被计入白环。和音符相切/相邻的 in-space
+        // 符头（尤其和弦）会因此掉到 side white 门下。line_mask 只可能落在谱线行上：
+        // 本行只要还有被认作纯谱线的像素，就视为谱线行整行跳过。
+        bool staff_line_row = false;
         for (int x = x0; x <= x1; ++x) {
             if (line_mask.at<uint8_t>(y, x) != 0) {
-                continue;
+                staff_line_row = true;
+                break;
             }
+        }
+        if (staff_line_row) {
+            continue;
+        }
+        for (int x = x0; x <= x1; ++x) {
             // 已提前检出的 ♯/♭/♮ 字形区域：白环统计豁免（不把紧贴符头的临时记号墨迹
             // 当成梁/黑块拒绝符头）。
             if (exemption != nullptr && !exemption->empty() && exemption->at<uint8_t>(y, x) != 0) {

@@ -59,7 +59,7 @@ struct RowPlan { std::vector<SystemRowPattern> patterns; };
   表示必须由调用方给显式量，**不默认 0**。
 - `sax` 是泛称：无子类型/显式量不可作可写轨；`other` 必须有显式量；`drums` 无音高只能 `~`；
   `unknown` 不可作为可写轨最终状态（显式 `*` 目标行省略 instrument 时按默认 bass 处理）。
-- `clef_transpose`（GP5 谱号/八度显示参数）与乐器 `transpose_semitones` 是分开的两个量。
+- `clef_transpose`（谱号/八度显示参数；旧单轨/legacy 头部使用）与乐器 `transpose_semitones` 是分开的两个量；GP7 写层按 `Track/Transpose` 与逐 staff `Clef` 写出。
 
 ## 3. 默认分轨（`resolve_track_layout`）
 
@@ -141,7 +141,8 @@ row     := ['~'] kind [':' instrument] ['@' track] ['*']
   `all`→装配后 `document.tracks` 全部 id，文档顺序；显式 ids→按给出顺序、未知 id 报
   `E_WRITE` 不落盘）。非 `target` 选择写前调用 `measure::read_measure_rows` 读取逐 kept
   staff 行并传入 `assemble_layout`；`--write-tracks target` 不读 T17 行且字节与默认一致。
-  细节见 `gp5_format_notes.md` §12.2 与 `write_stage.hpp` 的 `resolve_write_tracks`。
+  细节见 `gp7_format_notes.md` §1–§3 与 `write_stage.hpp` 的 `resolve_write_tracks`。
+  `--musicxml` 复用同一轨选择（`write_musicxml` 的 `WriteOptions.tracks` 同语义）。
 - manifest schema 预留可选 `write_tracks` 字符串与 CLI 同值；当前 CLI/事件/manifest
   写出**尚未**实际写入该字段（仅 schema/文档预留，T31 记录为缺口；写轨选择可经 CLI
   `run.started` 参数与写结果核对）。

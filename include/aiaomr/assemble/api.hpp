@@ -3,11 +3,11 @@
 // assemble 层公共 API：canonical 乐谱模型（ScoreDocument/LayoutResult）、装配入口与 JSON 导出。
 //
 // 把 skeleton/measure 的观测归一成展开后的物理小节/拍/音符；装配阶段产生的 warning 与
-// 结构化 lossy 原因随 LayoutResult 返回。GP5 等目标格式由 writers 层消费这些值类型；
+// 结构化 lossy 原因随 LayoutResult 返回。目标格式（GP7 / MusicXML）由 writers 层消费这些值类型；
 // 本层不依赖任何目标格式。
 //
 // 模型 JSON（schema_version=2，canonical track 容器）只用于只读消费者与 --dump 诊断，逐字节稳定；
-// 不进 GP5。from_json 兼容旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器。
+// 不写进目标文件。from_json 兼容旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器。
 
 #include <optional>
 #include <span>
@@ -37,7 +37,7 @@ enum class DurationValue : int {
 };
 
 // 滑音记号：语义枚举（记号本身，不携带任何目标格式的位值）；
-// GP5 的 slide 位掩码由 writers/gp5 映射（见 encode.cpp 的 slide_mask）。
+// 各目标格式如何表达/降级由 writers 层决定。
 enum class SlideKind {
     kShiftSlideTo,
     kLegatoSlideTo,
@@ -47,20 +47,20 @@ enum class SlideKind {
     kIntoFromAbove,
 };
 
-// 音符类型：tie 表示"延续同弦前一个音"（GP5 只给延续音记 tie）。
+// 音符类型：tie 表示"延续前一个音"（延续音，不单独发音；起点由 writer 标出）。
 enum class NoteKind {
     kNormal,
     kTie,
     kDead, // 闷音 X
 };
 
-// string 1 = 最低音弦（与 measure 层一致）；GP5 的 1 = 最高弦换算只在 GP5 writer 内部做一次。
+// string 1 = 最低音弦（与 measure 层一致）；目标格式的弦位换算由 writer 负责。
 struct Note {
     int string{0};
     int fret{0};
     NoteKind kind{NoteKind::kNormal};
     bool ghost{false};             // 括号/幽灵音：不重新弹，但不是延音
-    std::vector<SlideKind> slides; // 同侧可多枚，GP5 用位掩码
+    std::vector<SlideKind> slides; // 同侧可多枚；目标文件由 writer 决定表达/降级
     // canonical track 字段（JSON v2）：string/fret 作为旧 writer/测试的 TAB 兼容镜像保留；
     // canonical Note 以 written_pitch 为写谱音高、tab 为可选 TAB 位置；非 TAB 轨 tab 为空。
     int staff{0};                               // 轨道内 staff 下标（0 起）
@@ -81,11 +81,13 @@ struct Beat {
     DurationValue duration{DurationValue::kQuarter};
     bool dotted{false};
     BeatKind kind{BeatKind::kNormal};
-    std::string text; // GP5 beat text；empty 时建议写原因（如 "UNREADABLE: glyph"）
+    std::string text; // 拍文本标记（GP7 FreeText / MusicXML words）；empty 时建议写原因（如
+                      // "UNREADABLE: glyph"）
     std::vector<Note> notes;
+    int voice{0}; // 同一 staff 的并行声部下标（0=主声部）
 };
 
-// 小节线样式：GP5 只有“单/双”两态（header flag 0x80）；final 按 double 写出并记 warning。
+// 小节线样式：单/双/终三态；目标格式无独立 final 类型时按 double 写出并记 warning。
 enum class BarlineStyle {
     kSingle,
     kDouble,
@@ -100,8 +102,7 @@ enum class SlurKind {
     kPullOff,
 };
 
-// 一段连音：from_beat/to_beat 是所在 Measure.beats 的下标（闭区间端点）；
-// GP5 只表达 hammer/legato 位：对 [from_beat, to_beat) 的拍标位、终点拍不加。
+// 一段连音：from_beat/to_beat 是所在 Measure.beats 的下标（闭区间端点，两端都包含）。
 struct SlurSpan {
     int from_beat{0};
     int to_beat{0};
@@ -131,7 +132,7 @@ struct ScoreHeader {
     std::string title;
     std::string artist;
     std::string tabber;
-    int string_count{0};     // 4..7：GP5 调弦只有 7 个槽位
+    int string_count{0};     // 4..7：TAB 调弦只有 7 个槽位
     std::vector<int> tuning; // MIDI，低音弦在前；长度 = string_count
     int fret_count{24};
     int clef_transpose{-12}; // 贝斯谱默认 -12
@@ -150,7 +151,7 @@ struct WriterMetadata {
 };
 
 // 数据保真损失的结构化记录：code 稳定可机器分类，message 给人看。
-// GP5 子集表达不了的内容默认降级写出（不静默丢），由这里逐条标记。
+// 目标格式表达不了的内容默认降级写出（不静默丢），由这里逐条标记。
 struct LossyReason {
     std::string code;
     std::string message;
@@ -254,7 +255,7 @@ struct ScoreDocument {
     ScoreHeader header;
     std::vector<Measure> measures;
     // 反复导航记号（segno/coda/fine/D.C./D.S./to-coda）：measure 沿用 skeleton 的显示格
-    // index 语义（多小节展开不改写）；GP5 不写导航，由 GP5 writer 记 navigation_dropped。
+    // index 语义（多小节展开不改写）；GP7 writer 记 navigation_dropped，MusicXML 写出。
     std::vector<skeleton::NavigationMark> navigations;
     // canonical track 容器（T18A）：tracks 为空 = 旧单轨内存文档（legacy validate 路径）；
     // 非空时 tracks 为权威，header/measures 的目标投影须与 target 轨一致（validate 校验）。
@@ -265,9 +266,9 @@ struct ScoreDocument {
 struct LayoutResult {
     ScoreDocument document;
     std::vector<std::string> warnings;
-    // 非空 = 文档有损（GP5 子集外的结构被丢弃或按默认值补）。strict 写出时据此拒绝。
+    // 非空 = 文档有损（目标格式表达不了的结构被丢弃或按默认值补）。strict 写出时据此拒绝。
     std::vector<LossyReason> lossy_reasons;
-    // 逐小节对齐诊断（--dump 时写 writers/alignment.json；不进 GP5）。
+    // 逐小节对齐诊断（--dump 时写 writers/alignment.json；不进目标文件）。
     std::vector<MeasureAlignment> alignment;
 };
 
@@ -281,7 +282,7 @@ struct ScoreValidation {
 };
 
 // 校验 ScoreDocument 的结构/范围/时值合计/空拍/连音范围等模型不变量，只消费值对象；
-// 输出顺序固定可复现（GP5 可表示范围由 writers/gp5 另行校验）。
+// 输出顺序固定可复现（目标格式可表示范围由 writers 层另行校验）。
 // tracks 非空时：errors 检查全部 track/staff 的结构与内容不变量；warnings/lossy_reasons/
 // incomplete_beats 默认只统计 target 轨的 target staff（保持旧目标-only 输出不变，非目标轨
 // 的 present/empty 占位不计为目标 lossy）。tracks 为空 = 旧单轨 legacy 校验（行为不变）。
@@ -318,7 +319,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 // 写 <dir>/score_doc.json；options.json=false 时不写。
 common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options);
 
-// 写 <dir>/alignment.json：逐小节 TAB 列 ↔ staff 事件的对齐诊断（只读产物，不进 GP5）。
+// 写 <dir>/alignment.json：逐小节 TAB 列 ↔ staff 事件的对齐诊断（只读产物，不进目标文件）。
 common::Result<void> dump_alignment(const LayoutResult& layout, const common::DumpOptions& options);
 
 } // namespace aiaomr::assemble

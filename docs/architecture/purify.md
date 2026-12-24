@@ -183,7 +183,7 @@ PurifiedSet finalize(std::vector<PurifiedPage>, PurifyReport);
 - 可恢复问题只记 warning：`deskew_skipped`、`mask_partial`、`low_overlap`、`frame_order_ambiguous`。
 - 缓存键 = `sha256(输入帧字节) + class + 参数版本 + 层版本`；只缓存成功结果，损坏当 miss。
 - dump 目录：`dump/purify/{page_XXX.purified.png,page_XXX.stitch.png,annotations.json,report.json}`；不写 mask.png。
-- 不写 IR、不写 `.gp5`、不调用 AI。
+- 不写 IR、不写 `.gp`/MusicXML、不调用 AI。
 
 ## 7. 测试与验收
 

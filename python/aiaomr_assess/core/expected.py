@@ -5,7 +5,7 @@
 - 只存语义结构：每页 systems 数、每系统显示格数、printed 序列、P0 marks、
   `sum(multi_rest_count)`、meta(clef/key/time)、truth_scope、notes/reason；
 - 不存像素框（几何放 expected/skeleton_layout.json，诊断用，不进硬门）；
-- 不确定处标 null + reason，不伪造（例如 barline 视觉种类 GP5 不编码 → null）。
+- 不确定处标 null + reason，不伪造（例如 barline 视觉种类 truth 不编码 → null）。
 
 显示格映射由 truth loader 按 `display_model` 重建，本模块负责把 expected 与 truth
 对账：数量、printed 序列、多小节休止、拍号/调号必须能解释；对不上就是 expected 数据错误。
@@ -16,8 +16,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import signature_meta
 from ..truth import truth as truth_loader
+from . import signature_meta
 
 SCHEMA_VERSION = 1
 LAYER = "skeleton"
@@ -79,7 +79,7 @@ def derive_scope_cells(expected: dict[str, Any],
 
 def validate_expected(expected: dict[str, Any],
                       truth_source: truth_loader.TruthSource) -> list[str]:
-    """把 expected 与 GP5 truth 对账；返回错误列表（空 = 可解释）。"""
+    """把 expected 与 truth 对账；返回错误列表（空 = 可解释）。"""
     errors: list[str] = []
     scope = expected.get("truth_scope") or {}
     model = expected.get("display_model") or {}
@@ -89,9 +89,9 @@ def validate_expected(expected: dict[str, Any],
     _check(expected_truth_path.parts[-2:] == actual_truth_path.parts[-2:],
            f"truth.path={expected['truth'].get('path')!r} 与实际 {truth_source.path!r} 不一致",
            errors)
-    _check(int(expected["truth"].get("gp5_measures", -1)) == truth_source.gp5_measures,
-           f"truth.gp5_measures={expected['truth'].get('gp5_measures')} 与 GP5 "
-           f"{truth_source.gp5_measures} 不一致", errors)
+    _check(int(expected["truth"].get("truth_measures", -1)) == truth_source.truth_measures,
+           f"truth.truth_measures={expected['truth'].get('truth_measures')} 与 truth "
+           f"{truth_source.truth_measures} 不一致", errors)
 
     try:
         all_cells = truth_loader.build_display_cells(truth_source, model)

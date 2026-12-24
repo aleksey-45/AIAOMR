@@ -95,7 +95,7 @@
   `staff.done`、`measure.started/done`、`write.started/done`）→ `run.finished`；失败发 `run.failed`。
   review 写/移动/复制/index 失败（A9）不中止主流程，但逐条发
   `review.write_failed`（`{stage, operation, message}`；`operation`∈`write|copy|index`，
-  `write` 含 PNG/annotations 写出与移动，`copy` 为最终 gp5 复制，`index` 为 index 写入）并在
+  `write` 含 PNG/annotations 写出与移动，`copy` 为最终 `.gp` 复制，`index` 为 index 写入）并在
   `run.finished.review_errors` 列出 `[{stage,operation,message}]`（数组，空数组也输出）；
   显式 `--review` 且 `review_errors` 非空时退出码为 `2`（写/工具失败），无错为 `0`。
   review 发布失败不再只写 stderr 后返回 0。
@@ -251,7 +251,7 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 | validate/roundtrip 通过 | 绿 | `#2E7D32` | JSON 表格行 |
 | 警告 | 琥珀 | `#F9A825` | 未映射技巧/缺字段 |
 | 错误 | 红 | `#C62828` | 不一致项 |
-| note 映射 | 蓝 | `#1E88E5` | IR note ↔ GP5 note 表格 |
+| note 映射 | 蓝 | `#1E88E5` | IR note ↔ 写出 note 表格 |
 
 ## 2. 字体、字号与线宽
 

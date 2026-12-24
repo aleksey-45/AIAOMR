@@ -279,18 +279,18 @@ def _copy_if_absent(source: Path, target: Path, copied: list[str]) -> None:
     copied.append(target.relative_to(target.parents[1]).as_posix())
 
 
-def _attach_final_gp5(out_dir: Path, review_dir: Path, unit: Unit,
+def _attach_final_gp(out_dir: Path, review_dir: Path, unit: Unit,
                       base: dict[str, Any], checks: dict[str, Any],
                       events: list[dict[str, Any]]) -> None:
-    """最终产物是 .gp5：CLI 已写入 review 目录；这里兜底复制并进 checks/report。"""
-    source = out_dir / f"{unit.unit_id}.gp5"
-    target = review_dir / f"{unit.unit_id}.gp5"
+    """最终产物是 .gp：CLI 已写入 review 目录；这里兜底复制并进 checks/report。"""
+    source = out_dir / f"{unit.unit_id}.gp"
+    target = review_dir / f"{unit.unit_id}.gp"
     if source.is_file() and not target.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    checks["review_final_gp5"] = target.is_file()
+    checks["review_final_gp"] = target.is_file()
     if target.is_file():
-        base["final_gp5"] = display_path(target)
+        base["final_gp"] = display_path(target)
     write_data = next(
         (event["data"] for event in events
          if event.get("event") == "write.done" and isinstance(event.get("data"), dict)),

@@ -6,15 +6,18 @@
 > 本文只定边界、数据流与坐标/证据归属，不改算法/阈值/JSON；实现细节以各层 spec 为准。
 > 强制检查：`tools/check_layers.py`（ctest health）；一律严格模式、无 legacy 放行（见 §4）。
 > 2026-12-21：提取 `assemble` 层并完成 P0–P3（canonical 模型/拼装归 assemble，writers 缩为
-> GP5 writer；模型校验与 GP5 可表示范围校验拆分；`clef`/导航/slur span 入模型），见
+> 格式写出层；模型校验与格式范围校验拆分；`clef`/导航/slur span 入模型），见
 > [20261221_assemble_layer_extraction.md](../plan/20261221_assemble_layer_extraction.md)。
+> 2026-12-24：Guitar Pro 输出迁移为 GP7 `.gp`（`write_gp7`），并新增 MusicXML 4.0 并列输出
+> （`write_musicxml`）；旧二进制 writer/API 已删除，见
+> [20261224_guitarpro_gp7_migration.md](../plan/20261224_guitarpro_gp7_migration.md)。
 
 ## 1. 总则
 
 - **层与依赖（六层单向）**：`recognition → purify → skeleton → measure → assemble → writers`
   （`common` 为共享值类型/工具，`cli` 只编排）。`assemble` 拥有 canonical 乐谱模型
   （`ScoreDocument`/`LayoutResult`）与拼装，允许依赖 `common`/`skeleton`/`measure`，不得 include
-  `writers`；`writers` 是目标格式写出器（当前 GP5），只依赖 `common`/`assemble`，不再直接
+  `writers`；`writers` 是目标格式写出器（Guitar Pro 7/8 `.gp` 与 MusicXML 4.0），只依赖 `common`/`assemble`，不再直接
   include `skeleton`/`measure`。`cli` 允许集合包含上述各层。
 - **二级模块 = 有独立职责/状态/决策的子域**，按目录归属（`src/<layer>/<module>/`）；归属与名称见各表。
   新增目录 = 新增模块：先改本文件 + 检查器白名单，再写代码；不得用“临时 helper 目录”绕过。
@@ -59,7 +62,7 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api/flows` | 入口编排；P/V/S 流程与 page_finalize（限边/内容框/mask/seams 同步/拼接页追加） | `purify`、`purify_append`、`to_json/dump` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 gp5 | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
+| `api/flows` | 入口编排；P/V/S 流程与 page_finalize（限边/内容框/mask/seams 同步/拼接页追加） | `purify`、`purify_append`、`to_json/dump` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 `.gp`/MusicXML | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
 | `normalize` | 方向/色彩统一/轻去噪 | `normalize_orientation`、`denoise`、color 内部入口 | `Image` → `Image` | values | 几何/系统/符号 | `src/purify/normalize/**` |
 | `crop/deskew` | 内容框/滚动区；倾斜估计与转正；尺度归一 | `find_content_box`、`estimate_skew`、`rotate_to_level` | `Image` → `Rect`/角度/`Image` | values | 切小节、读谱 | `src/purify/crop/**`、`deskew/**` |
 | `mask` | UI/滚动条掩码与 overlay 证据 | `mask_ui` 等 | `Image` → `Mask`/overlay | values、internal | 语义判定 | `src/purify/mask/**` |
@@ -116,7 +119,7 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `layout` | canonical 模型与拼装（T18A/T18B：`ScoreDocument.tracks/target`、per-track/per-staff Staff/StaffMeasure、`assemble_layout` 接受 T17 `staff_rows` 生成非目标轨内容）、rhythm（时值/对齐/事件/tie/slur span 与端点音高判定，逐行）、staff_pitch（谱面音高→弦/品，`kBass/kTreble`）、ticks、`validate_score`（只做模型不变量校验，支持 selected tracks）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` + 可选 `StaffRowSymbols[]` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、GP5 字节/编码、GP5 可表示范围校验（归 `writers/gp5`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`tracks/{model,rows,validate}.cpp`） |
+| `layout` | canonical 模型与拼装（T18A/T18B：`ScoreDocument.tracks/target`、per-track/per-staff Staff/StaffMeasure、`assemble_layout` 接受 T17 `staff_rows` 生成非目标轨内容）、rhythm（时值/对齐/事件/tie/slur span 与端点音高判定，逐行）、staff_pitch（谱面音高→弦/品，`kBass/kTreble`）、ticks、`validate_score`（只做模型不变量校验，支持 selected tracks）；只消费值对象 | `assemble_layout`、`validate_score`（`include/aiaomr/assemble/api.hpp`） | `SkeletonResult` + `MeasureResult` + `StaffSymbols` + `WriterMetadata` + 可选 `StaffRowSymbols[]` → `LayoutResult`/`ScoreDocument`/`ScoreValidation` | common、skeleton/measure public 类型、assemble 自身 | 读页面图/像素、识别判定、格式编码、格式可表示范围校验（归 `writers/gp7`/`musicxml`） | `src/assemble/layout/*`（`assemble.cpp`、`rhythm*`、`staff_pitch.*`、`score_meta.*`、`ticks.hpp`、`tracks/{model,rows,validate}.cpp`） |
 | `evidence` | 模型 JSON/alignment 导出，只读 sink：`to_json(ScoreDocument)`（含 `clef`/`navigations`/`slurs` additive 字段）、`from_json`、`dump`、`dump_alignment` | `to_json`、`from_json`、`dump`、`dump_alignment` | `ScoreDocument`/`LayoutResult` → JSON/文件 | 自身（只读 sink）；模型值类型 | 判定/改结果；不 include 生产者内部头 | `src/assemble/evidence/dump.cpp` |
 
 - **校验/格式归属**：`assemble::validate_score`（`src/assemble/layout/tracks/validate.cpp`，返回
@@ -124,11 +127,14 @@
   measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
   `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
   空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
-  **GP5 可表示范围**由 `src/writers/gp5/validate_format.{hpp,cpp}` 的
-  `writers::detail::validate_gp5_format` 检查：`string_count` 4..7、`tuning` 长度=弦数/严格递增/
-  MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24、`tempo` 30..320、`repeat_close` -1 或
-  2..126、`repeat_alternative` 0..255。`write_gp5` 先跑 `validate_score` 的模型 errors，再追加 GP5
-  格式 errors（多故障时模型错误在前、格式错误在后，相对拆分前有一处预期顺序变更；单故障文案不变）。
+  **GP7 格式范围**由 `src/writers/gp7/gpif.cpp::validate_gp7_format` 检查：`tempo` 30..320；
+  旧单轨头部的 `tuning` 长度=弦数/严格递增/MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24；
+  canonical 轨的 `program` 0..127（缺省需有 GM program）。投影层对每 bar 最多 4 声部
+  （`beat.voice` 0..3）、TAB 轨缺 `tab`/`tab.string` 越界/实音越界、非 TAB 轨缺 `written_pitch`/
+  实音越界、`key` 越界返回 `E_WRITE`。`write_gp7` 先跑 `validate_score` 的模型 errors（含轨
+  `string_count`/`tuning` 一致性、`fret_count >= 0`、`key.fifths` -7..7、TAB 位置/实音范围等），
+  再追加 GP7 格式 errors（模型错误在前、格式错误在后）。GP7 不设旧二进制的 7 轨上限/虚拟弦网格
+  等限制（canonical/assemble 对目标 TAB 轨的 4..7 弦约束仍在）。
 - **模型新增（P3；T18A/T20 扩展）**：`ScoreDocument.tracks[]`（`Track{header,staves[],measures[]}`，
   canonical `schema_version=2`；旧 v1 单轨 from_json 迁移 target-only）；`Measure.clef`
   （`skeleton::Clef` `bass`/`treble`/`unknown`；多轨下 per-staff，见 T23）；
@@ -142,35 +148,38 @@
 - **dump/JSON**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读 sink）；
   `--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；`layer:"writers"`
   暂不改。
-- **导航 lossy**：`assemble` 保留 `navigations`，不再产出 `navigation_dropped`；GP5 写不出导航，
-  由 GP5 writer 在 `write_gp5` 追加等价 warning + `navigation_dropped` lossy（排在 `validate_score`
-  lossy 之前、`write_score` 的装配 lossy 之后），strict 以“文件有损”拒绝；GP5 字节不变。
+- **导航 lossy**：`assemble` 保留 `navigations`，不再产出 `navigation_dropped`；GP7 写层不写导航，
+  由 `write_gp7` 追加等价 warning + `navigation_dropped` lossy（排在 `validate_score`
+  lossy 之前、`write_score` 的装配 lossy 之后），strict 以“文件有损”拒绝；MusicXML 写出导航。
 - **仍延后（未做）**：tuplet/连音、弱起/pickup、速度变化、bend/harmonic/vibrato/palm mute/slap/
   pop/accent/staccato/let ring 等技巧记号、歌词/和弦符号/力度/指法/排版/回放、多声部。
 
-### 2.7 writers（GP5 writer）
+### 2.7 writers（GP7 + MusicXML）
 
-`writers` 只做目标格式写出（当前 GP5）：不负责拼装/对齐/时值推导/模型不变量校验，负责 GP5
-可表示范围校验与编码；public 头
-`include/aiaomr/writers/api.hpp` 保留 `WriteOptions`（T19D 增 `tracks` 选择）、`WriteResult`
-（增 `tracks` 写出轨数）、`ScoreWriteResult`、`write_gp5` 与两个 `write_score` 重载
-（`write_score(skeleton,...,staff_symbols,staff_rows)` T19B 增可由 CLI 传 T17 行），并
-`#include "aiaomr/assemble/api.hpp"`（模型类型来自 assemble）。
+`writers` 只做目标格式写出（Guitar Pro 7/8 `.gp` 与 MusicXML 4.0）：不负责拼装/对齐/时值推导/
+模型不变量校验，负责格式可表示范围校验与编码；public 头
+`include/aiaomr/writers/api.hpp` 保留 `WriteOptions`（`strict`、`tracks` 轨选择）、`WriteResult`
+（`output_path`/`bytes`/`measures`/`tracks`/`incomplete_beats`/`warnings`/`lossy`/`lossy_reasons`）、
+`ScoreWriteResult`、`write_gp7`、`write_musicxml` 与两个 `write_score` 重载
+（`write_score(skeleton,...,staff_symbols,staff_rows)` 可由 CLI 传 T17 行；`write_score` 只产 `.gp`），
+并 `#include "aiaomr/assemble/api.hpp"`（模型类型来自 assemble）。
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后编码，合并装配/写层 lossy+warnings 与 strict；`write_gp5` 写出前调 `assemble::validate_score` + `writers::detail::validate_gp5_format`，并对 `navigations` 记 warning+`navigation_dropped` lossy；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载）、`write_gp5` | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`/`ScoreDocument`）→ GP5/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp`、`src/writers/gp5/validate_format.*` |
-| `gp5` | native GP5 子集编码器/文本编码；T19D `project.*` 投影多轨（共享 MeasureHeader、时间优先 bodies、通道对/程序、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key）；T25 双谱表轨（仅非 TAB 2-staff；上 treble+下 bass、`clef_transpose` 0/12、`Gp5TrackMeasure.voice2=staff1`、`string_count=0`；单谱表字节不变）；`validate_format.*` 做 GP5 可表示范围校验（>2 staff/TAB 多谱表/谱号顺序不符 **`E_WRITE`**）；`encode.cpp::slide_mask` 把语义 `SlideKind` 映射为 GP5 位掩码、把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影为 hammer/legato 位（`kind` 不改位）；不判定 | `encode_gp5`、`encode_text`、`validate_gp5_format`（内部） | `ScoreDocument`（assemble 模型）+ `WriteOptions.tracks` → 字节/文件 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp5/*`（`encode.*`、`project.*`、`text.*`、`validate_format.*`） |
+| `api` | 写出入口：`write_score` 调 `assemble::assemble_layout` 后走 `write_gp7`，合并装配/写层 lossy+warnings 与 strict；写出类型 `WriteOptions`/`WriteResult`/`ScoreWriteResult` | `write_score`（两个重载） | `SkeletonResult` + `MeasureResult` + `WriterMetadata`（或 `LayoutResult`）→ `.gp`/`WriteResult` | common、assemble、writers 自身 | 装配/对齐/节奏推导、模型不变量校验、读页面图、识别判定、写层外文件 | `src/writers/api.cpp`、`src/writers/track_select.*` |
+| `gp7` | Guitar Pro 7/8 `.gp` 写出：`write.cpp` 校验/投影/strict/原子落盘；`gpif.cpp` 把 `ScoreDocument` 投影为 GPIF 值对象（TAB 轨 String/Fret、非 TAB pitched-only、Note 级 tie、Beat 级 Legato slur 链、多轨/双谱表/4 声部、共享 MasterBar Key、逐 staff clef、tempo；key 冲突/未知与 ghost/slide/dead/barline/repeat/navigation 记 lossy）；`gpif_xml.cpp` 生成 GPIF XML 与 `Content/PartConfiguration`；`zip.cpp` 纯 C++ ZIP store + CRC32。不判定 | `write_gp7`；内部 `project_gp7`/`validate_gp7_format`/`build_gpif`/`build_zip` | `ScoreDocument` + `WriteOptions.tracks` → `.gp` 文件/字节 | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/gp7/{write,gpif,gpif_xml,zip}.*` |
+| `musicxml` | MusicXML 4.0 score-partwise 并列主输出：单/双谱表、多 voice backup/forward、tie/slur、逐 staff 调号/拍号/谱号、repeat/ending/barline、navigations、tempo direction、transpose；缺 `written_pitch`/`kEmpty`/非法 slur 等 fail loud 或记 lossy + strict | `write_musicxml` | `ScoreDocument` + `WriteOptions.tracks` → `.musicxml` 文件/`WriteResult` | assemble 值类型、writers 自身 | 装配/对齐/模型不变量校验、读像素 | `src/writers/musicxml.cpp` |
 
 - 旧的 `score_doc`（装配）与 `dump`（模型 JSON/alignment）已迁至 `src/assemble/layout/` 与
   `src/assemble/evidence/dump.cpp`；writers 不再直接 include `skeleton`/`measure`（经
   `aiaomr/assemble/api.hpp` 传递）；`aiaomr_writers` 不再直接 PUBLIC 链接 skeleton/measure。
-- 校验归属：模型不变量在 `assemble::validate_score`；GP5 可表示范围在
-  `writers/gp5/validate_format.cpp::validate_gp5_format`；`write_gp5` 的 errors 顺序为模型在前、
-  格式在后（单故障文案不变）。
-- P2/P3 语义投影：`SlideKind` 为语义枚举（非 GP5 位值）、`DurationValue` 1..64 为乐理量，GP5
-  编码值只在 `writers/gp5` 映射；`Measure.slurs` 的 kind（generic/hammer-on/pull-off）不改 GP5
-  字节；导航由写层记 `navigation_dropped`（不在 `LayoutResult.lossy_reasons`）。
+- 校验归属：模型不变量在 `assemble::validate_score`；GP7 格式范围在
+  `writers/gp7/gpif.cpp::validate_gp7_format`；`write_gp7` 的 errors 顺序为模型在前、格式在后。
+- 语义投影：`SlideKind` 为语义枚举（非旧位值）；`DurationValue` 1..64 为乐理量；`Measure.slurs`
+  的 kind 全部写 Beat 级 Legato 链（不写 Hopo*；端点 voice 不同/非法/重叠合并 lossy）；
+  `ghost`/`slide`/`dead`/`barline`/`repeat`/`navigation` 由写层记 lossy；`Measure.clef` 按
+  per-staff 写 `G2/F4`（未知仅 warning）；写谱 key 跨轨冲突记 `key_conflict`（不 `E_WRITE`）。
+  格式细节见 [docs/spec/gp7_format_notes.md](../spec/gp7_format_notes.md)。
 
 ### 2.8 cli（编排 / 审阅发布）
 
@@ -271,7 +280,7 @@ include 白名单（check_layers 强制；DAG）：
   tied/mute/slide）与 `Evidence`；`MeasureData.time_*` 只是 skeleton 拍号透传。时值/Beat/
   TAB↔staff 对齐由 assemble 的 `assemble_layout` 从 `StaffSymbols`/`RestData` 推导；休止读取和
   TAB 读取是两路独立结果（`RestData` 单独产出，只在 `read_rests` 内消费 TAB 做 `tab_clear`）。
-- 不判时值/Beat/小节自洽、不做 TAB↔staff 对齐、不展开多小节休止、不写 `ScoreDocument`/GP5（assemble/writers）。
+- 不判时值/Beat/小节自洽、不做 TAB↔staff 对齐、不展开多小节休止、不写 `ScoreDocument`/`.gp`（assemble/writers）。
 - 不读整页图、不重算页面/系统/小节布局、不切小节、不读 header/printed；这些归 skeleton。
 - 不在检测中改阈值/加样本特判；阈值只来自 options/默认值（config 只读参数，不决定判定）。
 - 不补音/不猜：判不准走 `Abstain{reason}`/原因码 evidence/`Warning`；`Error` 只表示失败。

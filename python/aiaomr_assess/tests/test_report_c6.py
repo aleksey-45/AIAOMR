@@ -24,13 +24,13 @@ def _night_dancer_unit(dropped: int = 6) -> dict[str, Any]:
                for measure in measures]
     return {
         "id": "night_dancer", "class": "P", "status": "pass", "mode": "staff",
-        "dev_only": False, "exit_code": 0, "final_gp5": "review/P/night_dancer.gp5",
+        "dev_only": False, "exit_code": 0, "final_gp": "review/P/night_dancer.gp",
         "review_dir": "assessment/review/P/night_dancer", "pages": 4,
         "truth": {"type": "staff_symbols",
                   "path": "assessment/P/night_dancer/truth/staff_symbols_truth.json"},
         "measure": {
             "expected_ties": 6, "actual_ties": 6,
-            "truth": {"gp5_measures": 102, "tie_in_total": 6, "scope_kind": "full",
+            "truth": {"truth_measures": 102, "tie_in_total": 6, "scope_kind": "full",
                       "scope_display_cells": 81, "scope_measure_sum": 102,
                       "scope_printed_from": 1, "scope_printed_to": 102},
             "metrics": {
@@ -79,7 +79,7 @@ def test_formal_gate_lossy_strict_same_frame(tmp_path: Path) -> None:
     unit = {
         "id": "kletka", "class": "P", "status": "pass", "gate_status": "fail",
         "formal": True, "mode": "measure", "dev_only": False, "exit_code": 0,
-        "final_gp5": "x.gp5", "review_dir": "assessment/review/P/kletka", "pages": 3,
+        "final_gp": "x.gp", "review_dir": "assessment/review/P/kletka", "pages": 3,
         "measure": {"metrics": {
             "tab_note_f1": {"status": "pass", "gate": True, "value": 1.0,
                             "actual": 479, "expected": 479},
@@ -122,12 +122,12 @@ def test_formal_gate_lossy_strict_same_frame(tmp_path: Path) -> None:
 def _rich_units() -> list[dict[str, Any]]:
     kletka = {
         "id": "kletka", "class": "P", "status": "pass", "mode": "measure",
-        "dev_only": False, "exit_code": 0, "final_gp5": "x.gp5",
+        "dev_only": False, "exit_code": 0, "final_gp": "x.gp",
         "review_dir": "assessment/review/P/kletka", "pages": 2,
         "source": {"kind": "scan"},
         "measure": {
             "expected_ties": 2, "actual_ties": 2,
-            "truth": {"gp5_measures": 65, "tie_in_total": 2, "scope_kind": "full",
+            "truth": {"truth_measures": 65, "tie_in_total": 2, "scope_kind": "full",
                       "scope_display_cells": 65, "scope_measure_sum": 65},
             "metrics": {
                 "tab_note_f1": {"status": "pass", "gate": True, "value": 0.8,
@@ -163,13 +163,13 @@ def _rich_units() -> list[dict[str, Any]]:
     }
     hanabi = {
         "id": "hanabi", "class": "V", "status": "fail", "mode": "measure",
-        "dev_only": False, "exit_code": 0, "final_gp5": "y.gp5",
+        "dev_only": False, "exit_code": 0, "final_gp": "y.gp",
         "source": {"kind": "video_screenshot"},
         "review_dir": "assessment/review/V/hanabi", "pages": 3,
         "checks": {"page_semantics_mode": "ordered_scroll"},
         "measure": {
             "expected_ties": 0, "actual_ties": 0,
-            "truth": {"gp5_measures": 107, "tie_in_total": 0, "scope_kind": "full"},
+            "truth": {"truth_measures": 107, "tie_in_total": 0, "scope_kind": "full"},
             "metrics": {
                 "tab_note_f1": {"status": "pass", "gate": True, "value": 0.6,
                                 "actual": 6, "expected": 10},
@@ -310,13 +310,13 @@ def test_structure_from_skeleton_and_expected_artifacts(tmp_path: Path) -> None:
     write_json(tmp_path / "assessment/P/demo/expected/measure.json", expected)
     unit = {
         "id": "demo", "class": "P", "status": "fail", "mode": "measure",
-        "dev_only": False, "exit_code": 0, "final_gp5": "x.gp5",
+        "dev_only": False, "exit_code": 0, "final_gp": "x.gp",
         "review_dir": "assessment/review/P/demo", "pages": 1,
         "source": {"kind": "scan"},
         "measure": {
             "expected_ties": 3, "actual_ties": 2,
             "expected_path": "assessment/P/demo/expected/measure.json",
-            "truth": {"gp5_measures": 4, "tie_in_total": 3, "scope_kind": "full",
+            "truth": {"truth_measures": 4, "tie_in_total": 3, "scope_kind": "full",
                       "scope_measure_sum": 4, "scope_display_cells": 3},
             "metrics": {"tab_note_f1": {"status": "pass", "gate": True, "value": 0.5,
                                         "actual": 1, "expected": 2}},

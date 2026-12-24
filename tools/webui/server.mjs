@@ -1,5 +1,5 @@
 // AIAOMR WebUI — 极简 Node.js 演示服务（无第三方依赖）。
-// 上传贝斯谱图片 -> 调用本机 aiaomr CLI -> 返回 .gp5。
+// 上传贝斯谱图片 -> 调用本机 aiaomr CLI -> 返回 Guitar Pro 7/8 .gp。
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -14,7 +14,7 @@ const WORK = path.join(ROOT, "build", "tmp", "webui");
 const PORT = Number(process.env.PORT ?? 8787);
 const INDEX = path.join(path.dirname(fileURLToPath(import.meta.url)), "public", "index.html");
 
-const jobs = new Map(); // id -> { status, gp5, song, log, summary }
+const jobs = new Map(); // id -> { status, gp, song, log, summary }
 
 function json(res, code, body) {
     res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
@@ -64,7 +64,7 @@ function runCli(args) {
                 if (!line.trim().startsWith("{")) continue;
                 try {
                     const event = JSON.parse(line);
-                    if (event.event === "write.done") log.push("GP5 已写出");
+                    if (event.event === "write.done") log.push(".gp 已写出");
                 } catch {
                     // 非 JSON 行忽略
                 }
@@ -111,10 +111,10 @@ async function collectReview(jobDir, song) {
     files.sort((a, b) => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage)
         || a.name.localeCompare(b.name));
     files.push({
-        name: `${song}.gp5`,
+        name: `${song}.gp`,
         stage: "write",
-        kind: "gp5",
-        url: `/api/gp5/${path.basename(jobDir)}`,
+        kind: "gp",
+        url: `/api/gp/${path.basename(jobDir)}`,
     });
     return files;
 }
@@ -157,9 +157,9 @@ async function convert(payload) {
 
     const result = await runCli(args);
     const entries = await readdir(outDir).catch(() => []);
-    const gp5Name = entries.find((name) => name.toLowerCase().endsWith(".gp5"));
-    if (!gp5Name) {
-        const message = result.stderr.split("\n").filter(Boolean).slice(-3).join(" ") || "CLI 未产出 GP5";
+    const gpName = entries.find((name) => name.toLowerCase().endsWith(".gp"));
+    if (!gpName) {
+        const message = result.stderr.split("\n").filter(Boolean).slice(-3).join(" ") || "CLI 未产出 .gp";
         throw new Error(`生成失败：${message}`);
     }
 
@@ -176,13 +176,13 @@ async function convert(payload) {
     const review = payload.review ? await collectReview(jobDir, song) : [];
     jobs.set(id, {
         status: "done",
-        gp5: path.join(outDir, gp5Name),
+        gp: path.join(outDir, gpName),
         song,
         reviewDir: path.join(reviewRoot, "single", song),
         log: result.log.slice(-8),
         summary,
     });
-    return { id, song, summary, review, log: result.log.slice(-8), download: `/api/gp5/${id}` };
+    return { id, song, summary, review, log: result.log.slice(-8), download: `/api/gp/${id}` };
 }
 
 const server = createServer(async (req, res) => {
@@ -193,14 +193,14 @@ const server = createServer(async (req, res) => {
             createReadStream(INDEX).pipe(res);
             return;
         }
-        if (req.method === "GET" && url.pathname.startsWith("/api/gp5/")) {
-            const job = jobs.get(url.pathname.slice("/api/gp5/".length));
-            if (!job?.gp5) return json(res, 404, { error: "文件不存在或已过期" });
+        if (req.method === "GET" && url.pathname.startsWith("/api/gp/")) {
+            const job = jobs.get(url.pathname.slice("/api/gp/".length));
+            if (!job?.gp) return json(res, 404, { error: "文件不存在或已过期" });
             res.writeHead(200, {
                 "content-type": "application/octet-stream",
-                "content-disposition": `attachment; filename="${job.song}.gp5"`,
+                "content-disposition": `attachment; filename="${job.song}.gp"`,
             });
-            createReadStream(job.gp5).pipe(res);
+            createReadStream(job.gp).pipe(res);
             return;
         }
         if (req.method === "GET" && url.pathname.startsWith("/api/review/")) {

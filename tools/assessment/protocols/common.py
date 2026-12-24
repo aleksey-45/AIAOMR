@@ -69,7 +69,7 @@ RESULTS_DIR = ROOT / "docs" / "review" / "20261214_audit_evidence" / "calibratio
 # 避免任何配置/实现变化把评估跑成真实网络调用。
 STUB_ROOT = ROOT / "tools" / "assessment" / "fixtures" / "stub"
 
-# 任务建议的 pilot 单元；old_man_and_sea 额外加入（同样有 GP5 measure truth，仅 1 页）。
+# 任务建议的 pilot 单元；old_man_and_sea 额外加入（同样有 measure truth，仅 1 页）。
 DEFAULT_DEV_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "staff_gallery", "hanabi")
 DEFAULT_MEASURE_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "hanabi")
 DEFAULT_STAFF_PHOTOMETRIC_UNITS = ("staff_gallery",)
@@ -323,7 +323,7 @@ def run_cli_measure(unit: UnitInfo, images: list[Path], out_dir: Path,
                     *, exe: Path | str | None = None, timeout: int = 300,
                     dump_level: str = "eval", allowed_root: Path | str = DEFAULT_OUT_ROOT,
                     until: str = "measure") -> dict[str, Any]:
-    """运行一次 CLI 到 measure（不写 GP5，不跑真实网络），返回退出码/耗时/事件。"""
+    """运行一次 CLI 到 measure（不写 .gp，不跑真实网络），返回退出码/耗时/事件。"""
     executable = Path(exe) if exe else default_exe()
     out_dir = reset_dir(out_dir, allowed_root)
     command = cli_command(unit, images, out_dir, exe=executable,

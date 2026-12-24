@@ -20,8 +20,8 @@
     "images/page_003.png"
   ],
   "truth": {
-    "type": "gp5",
-    "path": "truth/staff_gallery.gp5"
+    "type": "gp",
+    "path": "truth/staff_gallery.gp"
   },
   "eval_scope": {
     "layers": [
@@ -40,7 +40,7 @@
     ]
   },
   "expected_version": 1,
-  "notes": "P-class pure-staff unit: no TAB information at all (TAB rows erased); manifest rows=['staff'] drives --rows staff and string_count hint=4. Built so AIAOMR and external staff OMR systems can be compared on the same full pages without TAB. Differences from staff_gallery are confined to TAB-row pixels; truth is copied unchanged.",
+  "notes": "P-class pure-staff unit: no TAB information at all (TAB rows erased); manifest rows=['staff'] drives --rows staff and string_count hint=4. Built so AIAOMR and external staff OMR systems can be compared on the same full pages without TAB. Differences from staff_gallery are confined to TAB-row pixels; truth is copied unchanged. Phase 3（2026-12-24）：原 truth 二进制（sha256=560461262a60…，已删除）经 alphaTab 1.9.0 导出为 GP7 `truth/staff_gallery.gp`（sha256=e7dfe7026036…，16570 bytes）；旧 truth 的轨/小节/音符/时值/tie/slide/空小节读回逐项一致（gallery_without_tab 同 staff_gallery；无 expected）。",
   "staff_truth": {
     "truth": "truth/staff_symbols_truth.json",
     "accidental_bars": [

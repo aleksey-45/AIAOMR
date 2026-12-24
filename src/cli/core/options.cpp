@@ -77,7 +77,7 @@ std::optional<ReviewLevel> parse_review_level(const std::string& text) {
 }
 
 int run_cli(int argc, char** argv) {
-    CLI::App app{"aiaomr: bass sheet image -> gp5 pipeline (M1: recognition + purify)"};
+    CLI::App app{"aiaomr: bass sheet image -> gp pipeline (M1: recognition + purify)"};
     app.set_version_flag("--version", std::string(kVersion));
 
     RunOptions options;
@@ -105,6 +105,8 @@ int run_cli(int argc, char** argv) {
                     "tracks to write: target|all|<TrackId,...> (default target; explicit ids "
                     "select exactly those tracks)");
     run->add_option("--until", options.until, "recognition|purify|skeleton|staff|measure|write");
+    run->add_flag("--musicxml", options.musicxml,
+                  "also write <out>/<song>.musicxml for staff-only notation (--until write)");
     run->add_option("--provider", options.provider,
                     "deepseek|stub (default deepseek; stub requires --stub-path)");
     run->add_option("--stub-path", options.stub_path,
@@ -150,13 +152,13 @@ int run_cli(int argc, char** argv) {
     run->add_option("--tabber", options.tabber, "writer: tabber");
     run->add_option("--tempo", options.tempo, "writer: BPM (0=未提供，assemble 按 120 并 warning)");
     run->add_option("--tuning", options.tuning,
-                    "writer: GP5 tuning MIDI notes, low string first (e.g. 28 33 38 43)")
+                    "writer: tuning MIDI notes, low string first (e.g. 28 33 38 43)")
         ->expected(0, 7);
     run->add_option("--fret-count", options.fret_count, "writer: fret count (default 24)");
     run->add_option("--clef-transpose", options.clef_transpose,
                     "writer: clef transpose semitones (default -12)");
 
-    // 开发/测试入口：ScoreDocument JSON -> .gp5；不读图、不装配。
+    // 开发/测试入口：ScoreDocument JSON -> .gp；不读图、不装配。
     // 产品路径是 run --until write（assemble_layout -> native encode）。
     std::string score_doc_path;
     std::filesystem::path write_out;
@@ -165,10 +167,10 @@ int run_cli(int argc, char** argv) {
     bool write_json = false;
     bool write_strict = false;
     CLI::App* write =
-        app.add_subcommand("write", "write a .gp5 from a ScoreDocument JSON (dev/test entry)");
+        app.add_subcommand("write", "write a .gp from a ScoreDocument JSON (dev/test entry)");
     write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=1)")
         ->required();
-    write->add_option("--out", write_out, "output .gp5 path")->required();
+    write->add_option("--out", write_out, "output .gp path")->required();
     write->add_option("--dump", write_dump, "dump directory (<dir>/writers/score_doc.json)");
     write->add_option("--repeat", write_repeat, "repeat writes for benchmarking")
         ->check(CLI::Range(1, 100000));

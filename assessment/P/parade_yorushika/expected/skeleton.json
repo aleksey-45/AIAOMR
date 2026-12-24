@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 138 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/parade_yorushika.gp5",
-    "gp5_measures": 138,
+    "path": "truth/parade_yorushika.gp",
+    "truth_measures": 138,
     "tempo": 110,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "display_cells": 138,
     "sum_multi_rest": 138,
     "note_count": 0,
-    "note": "structure GP5 138 小节与 display_model=none 一一对应 → 138 格；sum(multi_rest_count)=138；无多小节休止压缩。"
+    "note": "structure .gp 138 小节与 display_model=none 一一对应 → 138 格；sum(multi_rest_count)=138；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -94,5 +94,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（138 小节 / 551 音）；structure truth/parade_yorushika.gp5 为仅结构 GP5 stub；display_model=none → 138 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-exported PDF + alphaTab truth JSON; not a scan."
+  "notes": "truth 逐音来自 alphaTab JSON（138 小节 / 551 音）；structure truth/parade_yorushika.gp 为仅结构 .gp stub；display_model=none → 138 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-exported PDF + alphaTab truth JSON; not a scan."
 }

@@ -127,7 +127,7 @@
 |---|---|
 | `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`；强制 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、harness 封装、崩溃清单、门槛方向判断 |
 | `transform.py` | 20 个固定条件的确定性图像变换 + 噪声种子派生 + 输入 sha/尺寸记录；只写 `build/tmp/c3` |
-| `baseline.py` | 5 dev（GP5 measure/staff truth）+ 3 holdout（audit/stitch 最小 truth）baseline；记录 exe/git/输入 sha/退出码/耗时 |
+| `baseline.py` | 5 dev（measure/staff truth）+ 3 holdout（audit/stitch 最小 truth）baseline；记录 exe/git/输入 sha/退出码/耗时 |
 | `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；`--staff-units/--holdout-units` 可显式为空（分阶段补跑）；baseline 条件与 `baseline.json` 对拍 |
 | `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
@@ -183,7 +183,7 @@
   `da_shi_sui_xiong_kou` 的 `stitch_truth.json` 仍为旧 `V_row` 标注，但 manifest 已改为
   `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
   已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
-  audit 残差与扰动观测；C1 测试集尚未补齐真 GP5 单元（S 暂缺），这是测试集覆盖缺口，
+  audit 残差与扰动观测；C1 测试集尚未补齐真源单元（S 暂缺），这是测试集覆盖缺口，
   不是其它事项的前置/阻塞（C1＝扩充测试集；旧 holdout 计划已归档，不再生效）。
 - **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind`（历史名）→ `ablation.json`
   `unavailable`，仅 da_shi 38 个 `notehead_score` 标记；B6 续跑（新 exe，4 dev 单元）后
@@ -213,7 +213,7 @@
    ablation_b6.json`（不要覆盖 before 的 `ablation.json`）。trace 若带
    `truth∈{tp,fp,fn}` + `accepted:bool` 才会计算 accept→reject 的 TP/FP/FN；B6 当前不带，
    因此 `not_computed`。聚合结果不会把缺失字段补 0。
-2. C1 新增 GP5 测试单元 / 新 OOD 语料加入 `assessment/` 后，在 `baseline.py`/`perturb.py` 的
+2. C1 新增 真源测试单元 / 新 OOD 语料加入 `assessment/` 后，在 `baseline.py`/`perturb.py` 的
    units 参数对应位置登记（`holdout` 仅为遗留 split 命名；是否参与调参不是门槛）；
    `split_of` 自动分开；若 truth/模式变化，更新 `common.stitch_truth_status` 的可比性判定前
    先重新锚定 truth。C1 仅扩充测试集，不设准入/前置，没有事项等待 C1。
@@ -231,7 +231,7 @@ screenshot(0.70,q70)、dpi {150,200}（300dpi 基准模拟）。每个 cell 先�
 完整 records 只写 `build/tmp/`；单行摘要写
 `docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见同目录
 `multiscale_grid.md`。固定矩阵是 C3 回归，不能据此宣称泛化；C1 只是扩充测试集（真实单元/
-GP5 truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
+truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
 `docs/archive/review/holdout_plan.md`（不再生效）。
 
 ```powershell
@@ -249,7 +249,7 @@ GP5 truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
 上面的脚本入口。C3 的 `CONDITIONS`/`perturbation_full.json` 口径不变（仍 20 条件）。
 
 旧 `holdout_audit.py` 只读盘点 C1 测试集覆盖/缺口（遗留 `HOLDOUT_UNITS` split 命名），当时记录
-P=0/2 V=0/1 S=0/1（5 个真 GP5 truth 单元全在 dev：P4/V1；S 暂缺）、`satisfied=False`；该工具
+P=0/2 V=0/1 S=0/1（5 个真 truth 单元全在 dev：P4/V1；S 暂缺）、`satisfied=False`；该工具
 **已于 2026-12-19 删除**，结果只作历史记录，从来不是准入门、不接入 health、不作任何事项的前置。
 旧 holdout 采集/验收计划已归档到 `docs/archive/review/holdout_plan.md`，不再生效；C1＝扩充测试集，
 不阻塞任何事项。

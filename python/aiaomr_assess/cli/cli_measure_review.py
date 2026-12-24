@@ -13,7 +13,7 @@ def _measure_truth_info(expected: dict[str, Any]) -> dict[str, Any]:
     truth = expected.get("truth") or {}
     return {
         "path": truth.get("path"),
-        "gp5_measures": truth.get("gp5_measures"),
+        "truth_measures": truth.get("truth_measures"),
         "string_count": truth.get("string_count"),
         "notes_total": truth.get("notes_total"),
         "rest_beats": truth.get("rest_beats"),
@@ -49,10 +49,10 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
         (f"- expected：cells={evaluation['expected_cells']} 参与评分新弹响="
          f"{evaluation['expected_notes']} tie_in={evaluation['expected_ties']} "
          f"record_only={evaluation['record_only']}"),
-        (f"- truth：gp5 小节={truth_info.get('gp5_measures')} 音数={truth_info.get('notes_total')} "
+        (f"- truth：truth 小节={truth_info.get('truth_measures')} 音数={truth_info.get('notes_total')} "
          f"tie_in_total={truth_info.get('tie_in_total')}"),
-        (f"- 最终产物：{unit.unit_id}.gp5（本目录）"
-         if (review_dir / f"{unit.unit_id}.gp5").is_file() else "- 最终产物：缺失"),
+        (f"- 最终产物：{unit.unit_id}.gp（本目录）"
+         if (review_dir / f"{unit.unit_id}.gp").is_file() else "- 最终产物：缺失"),
         "",
         "### 计数口径（避免歧义）",
         "",

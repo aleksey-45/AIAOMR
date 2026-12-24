@@ -11,14 +11,15 @@
   `SkeletonOptions`。
 - 输出：`SkeletonResult{ScoreMeta meta; vector<MeasureCrop> measures; vector<SkeletonWarning> warnings}`。
 - 只做**结构**：系统带、显示格框/裁片、谱号/调号/拍号、P0 结构记号、印刷号/多小节休止计数；
-  不读音符（归 measure 层）、不调 AI、不写 `.gp5`。
+  不读音符（归 measure 层）、不调 AI、不写 `.gp`/MusicXML。
 - P 类全量；V 类先做 hanabi 全曲结构门；S 类只 smoke。
 
 ## 1. 关键口径：显示格 vs 展开小节
 
-- `measures` 是**显示格**顺序（跨页 1..N），不是 GP5 展开后的小节序。
-- GP5 的连续空小节段在谱面上画成一条多小节休止条（1 个显示格，上方印计数）。
-  故 `display_cells = gp5_measures - empty_measures + rest_runs`。
+- `measures` 是**显示格**顺序（跨页 1..N），不是写出格式（`.gp`）展开后的小节序。
+- 谱面的连续空小节段画成一条多小节休止条（1 个显示格，上方印计数）。
+  故 `display_cells = truth_measures - empty_measures + rest_runs`（`truth_measures` 为结构/
+  measure truth 的展开小节数）。
 - `MeasureCrop.multi_rest_count > 1` 表示该显示格代表 N 个实际小节；M4 负责展开。
 - 评估 `measure_count` 比较 `sum(multi_rest_count)`；`measures.size()` 只作显示格数。
 - 实测口径（2026-11-17）：
@@ -26,7 +27,7 @@
   |---|---:|---:|---|
   | kletka | 65（26/32/7） | 65 | 65 |
   | night_dancer | 81（21/24/24/12） | 102 | 102 |
-  | old_man_and_sea | 58（整页） | 137 | GP5 只转录前 38 小节（truth_scope 1–38 = 17 格/38） |
+  | old_man_and_sea | 58（整页） | 137 | truth 只转录前 38 小节（truth_scope 1–38 = 17 格/38） |
   | hanabi (V) | 69 | 107 | 107 |
 
 ## 2. 坐标与裁片
@@ -498,7 +499,7 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 
 - P：kletka / night_dancer / old_man_and_sea（truth_scope 限印刷 1–38）。
   门：`measure_count`（sum）、`system_count`、`structure_f1`（P0 marks，人工核对图面；
-  kletka 的反复 GP5 无标志，按图面 expected）、`clef_key_time_ok`、`multirest_exact`、
+  kletka 的反复在 truth 中无标志，按图面 expected）、`clef_key_time_ok`、`multirest_exact`、
   `crop_ok`、`deterministic`、`fatal_free`；printed/system 只记录。
 - V/hanabi：`sum(multi_rest_count)==107` 硬门；同时看 P0 marks/printed 链/裁片非空。
 - yuai/stay_with_me：dev-only smoke（页/系统/裁片非空、review 可看），不进准确率门。

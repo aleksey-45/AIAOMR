@@ -80,7 +80,7 @@ DEFINITIONS: dict[str, str] = {
                "dev-only 用 smoke.abstained/cells；缺 → N/A。分报为 sum(abstained)/sum(cells)。",
     "lossy": "write.lossy（bool）；lossy 率 = lossy=true 单元数 / 有 write.lossy 的单元数；"
              "reason_counts 为 write.lossy_reasons 的 code 计数。",
-    "strict": "strict 可过 = write.lossy=false 且 final_gp5 存在且 exit_code=0；评估默认未启用 "
+    "strict": "strict 可过 = write.lossy=false 且 final_gp 存在且 exit_code=0；评估默认未启用 "
               "--strict，此时 inferred=true（反事实推断）；write.strict=true 时为实际运行。"
               "strict 通过率 = pass 单元数 / 可评单元数。",
     "warnings_per_page": "结构化 warning 计数之和 / pages：report.warnings、purify.warnings"
@@ -315,15 +315,15 @@ def _strict(unit: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(lossy, bool):
         return _na("write.lossy 缺失，无法判定 strict 可过")
     enabled = write.get("strict") if isinstance(write.get("strict"), bool) else None
-    final_gp5 = bool(unit.get("final_gp5"))
+    final_gp = bool(unit.get("final_gp"))
     exit_code = _as_int(unit.get("exit_code"))
-    passed = (lossy is False) and final_gp5 and exit_code == 0
+    passed = (lossy is False) and final_gp and exit_code == 0
     inferred = enabled is not True
     basis = ("实际 --strict 运行：write.strict=true" if enabled is True else
-             "评估未启用 --strict：按 write.lossy=false 且产出 .gp5 且 exit=0 反事实推断可过 --strict")
+             "评估未启用 --strict：按 write.lossy=false 且产出 .gp 且 exit=0 反事实推断可过 --strict")
     return {
         "status": "pass" if passed else "fail", "value": passed, "lossy": lossy,
-        "enabled": enabled, "inferred": inferred, "final_gp5": final_gp5,
+        "enabled": enabled, "inferred": inferred, "final_gp": final_gp,
         "exit_code": exit_code, "basis": basis,
     }
 
@@ -1537,7 +1537,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
         f"degraded={', '.join(verdict.get('degraded_units') or []) or '无'}")
     lines.append("- 读法：gate 是门状态（--formal 时为降级前 `gate_status`），formal 是交付状态；"
                  "lossy/strict 来自 write 输出；本表同框展示，不把单项总表当“全过”。"
-                 "strict 默认是反事实推断（评估未启用 `--strict`）：lossy=false 且产出 .gp5 "
+                 "strict 默认是反事实推断（评估未启用 `--strict`）：lossy=false 且产出 .gp "
                  "且 exit=0 才记 pass。N/A=无数据（原因见 `metric_contract.units[*].*`）。")
     signature = (summary.get("structure") or {})
     signature_parts = []

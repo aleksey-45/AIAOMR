@@ -31,7 +31,7 @@
 | `slide_margin_left` / `slide_margin_right` | TAB 滑线跨格邻域条（仅 `read_measure`） |
 | `time_beats` / `time_beat_type` | 本格生效拍号（0=未知）；只透传，不参与判定 |
 | `multi_rest_count` | >1：多小节休止格（阶段编排按契约跳过读取） |
-| `MeasureContext.strings` | 弦数（GP5 编号） |
+| `MeasureContext.strings` | 弦数（TAB 弦号：1=最低音弦） |
 | `MeasureContext.time_beats/time_beat_type` | 本格生效拍号（0=未知）；TAB 读数不用，只透传到 `MeasureData.time` |
 
 `MeasureInput` 不含 `MeasureCrop` 的页面/全局视图字段（`page/system/printed/header_clipped/
@@ -61,8 +61,9 @@ track 与 meta 不一致由 measure 的 `validate_target_rows` 报 `E_MEASURE_FA
 **T20/T25 更新**：逐行 header clef 的 treble 判定在 F 路径返回 bass 时仍会复检高谱号带
 并覆盖假 bass（Hello 的 vocal/trumpet/alto/keys-top/piano-top=treble，trombone/
 keys-bottom/piano-bottom/bass=bass；guitar treble-8 仍为 bass，已知 gap）。keys/piano
-双 staff 的 T17 行读取/元数据不变；T25 写层把 staff0 作 voice1（treble）、staff1 作
-voice2（bass）仅消费每 staff 有效 clef/key（见 `gp5_format_notes.md` §12.1.1）。
+双 staff 的 T17 行读取/元数据不变；GP7 写层把同一 Track 的 staff0/staff1 写成两个 Staff
+（各自有效 clef；写谱 key 在 `MasterBar` 跨轨共享，冲突记 `key_conflict`），见
+`gp7_format_notes.md` §2/§3。
 
 补充（多行小节）：`MeasureInput.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
 TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，
@@ -182,7 +183,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 
 - 规范化画布 **16×24、行优先**、**2 hex/像素（6bit 灰度）**；数据每数字 **3 个**：
   1 个中心模板 + 2 个差异较大的特殊变体（分类时取 3 个变体的最高分）。
-- 候选池四类：P 三曲实测（truth 反推 k-means）、P/staff_gallery（GP8 600dpi 合成页，GP5 truth
+- 候选池四类：P 三曲实测（truth 反推 k-means）、P/staff_gallery（GP8 600dpi 合成页，GP truth
   反推）、旧印刷号二值模板多粗细变体、SVG 冷启动字形（`assets/glyphs/*.svg`，旧 v0 资产）。
   离线在 16×24 画布上按余弦距离取中心（medoid）+ 两个最远来源变体，数据已冻结进
   `src/measure/tab/tab_glyph_templates.cpp`，来源与选法写在模板文件头。
@@ -260,7 +261,7 @@ P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）
 truth 与页面内容不一致时，不改 truth、不猜：在 `expected/measure.json` 写
 `truth_conflicts{cells, printed, kind, reason, excluded_from}`；评估在列出的指标中排除这些格，
 coverage 仍按全部 expected cells 计算。机制保留，但当前没有登记项：hanabi 于 2026-11-20
-换用户真实 GP（`truth/hanabi.gp` → `hanabi.gp5`，303 音 / 56 tie-in / 53 休止 beat）后，
+换用户真实 GP（`truth/hanabi.gp`，303 音 / 56 tie-in / 53 休止 beat）后，
 旧 6 格（printed 85/89/93/97/101/105）的视频 TAB 与新 truth 逐格一致，`truth_conflicts` 已清空。
 
 ## 4. 检测流程
@@ -540,8 +541,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `schema_version 1→2`；内部 `rescued`→`extended`、`HeadRescueState`/`head_rescue_state`→
   `HeadCheckState`/`head_check_state`、`override_passed`/`override_check`→
   `placement_passed`/`placement_check`、`*Rescue*` 常量→`*Check*`、reason
-  `*_rescue_passed`→`*_check_passed`。判定逻辑与阈值不变，staff/rests/measure/audit/GP5
-  逐字节不变；RESCUE-1 的 disable-all/逐条消融证据保留在 `assessment.md` 与历史 `ablation*.json`
+  `*_rescue_passed`→`*_check_passed`。判定逻辑与阈值不变，staff/rests/measure/audit 与当时
+  写出产物逐字节不变；RESCUE-1 的 disable-all/逐条消融证据保留在 `assessment.md` 与历史 `ablation*.json`
   （旧字段名/旧 rule_id 仅作历史存档）。C4 registry 由 root `--build` 重建。
 
 **历史名称（仅用于阅读 DE-RESCUE 前证据）**：`head.rescue.solid_interior`→`head.check.solid_interior`；
@@ -901,15 +902,15 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
 - `tab_slide_notes`（P 硬门；V 记录）：actual=dump note 的 `slide_in`/`slide_out`；expected=
   expected note 的 `slides` 列表；键 `(cell,string,fret,slide)` 多重集，P 单元 expected>0 要求
   完全匹配、expected=0 要求 0 误报（old_man_and_sea 2/2），V 单元 truth 无滑音数据只记录。
-- truth/expected 的 notes 记录可选 `slides`（GP5 `NoteEffect.slides`，6 种 SlideType 名）与
-  `hammer`（GP5 `NoteEffect.hammer`）；当前语料 old_man m32 2 条 slide、0 hammer。滑音斜线检测
+- truth/expected 的 notes 记录可选 `slides`（truth 侧 SlideType 名，6 种）与
+  `hammer`（truth 侧 hammer 标记）；当前语料 old_man m32 2 条 slide、0 hammer。滑音斜线检测
   见 `docs/archive/plan/20261127connection_marks_plan.md`。
 - `tab_column_order_ok`（记录）：每格 truth 按 tick 分组 vs actual 按 `x_ratio` 列序列，完全相同的格数。
 - `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
 - `measure_coverage`（门=1.0）：非 abstain 显示格 / expected cells（空列休止格也算 covered）。
 - `abstain_rate`、`crop_ok`、`deterministic`、`fatal_free` 照旧。
 - 单元范围：P 三曲 truth 门；**V/hanabi 也按 truth 硬门**（`expected.gated=true`，truth 为用户
-  2026-11-20 提供的真实 GP 转出的 `hanabi.gp5`；69 格新弹响 247 个、0 差异），当前
+  2026-11-20 提供的真实 GP 转出的 `hanabi.gp`；69 格新弹响 247 个、0 差异），当前
   `expected.truth_conflicts` 为空；冲突机制保留，供以后页面/truth 不一致时登记；
   V/yuai、V/stay_with_me 无 truth → dev-only smoke（跑通/不崩/schema/overlay 可 decode，
   记录 columns 数，不比准确率）。
@@ -921,7 +922,7 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
    附点休止、反复圆点（小节线两侧）不产出。
 
 1. 节奏（时值/Beat/拍号自洽/跨小节 tie）不在 measure 层：由 assemble 拼装从 staff 符号推导
-   （基础实现已接入，见 `docs/spec/gp5_format_notes.md` §11）；节奏域（复杂时值组合/拍号变化/
+   （基础实现已接入；时值/Beat/tie 由 assemble 拼装，写出见 `docs/spec/gp7_format_notes.md`）；节奏域（复杂时值组合/拍号变化/
    连音等）待重新设计。TAB 侧只识别括号 tie，staff 弧由 staff 子阶段读。
 2. 闷音 `x` 已接入评分门控（§3.2/§4）；V 实测 16 个真实 X 全部判 mute，P 数字无误判；无 X 证据时
    不判 mute（不猜）。
@@ -1059,7 +1060,7 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
 
 ## staff slide / tie / slur / slide_pairs（2026-12-21）
 
-按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（assemble/writers 端见 assessment/gp5 文档）：
+按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（assemble/writers 端见 assessment 文档与 `docs/spec/gp7_format_notes.md`）：
 
 - **TAB slide 角度 10–75°**：`MeasureThresholds.tab_slides.min_angle_deg` 20→10（staff `Slides`
   同步）。night bar11/bar51 的 `3—6` 连音滑线实测 ~11°，Hough 只报靠近一端的一小段；
@@ -1079,7 +1080,7 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
   与 legacy `[[bar,beat],[bar,beat],"legato"]` 归一化；`slur_ranges` 的 `legato_slide`/`shift_slide`
   作为 legacy 别名并入 `slide_pairs` 并去重。`staff.json` schema<6 或 truth 无 `slide_pairs`
   → pending；有 truth 时 `legato_slide_to`/`shift_slide_to` 按 bar 精确匹配并进 verdict
-  （fail → failures）；`tie_arcs`/`slur_arcs` 仍 record-only。`gp5_marks` 的 slide 计数按
+  （fail → failures）；`tie_arcs`/`slur_arcs` 仍 record-only。`truth_marks` 的 slide 计数按
   “融合 pair + raw 单侧/同 head 斜线”语义计，一条 legato 只算一次。
 - **v4 stress 基线**（`P/slur_tie_slide_stress`，47/48 格——skeleton 缺 bar48 是既有分段缺陷）：
   tie intra 56/56、单侧 slide 8/8（bar9/12/13/16/17/20/21/24）、独立 slur 总 28/28（bar23 多 1、

@@ -115,7 +115,8 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
                                                                     : options.outer_ring_white_min;
     const bool ring_ok =
         o.ring_position_ok && o.ring_white_ratio >= ring_min &&
-        (!s.solid_extended || o.ring_side_min >= kSolidCheckRingHorizontalWhiteMin);
+        (!s.solid_extended || o.ring_side_min >= kSolidCheckRingHorizontalWhiteMin ||
+         o.ring_side_max >= kSolidCheckRingHorizontalWhiteMin);
     const bool accepted = coverage_ok && hole_ok && (!whole_required || whole_ok) && shape_ok &&
                           ring_ok && (raw || s.solid_extended || s.hollow_extended);
 

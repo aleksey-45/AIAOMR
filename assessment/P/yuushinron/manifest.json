@@ -9,7 +9,7 @@
     "kind": "synthetic",
     "origin_name": "有心論",
     "license": "internal-only",
-    "notes": "原文件：原 GP（含内嵌音频）=ずっと真夜中でいいのに。-有心論.gp (sha256=88c25e32b4ec18c875f3ffa91ffb1a79761370339050d2ff8a8465a00bc74d1f)。 source/ 副本：source/yuushinron.gp（去音频 score-only GP 副本，sha256=b5951455f019435fe96797ba670e0c0a3b7837d19145749086136c4e338893a5）。 原 GP 的内嵌音频（如有）已剥离；truth/yuushinron.json 由 alphaTab 读取 bass 轨 转写；truth/yuushinron.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 GP-only synthetic：无原始 PDF；输入图由 gp_score/ずっと真夜中でいいのに。-有心論.gp 经 alphaTab 渲染（5 页，4958x7016），取轨 'Electric Bass (finger)'；146 小节；tempo 143；4 弦标准调弦；渲染页含多小节休止，display_model 以 staged/layout/yuushinron.display.json 为准。"
+    "notes": "原文件：原 GP（含内嵌音频）=ずっと真夜中でいいのに。-有心論.gp (sha256=88c25e32b4ec18c875f3ffa91ffb1a79761370339050d2ff8a8465a00bc74d1f)。 source/ 副本：source/yuushinron.gp（去音频 score-only GP 副本，sha256=b5951455f019435fe96797ba670e0c0a3b7837d19145749086136c4e338893a5）。 原 GP 的内嵌音频（如有）已剥离；truth/yuushinron.json 由 alphaTab 读取 bass 轨 转写；truth/yuushinron.gp 为仅结构 .gp stub（小节/拍号/调号/tempo/tuning、空小节）。 GP-only synthetic：无原始 PDF；输入图由 gp_score/ずっと真夜中でいいのに。-有心論.gp 经 alphaTab 渲染（5 页，4958x7016），取轨 'Electric Bass (finger)'；146 小节；tempo 143；4 弦标准调弦；渲染页含多小节休止，display_model 以 staged/layout/yuushinron.display.json 为准。"
   },
   "images": [
     "images/page_001.png",
@@ -39,5 +39,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "truth 来自 alphaTab JSON（651 音 / 146 小节 / 36 tie-in / 33 slide / 24 hammer；bar_mismatch 0）；truth/yuushinron.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=explicit、truth_scope=full 1..146（display_cells=102，sum_multi_rest=146）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-only synthetic bass unit; rendered pages contain multi-rests (layout file governs display_model)."
+  "notes": "truth 来自 alphaTab JSON（651 音 / 146 小节 / 36 tie-in / 33 slide / 24 hammer；bar_mismatch 0）；truth/yuushinron.gp 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=explicit、truth_scope=full 1..146（display_cells=102，sum_multi_rest=146）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 GP-only synthetic bass unit; rendered pages contain multi-rests (layout file governs display_model). Phase 3（2026-12-24）：原仅结构 truth 二进制（sha256=27c2e2c8408d…，已删除）经 alphaTab 1.9.0 导出为 `truth/yuushinron.gp`（sha256=60017b1a2bad…，5601 bytes）；measure truth 仍同目录 `.json`；结构字段读回一致。"
 }

@@ -23,7 +23,7 @@ from .cli_pages import (
     page_semantics_checks,
 )
 from .cli_run import (
-    _attach_final_gp5,
+    _attach_final_gp,
     _clean,
     copy_measure_review,
     events_review_errors,
@@ -130,7 +130,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["review_rest_annotations"] = (
         review_dir / "json" / "annotations.rests.json").is_file()
     checks["measure_review_copied"] = len(copied)
-    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
+    _attach_final_gp(out_dir, review_dir, unit, base, checks, events)
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
         not any(review_dir.glob("page_*.before.png"))
@@ -208,7 +208,7 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
     checks.update(page_semantics_checks(
         unit, read_json(out_dir / "dump" / "purify" / "report.json")))
     checks.update(frame_order_checks(unit))
-    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
+    _attach_final_gp(out_dir, review_dir, unit, base, checks, events)
     if exit_code == EXIT_TOOL_ERROR:
         status = "error"
     elif problems or _page_checks_failed(checks):

@@ -1,6 +1,7 @@
 #include "rhythm_internal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -123,9 +124,8 @@ SlurKind slur_kind(const RhythmEvent& from_event, int from_head, const RhythmEve
     return to_pitch > from_pitch ? SlurKind::kHammerOn : SlurKind::kPullOff;
 }
 
-// slur 弧按 head 起止产出事件级 span（from_event..to_event 闭区间端点）；GP5 用 hammer/legato
-// 位从起点连续标到终点前一个事件（读到第一个没有该位的 event 才闭合 slur，见
-// importgtp-gp5 createSlur）。
+// slur 弧按 head 起止产出事件级 span（from_event..to_event 闭区间端点）；后续映射为
+// 拍下标，由 writer 写出（GP7 为 Beat 级 Legato 链，起点/终点与中间拍均在链内）。
 void annotate_slurs(const std::vector<measure::NoteHead>& noteheads,
                     const std::vector<measure::ConnectorMark>& connectors,
                     const std::vector<RhythmEvent>& events, std::vector<RhythmSlur>* slurs) {
@@ -258,6 +258,8 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         const measure::NoteHead& first = symbols.noteheads[static_cast<std::size_t>(heads.front())];
         const auto duration = head_duration(first, &stem);
         RhythmEvent event;
+        event.stem_index = static_cast<int>(stem_index);
+        event.stem_up = stem.up;
         event.heads = heads;
         event.x = skeleton::staff_page_x(crop, first.cx);
         event.pitches.reserve(heads.size());
@@ -301,39 +303,202 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         events.push_back(std::move(event));
     }
     // 没有符干的符头：空心=全音符；实心=时值未知（符干漏检，不猜）。
+    // 全音符和弦没有符干：同 x 的多个空心头要合成一个 ChordEvent（一个时值），而不是
+    // 每个符头各产一个 whole beat（m75–77/79 实测会变成 2×3840）。
     for (std::size_t index = 0; index < symbols.noteheads.size(); ++index) {
         if (consumed[index]) {
             continue;
         }
         const measure::NoteHead& head = symbols.noteheads[index];
-        RhythmEvent event;
-        event.heads.push_back(static_cast<int>(index));
-        event.pitches.push_back(
-            staff_head_pitch(static_cast<int>(index), symbols, pitch_context).value_or(-1));
-        event.x = skeleton::staff_page_x(crop, head.cx);
-        // 无符干符头没有 stem 可挂 head 列表，同样要扫 tie 弧连入（跳过会静默丢 tie）。
-        for (const measure::ConnectorMark& connector : symbols.connectors) {
-            if (connector.kind == "tie" && connector.to_head == static_cast<int>(index)) {
-                event.tie_in_heads.push_back(0);
-                event.tie_in = true;
-                break;
+        std::vector<int> indices{static_cast<int>(index)};
+        if (head.fill == measure::NoteHeadFill::kHollow) {
+            const double chord_x_tol = std::max(1.0, 0.25 * crop.deg);
+            for (std::size_t other = index + 1; other < symbols.noteheads.size(); ++other) {
+                if (consumed[other]) {
+                    continue;
+                }
+                const measure::NoteHead& candidate = symbols.noteheads[other];
+                if (candidate.fill == measure::NoteHeadFill::kHollow &&
+                    std::abs(candidate.cx - head.cx) <= chord_x_tol) {
+                    consumed[other] = true;
+                    indices.push_back(static_cast<int>(other));
+                }
             }
         }
+        consumed[index] = true;
+        RhythmEvent event;
+        int dots = 0;
+        for (const int member : indices) {
+            const measure::NoteHead& member_head =
+                symbols.noteheads[static_cast<std::size_t>(member)];
+            const int pos = static_cast<int>(event.heads.size());
+            event.heads.push_back(member);
+            event.pitches.push_back(staff_head_pitch(member, symbols, pitch_context).value_or(-1));
+            dots = std::max(dots, member_head.dot_count);
+            for (const measure::ConnectorMark& connector : symbols.connectors) {
+                if (connector.kind == "tie" && connector.to_head == member) {
+                    event.tie_in_heads.push_back(pos);
+                    event.tie_in = true;
+                    break;
+                }
+            }
+        }
+        event.x = skeleton::staff_page_x(crop, head.cx);
         if (head.fill == measure::NoteHeadFill::kHollow) {
             event.duration = DurationValue::kWhole;
         } else {
             event.duration_known = false;
         }
-        if (head.dot_count >= 2) {
+        if (dots >= 2) {
             event.duration_known = false;
         } else {
-            event.dotted = head.dot_count == 1;
+            event.dotted = dots == 1;
         }
         events.push_back(std::move(event));
     }
     append_rest_events(crop, rests, bar_ticks, events);
     std::sort(events.begin(), events.end(),
               [](const RhythmEvent& left, const RhythmEvent& right) { return left.x < right.x; });
+    // 附点八分后接同梁第二音：印谱常把第二音写成十六分；第二层梁只在符干间很短一段，
+    // beam_layers 可能只剩 1 层（m8/m10 实测）。两音同梁、第一音附点八分、第二音无附点
+    // 八分时，按附点节奏读第二音为十六分。
+    std::vector<int> event_of_stem(symbols.stems.size(), -1);
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        if (events[i].stem_index >= 0) {
+            event_of_stem[static_cast<std::size_t>(events[i].stem_index)] = static_cast<int>(i);
+        }
+    }
+    for (const measure::BeamMark& beam : symbols.beams) {
+        std::vector<int> members;
+        for (const int stem : beam.stems) {
+            if (stem >= 0 && static_cast<std::size_t>(stem) < event_of_stem.size() &&
+                event_of_stem[static_cast<std::size_t>(stem)] >= 0) {
+                members.push_back(event_of_stem[static_cast<std::size_t>(stem)]);
+            }
+        }
+        std::sort(members.begin(), members.end(), [&events](int left, int right) {
+            return events[static_cast<std::size_t>(left)].x <
+                   events[static_cast<std::size_t>(right)].x;
+        });
+        if (members.size() == 2) {
+            RhythmEvent& first = events[static_cast<std::size_t>(members[0])];
+            RhythmEvent& second = events[static_cast<std::size_t>(members[1])];
+            if (first.dotted && first.duration == DurationValue::kEighth && !second.dotted &&
+                second.duration == DurationValue::kEighth) {
+                second.duration = DurationValue::kSixteenth;
+            }
+        }
+    }
+    // 最小声部：同一 x 存在不同符干时，才是并行声部（不是按 x 或时值差硬拆）。
+    // 另一个实测形态：上声部是空心全音符（无符干）、下声部是同 x 的带干二分音符（m24）。
+    // 本谱的并行声部用 stem 方向区分（up=0 / down=1）；无同时异干的普通单声道
+    // 小节保持全部 voice=0，既有行为不变。无符干事件/休止暂归 voice 0。
+    bool simultaneous_stems = false;
+    const double voice_x_tol = std::max(1.0, 0.3 * crop.deg);
+    for (std::size_t i = 0; i < events.size() && !simultaneous_stems; ++i) {
+        for (std::size_t j = i + 1; j < events.size(); ++j) {
+            if (std::abs(events[j].x - events[i].x) > voice_x_tol) {
+                continue;
+            }
+            const bool two_stems = events[i].stem_index >= 0 && events[j].stem_index >= 0 &&
+                                   events[i].stem_index != events[j].stem_index;
+            const bool whole_over_stem =
+                (events[i].stem_index < 0 && events[j].stem_index >= 0 &&
+                 events[i].duration == DurationValue::kWhole && !events[i].heads.empty()) ||
+                (events[j].stem_index < 0 && events[i].stem_index >= 0 &&
+                 events[j].duration == DurationValue::kWhole && !events[j].heads.empty());
+            if (two_stems || whole_over_stem) {
+                simultaneous_stems = true;
+                break;
+            }
+        }
+    }
+    if (simultaneous_stems) {
+        for (RhythmEvent& event : events) {
+            event.voice = event.stem_index >= 0 && !event.stem_up ? 1 : 0;
+        }
+        // tick 约束只做候选选择：原分配若已经 2 声部都满小节，就不动。否则试一版
+        // “rest 跟 x 上前一个有符干的声部 + 给晚入声部补起始休止”；只有改后全部声部
+        // 都恰好满小节才采用（m20）。不靠它硬造时值，也不破坏原本满的小节。
+        const auto totals_of = [&events, bar_ticks](const std::vector<RhythmEvent>& candidates) {
+            std::vector<int> totals(2, 0);
+            for (const RhythmEvent& event : candidates) {
+                if (event.voice >= 0 && event.voice < 2) {
+                    totals[static_cast<std::size_t>(event.voice)] +=
+                        duration_ticks(event.duration, event.dotted);
+                }
+            }
+            (void)bar_ticks;
+            return totals;
+        };
+        const auto all_full = [bar_ticks](const std::vector<int>& totals) {
+            return std::all_of(totals.begin(), totals.end(),
+                               [bar_ticks](int total) { return total == bar_ticks; });
+        };
+        if (!all_full(totals_of(events))) {
+            std::vector<RhythmEvent> candidate = events;
+            int previous_voice = -1;
+            for (RhythmEvent& event : candidate) {
+                if (event.rest) {
+                    if (previous_voice >= 0) {
+                        event.voice = previous_voice;
+                    }
+                } else {
+                    previous_voice = event.voice;
+                }
+            }
+            for (int voice = 0; voice < 2; ++voice) {
+                int total = 0;
+                int first_event = -1;
+                for (std::size_t i = 0; i < candidate.size(); ++i) {
+                    if (candidate[i].voice != voice) {
+                        continue;
+                    }
+                    total += duration_ticks(candidate[i].duration, candidate[i].dotted);
+                    if (first_event < 0) {
+                        first_event = static_cast<int>(i);
+                    }
+                }
+                if (first_event < 0 || total <= 0 || total >= bar_ticks) {
+                    continue;
+                }
+                const int missing = bar_ticks - total;
+                std::optional<DurationValue> rest_value;
+                bool rest_dotted = false;
+                for (const DurationValue value :
+                     {DurationValue::kWhole, DurationValue::kHalf, DurationValue::kQuarter,
+                      DurationValue::kEighth, DurationValue::kSixteenth,
+                      DurationValue::kThirtySecond, DurationValue::kSixtyFourth}) {
+                    if (duration_ticks(value, false) == missing) {
+                        rest_value = value;
+                        break;
+                    }
+                    if (duration_ticks(value, true) == missing) {
+                        rest_value = value;
+                        rest_dotted = true;
+                        break;
+                    }
+                }
+                if (!rest_value.has_value()) {
+                    continue;
+                }
+                RhythmEvent leading_rest;
+                leading_rest.rest = true;
+                leading_rest.voice = voice;
+                leading_rest.duration = rest_value.value();
+                leading_rest.dotted = rest_dotted;
+                leading_rest.x = candidate[static_cast<std::size_t>(first_event)].x - 1.0;
+                candidate.push_back(leading_rest);
+            }
+            if (all_full(totals_of(candidate))) {
+                events = std::move(candidate);
+                std::sort(events.begin(), events.end(),
+                          [](const RhythmEvent& left, const RhythmEvent& right) {
+                              return left.x < right.x;
+                          });
+            }
+        }
+    }
     annotate_slurs(symbols.noteheads, symbols.connectors, events, slurs);
     annotate_pair_slides(symbols.noteheads, symbols.slide_pairs, events, slide_unmapped);
     return events;
@@ -476,7 +641,7 @@ void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_c
     // 按写谱音高匹配前驱。
     const bool staff_only = pitch_context.tuning.empty();
     // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
-    // 同拍多个音高必须落在不同弦上（GP5 不允许同拍同弦），整组一起分配弦/品。
+    // 同拍多个音高必须落在不同弦上（同一拍同一弦不允许重复音），整组一起分配弦/品。
     std::vector<uint8_t> tied_positions(event.heads.size(), 0);
     if (event.tie_in && event.tie_in_heads.empty()) {
         std::fill(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1));

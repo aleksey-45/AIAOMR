@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 215 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/tenkyuu.gp5",
-    "gp5_measures": 215,
+    "path": "truth/tenkyuu.gp",
+    "truth_measures": 215,
     "tempo": 92,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "display_cells": 215,
     "sum_multi_rest": 215,
     "note_count": 0,
-    "note": "structure GP5 215 小节与 display_model=none 一一对应 → 215 格；sum(multi_rest_count)=215；无多小节休止压缩。"
+    "note": "structure .gp 215 小节与 display_model=none 一一对应 → 215 格；sum(multi_rest_count)=215；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -95,5 +95,5 @@
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）",
     "truth JSON 记录逐小节/自动化 tempo 变化（m8=98，m9=196，m85=190，m137=196）；expected 只冻结初始 tempo，逐小节 tempo 不进入 skeleton/measure 硬门"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（215 小节 / 1158 音）；structure truth/tenkyuu.gp5 为仅结构 GP5 stub；display_model=none → 215 格（无多小节压缩）；pages/systems 布局待人工冻结。 Tempo changes (98@m8, 196@m9, 190@m85, 196@m137) are recorded in pending; expected freezes only initial tempo=92."
+  "notes": "truth 逐音来自 alphaTab JSON（215 小节 / 1158 音）；structure truth/tenkyuu.gp 为仅结构 .gp stub；display_model=none → 215 格（无多小节压缩）；pages/systems 布局待人工冻结。 Tempo changes (98@m8, 196@m9, 190@m85, 196@m137) are recorded in pending; expected freezes only initial tempo=92."
 }

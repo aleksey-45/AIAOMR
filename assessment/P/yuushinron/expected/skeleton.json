@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 102 格（display_model=explicit：146 小节 → 102 格，多小节休止 4 段；sum(multi_rest_count)=146）。",
   "truth": {
-    "path": "truth/yuushinron.gp5",
-    "gp5_measures": 146,
+    "path": "truth/yuushinron.gp",
+    "truth_measures": 146,
     "tempo": 143,
     "string_count": 4,
     "tuning_midi": [
@@ -161,5 +161,5 @@
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）",
     "display_model=explicit：truth 146 小节 → 102 显示格（多小节休止 4 段；sum(multi_rest_count)=146）；多小节休止的图面依据见 spec display_model / layout 文件，pages/systems 仍待人工冻结"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（146 小节 / 651 音）；structure truth/yuushinron.gp5 为仅结构 GP5 stub；display_model=explicit → 102 显示格（146 小节，多小节休止 4 段，sum_multi_rest=146）；pages/systems 布局待人工冻结。 GP-only synthetic bass unit; rendered pages contain multi-rests (layout file governs display_model)."
+  "notes": "truth 逐音来自 alphaTab JSON（146 小节 / 651 音）；structure truth/yuushinron.gp 为仅结构 .gp stub；display_model=explicit → 102 显示格（146 小节，多小节休止 4 段，sum_multi_rest=146）；pages/systems 布局待人工冻结。 GP-only synthetic bass unit; rendered pages contain multi-rests (layout file governs display_model)."
 }

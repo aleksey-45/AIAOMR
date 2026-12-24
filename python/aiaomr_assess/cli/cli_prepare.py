@@ -65,7 +65,7 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--jobs", type=int, default=1,
                         help="并行跑几个 unit（默认 1；>1 时子进程 AIAOMR_THREADS 自动下调）")
     parser.add_argument("--formal", action="store_true",
-                        help="正式模式：只要产出最终 .gp5 就不判 fail/pending，内部门问题降级为 warnings")
+                        help="正式模式：只要产出最终 .gp 就不判 fail/pending，内部门问题降级为 warnings")
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -229,7 +229,7 @@ def _formal_degraded_items(result: dict[str, Any]) -> list[str]:
 
 
 def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
-    """正式模式：最终 .gp5 已产出即视为交付通过，但 gate 结果不消失。
+    """正式模式：最终 .gp 已产出即视为交付通过，但 gate 结果不消失。
 
     每个 unit 始终带 `formal` / `gate_status` / `degraded[]`：`gate_status` 是降级前
     的内部 gate 状态，`degraded[]` 是原失败/ pending 的 checks/metrics 清单；
@@ -241,14 +241,14 @@ def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
     if gate_status in ("pass", "error"):
         result["degraded"] = []
         return result
-    if not result.get("final_gp5") or result.get("exit_code") != 0:
-        # 未产出最终 .gp5 或 CLI 非 0：不能降级，gate 失败仍以原 status 暴露。
+    if not result.get("final_gp") or result.get("exit_code") != 0:
+        # 未产出最终 .gp 或 CLI 非 0：不能降级，gate 失败仍以原 status 暴露。
         result["degraded"] = []
         return result
     failed = _formal_degraded_items(result)
     warnings = list(result.get("warnings") or [])
     warnings.append(
-        "formal: 已产出最终 .gp5；内部 gate status=" + str(gate_status) +
+        "formal: 已产出最终 .gp；内部 gate status=" + str(gate_status) +
         " 降级为 warning" + ("（" + ", ".join(failed[:12]) + "）" if failed else ""))
     result["status"] = "pass"
     result["degraded"] = failed
@@ -323,12 +323,17 @@ def _prepare_skeleton(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
         expected = expected_loader.load_expected(unit.path)
         if expected is None:
             continue  # 无 expected：该模式退回 purify smoke
-        truth_path = _truth_path_or_raise(unit)
+        truth_rel = (expected.get("truth") or {}).get("path")
+        if not truth_rel:
+            raise _DataError(f"expected 缺 truth.path: {unit.cls}/{unit.unit_id}")
+        truth_path = unit.path / truth_rel
+        if not truth_path.is_file():
+            raise _DataError(f"结构 truth 缺失: {unit.cls}/{unit.unit_id} ({truth_path})")
         if expected.get("unit") != unit.unit_id:
             raise _DataError(
                 f"expected.unit={expected.get('unit')!r} 与目录 {unit.unit_id!r} 不一致")
         try:
-            truth_source = truth_loader.load_gp5(truth_path)
+            truth_source = truth_loader.load_truth(truth_path)
             errors = expected_loader.validate_expected(expected, truth_source)
         except (expected_loader.ExpectedError, truth_loader.TruthError) as exc:
             raise _DataError(f"{unit.cls}/{unit.unit_id}: {exc}") from exc

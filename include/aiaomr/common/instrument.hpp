@@ -327,7 +327,7 @@ inline int default_staves(Instrument instrument) {
     }
 }
 
-// 缺省 GP5 GM program（0 起）；nullopt 表示必须显式给 program。
+// 缺省 GM program（0 起）；nullopt 表示必须显式给 program。
 inline std::optional<int> default_program(Instrument instrument) {
     switch (instrument) {
     case Instrument::kBass:

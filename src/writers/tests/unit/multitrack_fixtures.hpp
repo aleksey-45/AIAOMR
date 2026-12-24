@@ -1,13 +1,10 @@
 #pragma once
 
-// writers T19D 测试夹具：canonical track 文档构造器，以及 PyGuitarPro oracle golden 的等价
-// 文档（dev-only；golden 由 build/tmp/t19d_verify/make_goldens.py 生成并读回校验）。
+// writers 测试夹具：canonical track 文档构造器（GP7 / MusicXML 测试共用）。
 
-#include <cstdint>
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,7 +25,6 @@ inline constexpr auto kQuarter = assemble::DurationValue::kQuarter;
 inline constexpr auto kHalf = assemble::DurationValue::kHalf;
 inline constexpr auto kWhole = assemble::DurationValue::kWhole;
 inline constexpr auto kEighth = assemble::DurationValue::kEighth;
-inline constexpr auto kSixteenth = assemble::DurationValue::kSixteenth;
 inline constexpr auto kBassClef = skeleton::Clef::kBass;
 
 inline assemble::Beat note_beat(assemble::DurationValue duration,
@@ -46,7 +42,7 @@ inline assemble::Beat rest_beat(assemble::DurationValue duration = kQuarter) {
     return beat;
 }
 
-// TAB 轨 note：written = sounding + 12（transpose -12）由调用方给出写谱 MIDI。
+// TAB 轨 note：写谱 MIDI 由调用方给出。
 inline assemble::Note tab_note(int string, int fret, int written_midi, int key_fifths) {
     assemble::Note note;
     note.string = string;
@@ -121,7 +117,7 @@ inline assemble::TrackHeader make_header(std::string id, std::string name,
     return header;
 }
 
-// 目标 bass 轨：TAB 4 弦、transpose -12、clef_transpose -12、program 33（旧 golden 口径）。
+// 目标 bass 轨：TAB 4 弦、transpose -12、clef_transpose -12、program 33。
 inline assemble::Track
 make_tab_track(std::string id, std::string name, std::vector<int> tuning,
                assemble::KeySignature key, std::vector<assemble::TrackMeasure> measures,
@@ -144,7 +140,7 @@ make_tab_track(std::string id, std::string name, std::vector<int> tuning,
     return track;
 }
 
-// staff-only 轨（string_count=0、tuning 空、tab 空；writer 投影到虚拟 7 弦网格）。
+// staff-only 轨（string_count=0、tuning 空、tab 空；writer 用 pitched-only 写谱音高）。
 inline assemble::Track
 make_staff_track(std::string id, std::string name, common::Instrument instrument, int transpose,
                  std::optional<assemble::KeySignature> key,
@@ -167,50 +163,8 @@ make_staff_track(std::string id, std::string name, common::Instrument instrument
     return track;
 }
 
-inline assemble::ScoreDocument legacy_minimal_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "Test";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.string_count = 4;
-    document.header.tuning = {28, 33, 38, 43};
-    document.header.fret_count = 24;
-    document.header.clef_transpose = -12;
-    document.header.tempo = 120;
-    assemble::Measure first;
-    first.index = 1;
-    first.time_beats = 4;
-    first.time_beat_type = 4;
-    first.beats.push_back(note_beat(kQuarter, {assemble::Note{1, 3}}));
-    assemble::Measure second;
-    second.index = 2;
-    second.time_beats = 4;
-    second.time_beat_type = 4;
-    second.beats.push_back(rest_beat(kWhole));
-    document.measures = {first, second};
-    return document;
-}
-
-inline assemble::ScoreDocument canonical_minimal_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "Test";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.tempo = 120;
-    document.measures = {shared_measure(1), shared_measure(2)};
-    const assemble::KeySignature c_major{0, true};
-    assemble::Track bass =
-        make_tab_track("bass", "Bass", {28, 33, 38, 43}, c_major,
-                       {present_measure(1, c_major, {note_beat(kQuarter, {tab_note(1, 3, 43, 0)})}),
-                        present_measure(2, c_major, {rest_beat(kWhole)})});
-    document.tracks = {std::move(bass)};
-    document.target = assemble::TargetRef{"bass", 0};
-    return document;
-}
-
-// T25 双谱表（上 treble / 下 bass）keys 轨 + 目标 bass；PyGuitarPro 等价 golden 见
-// build/tmp/t19d_verify/make_twostaff_golden.py。keys 的 m1 voice1=staff0，voice2=staff1；
-// m2 两谱表各整小节休止；bass 同旧目标口径（TAB 4 弦）。
+// 双谱表（上 treble / 下 bass）keys 轨 + 目标 bass；keys 的 m1 voice1=staff0，voice2=staff1；
+// m2 两谱表各整小节休止；bass 同目标口径（TAB 4 弦）。
 inline assemble::ScoreDocument two_staff_document() {
     assemble::ScoreDocument document;
     document.header.title = "TwoStaffGolden";
@@ -260,165 +214,7 @@ inline assemble::ScoreDocument two_staff_document() {
     return document;
 }
 
-inline assemble::ScoreDocument legacy_features_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "TestScore";
-    document.header.artist = "AIAOMR";
-    document.header.string_count = 5;
-    document.header.tuning = {23, 28, 33, 38, 43}; // B0 E1 A1 D2 G2
-    document.header.fret_count = 24;
-    document.header.clef_transpose = -12;
-    document.header.tempo = 96;
-
-    assemble::Measure first;
-    first.index = 1;
-    first.repeat_open = true;
-    assemble::Beat dotted = note_beat(kEighth, {assemble::Note{1, 3}});
-    dotted.dotted = true;
-    assemble::Beat sixteenth = note_beat(
-        kSixteenth,
-        {assemble::Note{2,
-                        5,
-                        assemble::NoteKind::kNormal,
-                        false,
-                        {assemble::SlideKind::kOutUpwards, assemble::SlideKind::kIntoFromBelow}}});
-    assemble::Beat ghost =
-        note_beat(kQuarter, {assemble::Note{3, 7, assemble::NoteKind::kNormal, true, {}},
-                             assemble::Note{4, 9, assemble::NoteKind::kNormal, false, {}}});
-    first.beats = {dotted, sixteenth, ghost, rest_beat(kHalf)};
-
-    assemble::Measure second;
-    second.index = 2;
-    assemble::Beat attack = note_beat(kQuarter, {assemble::Note{3, 9}});
-    assemble::Beat tied = note_beat(kQuarter, {assemble::Note{3, 9, assemble::NoteKind::kTie}});
-    assemble::Beat dead = note_beat(kQuarter, {assemble::Note{4, 0, assemble::NoteKind::kDead}});
-    second.beats = {attack, tied, dead, rest_beat()};
-
-    assemble::Measure third;
-    third.index = 3;
-    third.time_beats = 3;
-    third.key_fifths = -2; // Bb major
-    third.repeat_close = 2;
-    third.repeat_alternative = 1;
-    third.beats = {note_beat(kHalf, {assemble::Note{5, 12}}), rest_beat()};
-
-    assemble::Measure fourth;
-    fourth.index = 4;
-    fourth.time_beats = 6;
-    fourth.time_beat_type = 8;
-    fourth.key_fifths = -2;
-    assemble::Beat dotted_quarter = note_beat(kQuarter, {assemble::Note{1, 0}});
-    dotted_quarter.dotted = true;
-    assemble::Beat dotted_rest = rest_beat();
-    dotted_rest.dotted = true;
-    fourth.beats = {dotted_quarter, dotted_rest};
-
-    document.measures = {first, second, third, fourth};
-    return document;
-}
-
-inline assemble::ScoreDocument canonical_features_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "TestScore";
-    document.header.artist = "AIAOMR";
-    document.header.tempo = 96;
-    assemble::Measure first = shared_measure(1);
-    first.repeat_open = true;
-    assemble::Measure second = shared_measure(2);
-    assemble::Measure third = shared_measure(3, 3, 4);
-    third.repeat_close = 2;
-    third.repeat_alternative = 1;
-    assemble::Measure fourth = shared_measure(4, 6, 8);
-    document.measures = {first, second, third, fourth};
-    const assemble::KeySignature c_major{0, true};
-    const assemble::KeySignature bb_major{-2, true};
-
-    assemble::Beat dotted = note_beat(kEighth, {tab_note(1, 3, 38, 0)});
-    dotted.dotted = true;
-    assemble::Note slide_note = tab_note(2, 5, 45, 0);
-    slide_note.slides = {assemble::SlideKind::kOutUpwards, assemble::SlideKind::kIntoFromBelow};
-    assemble::Beat sixteenth = note_beat(kSixteenth, {slide_note});
-    assemble::Note ghost_note = tab_note(3, 7, 52, 0);
-    ghost_note.ghost = true;
-    assemble::Beat ghost = note_beat(kQuarter, {ghost_note, tab_note(4, 9, 59, 0)});
-    assemble::Beat attack = note_beat(kQuarter, {tab_note(3, 9, 54, 0)});
-    assemble::Note tied_note = tab_note(3, 9, 54, 0);
-    tied_note.kind = assemble::NoteKind::kTie;
-    assemble::Beat tied = note_beat(kQuarter, {tied_note});
-    assemble::Note dead_note = tab_note(4, 0, 50, 0);
-    dead_note.kind = assemble::NoteKind::kDead;
-    assemble::Beat dead = note_beat(kQuarter, {dead_note});
-    assemble::Beat dotted_quarter = note_beat(kQuarter, {tab_note(1, 0, 35, -2)});
-    dotted_quarter.dotted = true;
-    assemble::Beat dotted_rest = rest_beat();
-    dotted_rest.dotted = true;
-
-    assemble::Track bass = make_tab_track(
-        "bass", "Bass", {23, 28, 33, 38, 43}, c_major,
-        {present_measure(1, c_major, {dotted, sixteenth, ghost, rest_beat(kHalf)}),
-         present_measure(2, c_major, {attack, tied, dead, rest_beat()}),
-         present_measure(3, bb_major, {note_beat(kHalf, {tab_note(5, 12, 67, -2)}), rest_beat()}),
-         present_measure(4, bb_major, {dotted_quarter, dotted_rest})},
-        3, bb_major);
-    document.tracks = {std::move(bass)};
-    document.target = assemble::TargetRef{"bass", 0};
-    return document;
-}
-
-inline assemble::ScoreDocument legacy_slur_document(bool slide_pair, bool shifted_span) {
-    assemble::ScoreDocument document;
-    document.header.title = "Test";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.string_count = 4;
-    document.header.tuning = {28, 33, 38, 43};
-    document.header.fret_count = 24;
-    document.header.clef_transpose = -12;
-    document.header.tempo = 120;
-    assemble::Measure measure;
-    measure.index = 1;
-    measure.time_beats = 4;
-    measure.time_beat_type = 4;
-    for (int beat = 0; beat < 4; ++beat) {
-        assemble::Note note{1, beat};
-        if (slide_pair && beat == 0) {
-            note.slides = {assemble::SlideKind::kLegatoSlideTo};
-        }
-        measure.beats.push_back(note_beat(kQuarter, {note}));
-    }
-    measure.slurs = {assemble::SlurSpan{shifted_span ? 1 : 0, 2, assemble::SlurKind::kSlur}};
-    document.measures = {measure};
-    return document;
-}
-
-inline assemble::ScoreDocument canonical_slur_document(bool slide_pair, bool shifted_span) {
-    assemble::ScoreDocument document;
-    document.header.title = "Test";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.tempo = 120;
-    document.measures = {shared_measure(1)};
-    const assemble::KeySignature c_major{0, true};
-    std::vector<assemble::Beat> beats;
-    for (int beat = 0; beat < 4; ++beat) {
-        assemble::Note note = tab_note(1, beat, 40 + beat, 0);
-        if (slide_pair && beat == 0) {
-            note.slides = {assemble::SlideKind::kLegatoSlideTo};
-        }
-        beats.push_back(note_beat(kQuarter, {note}));
-    }
-    assemble::Track bass = make_tab_track(
-        "bass", "Bass", {28, 33, 38, 43}, c_major,
-        {present_measure(1, c_major, std::move(beats),
-                         {assemble::SlurSpan{shifted_span ? 1 : 0, 2, assemble::SlurKind::kSlur}})},
-        0, std::nullopt);
-    document.tracks = {std::move(bass)};
-    document.target = assemble::TargetRef{"bass", 0};
-    return document;
-}
-
-// 3 轨 golden：Bass(TAB, target) + Vocal(staff-only, chord + tie) + Trumpet(staff-only, -2)。
-// 与 build/tmp/t19d_verify/make_goldens.py 的 build_multitrack3 等价。
+// 3 轨文档：Bass(TAB, target) + Vocal(staff-only, chord + tie) + Trumpet(staff-only, -2)。
 inline assemble::ScoreDocument multi_document() {
     assemble::ScoreDocument document;
     document.header.title = "MultiGolden";
@@ -433,7 +229,6 @@ inline assemble::ScoreDocument multi_document() {
     document.measures = {first, second};
     const assemble::KeySignature c_major{0, true};
     const assemble::KeySignature bb_major{-2, true};
-    const assemble::KeySignature d_major{2, true};
 
     assemble::Track bass =
         make_tab_track("bass", "Bass", {28, 33, 38, 43}, c_major,
@@ -459,75 +254,15 @@ inline assemble::ScoreDocument multi_document() {
         2, bb_major);
 
     assemble::Track trumpet = make_staff_track(
-        "trumpet", "Trumpet", common::Instrument::kTrumpet, -2, d_major,
+        "trumpet", "Trumpet", common::Instrument::kTrumpet, -2, c_major,
         {present_measure(
-             1, d_major,
+             1, c_major,
              {note_beat(kQuarter, {staff_note(64, 2)}), note_beat(kQuarter, {staff_note(68, 2)}),
               note_beat(kQuarter, {staff_note(71, 2)}), note_beat(kQuarter, {staff_note(76, 2)})}),
-         present_measure(2, c_major, {rest_beat(kWhole)})},
-        2, c_major);
+         present_measure(2, bb_major, {rest_beat(kWhole)})},
+        2, bb_major);
 
     document.tracks = {std::move(bass), std::move(vocal), std::move(trumpet)};
-    document.target = assemble::TargetRef{"bass", 0};
-    return document;
-}
-
-// 7 轨 golden：Bass + V1..V6；通道对跳过打击乐通道 9（用 10..15）。
-inline assemble::ScoreDocument multitrack7_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "MultiSeven";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.tempo = 120;
-    document.measures = {shared_measure(1)};
-    const assemble::KeySignature c_major{0, true};
-    assemble::Track bass =
-        make_tab_track("bass", "Bass", {28, 33, 38, 43}, c_major,
-                       {present_measure(1, c_major,
-                                        {note_beat(kQuarter, {tab_note(1, 0, 40, 0)}),
-                                         note_beat(kQuarter, {tab_note(1, 3, 43, 0)}),
-                                         note_beat(kQuarter, {tab_note(2, 5, 50, 0)}),
-                                         note_beat(kQuarter, {tab_note(3, 7, 57, 0)})})});
-    document.tracks.push_back(std::move(bass));
-    for (int index = 0; index < 6; ++index) {
-        std::vector<assemble::Beat> beats;
-        for (const int pitch : {60, 62, 64, 65}) {
-            beats.push_back(note_beat(kQuarter, {staff_note(pitch, 0)}));
-        }
-        assemble::Track voice =
-            make_staff_track("v" + std::to_string(index + 1), "V" + std::to_string(index + 1),
-                             common::Instrument::kVocal, 0, c_major,
-                             {present_measure(1, c_major, std::move(beats))});
-        document.tracks.push_back(std::move(voice));
-    }
-    document.target = assemble::TargetRef{"bass", 0};
-    return document;
-}
-
-// 非目标 staff-only 单轨 128 音：32 小节 × 4 四分音符 = 写谱/实音 MIDI 0..127（transpose 0）。
-inline assemble::ScoreDocument virtual128_document() {
-    assemble::ScoreDocument document;
-    document.header.title = "VirtualGrid";
-    document.header.artist = "AIAOMR";
-    document.header.tabber = "aiaomr";
-    document.header.tempo = 120;
-    const assemble::KeySignature c_major{0, true};
-    std::vector<assemble::TrackMeasure> bass_measures;
-    std::vector<assemble::TrackMeasure> vocal_measures;
-    for (int measure = 0; measure < 32; ++measure) {
-        document.measures.push_back(shared_measure(measure + 1));
-        bass_measures.push_back(present_measure(measure + 1, c_major, {rest_beat(kWhole)}));
-        std::vector<assemble::Beat> beats;
-        for (int beat = 0; beat < 4; ++beat) {
-            beats.push_back(note_beat(kQuarter, {staff_note(measure * 4 + beat, 0)}));
-        }
-        vocal_measures.push_back(present_measure(measure + 1, c_major, std::move(beats)));
-    }
-    assemble::Track bass =
-        make_tab_track("bass", "Bass", {28, 33, 38, 43}, c_major, std::move(bass_measures));
-    assemble::Track vocal = make_staff_track("vocal", "Vocal", common::Instrument::kVocal, 0,
-                                             c_major, std::move(vocal_measures));
-    document.tracks = {std::move(bass), std::move(vocal)};
     document.target = assemble::TargetRef{"bass", 0};
     return document;
 }
@@ -566,10 +301,6 @@ inline writers::WriteOptions selecting(std::vector<common::TrackId> tracks) {
     writers::WriteOptions options;
     options.tracks = std::move(tracks);
     return options;
-}
-
-inline std::string sha256(const std::vector<std::uint8_t>& bytes) {
-    return common::sha256_hex(std::span<const std::uint8_t>(bytes));
 }
 
 } // namespace aiaomr::test_support::t19d

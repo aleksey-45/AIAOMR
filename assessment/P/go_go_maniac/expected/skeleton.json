@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 254 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/go_go_maniac.gp5",
-    "gp5_measures": 254,
+    "path": "truth/go_go_maniac.gp",
+    "truth_measures": 254,
     "tempo": 240,
     "string_count": 4,
     "tuning_midi": [
@@ -87,7 +87,7 @@
     "display_cells": 254,
     "sum_multi_rest": 254,
     "note_count": 0,
-    "note": "structure GP5 254 小节与 display_model=none 一一对应 → 254 格；sum(multi_rest_count)=254；无多小节休止压缩。"
+    "note": "structure .gp 254 小节与 display_model=none 一一对应 → 254 格；sum(multi_rest_count)=254；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -175,5 +175,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（254 小节 / 1230 音）；structure truth/go_go_maniac.gp5 为仅结构 GP5 stub；display_model=none → 254 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic unit; images rendered from GP (not a PDF)."
+  "notes": "truth 逐音来自 alphaTab JSON（254 小节 / 1230 音）；structure truth/go_go_maniac.gp 为仅结构 .gp stub；display_model=none → 254 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic unit; images rendered from GP (not a PDF)."
 }

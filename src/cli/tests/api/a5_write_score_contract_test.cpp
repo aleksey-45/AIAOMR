@@ -51,8 +51,8 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     const skeleton::SkeletonResult skeleton = navigation_skeleton();
     const measure::MeasureResult measures = make_measures({1, 2});
     const assemble::WriterMetadata metadata = make_metadata("stub");
-    const fs::path cli_out = dir / "cli.gp5";
-    const fs::path api_out = dir / "api.gp5";
+    const fs::path cli_out = dir / "cli.gp";
+    const fs::path api_out = dir / "api.gp";
 
     // 非 strict：CLI 包装与 writers 统一入口的结果、顺序、字节完全一致。
     auto cli_staged = aiaomr::cli::write_score(skeleton, measures, metadata, cli_out, false);
@@ -69,7 +69,7 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     CHECK(cli_written.measures == api_written.measures);
     CHECK(cli_written.incomplete_beats == api_written.incomplete_beats);
     CHECK(read_bytes(cli_out) == read_bytes(api_out));
-    // 装配保留导航（模型字段），navigation_dropped 由 GP5 写层产出；它排在校验 lossy
+    // 装配保留导航（模型字段），navigation_dropped 由 GP7 写层产出；它排在校验 lossy
     // 之前，所以合并后的 code 顺序与改前一致。
     CHECK(cli_staged.value().layout.document.navigations.size() == 1);
     CHECK(cli_staged.value().layout.lossy_reasons.empty());
@@ -116,8 +116,8 @@ TEST_CASE("A5: CLI 与直接 API 的写层 lossy/strict 一致（abstain 空小�
     // TAB 弃权 → 不猜拍/休止；装配无 lossy，写层按空小节记 lossy。
     measures.cells[0].measure->abstain = measure::Abstain{"unreadable"};
     const assemble::WriterMetadata metadata = make_metadata("stub");
-    const fs::path cli_out = dir / "cli.gp5";
-    const fs::path api_out = dir / "api.gp5";
+    const fs::path cli_out = dir / "cli.gp";
+    const fs::path api_out = dir / "api.gp";
 
     auto cli_staged = aiaomr::cli::write_score(skeleton, measures, metadata, cli_out, false);
     REQUIRE(cli_staged.ok());

@@ -169,12 +169,18 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         cell != nullptr && cell->rests.has_value() ? &*cell->rests : nullptr;
     int slide_unmapped = 0;
     std::vector<RhythmSlur> slurs;
-    const std::vector<RhythmEvent> events =
-        symbols == nullptr ? std::vector<RhythmEvent>{}
-                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks,
-                                            &slide_unmapped, &slurs);
+    std::vector<RhythmEvent> events = symbols == nullptr
+                                          ? std::vector<RhythmEvent>{}
+                                          : collect_events(crop, *symbols, rests, pitch_context,
+                                                           bar_ticks, &slide_unmapped, &slurs);
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
+    if (!columns.empty()) {
+        // voice 目前只实现于 staff-only 路径（无 TAB 列对齐）；TAB 数字列仍按旧单声部。
+        for (RhythmEvent& event : events) {
+            event.voice = 0;
+        }
+    }
     if (events.empty() && columns.empty()) {
         previous_notes.clear(); // 本格没有 beat，后面的音不能跨格接更早的音
         return;

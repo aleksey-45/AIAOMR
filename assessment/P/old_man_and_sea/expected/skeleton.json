@@ -6,8 +6,8 @@
   "expected_version": 1,
   "frozen_at": "2026-11-17",
   "truth": {
-    "path": "truth/old_man_and_sea.gp5",
-    "gp5_measures": 38,
+    "path": "truth/old_man_and_sea.gp",
+    "truth_measures": 38,
     "tempo": 130,
     "string_count": 4,
     "tuning_midi": [
@@ -42,7 +42,7 @@
     "notes": [
       "truth 无 repeat 起止",
       "truth 无 alternate ending",
-      "GP5 truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
+      "truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
     ]
   },
   "truth_scope": {
@@ -55,11 +55,11 @@
       1,
       5
     ],
-    "note": "输入图是整曲长图（印刷 1..137），GP5 truth 只转录前 38 小节（空 1–24 + 乐 25–38）；硬门只覆盖印刷 1–38（前 5 系统）：3 个 8 计数格 + 14 音乐格 = 17 显示格，sum=38；整页 58/137 只作记录，不拿 137 vs 38 判失败"
+    "note": "输入图是整曲长图（印刷 1..137），truth 只转录前 38 小节（空 1–24 + 乐 25–38）；硬门只覆盖印刷 1–38（前 5 系统）：3 个 8 计数格 + 14 音乐格 = 17 显示格，sum=38；整页 58/137 只作记录，不拿 137 vs 38 判失败"
   },
   "display_model": {
     "kind": "explicit",
-    "reason": "GP5 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
+    "reason": "truth 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
     "explicit_runs": [
       {
         "first": 1,
@@ -590,5 +590,5 @@
       "build/team/assess/probe/oldman_sys18_right.png"
     ]
   },
-  "marks_note": "truth/图面：GP5 truth 无 repeat/ending 标志，图面无反复/ending；整页 multi_rest 计数 137 与 truth 区 38 分开记录（truth_scope=1–38）。"
+  "marks_note": "truth/图面：truth 无 repeat/ending 标志，图面无反复/ending；整页 multi_rest 计数 137 与 truth 区 38 分开记录（truth_scope=1–38）。"
 }

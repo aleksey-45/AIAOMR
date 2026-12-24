@@ -64,7 +64,7 @@ def build_notes_detail(until: str, units: list[Unit], prepared_ids: set[str]) ->
     if until == "measure":
         notes_detail.extend([
             ("tab_note_f1 匹配键 (cell,string,fret) 多重集：expected=truth 新弹响"
-             "（tie_in=false），actual=检测 tied=false 块；string 1=最低音弦（GP5 TAB）。"),
+             "（tie_in=false），actual=检测 tied=false 块；string 1=最低音弦（TAB）。"),
             ("tab_column_order_ok 记录 expected 按 tick 分组的和弦（组内弦号排序）vs actual "
              "按 x_ratio 升序的列（组内弦号排序）完全一致的比例；tab_tie_notes 记录 actual "
              "tied 块 vs truth tie_in 数量。"),

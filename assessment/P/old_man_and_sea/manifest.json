@@ -14,8 +14,8 @@
     "images/page_001.png"
   ],
   "truth": {
-    "type": "gp5",
-    "path": "truth/old_man_and_sea.gp5"
+    "type": "gp",
+    "path": "truth/old_man_and_sea.gp"
   },
   "eval_scope": {
     "layers": [
@@ -34,7 +34,7 @@
     ]
   },
   "expected_version": 1,
-  "notes": "",
+  "notes": " Phase 3（2026-12-24）：原 truth 二进制（sha256=1f0c7c9d69c0…，已删除）经 alphaTab 1.9.0 导出为 GP7 `truth/old_man_and_sea.gp`（sha256=d5bb83b2c96a…，5144 bytes）；旧 truth 的轨/小节/音符/时值/tie/slide/空小节读回逐项一致；expected/skeleton.json 与 expected/measure.json 仅 truth.path 更新（explicit 3×8 计数格 + 17 cells 不变），均 0 errors；MuseScore 4.7.8 不画 2 条单侧 slide（GPIF/alphaTab 保留，表现层差异签核）。",
   "staff_truth": {
     "truth": "truth/staff_symbols_truth.json",
     "accidental_bars": [

@@ -1,13 +1,13 @@
 #pragma once
 
-// assemble/layout 内部 tick 数学单源：GP5 quarterTime=960，全音符=4*960=3840 tick。
+// assemble/layout 内部 tick 数学单源：四分音符=960 tick，全音符=4*960=3840 tick。
 // 写层 validate 与装配 rhythm 共用，避免两处取整/默认值漂移。
 
 #include "aiaomr/assemble/api.hpp"
 
 namespace aiaomr::assemble::detail {
 
-// GP5 的 Duration.quarterTime；沿用既有格式不变量名，不新增校准候选常量。
+// 沿用既有 tick 分辨率（四分音符 960 tick），不新增校准候选常量。
 constexpr int kTicksPerQuarter = 960;
 
 // 时值 -> tick；附点加原值一半（保持既有整数运算顺序）。

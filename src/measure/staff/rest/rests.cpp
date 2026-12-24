@@ -265,7 +265,8 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         shifted_crop.staff_lines = lines;
         template_crop = &shifted_crop;
     }
-    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop, ink.ink_rich);
+    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop, ink.ink_rich,
+                                       components);
 
     // 整小节休止 guard/缺内容框回退由 rest decision 给出，这里只应用结果与诊断证据。
     for (StaffRest& rest : rests) {

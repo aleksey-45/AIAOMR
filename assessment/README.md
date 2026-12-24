@@ -16,10 +16,10 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V �
 
 | class | id | 图片 | truth | 状态 |
 |---|---|---|---:|---|
-| P | `night_dancer` | 4 页 | `truth/night_dancer.gp5` | ready |
-| P | `old_man_and_sea` | 1 页 | `truth/old_man_and_sea.gp5` | ready |
-| P | `kletka` | 3 页 | `truth/kletka.gp5` | ready |
-| P | `staff_gallery` | 3 页 | `truth/staff_gallery.gp5` | ready（GP8 合成必测；非扫描） |
+| P | `night_dancer` | 4 页 | `truth/night_dancer.gp` | ready |
+| P | `old_man_and_sea` | 1 页 | `truth/old_man_and_sea.gp` | ready |
+| P | `kletka` | 3 页 | `truth/kletka.gp` | ready |
+| P | `staff_gallery` | 3 页 | `truth/staff_gallery.gp` | ready（GP8 合成必测；非扫描） |
 | P | `slur_tie_slide_stress` | 2 页 | `truth/truth.json` | ready（measure truth；无 staff truth/expected） |
 | P | `parade` | 1 页 | — | dev-only（钢琴谱、无 TAB；P 类泛化 smoke） |
 

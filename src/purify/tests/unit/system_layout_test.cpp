@@ -196,6 +196,29 @@ GrayImage short_bottom_staff_only_page() {
     return gray;
 }
 
+// 400x2050：3 条 2-staff 系统（staff 线距 30、高音→低音 131、系统间 325），第 3 条高音谱表
+// 顶线上方多出 2 根行心距 7 px 的横梁行（距顶线 30 px，被 2.2s 块距并进同一块）。
+// 与 Dancing Line page1 末系统同构：7 行块曾被当 oversized 单独成带，声明 K=2 的纯 staff 页
+// 可用块数变奇数（5）而退回间距分组，前 3 条系统并成一条并丢 row。
+GrayImage beam_rows_above_staff_page() {
+    constexpr int kSpacing = 30;
+    constexpr int kStaffSpan = 4 * kSpacing;
+    constexpr int kStaffGap = 131;
+    constexpr int kSystemGap = 325;
+    constexpr int kBeamGap = 7;
+    GrayImage gray = blank(400, 2050);
+    int top = 120;
+    for (int system = 0; system < 3; ++system) {
+        if (system == 2) {
+            paint_lines(gray, top - kSpacing - kBeamGap, 2, kBeamGap);
+        }
+        paint_lines(gray, top, 5, kSpacing);
+        paint_lines(gray, top + kStaffSpan + kStaffGap, 5, kSpacing);
+        top += kStaffSpan + kStaffGap + kStaffSpan + kSystemGap;
+    }
+    return gray;
+}
+
 std::vector<ScoreSystem> layout(const GrayImage& gray, std::vector<RowKind> declared,
                                 std::vector<PurifyWarning>& warnings) {
     auto systems =
@@ -231,7 +254,7 @@ void check_full_rows(const ScoreSystem& system, std::size_t tab_lines = 4) {
     CHECK(system.rows[1].lines.size() == tab_lines);
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layout]") {
     const GrayImage gray = staff_tab_page();
@@ -319,7 +342,8 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
         CHECK(system.missing_rows.empty());
         check_full_rows(system);
     }
-    CHECK_FALSE(aiaomr::test_support::has_warning_code(declared_warnings, "declared_rows_not_found"));
+    CHECK_FALSE(
+        aiaomr::test_support::has_warning_code(declared_warnings, "declared_rows_not_found"));
 }
 
 TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify][system][layout]") {
@@ -525,4 +549,40 @@ TEST_CASE("system band: 无 TAB 的 2×11 两系统与声明不整除的歧义",
     REQUIRE(ambiguous[0].rows.size() == 11);
     CHECK(has_warning(ambiguous_warnings, "no_tab_row_grouping_ambiguous"));
     CHECK(has_warning(ambiguous_warnings, "undeclared_row_dropped"));
+}
+
+TEST_CASE("system band: 贴谱线的多横梁行不把 5 线 staff 变成 oversized 块",
+          "[purify][system][band]") {
+    const GrayImage gray = beam_rows_above_staff_page();
+    aiaomr::purify::detail::SystemDetectParams detect;
+    detect.declared_staff_rows = 2;
+    const auto bands = detect_system_bands_by_spacing(gray, detect);
+    REQUIRE(bands.size() == 3);
+    for (const SystemBand& band : bands) {
+        REQUIRE(band.blocks.size() == 2);
+        for (const auto& block : band.blocks) {
+            CHECK(block.kind == RowKind::kStaff);
+            CHECK(block.centers.size() == 5);
+        }
+    }
+    // 第三系统高音谱表保留 5 根谱线；两根梁行 [1475,1482] 被剔除，不混进 row.lines。
+    CHECK(bands[2].blocks[0].centers == std::vector<int>{1512, 1542, 1572, 1602, 1632});
+
+    std::vector<PurifyWarning> warnings;
+    const auto systems = layout(gray, staff_rows(2, false), warnings);
+    REQUIRE(systems.size() == 3);
+    for (const ScoreSystem& system : systems) {
+        REQUIRE(system.rows.size() == 2);
+        CHECK(system.rows[0].lines.size() == 5);
+        CHECK(system.rows[1].lines.size() == 5);
+        CHECK(system.missing_rows.empty());
+    }
+    CHECK(systems[2].rows[0].lines ==
+          std::vector<float>{1512.0f, 1542.0f, 1572.0f, 1602.0f, 1632.0f});
+    CHECK(systems[2].rows[1].lines ==
+          std::vector<float>{1763.0f, 1793.0f, 1823.0f, 1853.0f, 1883.0f});
+    CHECK_FALSE(has_warning(warnings, "declared_rows_not_found"));
+    CHECK_FALSE(has_warning(warnings, "declared_row_mismatch"));
+    CHECK_FALSE(has_warning(warnings, "undeclared_row_dropped"));
+    CHECK_FALSE(has_warning(warnings, "no_tab_row_grouping_ambiguous"));
 }

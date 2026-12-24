@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AIAOMR · 乐谱图片 → GP5</title>
+<title>AIAOMR · 乐谱图片 → GP7</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --ok:#3fb950; }
   * { box-sizing: border-box; }
@@ -54,7 +54,7 @@
   .review-grid img { width:100%; height:260px; object-fit:contain; display:block; background:#fff; }
   .review-json { margin-top:6px; font-size:12px; color:var(--muted); }
   .review-json a { color:var(--muted); margin-right:10px; }
-  .review-gp5 { display:inline-block; margin-top:8px; background:var(--ok); color:#08120a; text-decoration:none;
+  .review-gp { display:inline-block; margin-top:8px; background:var(--ok); color:#08120a; text-decoration:none;
                  padding:10px 18px; border-radius:9px; font-weight:700; }
   footer { margin-top:26px; color:#6e7681; font-size:12px; }
   /* 显式居中：避免不同 DPR/缩放下内容贴左 */
@@ -66,7 +66,7 @@
 <div class="wrap">
   <header>
     <h1>AIAOMR</h1>
-    <p>乐谱图片 → 可编辑 Guitar Pro 5（.gp5）</p>
+    <p>乐谱图片 → 可编辑 Guitar Pro 7/8（.gp）</p>
   </header>
 
   <div class="card">
@@ -89,7 +89,7 @@
     </div>
 
     <div class="actions">
-      <button class="primary" id="run" disabled>生成 GP5</button>
+      <button class="primary" id="run" disabled>生成 .gp</button>
       <button class="ghost" id="clear">清空</button>
       <label class="check"><input type="checkbox" id="review"> 显示每步 review 产物（较慢）</label>
     </div>
@@ -97,7 +97,7 @@
     <div class="result" id="result">
       <h2>完成</h2>
       <div class="meta" id="meta"></div>
-      <a id="download" href="#" download>下载 .gp5</a>
+      <a id="download" href="#" download>下载 .gp</a>
     </div>
   </div>
 
@@ -106,7 +106,7 @@
     <div id="reviewStages"></div>
   </div>
 
-  <footer>离线运行 · 本地 CLI · 输出为 native GP5；lossy/不完整会以统计字段显示。</footer>
+  <footer>离线运行 · 本地 CLI · 输出为 Guitar Pro 7/8（.gp）；lossy/不完整会以统计字段显示。</footer>
 </div>
 
 <script>
@@ -118,7 +118,7 @@ const reviewBox = $("reviewBox"), reviewStages = $("reviewStages");
 const STAGE_ORDER = ["recognition", "purify", "skeleton", "staff", "measure", "write"];
 const STAGE_LABELS = { recognition: "① recognition · 识别", purify: "② purify · 预处理",
                        skeleton: "③ skeleton · 骨架", staff: "④ staff · 五线谱符号",
-                       measure: "⑤ measure · TAB/小节", write: "⑥ write · 最终 GP5" };
+                       measure: "⑤ measure · TAB/小节", write: "⑥ write · 最终 .gp" };
 
 function renderReview(items) {
   reviewStages.innerHTML = "";
@@ -137,9 +137,9 @@ function renderReview(items) {
     section.innerHTML = `<h3>${STAGE_LABELS[stage] || stage}</h3>`;
     if (stage === "write") {
       const link = document.createElement("a");
-      link.className = "review-gp5";
+      link.className = "review-gp";
       link.href = files[0].url;
-      link.textContent = "下载最终 .gp5";
+      link.textContent = "下载最终 .gp";
       section.appendChild(link);
       reviewStages.appendChild(section);
       continue;
@@ -177,7 +177,7 @@ function renderReview(items) {
 
 function refresh() {
   runBtn.disabled = state.files.length === 0;
-  runBtn.textContent = state.files.length ? `生成 GP5（${state.files.length} 张）` : "生成 GP5";
+  runBtn.textContent = state.files.length ? `生成 .gp（${state.files.length} 张）` : "生成 .gp";
   previews.innerHTML = "";
   state.files.forEach((file, index) => {
     const node = document.createElement("div");
@@ -231,7 +231,7 @@ runBtn.onclick = async () => {
     const summary = data.summary || {};
     meta.textContent = `measures=${summary.measures ?? "?"} · bytes=${summary.bytes ?? "?"} · incomplete_beats=${summary.incomplete_beats ?? 0} · lossy=${summary.lossy ? "true" : "false"}`;
     download.href = data.download;
-    download.download = `${data.song}.gp5`;
+    download.download = `${data.song}.gp`;
     resultBox.style.display = "block";
     if ($("review").checked) renderReview(data.review);
   } catch (error) {

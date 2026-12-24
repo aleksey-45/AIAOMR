@@ -14,7 +14,7 @@ from conftest import (  # type: ignore[import-not-found]
 )
 
 STAFF_MANIFEST = {
-    "truth": {"type": "gp5", "path": "truth/unit.gp5"},
+    "truth": {"type": "gp", "path": "truth/unit.gp"},
     "staff_truth": {"truth": "truth/staff_symbols_truth.json"},
 }
 

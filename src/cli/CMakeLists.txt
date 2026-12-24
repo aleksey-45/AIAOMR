@@ -20,7 +20,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
     list(FILTER AIAOMR_CLI_TEST_SOURCES EXCLUDE REGEX "/fixtures/")
     if(AIAOMR_CLI_TEST_SOURCES)
-        # 测 CLI 编排辅助（timing / --input 顺序 / write 阶段装配->GP5）与跨层配置 parity。
+        # 测 CLI 编排辅助（timing / --input 顺序 / write 阶段装配->GP7）与跨层配置 parity。
         aiaomr_add_test(aiaomr_cli_tests
             SOURCES ${AIAOMR_CLI_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/core/timing.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/paths.cpp"

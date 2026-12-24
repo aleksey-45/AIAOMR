@@ -154,7 +154,7 @@
           "properties": {
             "type": {
               "enum": [
-                "gp5",
+                "gp",
                 "json"
               ]
             },

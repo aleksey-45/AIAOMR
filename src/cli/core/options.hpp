@@ -73,11 +73,12 @@ struct RunOptions {
     int input_max_side_px{0}; // --input-max-side-px：输入降采样最长边（0=按 class 默认）
     int page_max_side_px{0};  // --page-max-side-px：输出页最长边（0=按 class 默认）
     bool strict{false};       // --strict：写出有损（lossy）即失败，不落盘
+    bool musicxml{false};     // --musicxml：--until write 另写同 stem 的 .musicxml
     // writer metadata（--until write）：skeleton/measure 不读这些全局信息，由 CLI 提供。
     std::string title;
     std::string artist;
     std::string tabber;
-    std::vector<int> tuning; // GP5 MIDI，低音弦在前；空=标准贝斯调弦
+    std::vector<int> tuning; // 调弦 MIDI，低音弦在前；空=标准贝斯调弦
     int tempo{0};            // 0=未提供（assemble 按 120 + warning）
     int fret_count{24};
     int clef_transpose{-12};
@@ -138,7 +139,7 @@ inline bool clean_review_unit(const std::filesystem::path& review_root, const st
 // 解析参数并执行；返回值即进程退出码。
 int run_cli(int argc, char** argv);
 
-// 开发/测试入口：把 ScoreDocument JSON 写成 .gp5（不读图、不装配）。
+// 开发/测试入口：把 ScoreDocument JSON 写成 .gp（不读图、不装配）。
 // repeat 只用于基准测试（同一文档重复写 N 次）；strict 时有损即返回失败（退出码非 0）。
 int write_command(const std::string& score_doc_path, const std::filesystem::path& out,
                   const std::filesystem::path& dump_dir, int repeat, bool json_mode,

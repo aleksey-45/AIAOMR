@@ -944,7 +944,7 @@ def validate_expected_signature_meta(expected_meta: Any, *,
         extra = ""
         if (isinstance(truth_track_count, int)
                 and truth_track_count > truth_tracks_available):
-            extra = f"（GP5 共 {truth_track_count} 轨，loader 只读 track 0）"
+            extra = f"（truth 共 {truth_track_count} 轨，loader 只读 track 0）"
         errors.append(
             f"expected meta 有 {len(scopes)} 个 track/staff scope，但 truth 仅 "
             f"{truth_tracks_available} 轨{extra}（truth.py 当前只读 track 0）；"

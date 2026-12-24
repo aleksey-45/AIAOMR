@@ -44,7 +44,7 @@ namespace aiaomr::measure {
 
 using common::Result;
 
-// TAB 滑音记号类型（对应 GP5 slide；名字即 measure.json 的字符串形式）。
+// TAB 滑音记号类型（名字即 measure.json 的字符串形式）。
 // 本期只由数字旁的几何斜线映射出前四种；shift/legato 需要斜线两端都有字母证据，
 // 目前没有字母识别，因此不猜、不输出（枚举留给后续 IR/writer）。
 enum class SlideKind {
@@ -59,7 +59,7 @@ enum class SlideKind {
 // SlideKind 的稳定名字（camelCase，如 "intoFromBelow"）；未知值返回空串。
 std::string_view slide_kind_name(SlideKind kind);
 
-// 一个 TAB 音：string 1 = 最低音弦（GP5 编号，1..strings）；fret 0..99。
+// 一个 TAB 音：string 1 = 最低音弦（TAB 弦号，1..strings）；fret 0..99。
 // tied = 被括号 `(n)` 夹住（连音/幽灵音记号，不重新弹）；mute = 闷音 x。
 struct TabNote {
     int string{0};
@@ -262,8 +262,8 @@ struct StaffSlide {
 };
 
 // staff 侧融合后的 pair slide（本格内两端都有符头、且两端不同）：
-//   legato_slide = 同一端点链上的 slide 线 + 连音弧（GP5 legatoSlideTo，mask 0x02）
-//   shift_slide  = slide 线、无连音弧（GP5 shiftSlideTo，mask 0x01）
+//   legato_slide = 同一端点链上的 slide 线 + 连音弧（legato 滑音语义）
+//   shift_slide  = slide 线、无连音弧（shift 滑音语义）
 // 单侧斜线不在这里，只在 StaffSymbols.slides（原始证据）里。
 enum class StaffSlidePairKind {
     kLegatoSlide,

@@ -9,7 +9,7 @@
     "kind": "synthetic",
     "origin_name": "AIAOMR Staff Gallery",
     "license": "internal-only",
-    "notes": "Guitar Pro 8 PNG export, 4960x7015, 600dpi; source archive/aiaomr-python-v0/tests/fixtures/staff/gallery/gallery.gp5. Synthetic reference for mandatory P-class coverage; not a scan."
+    "notes": "Guitar Pro 8 PNG export, 4960x7015, 600dpi; source archive/aiaomr-python-v0/tests/fixtures/staff/gallery/gallery.gp. Synthetic reference for mandatory P-class coverage; not a scan."
   },
   "images": [
     "images/page_001.png",
@@ -17,8 +17,8 @@
     "images/page_003.png"
   ],
   "truth": {
-    "type": "gp5",
-    "path": "truth/staff_gallery.gp5"
+    "type": "gp",
+    "path": "truth/staff_gallery.gp"
   },
   "eval_scope": {
     "layers": [
@@ -37,7 +37,7 @@
     ]
   },
   "expected_version": 1,
-  "notes": "Mandatory P unit: GP8 software engraving. Opening is C major with no key-signature b/# (correct); later measures may change key signature. Tests parser/skeleton/staff/measure on font-correct synthetic pages; real-scan robustness still assessed by night_dancer/kletka/hanabi.",
+  "notes": "Mandatory P unit: GP8 software engraving. Opening is C major with no key-signature b/# (correct); later measures may change key signature. Tests parser/skeleton/staff/measure on font-correct synthetic pages; real-scan robustness still assessed by night_dancer/kletka/hanabi. Phase 3（2026-12-24）：原 truth 二进制（sha256=560461262a60…，已删除）经 alphaTab 1.9.0 导出为 GP7 `truth/staff_gallery.gp`（sha256=e7dfe7026036…，16570 bytes）；旧 truth 的轨/小节/音符/时值/tie/slide/空小节读回逐项一致（gallery_without_tab 同 staff_gallery；无 expected）。",
   "staff_truth": {
     "truth": "truth/staff_symbols_truth.json",
     "accidental_bars": [

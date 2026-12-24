@@ -1,4 +1,4 @@
-// CLI write 阶段（产品路径）端到端：stub measure -> assemble_layout -> native GP5。
+// CLI write 阶段（产品路径）端到端：stub measure -> assemble_layout -> native GP7。
 // 同时覆盖 strict 失败非 0、write.done 暴露 lossy、顺序/有损原因。
 #include <filesystem>
 #include <string>
@@ -47,12 +47,12 @@ assemble::ScoreDocument lossy_document() {
 
 } // namespace
 
-TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][write_stage]") {
+TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp", "[cli][write_stage]") {
     ScratchDir dir("cli_write_stage_tmp");
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1), make_crop(2)};
     const measure::MeasureResult measures = make_measures({1, 2});
-    const fs::path out = dir / "stub.gp5";
+    const fs::path out = dir / "stub.gp";
 
     const auto staged =
         aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
@@ -64,8 +64,10 @@ TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][writ
     const std::vector<std::uint8_t> bytes = read_bytes(out);
     REQUIRE(bytes.size() == written.bytes);
     REQUIRE(bytes.size() > 32);
-    CHECK(bytes[0] == 0x18);
-    CHECK(std::string(bytes.begin() + 1, bytes.begin() + 25) == "FICHIER GUITAR PRO v5.10");
+    CHECK(bytes[0] == 0x50);
+    CHECK(bytes[1] == 0x4B);
+    CHECK(bytes[2] == 0x03);
+    CHECK(bytes[3] == 0x04);
 
     // 没有真实节奏数据时 beats 留空，写层必须标 empty_measure（不猜休止）。
     CHECK(written.lossy);
@@ -76,7 +78,7 @@ TEST_CASE("cli write: 非严格写有损文档 exit 0 且 write.done 暴露 loss
           "[cli][write_command][lossy]") {
     ScratchDir dir("cli_write_stage_lossy_tmp");
     const fs::path score_doc = dir / "score_doc.json";
-    const fs::path out = dir / "lossy.gp5";
+    const fs::path out = dir / "lossy.gp";
     REQUIRE(write_score_document(score_doc, lossy_document()));
     StreamCapture capture;
     const int exit_code = aiaomr::cli::write_command(score_doc.string(), out, {}, 1, true, false);
@@ -91,7 +93,7 @@ TEST_CASE("cli write: 非严格写有损文档 exit 0 且 write.done 暴露 loss
 TEST_CASE("cli write: strict 有损文档 exit 非 0 且不落盘", "[cli][write_command][strict]") {
     ScratchDir dir("cli_write_stage_strict_doc_tmp");
     const fs::path score_doc = dir / "score_doc.json";
-    const fs::path out = dir / "strict.gp5";
+    const fs::path out = dir / "strict.gp";
     REQUIRE(write_score_document(score_doc, lossy_document()));
     const int exit_code = aiaomr::cli::write_command(score_doc.string(), out, {}, 1, false, true);
     CHECK(exit_code == aiaomr::cli::kExitCodeWriteOrTool);
@@ -156,7 +158,7 @@ TEST_CASE("T19B: CLI write_score all/ids 走多轨选择写出；未知 id 拒�
 
     WriteTrackSelection all;
     all.mode = WriteTracksMode::kAll;
-    const fs::path all_out = dir / "all.gp5";
+    const fs::path all_out = dir / "all.gp";
     auto staged =
         aiaomr::cli::write_score(skeleton, measures, metadata, all_out, false, {}, {}, all);
     REQUIRE(staged.ok());
@@ -169,7 +171,7 @@ TEST_CASE("T19B: CLI write_score all/ids 走多轨选择写出；未知 id 拒�
     WriteTrackSelection ids;
     ids.mode = WriteTracksMode::kIds;
     ids.track_ids = {track_id};
-    const fs::path ids_out = dir / "ids.gp5";
+    const fs::path ids_out = dir / "ids.gp";
     const auto ids_staged =
         aiaomr::cli::write_score(skeleton, measures, metadata, ids_out, false, {}, {}, ids);
     REQUIRE(ids_staged.ok());
@@ -179,7 +181,7 @@ TEST_CASE("T19B: CLI write_score all/ids 走多轨选择写出；未知 id 拒�
     WriteTrackSelection unknown;
     unknown.mode = WriteTracksMode::kIds;
     unknown.track_ids = {"missing"};
-    const fs::path unknown_out = dir / "unknown.gp5";
+    const fs::path unknown_out = dir / "unknown.gp";
     const auto rejected =
         aiaomr::cli::write_score(skeleton, measures, metadata, unknown_out, false, {}, {}, unknown);
     REQUIRE_FALSE(rejected.ok());

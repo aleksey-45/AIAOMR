@@ -9,7 +9,7 @@
 - 输入：一张原始图片（`common::Image`）。
 - 输出：`ImageProfile`——类别、乐器、行结构、弦数提示、系统置信度、模型/prompt 版本。
 - AI **只判三样**：class、instrument、行 kind 顺序；不判坐标、弦数、音符、置信度。
-- 非目标：裁片、净化、谱号/调号/拍号识别、音符/弦品识别、GP5 写出。
+- 非目标：裁片、净化、谱号/调号/拍号识别、音符/弦品识别、Guitar Pro 7 `.gp`/MusicXML 写出。
 
 ## 1. 数据契约
 
@@ -184,7 +184,7 @@ std::string cache_key(const Image&, const RecognizeOptions&);
 ## 9. 边界与不变量
 
 - 不输出坐标/音符/弦品/时值/谱号/调号/拍号；这些属于 skeleton/measure。
-- 不写 IR/GP5；不直接调用 writers。
+- 不写 IR/`.gp`/MusicXML；不直接调用 writers。
 - 不把 Unknown 解释成 P。
 - 不为凑行结构改检测结果；行序列只作提示，skeleton 仍按图定位。
 - 不把模型自评 confidence 当唯一依据；系统 confidence 只用于报告/人工门控。

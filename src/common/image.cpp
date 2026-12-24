@@ -119,7 +119,7 @@ Image crop_region(const Image& image, const Rect& rect) {
 // 快路径只接受头部声明不超过 256MP 的 PNG/JPEG，解析失败/解码失败一律回退。
 // 本文件为 S 档（<=300 行）：探测/解码辅助实现放在文件末尾，避免挤占解码主路径。
 // 快路径只换像素搬运方式：解码像素与原 imread(IMREAD_COLOR_RGB)+assign 逐字节一致
-// （72 页 microbench 逐字节 memcmp 0 diff；GP5 10/10、staff 138/measure 223 dump 等价）。
+// （72 页 microbench 逐字节 memcmp 0 diff；staff 138/measure 223 dump 等价）。
 Result<Image> decode_image(const std::filesystem::path& path) {
     if (!std::filesystem::is_regular_file(path)) {
         return make_error(ErrorCode::kInputError, "image not found: " + path.string());

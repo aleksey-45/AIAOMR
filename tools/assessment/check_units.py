@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")
-GP5_MAGIC = b"FICHIER GUITAR PRO"
 
 
 @dataclass
@@ -63,15 +63,23 @@ def check_unit(unit: Path) -> Result:
     truth = data.get("truth")
     if truth is None:
         return Result(name, "dev-only", "truth=null")
-    if not isinstance(truth, dict) or truth.get("type") not in {"gp5", "json"}:
+    if not isinstance(truth, dict) or truth.get("type") not in {"gp", "json"}:
         return Result(name, "invalid", "bad truth")
     truth_path = unit / truth.get("path", "")
     if not truth_path.is_file():
         return Result(name, "invalid", f"missing truth {truth_path}")
-    if truth["type"] == "gp5":
-        head = truth_path.read_bytes()[:64]
-        if GP5_MAGIC not in head:
-            return Result(name, "invalid", "truth is not a GP5")
+    if truth["type"] == "gp":
+        if not zipfile.is_zipfile(truth_path):
+            return Result(name, "invalid", "truth is not a GP ZIP")
+        try:
+            with zipfile.ZipFile(truth_path) as archive:
+                names = archive.namelist()
+                if "Content/score.gpif" not in names:
+                    return Result(name, "invalid", "truth .gp has no Content/score.gpif")
+                if "VERSION" not in names:
+                    return Result(name, "invalid", "truth .gp has no VERSION")
+        except (OSError, zipfile.BadZipFile):
+            return Result(name, "invalid", "truth .gp is unreadable")
     else:
         try:
             json.loads(truth_path.read_text(encoding="utf-8"))

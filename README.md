@@ -2,10 +2,11 @@
 
 *Artificial Intelligence and Automation Optical Music Recognition（人工智能与自动化光学乐谱识别）*
 
-**贝斯谱图片 → Guitar Pro 5（`.gp5`）的机械读谱流水线。**
+**贝斯谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 的机械读谱流水线。**
 
-AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 5 文件：图片先分类、净化、切成小节，
-再由 TAB 读出弦号与品位、由五线谱符号读出时值，最后由内置的 C++ 编码器写出 `.gp5`。
+AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 7/8 文件（`.gp`，ZIP + GPIF XML），并可并列写出
+MusicXML 4.0：图片先分类、净化、切成小节，再由 TAB 读出弦号与品位、由五线谱符号读出时值，
+最后由内置的 C++ writer 写出 `.gp`（`--musicxml` 时另写 `.musicxml`）。
 
 设计取向是「能确定读的不用 AI」：读谱由确定性几何与模板匹配完成，判不准就返回
 `Abstain{reason}` 而不猜；因此默认链路可离线运行，不需要 GPU，也不依赖 Python 运行链。
@@ -20,7 +21,7 @@ AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 5 文件：图片先分�
 | 版本 | v0.2.0（`aiaomr --version`） |
 | 实现 | C++20，六层单向依赖流水线 |
 | 平台 | Windows 10/11 + MSVC 2022（主力）；Linux GCC/Clang 可构建 |
-| 输出 | 单轨 `.gp5`，native C++ 子集编码器，运行时无 Python |
+| 输出 | Guitar Pro 7/8 `.gp`（ZIP + GPIF XML）+ 可选 MusicXML 4.0；native C++ writer，运行时无 Python |
 | 许可 | [Apache License 2.0](LICENSE) |
 
 ## 项目缘起
@@ -36,7 +37,7 @@ CPU/GPU 上推理，而且多数只处理五线谱，对 TAB（吉他/贝斯记�
 旧 Python 版（v0）不随仓库发布：它只在本机保留作对照 oracle，已被 `.gitignore` 排除，不参与构建。
 
 当前提供两个入口：命令行 `aiaomr`（产品路径，可脚本化，见 [CLI 参考](#cli-参考)）与
-`tools/webui/` 下的简易 WebUI 演示页（上传图片 → 下载 `.gp5`）；桌面 GUI 列入[开发目标](#接下来的开发目标)。
+`tools/webui/` 下的简易 WebUI 演示页（上传图片 → 下载 `.gp`）；桌面 GUI 列入[开发目标](#接下来的开发目标)。
 
 ## 目录
 
@@ -63,7 +64,7 @@ CPU/GPU 上推理，而且多数只处理五线谱，对 TAB（吉他/贝斯记�
 | TAB 读谱 | 弦号、品位、连音、闷音、滑音、括号音；0/1 条 TAB 线按 `missing_tab_lines` 报错，闷音 X 走评分门控；判不准给 `Abstain{reason}`，不补音、不猜时值 |
 | 五线谱符号 | 休止（四/八/十六/三十二分）、符头（实心/空心）、符干、横梁、符尾钩、附点（真实墨面积填充率）、临时记号 ♯/♭/♮、tie 延续 |
 | 真实节奏 | 时值来自 staff 符号，音高来自 TAB；TAB 列按页面 x 对齐 staff 节奏事件；tie 只接紧邻前一拍同弦同品且非 dead 的音（休止/空拍清链，跨小节允许） |
-| GP5 写出 | 单轨 4–7 弦、whole 至 64 分（含附点）、休止、闷音/括号音/滑音、拍号/调号/反复 |
+| 乐谱写出 | Guitar Pro 7/8 `.gp`（多轨、双谱表、TAB 4–7 弦、whole 至 64 分含附点、休止、tie、slur、拍号/调号/谱号）；MusicXML 4.0 并列输出（双谱表、repeat/ending/barline/navigation/tempo）；GP7 写不出的内容记 lossy（见[已知限制](#已知限制)） |
 | 保真契约 | 表达不了的内容标 lossy code 并继续写出（如反复次数不可读→`repeat_count_defaulted`）；`--strict` 时有损即失败、不落盘 |
 | 离线可用 | 用 `--provider stub --stub-path <file\|dir>` 回放；CLI 默认 `--provider deepseek`（无 key 回落 P）；AI 仅用于 recognition，可完全关闭 |
 
@@ -97,19 +98,21 @@ build\ninja\src\cli\aiaomr.exe --version
 ### Python 开发环境（仅评估/优化）
 
 `aiaomr.exe` 是纯 C++ 产品，不需要 Python、`.venv` 或 PyGuitarPro。只有 assessment、
-truth 读取与性能基准这些开发工具需要 Python 环境；其中 PyGuitarPro 只作开发期 oracle
-（读取 truth `.gp5`），不进入产品运行链。
+truth 读取与性能基准这些开发工具需要 Python 环境；truth 是 Guitar Pro `.gp`，由
+`python/aiaomr_assess/truth/gp7_truth.py` 纯 Python（zipfile + GPIF XML）读取，不需要
+PyGuitarPro。`.gp` 读回/旧 truth 转换的 alphaTab 1.9.0 是 Node 开发期 oracle
+（`tools/assessment/gp7_oracle/`），不进入产品运行链。
 
 首次准备：
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pyguitarpro psutil tomli
+.\.venv\Scripts\python.exe -m pip install psutil tomli
 ```
 
-之后所有评估/基准命令都显式使用 `.\.venv\Scripts\python.exe`；不要用 PATH 里的系统
-`python`，否则会出现 `No module named 'guitarpro'`（报错信息里的 `.venv` 只是提示）。
-`.venv/` 已在 `.gitignore` 中，不提交。
+（跑 `python/aiaomr_assess/tests` 另需 `pytest`。）之后所有评估/基准命令都显式使用
+`.\.venv\Scripts\python.exe`；不要用 PATH 里的系统 `python`，否则会缺依赖（`psutil`/
+`tomli`/`pytest`）。`.venv/` 已在 `.gitignore` 中，不提交。
 
 ### 识别一张谱
 
@@ -120,7 +123,8 @@ build\ninja\src\cli\aiaomr.exe run `
   --title Kletka --artist "Artist" --tempo 120 --tuning 28 33 38 43
 ```
 
-产物为 `build\tmp\kletka\kletka.gp5`，可直接用 Guitar Pro 打开。
+产物为 `build\tmp\kletka\kletka.gp`（Guitar Pro 7/8 格式），可直接用 Guitar Pro 打开；
+加 `--musicxml` 时同次另写 `build\tmp\kletka\kletka.musicxml`（MusicXML 4.0）。
 输入可以是单张图片、多个文件，或一个目录（按文件名自然序，多文件时严格保持给定顺序）。
 
 ### 人工审核
@@ -133,7 +137,7 @@ build\ninja\src\cli\aiaomr.exe run `
 
 审核材料写入 `assessment/review/single/<song>/`：每页只写 `--until` 停下环节的
 一张 `page_001.<stage>.review.png`（purify/skeleton/staff/measure 逐级叠加，最终环节图已包含
-前序标注；不写中间环节图），JSON 在 `json/` 子目录，最终 `.gp5` 放在单元根目录。
+前序标注；不写中间环节图），JSON 在 `json/` 子目录，最终 `.gp` 放在单元根目录。
 
 ### WebUI 演示（可选）
 
@@ -142,7 +146,7 @@ node tools\webui\server.mjs
 # 打开 http://127.0.0.1:8787
 ```
 
-无第三方依赖的极简页面：上传图片 → 调用本机 CLI → 下载 `.gp5`。
+无第三方依赖的极简页面：上传图片 → 调用本机 CLI → 下载 `.gp`。
 详见 [tools/webui/README.md](tools/webui/README.md)。
 
 ## CLI 参考
@@ -150,7 +154,7 @@ node tools\webui\server.mjs
 | 命令 | 用途 |
 |---|---|
 | `aiaomr run` | 跑完整流水线（产品路径） |
-| `aiaomr write` | 从 `ScoreDocument` JSON 写 `.gp5`（开发/测试旁路，不读图） |
+| `aiaomr write` | 从 `ScoreDocument` JSON 写 `.gp`（开发/测试旁路，不读图） |
 | `aiaomr --version` | 打印版本 |
 
 `run` 的主要参数：
@@ -166,6 +170,8 @@ node tools\webui\server.mjs
 | `--restack` | purify 把页重排成只含乐谱行的新页（隐含系统行检测）；重排前原页在 dump/review 时落盘 `page_XXX.original.png` |
 | `--strings <4..12>` | 弦数 |
 | `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
+| `--musicxml` | `--until write` 时同时写 `<out>/<song>.musicxml`（MusicXML 4.0；双谱表、repeat/ending/barline/navigation、tempo、逐 staff key/clef） |
+| `--write-tracks target\|all\|<TrackId,...>` | 写出轨选择：默认 `target`（目标轨）；`all` 全部轨；显式 TrackId 列表按给出顺序选择（重复/未知 id 报错）；对 `.gp` 与 `--musicxml` 同语义 |
 | `--provider deepseek\|stub` | recognition 后端，默认 `deepseek`（无 key 回落 P + warning；离线用 `stub`） |
 | `--stub-path <file\|dir>` | `provider=stub` 的回放响应文件或目录（目录先找图像指纹 `<hash>.json`、再找 `default.json`）；也可用 config `[recognition] stub_path`（相对 cwd） |
 | `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|eval\|core\|crops\|full` 控制粒度（eval=JSON+measure crop，评估最小集） |
@@ -175,7 +181,7 @@ node tools\webui\server.mjs
 | `--strict` | 有损即失败：非 0 退出且不落盘 |
 | `--json` | stdout 输出事件流（信封 `{"event","schema_version":1,"data"}`；事件名/字段/退出码见 [event_schema_spec](docs/spec/event_schema_spec.md)），日志仍走 stderr |
 | `--config <toml>` | 追加配置覆盖；可重复，按给出顺序递归深合并（table 逐键合并，标量/数组后者覆盖） |
-| `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 GP5 的全局元数据，缺项用默认值并记 warning |
+| `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 `.gp` / MusicXML 的全局元数据，缺项用默认值并记 warning |
 | `--measure-index <N>` | 额外输出单小节审核图 |
 
 退出码：`0` 成功（含 `--help`/`--version`），`1` 输入/处理失败，`2` 写出/工具失败（含 `--strict`
@@ -204,7 +210,8 @@ node tools\webui\server.mjs
 
 | 路径 | 内容 |
 |---|---|
-| `<out>/<song>.gp5` | 最终乐谱文件 |
+| `<out>/<song>.gp` | 最终乐谱文件（Guitar Pro 7/8） |
+| `<out>/<song>.musicxml` | 可选：`--musicxml` 在 `--until write` 时并列写出的 MusicXML 4.0 |
 | `<out>/dump/<layer>/` | `--dump` 导出的逐层中间图与 JSON（带 `schema_version`，可 diff） |
 | `assessment/review/...` | `--review` 或 assessment 生成的人工审核材料（平铺，每次覆盖） |
 
@@ -223,7 +230,7 @@ recognition → purify → skeleton → measure → assemble → writers
 | `skeleton` | 消费 purify 系统行；小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
 | `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
 | `assemble` | canonical 乐谱模型（`ScoreDocument`/`LayoutResult`，含每小节 `clef`、导航列表与带 kind 的 slur span）；`assemble_layout` 拼装真实时值/对齐/音高/谱号/导航/连音，`validate_score` 模型不变量校验，模型 JSON/alignment 导出 |
-| `writers` | GP5 writer：`validate_gp5_format` 校验 GP5 可表示范围，native GP5 编码与写出（`write_score`/`write_gp5`），合并装配/写层 lossy+warnings（导航记 `navigation_dropped`），lossy/strict 契约 |
+| `writers` | Guitar Pro 7/8 `.gp` 与 MusicXML 4.0 写出：`write_gp7`（纯 C++ ZIP + GPIF XML：多轨、双谱表、TAB String+Fret、非 TAB pitched-only、Note 级 tie、Beat 级 Legato slur、移调/调号/谱号）、`write_musicxml`（双谱表、repeat/ending/barline/navigation、tempo、逐 staff key/clef）、统一入口 `write_score`（`assemble_layout` → `write_gp7`）；合并装配/写层 lossy+warnings 与 strict 契约；GP7 写不出的反复/小节线/导航/ghost/slide/dead 记 lossy |
 
 设计约束：
 
@@ -246,7 +253,7 @@ src/purify/                normalize / crop / deskew / mask / stitch / system / 
 src/skeleton/              api / system（lines/marks/printed）/ meta / internal
 src/measure/               api / staff（beam/head/marks/rest/symbols）/ tab / audit / evidence
 src/assemble/              layout（canonical 模型与拼装）/ evidence（模型 JSON/alignment 导出）
-src/writers/               api.cpp + gp5（native GP5 编码器）
+src/writers/               api.cpp + gp7/（GPIF/ZIP 写出器）+ musicxml.cpp + track_select.*
 src/cli/                   core / pipeline / review；命令行编排与审核图渲染
 python/aiaomr_assess/      cli / core / truth / staff / measure / skeleton / report / harness
                            （评估与 truth/expected 工具）
@@ -256,6 +263,7 @@ configs/                   各层 TOML 参数（recognition/purify/skeleton/meas
 docs/                      架构、规格、计划与构建说明
 tests/support/             跨层测试头（header-only）；集成/golden 测试按需在 tests/ 下新建
 assets/glyphs/             冻结的 TAB 字形 SVG provenance（运行链不读）
+assets/brand/              品牌资产正式版：SVG / PNG / 用户定稿的图形标源文件 / 重建脚本
 schemas/                   评估 manifest 的 JSON Schema 规范草案
 ```
 
@@ -314,12 +322,12 @@ $env:PYTHONPATH = "python"
   --exe build\ninja\src\cli\aiaomr.exe
 ```
 
-正式模式判定：单元产出最终 `.gp5` 且 CLI 退出码为 0 即记 `pass`；内部 staff/measure gate 的
+正式模式判定：单元产出最终 `.gp` 且 CLI 退出码为 0 即记 `pass`；内部 staff/measure gate 的
 失败或 pending 不消失——每个单元保留 `gate_status`（降级前状态）与 `degraded[]`（原失败项清单），
 原 `failures` 仍在报告失败项节列出；报告顶层 `summary`（formal）与 `gate_summary`（降级前）
-分列，`degraded` 列出被降级单元及原因。未产出 `.gp5` 或 CLI 非 0 时不降级。runner 异常转为
+分列，`degraded` 列出被降级单元及原因。未产出 `.gp` 或 CLI 非 0 时不降级。runner 异常转为
 `error` 条目写入报告（退出码 2）；`assessment/thresholds.toml` 缺失/损坏/缺键直接报错而不静默
-回退默认值。报告、逐阶段审核图与最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
+回退默认值。报告、逐阶段审核图与最终 `.gp` 一并写入 `assessment/review/single/<song>/`。
 
 报告 schema v2 增 `metric_contract`（C6 指标契约）：note F1、结构门（tie 保留率/总数、拍号继承、
 measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、lossy 率、strict 通过率、checks
@@ -383,19 +391,23 @@ V 类语料来自视频截图、可能涉及著作权，只在本地保留：`as
 ```
 
 benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外层也必须用
-`.\.venv\Scripts\python.exe`**；用系统 `python` 会在 truth 读取阶段报缺少 `guitarpro`。
+`.\.venv\Scripts\python.exe`**；用系统 `python` 会缺依赖（`psutil` 等）。
 
 ## 已知限制
 
 - **V 类视频头部信息有缺口**：部分视频截图的拍号/谱号检测不完整，`--strict` 会拒绝写出；
-  正式模式按最终 `.gp5` 交付判定，具体缺口见报告的 `gate_status` 与 `degraded[]`。
+  正式模式按最终 `.gp` 交付判定，具体缺口见报告的 `gate_status` 与 `degraded[]`。
 - **节奏推导只依赖 staff 符号**：简谱不支持，不含 TAB 的纯五线谱不在本期范围。
 - **S 类（滚动长图）**尚无评估单元，仅有实现路径。
-- **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy（如导航记号
-  `navigation_dropped`）。
-- **模型已纳入、GP5 只部分写的语义**：每小节谱号、反复导航（不写，记 `navigation_dropped`）、
-  带 kind 的 slur span（GP5 只投影 hammer/legato 位，不保留 generic/H/P 区分）；tuplet/连音、
-  弱起、速度变化、技巧记号、多声部仍延后。
+- **Guitar Pro 7/8 `.gp` 写出限制**：反复/ending、小节线样式、导航记号（segno/coda/fine/D.C./D.S.）
+  在 GP7 写层记 lossy（`repeat_unrepresented`/`barline_unrepresented`/`navigation_dropped`）；
+  ghost/slide/dead 也记 lossy（`ghost_unrepresented`/`slide_unrepresented`/`dead_note_unrepresented`）；
+  多谱表写谱 key 冲突记 `key_conflict`。这些结构由并列的 MusicXML 4.0 输出覆盖
+  （`--musicxml`）。Guitar Pro 本体未实测，读回由 alphaTab 1.9.0 / MuseScore 4.7.8 验证；
+  非 TAB 轨的 pitched-only 编码未见真实 GP7/8 样本，属已知风险。
+- **模型已纳入、写层只部分写或延后的语义**：tuplet/连音、弱起、速度变化、技巧记号
+  （hammer/pull 等，slur 统一写 Legato）、力度/歌词/和弦符号、多声部（每 bar 每 staff 最多
+  4 声部，超出 `E_WRITE`）等。
 - **残差审计（audit）**：只把 accepted evidence 当已解释墨迹，拒绝/诊断 evidence 不进 symbol mask；
   谱表外加线（ledger lines）的 mask 尚未接入（TODO），加线墨迹仍会留在 residual。
 - 不做音频扒谱、多轨编曲、GPU 加速与实时处理；桌面 GUI 见[开发目标](#接下来的开发目标)，
@@ -414,7 +426,7 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
    重叠对齐与拼接，重点补拼接后的页面语义、页序校验与 S 类评估单元；页门沿用
    `preserve_input_pages` 口径，做到页数、来源与顺序可核对。
 2. **覆盖吉他谱与贝斯谱**：TAB 是吉他/贝斯共用的记谱，读谱逻辑不绑定具体乐器；主要补 4–7 弦
-   各调弦下的音高语义、吉他谱常见记号，以及 GP5 的调弦/弦数/谱号映射；语料按乐器分组，评估门不混算。
+   各调弦下的音高语义、吉他谱常见记号，以及 Guitar Pro（GP7）的调弦/弦数/谱号映射；语料按乐器分组，评估门不混算。
 3. **实现基于开源计算机视觉项目的乐谱照片识别**：面向手机实拍，先解决透视矫正、光照与阴影归一、
    谱线与符干定位；优先接入成熟开源 CV 项目处理底层视觉，不在本仓库重写通用图像算法。
 
@@ -431,7 +443,7 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 ### 三、桌面端与新增输出
 
 7. **实现本地桌面 GUI（替代 WebUI 演示页）**：只消费 CLI 的 `--json` 事件与产物路径，
-   负责选图、进度、阶段审核图浏览与 `.gp5` 导出；业务逻辑全部留在 CLI，不做第二套管线。
+   负责选图、进度、阶段审核图浏览与 `.gp` 导出；业务逻辑全部留在 CLI，不做第二套管线。
 8. **支持简谱 + TAB 输出**：新增简谱符号与排版（数字谱、调号/拍号、附点与连音），
    与 TAB 并列输出或择一输出；写出仍走 writers 层，并沿用 lossy/strict 契约与人工审核图。
 
@@ -444,13 +456,13 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 | 评估单元与评分设计 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
 | 人工审核图规范 | [docs/spec/manual_review_spec.md](docs/spec/manual_review_spec.md)（旧版计划已归档：[docs/archive/architecture/manual_review.md](docs/archive/architecture/manual_review.md)，历史资料） |
 | recognition / purify 设计 | [recognition.md](docs/architecture/recognition.md)、[purify.md](docs/architecture/purify.md) |
-| 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp5_format_notes.md](docs/spec/gp5_format_notes.md)、[event_schema_spec.md](docs/spec/event_schema_spec.md) |
+| 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp7_format_notes.md](docs/spec/gp7_format_notes.md)、[event_schema_spec.md](docs/spec/event_schema_spec.md) |
 | 重构审计与方案对比（历史） | [旧版 Python v0 调研（历史）](docs/archive/survey/survey.md) |
 | 历史资料归档索引（不作当前指令） | [docs/archive/README.md](docs/archive/README.md) |
 
 ## 使用边界与版权
 
-AIAOMR 只提供“图片 → `.gp5`”的读取与写出工具，不授予任何输入图像、视频截图、乐谱或其编配的权利。
+AIAOMR 只提供“图片 → `.gp` / `.musicxml`”的读取与写出工具，不授予任何输入图像、视频截图、乐谱或其编配的权利。
 
 - 推荐用途：个人学习、练习与内部排练。
 - 用户应自行确保对输入图像、视频截图及所生成乐谱拥有必要权利；若输入来自他人视频或扒谱作品，请勿将生成的乐谱分发、公开发布或用于商业用途。

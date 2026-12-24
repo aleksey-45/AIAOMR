@@ -1,14 +1,14 @@
 # AIAOMR 重构纲要（outline）
 
 > 状态：Draft v0.2（2026-11-12）。详细审计、方案对比与风险见 [survey/survey.md](../archive/survey/survey.md) 与 [survey/](../archive/survey/README.md)；
-> 冲突时以本文为准。目标：贝斯谱图片 → `.gp5`，先做六层流水线（`recognition → purify → skeleton
+> 冲突时以本文为准。目标：贝斯谱图片 → Guitar Pro 7/8（`.gp`）与 MusicXML 4.0，先做六层流水线（`recognition → purify → skeleton
 > → measure → assemble → writers`），GUI 后置。
 
 ## 0. 摘要
 
 图片经 **recognition** 判类型/版面，**purify** 按类净化，**skeleton** 读全局信息并切成干净小节图，
 **measure** 机械读 TAB 与 staff 符号，**assemble** 拼装 canonical 乐谱模型（`ScoreDocument`/
-`LayoutResult`），**writers** 用纯 C++ 子集编码器写出 `.gp5`。
+`LayoutResult`），**writers** 用纯 C++ writer 写出 Guitar Pro 7/8 `.gp`（并可并列写 MusicXML 4.0）。
 
 设计原则：
 
@@ -20,7 +20,7 @@
 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段接入（已接：休止/符头/符干/横梁/符尾/附点/临时记号；
 时值由这些 staff 符号推导，音高优先 TAB、TAB 缺列时由 staff 谱面音高换算），简谱暂不做。
 AI 审核流程保留但不启用。
-验收：`assessment/` 有 truth 的曲子跑通、每层可单测并导图、`.gp5` 可打开。
+验收：`assessment/` 有 truth 的曲子跑通、每层可单测并导图、`.gp` 可打开。
 不做：GUI、音频扒谱、纯五线谱、多乐器/多轨、GPU、实时处理、通用 OMR。
 
 ## 1. 项目结构
@@ -35,7 +35,7 @@ recognition ─► purify ─► skeleton ─► measure ─► assemble ─► 
 - 层间只传值类型，无全局状态、无隐式共享文件；`cli/` 只编排，不含业务判断。
 - `assemble` 在 measure 与 writers 之间：拥有 canonical 乐谱模型（`ScoreDocument`/`LayoutResult`）
   与拼装，允许读 `common`/`skeleton`/`measure` 的 public 值类型，不得 include `writers`。
-- `writers` 是终点，只做目标格式写出（当前 GP5），允许依赖 `common`/`assemble`，不再直接
+- `writers` 是终点，只做目标格式写出（Guitar Pro 7/8 `.gp` 与 MusicXML 4.0），允许依赖 `common`/`assemble`，不再直接
   include `skeleton`/`measure`（不反向依赖）。
 - 每层可单独替换/测试；测试替身通过同一 API 注入。
 - 子目录 = 子域：同族至少 3 个文件且需要独立内部头/测试缝才建目录；父目录直接平铺的源文件
@@ -54,10 +54,10 @@ aiaomr/
 │  ├─ skeleton/{api,system,meta,internal}/  # system 下再分 lines/marks/printed
 │  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=beam/head/marks/rest/symbols
 │  ├─ assemble/{layout,evidence}/           # layout=canonical 模型与拼装；evidence=只读 JSON/alignment 导出
-│  ├─ writers/                              # GP5 writer：api.cpp + gp5/ 编码器
+│  ├─ writers/                              # GP7 (.gp) + MusicXML writer：api.cpp + gp7/ + musicxml.cpp + track_select.*
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边；diagnostics 等 opt-in 用例不进默认 ctest
 │  └─ cli/{core,pipeline,review}/           # 参数/事件/IO、流水线编排、审核图渲染
-├─ python/aiaomr_assess/                    # 评分/测试工具；PyGuitarPro 只作 dev oracle
+├─ python/aiaomr_assess/                    # 评分/测试工具；truth 用纯 Python GP7 reader；alphaTab 1.9.0 仅 dev oracle
 │  └─ {cli,core,truth,staff,measure,skeleton,report,harness}/
 ├─ assessment/{P,V,_template}/              # 测试语料，每曲一个子目录；S 暂无评估单元
 ├─ tests/support/                           # 跨层测试头；integration/golden 测试按需新建
@@ -189,20 +189,26 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
     `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
 - 每小节谱号：`Measure.clef`（`skeleton::Clef`：`bass`/`treble`/`unknown`；T20 起 treble）
   从 `ScoreMeta.clef`/`clef_changes` 按显示格传播（多小节展开的物理小节同源）；T23 后
-  per-staff 有效 clef/key 由 per-row 证据传播；GP5 写层不单独投影 canonical 谱号（字节
-  保持规则见 `gp5_format_notes.md` §12）。
+  per-staff 有效 clef/key 由 per-row 证据传播；GP7 写层按 per-staff `clef` 逐 bar 写
+  `G2`/`F4`（`kUnknown` 按 `clef_transpose` 缺省并记 warning），调号在 `MasterBar` 跨轨
+  共享（冲突/未知记 `key_conflict`/`key_unknown` lossy；见 [gp7_format_notes.md](../spec/gp7_format_notes.md) §3）。
 - 模型校验：`validate_score`（`src/assemble/layout/tracks/validate.cpp`）只消费 `ScoreDocument`，返回
   `ScoreValidation{errors,warnings,lossy_reasons,incomplete_beats}`，**只做模型不变量/合法性**：
   measures 空/超过 10000、measure.index 连续、`source_index` 单调、`time_beats`/`time_beat_type`、
   `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
   空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
-  GP5 可表示范围（弦数 4..7、调弦长度/严格递增/MIDI 0..127、品位 0..36、`clef_transpose` ±24、
-  `tempo` 30..320、`repeat_close` -1 或 2..126、`repeat_alternative` 0..255）已归
-  `writers/gp5/validate_format.cpp::validate_gp5_format`。判不准的 beat 用 `kEmpty` 占位（空 beat +
-  text 标记），不补音/补休止，计入 `incomplete_beats`。
+  模型校验另查轨的 `string_count`/`tuning` 一致性、`fret_count >= 0`、`key_fifths` -7..7、
+  TAB `tab.string`/`fret` 范围与实音 0..127、每轨至少 1 个 staff。GP7 格式校验
+  （`writers/gp7/gpif.cpp::validate_gp7_format`）追加：`tempo` 30..320；旧单轨头部 `tuning`
+  长度=弦数/严格递增/MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24；canonical 轨
+  `program` 0..127（缺省需有 GM program）。投影层另对每 bar 最多 4 声部（`beat.voice` 0..3）、
+  TAB 轨缺 `tab`/`tab.string` 越界/实音越界、非 TAB 轨缺 `written_pitch`/实音越界、`key` 越界
+  返回 `E_WRITE`。不再有 7 轨上限、虚拟 6 弦网格等旧二进制限制（目标 TAB 轨 4..7 弦约束在
+  assemble）。判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入
+  `incomplete_beats`。
 - tie 状态机（P0-2）：tie 只能接**紧邻前一拍**同弦同品且非 dead 的音；休止/空拍清链，跨小节允许；
   和弦按音逐条判定；不满足时降普通音并记 `tie_dropped`，非法 tie 由 `validate_score` 报错
-  （`write_gp5` 据此 `E_WRITE`）。
+  （`write_gp7` 据此 `E_WRITE`）。
 - 模型 JSON/alignment 导出（只读 sink）：`to_json(ScoreDocument)`/`from_json`/`dump`/`dump_alignment`
   在 `src/assemble/evidence/dump.cpp`；`--dump` 仍写 `writers/score_doc.json`、
   `writers/alignment.json`（路径/文件名不变）。T18A 起 canonical JSON `schema_version=2`
@@ -211,77 +217,90 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
   "pullOff"}]`）、`navigations`（`[{measure,kind}]`，`kind` =
   `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
   忽略、缺新键按 unknown/空/缺省读回；`layer:"writers"` 暂不改。
-- 导航 lossy 归 writer：`assemble` 保留导航、不再产 `navigation_dropped`；GP5 写不出导航，由 GP5
-  writer 在 `write_gp5` 产出等价 warning + `navigation_dropped` lossy（排在 validation lossy 前；
-  `write_score` 再把装配 lossy 放在最前），strict 以“文件有损”拒绝；GP5 字节不变。
+- 导航 lossy 归 writer：`assemble` 保留导航、不再产 `navigation_dropped`；GP7 写层不写导航，
+  在 `write_gp7` 产出等价 warning + `navigation_dropped` lossy（排在 validation lossy 前；
+  `write_score` 再把装配 lossy 放在最前），strict 以“文件有损”拒绝；MusicXML 写出导航。
 - 仍延后（未做）：tuplet/连音、弱起/pickup、速度变化、bend/harmonic/vibrato/palm mute/slap/pop/
   accent/staccato/let ring 等技巧记号、歌词/和弦符号/力度/指法/排版/回放、多声部。
 
-### 1.6 输出层（writers，GP5 writer）
+### 1.6 输出层（writers，GP7 + MusicXML）
 
-- 只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
-  T19D 起支持 canonical 多轨（最多 7 轨；`WriteOptions.tracks` 选择；共享 MeasureHeader、
-  时间优先 bodies、通道对/program、非吉他 notation-only 虚拟 7 弦网格、实音/实调 key
-  投影）；T25 起 keys/piano 非 TAB 2-staff 轨可写双谱表（上 treble 下 bass、`clef_transpose`
-  0/12、voice1=staff0/voice2=staff1、`string_count=0`；>2 staff/TAB 多谱表/谱号顺序不符仍
-  `E_WRITE`）；见 `gp5_format_notes.md` §12.1.1；空选择保持 target-only/legacy 单轨字节。
-  `writers` 只保留 GP5 writer（`src/writers/api.cpp`、`src/writers/gp5/`）：不再负责拼装，也不
-  直接 include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
+- Guitar Pro 输出写 `.gp`（Guitar Pro 7/8 容器：ZIP store + `Content/score.gpif` GPIF XML），
+  用 **纯 C++ writer**（`src/writers/gp7/`：`write.cpp` / `gpif.cpp` / `gpif_xml.cpp` / `zip.cpp`），
+  运行时无 Python 依赖；格式细节见 [gp7_format_notes.md](../spec/gp7_format_notes.md)。
+- `writers` 只保留 GP7 writer 与 MusicXML writer（`src/writers/api.cpp`、`src/writers/gp7/`、
+  `src/writers/musicxml.cpp`、`src/writers/track_select.*`）：不再负责拼装，也不直接
+  include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
   `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`/`WriteResult`/`ScoreWriteResult`、
-  `write_gp5` 与两个 `write_score` 重载；模型类型与 `assemble_layout`/`validate_score`/
-  `to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
-- 单轨覆盖 4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；多轨/非吉他/双谱表投影及不支持项（>7 轨、>2 staff、TAB 多谱表、
-  staff-only 滑音、
-  虚拟网格无解和弦、未知 TrackId → `E_WRITE`）见 `gp5_format_notes.md` §12；GP5 表达不了的内容由 assemble 拼装阶段标记为 **lossy**（结构化 code）并
-  继续写出，目标格式特有的缺口（导航记号）由 GP5 writer 追加 `navigation_dropped`；
-  `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
-- 语义→GP5 投影（P2/P3）：`SlideKind` 是语义枚举（shift/legato/out/in…），不带 GP5 位值；位掩码在
-  `src/writers/gp5/encode.cpp` 的 `slide_mask` 显式映射。`DurationValue`（1..64）是乐理量。GP5 writer
-  把 `Measure.slurs` 的 `[from_beat,to_beat)` 投影回 hammer/legato 位（`kind` 不改位、终点拍不加），
-  带 shift/legato `slideTo` 的起点音不标 hammer/legato 位（既有语义）；GP5 字节不变。
-- PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
-  不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
-- `.venv`/Python 只服务 assessment 与开发工具；产品构建与运行不需要 Python、venv 或 PyGuitarPro。
-- 写出前校验与编码：`write_gp5` 先调 `assemble::validate_score`（模型不变量），再调
-  `writers::detail::validate_gp5_format`（GP5 可表示范围：弦数 4..7、调弦长度/严格递增/MIDI 0..127、
-  品位 0..36、`clef_transpose` ±24、`tempo` 30..320、`repeat_close`/`repeat_alternative` 范围）；
-  多故障时模型错误在前、格式错误在后（单故障文案不变）。校验错误返回 `E_WRITE`、不产出半成品；
-  文本编码中文按 cp936。`validate_score` 的 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch`/
-  `duration_gap`/`duration_overflow` 等经 `WriteResult.lossy_reasons` 报出。
-- 保真契约：`assemble_layout` 的 `lossy_reasons`、写层追加的 `navigation_dropped` 与写出前校验检出
-  的空小节/未读出 beat/时值合计不符统一进 `WriteResult.lossy`/`lossy_reasons`（顺序：装配 →
-  `navigation_dropped` → `validate_score` lossy）；`write.done` 与 `run.finished` 的 `lossy_reasons`
-  同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与 `write.done`
-  由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
+  `write_gp7`、`write_musicxml` 与两个 `write_score` 重载（`write_score` 只产 `.gp`）；
+  模型类型与 `assemble_layout`/`validate_score`/`to_json`/`dump*` 在 `aiaomr/assemble/api.hpp`。
+- 轨道/谱表/声部：canonical 多轨（`WriteOptions.tracks` 选择：空=target-only；显式列表按
+  TrackId 顺序、API 层去重保序（CLI 解析拒绝重复 id）；未知 id → `E_WRITE`；`all` 由 CLI 展开）；每轨 1..N 个 staff（双谱表 =
+  同一 Track 两个 Staff；`PartConfiguration` 对非 TAB 轨隐藏 TAB）；每 bar 每 staff 最多 4 声部
+  （`beat.voice` 0..3，超出 `E_WRITE`）。
+- 音高/位置：TAB 轨（`string_count > 0`）Note 写 `String=tab.string-1`/`Fret`（`Tuning` 低→高）；
+  非 TAB 轨写 pitched-only（`ConcertPitch`/`TransposedPitch`/`Octave`/`Tone`/`Midi`，实测
+  MIDI 0..127，不受固定弦域限制）；移调写 `Track/Transpose`，实音 = 写谱 + 移调；
+  非 TAB 轨缺调弦只写默认 `Tuning` 占位并记 warning。真实 GP7/8 文件未观察到 pitched-only，
+  Guitar Pro 本体未测（未验证风险）。
+- tie：canonical `NoteKind::kTie` 为延续音；投影为 Note 级 `<Tie origin/destination>` 链
+  （同 track/staff/voice 紧邻前一拍同音高；休止/空拍清链，跨小节允许；中间音两者皆 true）；
+  找不到前音记 `tie_unmatched` lossy。
+- slur：Beat 级 `<Legato origin/destination>` 链（起点 T/F、中间 T/T、终点 F/T）；按端点 voice
+  过滤区间内拍（中间夹其他 voice 的拍跳过）；所有 `SlurKind` 写 Legato、不写 `Hopo*`；端点
+  voice 不同/非法范围/区间内部重叠合并分别记 `slur_unrepresented`/`slur_invalid`/
+  `slur_overlap_merged` lossy（共享端点的相邻链是正常连续链）。
+- 结构：每小节 `MasterBar.Key`（跨轨共享：取第一个已知 key，冲突记 `key_conflict`、缺失记
+  `key_unknown` lossy；`fifths` -7..7）、`Time`、`Bars`（staff-major）；每 bar `Clef`（G2/F4）；
+  `MasterTrack` tempo automation（`tempo` 30..320）；`beat.text` → `FreeText`；`kEmpty` 无音符
+  + `FreeText` 标记，计入 `incomplete_beats`。
+- 当前写层 lossy 清单（逐条 warning + `LossyReason{code,message}`，不静默）：`navigation_dropped`、
+  `barline_unrepresented`、`repeat_unrepresented`（含 ending）、`ghost_unrepresented`、
+  `slide_unrepresented`、`dead_note_unrepresented`、`tie_unmatched`、`key_unknown`/`key_conflict`、
+  `slur_invalid`/`slur_unrepresented`/`slur_overlap_merged`，以及 `validate_score` 的
+  `empty_measure`/`incomplete_beat`/`duration_*`/`tie_dropped` 等；未知谱号、非 TAB 调弦占位仅
+  warning。`WriteOptions.strict` 时任何 lossy 都在落盘前 `E_WRITE` 拒绝。
+- 写出前校验与编码：`write_gp7` 先调 `assemble::validate_score`（模型不变量，selected tracks
+  时按选择），再追加 `validate_gp7_format` 的格式 errors（模型错误在前、格式错误在后）；
+  有 error 即 `E_WRITE`、不落盘。随后投影 → 聚合 lossy → strict → 生成 GPIF/ZIP →
+  写 `<out>.gp.tmp` 再原子改名。
+- 保真契约：`assemble_layout` 的 `lossy_reasons`、写层的 `navigation_dropped`/投影 lossy 与
+  `validate_score` 检出项统一进 `WriteResult.lossy`/`lossy_reasons`（顺序：装配 → 写层
+  `navigation_dropped` → 投影 lossy → `validate_score` lossy）；`write.done` 与
+  `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），且
+  `run.finished(until=write)` 与 `write.done` 由同一写出摘要构造（`event_schema_spec.md` §4）；
+  `--strict` 时有损即非 0 退出。
   T19B 起 `--write-tracks target|all|<ids>` 在 CLI 写阶段映射到 `WriteOptions.tracks`
-  （target=旧默认路径；all=文档全部轨；ids 显式列表，未知 id `E_WRITE`）；非 target
-  选择时 CLI 读 `read_measure_rows` 传入 `assemble_layout` 的非目标轨内容；默认 target
-  不读 T17 行，目标单轨字节不变。
+  （target=默认路径；all=文档全部轨；ids 显式列表，未知 id `E_WRITE`）；非 target 选择时
+  CLI 读 `read_measure_rows` 传入 `assemble_layout` 的非目标轨内容；默认 target 不读 T17 行。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
-  时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
-  （`tie_dropped`）、GP5 写不出的导航（`navigation_dropped`）。
-- 入口边界（A5/T19B）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={}, staff_rows={})` 是产品
-  唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）：先调 `assemble_layout`，再把
-  装配的 `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（`assemble_layout` 在前；写层的
-  `navigation_dropped` 与 `validate_score` 检出项在后，导航在模型校验 lossy 前），`lossy` 由合并后的
-  列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有 `LayoutResult` 的调用方用
-  `write_score(layout, out, options)` 复用同一合并/strict 逻辑。`write_gp5(ScoreDocument, out, options)`
-  只校验/编码已装配文档（模型不变量 + GP5 格式校验；可写出 lossy 含 `navigation_dropped` 与
-  `validate_score` 的 `empty_measure` 等，不感知装配 lossy），供 `write` 子命令与编码器测试使用。
-- 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
-  `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
-  `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
-  小节线：double 写 GP5 header 0x80；GP5 无独立 final 类型，final 按 double 写出并记 warning。
-  产品链不依赖 PyGuitarPro；后者只作测试/评估的离线 oracle。
-- 先写 `<out>.gp5.tmp` 再原子改名；失败返回 `E_WRITE`。
+  时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同音
+  （`tie_dropped`）、GP7 写不出的导航/反复/小节线/ghost/slide/dead、写谱 key 冲突。
+- 入口边界（A5/T19B）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={},
+  staff_rows={})` 是产品唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）：
+  先调 `assemble_layout`，再合并装配/写层 warnings 与 lossy（装配在前；写层 `navigation_dropped`
+  → 投影 lossy → `validate_score` lossy），`lossy` 由合并后的列表重算，strict 时任一侧有损都在
+  落盘前 `E_WRITE`。已有 `LayoutResult` 的调用方用 `write_score(layout, out, options)` 复用同一
+  合并/strict 逻辑。`write_gp7(ScoreDocument, out, options)` 只校验/编码已装配文档（模型不变量 +
+  GP7 格式校验；可写出 lossy 含 `navigation_dropped` 与 `validate_score` 的 `empty_measure` 等，
+  不感知装配 lossy），供 `write` 子命令与 writer 测试使用。`write_musicxml` 是并列的
+  MusicXML 4.0 写出（双谱表、repeat/ending/barline/navigation、tempo、逐 staff key/clef；
+  缺 `written_pitch`/`kEmpty`/非法 slur 等 fail loud 或记 lossy，`strict` 同语义）。
+- 产品写路径：`run --until write` = `assemble_layout` → `write_gp7`，写出 `<out>/<song>.gp`；
+  `--musicxml` 时同次另写 `<out>/<song>.musicxml`（`--write-tracks` 对两种格式同语义）；
+  `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路（产物 `.gp`）。全局信息由 CLI 显式
+  提供：`--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按
+  默认值并记 warning）。
+- 产品链不依赖 Python/Node；alphaTab 1.9.0（`tools/assessment/gp7_oracle/`）与 MuseScore 4.7.8
+  只作测试/评估的离线 oracle。写出先写 `<out>.gp.tmp` 再原子改名；
+  失败返回 `E_WRITE`。
 
 ### 1.7 测试案例与人工审核
 
 ```
 assessment/{P,V,S}/<song_ascii>/
   images/          # 输入
-  truth.gp5        # 真值（或 truth.json）
+  truth/<song>.gp  # 真值（GP7/8；或 truth/<song>.json）
   expected/        # 中间图/JSON 期望（可选）
   manifest.json    # class、乐器、来源、许可、显示名
 ```
@@ -333,10 +352,14 @@ Result<void> purify_append(PurifiedSet&, const Image&, const ImageProfile&, cons
 SkeletonResult build_skeleton(const PurifiedSet&, const SkeletonOptions&);
 Result<MeasureData> read_measure(const MeasureInput&, const MeasureContext&, const ReadOptions&);
 
-// writers（include/aiaomr/writers/api.hpp）：GP5 写出，只依赖 assemble（+ common）
-struct WriteOptions { bool strict; };  // strict=有损即 E_WRITE，不落盘
-Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&,
+// writers（include/aiaomr/writers/api.hpp）：Guitar Pro 7/8 (.gp) 与 MusicXML 4.0 写出，
+// 只依赖 assemble（+ common）
+struct WriteOptions { bool strict; std::vector<TrackId> tracks; };
+                                    // strict=有损即 E_WRITE，不落盘；tracks 选择写出轨
+Result<WriteResult> write_gp7(const ScoreDocument&, const std::filesystem::path&,
                               const WriteOptions& = {});
+Result<WriteResult> write_musicxml(const ScoreDocument&, const std::filesystem::path&,
+                                   const WriteOptions& = {});
 
 // assemble：拼装与模型校验
 Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
@@ -344,7 +367,7 @@ Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&
                                      const std::vector<StaffSymbols>& staff_symbols = {});
                                      // 推导 Beat/时值/对齐/谱号/导航/slur span；子集外内容进 lossy_reasons
 ScoreValidation validate_score(const ScoreDocument&);
-                                     // 模型不变量校验；GP5 可表示范围由 writers/gp5 另查
+                                     // 模型不变量校验；GP7 格式范围由 writers/gp7 另查
 ```
 
 约定：
@@ -378,6 +401,7 @@ aiaomr run --input <图片|目录>... --out <目录>
            [--class auto|P|V|S] [--rows staff|tab|number,...]
            [--detect-systems] [--restack]
            [--until recognition|purify|skeleton|staff|measure|write]
+           [--musicxml] [--write-tracks target|all|<TrackId,...>]
            [--dump [DIR]] [--review [--run-name <name>] [--review-root <dir>]
                             [--review-group single|P|V|S]] [--json]
            [--provider deepseek|stub] [--stub-path <file|dir>]
@@ -386,8 +410,8 @@ python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii
   [--until measure] [--review-root <dir>] [--run-name <name>] [--report <json>]
   # 评估入口在 Python（读 truth/评分）；C++ CLI 只有 run/write 两个子命令
 
-aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp5> [--dump [DIR]] [--repeat N] [--json]
-  # 开发/测试旁路：不读图，直接驱动 native GP5 writer；产品路径仍是 run --until write（assemble 拼装 + GP5 编码）
+aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp> [--dump [DIR]] [--repeat N] [--json]
+  # 开发/测试旁路：不读图，直接驱动 native GP7 writer；产品路径仍是 run --until write（assemble 拼装 + GP7 编码）
 
 aiaomr --version
 ```
@@ -432,9 +456,9 @@ aiaomr --version
   [event_schema_spec.md](../spec/event_schema_spec.md) §5）。
 - 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
   `run --until skeleton --dump` 人工看图。
-- `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在
+- `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp`，用于在
   staff 节奏推导之外手工构造文档做编码测试。
-  用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
+  用 truth 回归 native writer（见 `docs/spec/gp7_format_notes.md` §7）。
 - 配置文件 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；`--config` 可覆盖；未知键报错；
   recognition 支持 `[recognition] stub_path`（P0-12）；purify 的 P/V/S 类画像只在层内
   `resolve_for_class()`（见 purify_spec §5.1），CLI 不再保存第二份类策略。
@@ -448,7 +472,7 @@ aiaomr --version
 | 平台 | Windows/MSVC 为主，Linux GCC/Clang 可构建 |
 | 测试 | Catch2（C++ unit/API）；pytest（assessment/契约） |
 | 容器 | 默认 `vector`/`array`；有序用 `map`；纯查找用 `unordered_*`；禁用/慎用 `vector<bool>`、`valarray`、`list`；详见 AGENTS §3.3 |
-| 输出 | **C++ native GP5 子集编码器**；PyGuitarPro 仅 dev 测试 oracle（不进运行链） |
+| 输出 | **C++ native GP7 `.gp` writer + MusicXML 4.0 writer**；alphaTab/MuseScore 仅 dev 测试 oracle（不进运行链） |
 | 约束 | 不用 GPU；测试默认离线（`--provider stub --stub-path ...`，assessment 用 `AIAOMR_ASSESS_STUB_DIR` 的 auto+stub）；Python 只用于 assessment/测试工具 |
 
 - 构建：`cmake --preset dev-ninja`，测试 `ctest`；Python 侧 `pytest`。
@@ -463,5 +487,5 @@ aiaomr --version
 | M1 | recognition + purify（P 类） | P 类干净图能输出 `PurifiedSet`；dump 可看 |
 | M2 | skeleton（P 类） | 小节切分/编号/裁切可用；中间图可复核 |
 | M3 | measure（TAB + staff 子阶段） | TAB 机械读谱输出 `MeasureData`；staff 子阶段读休止/符头/符干/横梁；abstain 正确 |
-| M4 | assemble + writers + 端到端 | assessment 曲目写出 `.gp5`；PyGuitarPro oracle roundtrip 与字节比对通过 |
+| M4 | assemble + writers + 端到端 | assessment 曲目写出 `.gp`（并可 `--musicxml`）；alphaTab/MuseScore oracle 读回验证通过 |
 | M5 | V/S 类净化、五线谱接入 | V/S 样本跑通；五线谱作为后续扩展 |

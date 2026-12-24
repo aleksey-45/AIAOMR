@@ -69,7 +69,7 @@ def measure_boxes(unit: dict[str, Any]) -> dict[int, dict[str, Any]]:
 def truth_bars(unit: dict[str, Any]) -> list[dict[str, Any]]:
     """truth 的小节映射表；只读 JSON truth。
 
-    ``truth.path`` 常指向 ``truth/<song>.gp5``（GP5 二进制）或其它非 JSON 文件：
+    ``truth.path`` 常指向 ``truth/<song>.gp``（GP7 二进制）或其它非 JSON 文件：
     这类 truth 明确跳过（返回空表，由印刷号/顺序回退定位），不把二进制按 UTF-8 解码。
     坏 JSON/不可读 JSON 同样跳过，避免 review_inspect 因 truth 形态崩溃。
     """

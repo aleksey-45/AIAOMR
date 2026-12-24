@@ -201,6 +201,9 @@ common::Json canonical_beat_json(const Beat& beat, const TrackHeader& header, in
     if (!beat.text.empty()) {
         beat_json["text"] = beat.text;
     }
+    if (beat.voice != 0) {
+        beat_json["voice"] = beat.voice;
+    }
     common::Json notes = common::Json::array();
     for (const Note& note : beat.notes) {
         notes.push_back(canonical_note_json(note, header, key_fifths));
@@ -720,6 +723,7 @@ Beat canonical_beat_from_json(const common::Json& item) {
     beat.dotted = optional_bool(item, "dotted", false);
     beat.kind = beat_kind_from_name(optional_string(item, "kind", "normal"));
     beat.text = optional_string(item, "text");
+    beat.voice = optional_int(item, "voice", 0);
     if (item.contains("notes")) {
         const common::Json& notes = required_array(item, "notes");
         beat.notes.reserve(notes.size());

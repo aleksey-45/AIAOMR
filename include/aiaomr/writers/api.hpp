@@ -1,19 +1,18 @@
 #pragma once
 
-// writers 层公共 API（M4）：把 assemble 产出的 ScoreDocument 写成 Guitar Pro 5 文件。
+// writers 层公共 API（M4）：把 assemble 产出的 ScoreDocument 写成 Guitar Pro 7 (.gp) 或
+// MusicXML 4.0，产品统一入口 write_score 默认产出 .gp。
 //
-// 写出形态：旧单轨/目标单轨（4..7 弦 TAB，字节与历史 golden 一致）；canonical track 容器
-// 多轨（WriteOptions::tracks 选择；共享 MeasureHeader、时间优先 measure bodies、逐轨
-// name/channel/program/flags2）；非 TAB 有音高轨的 notation-only（flags2=0x02）+ 7 弦虚拟
-// 网格实音投影（高→低 [108,90,72,54,36,18,0]、fret 0..36）；全局实调 key（各所选轨写谱 key
-// 按移调换算后必须一致，冲突 E_WRITE，未知 key 记 lossy key_unknown 并占位）。GP5 无乐器
-// 半音移调字段，谱面写实音而非原印刷移调谱（T05 已知取舍）。
-// 不支持项显式 E_WRITE：一轨 >1 staff（T05 未验证双谱表）、写出轨数 >7（首 16 通道成对并
-// 避开打击乐通道 9）、staff-only 滑音/虚拟网格不可表示和弦。
-// 不写多声部/和弦图/歌词/效果器/RSE；GP5 表达不了的装配内容默认降级写出并标 lossy，strict
-// 时写层拒绝。只有一侧证据（TAB 或 staff）也写出音符：缺时值默认四分音符并记 lossy；缺音高
-// 用 staff 谱面音高换算弦/品，只记 warning、不计 lossy。模型/装配/JSON 在 assemble 层；
-// 实现纯 C++（docs/spec/gp5_format_notes.md），PyGuitarPro 仅作测试/评估的开发期 oracle。
+// Guitar Pro 7（write_gp7）：纯 C++ ZIP store（VERSION "7.0" + Content/ +
+// Content/PartConfiguration + Content/score.gpif）；GPIF XML 直接写写谱/实音音高：TAB 轨
+// （string_count>0）Note 用 String=tab.string-1/Fret，非 TAB 轨用 pitched-only
+// （ConcertPitch/TransposedPitch/Octave/Tone/Midi，不受固定弦域限制）；canonical track
+// 容器按 WriteOptions::tracks 选择写出轨（空 = 目标轨；显式列表去重保序；未知 TrackId /
+// 缺 target -> E_WRITE）；Track 下可多 Staff（双谱表），每 bar 最多 4 声部（超出 E_WRITE）；
+// 移调写 Track/Transpose；tie 写 Note 级 <Tie origin/destination>，slur 写 Beat 级
+// <Legato origin/destination> 链。表达不了的装配内容默认降级写出并标 lossy，strict 时写层
+// 拒绝。MusicXML 4.0 直接写写谱音高/调号/谱号/结构。
+// 模型/装配/JSON 在 assemble 层；实现纯 C++，alphaTab/MuseScore 仅作测试/评估的开发期 oracle。
 
 #include <cstdint>
 #include <filesystem>
@@ -31,14 +30,14 @@ using common::Result;
 // 都返回 E_WRITE 且不落盘；默认 false，写文件并在结果里标记 lossy。
 struct WriteOptions {
     bool strict{false};
-    // 写出轨选择（T19D，仅 canonical track 容器）：空 = 默认 target-only（tracks 为空时走
-    // 旧单轨路径）；非空 = 按 TrackId 顺序写多轨 GP5（去重保序，可只写任意子集；未知 id ->
-    // E_WRITE）。"all" 由调用方展开；旧单轨文档不接受显式选择。
+    // 写出轨选择（仅 canonical track 容器）：空 = 默认 target-only（tracks 为空时走旧单轨
+    // 路径）；非空 = 按 TrackId 顺序写多轨（去重保序，可只写任意子集；未知 id -> E_WRITE）。
+    // "all" 由调用方展开；旧单轨文档不接受显式选择。
     std::vector<common::TrackId> tracks;
 };
 
-// 写出结果。roundtrip 不在这里：产品运行链没有 GP5 reader，roundtrip 是
-// 测试/assessment 用开发期 oracle（PyGuitarPro）跑的验收门。
+// 写出结果。roundtrip 不在这里：产品运行链没有 .gp reader，读回是测试/assessment 用
+// 开发期 oracle（alphaTab / MuseScore）跑的验收门。
 struct WriteResult {
     std::string output_path;
     std::uint64_t bytes{0};
@@ -51,13 +50,23 @@ struct WriteResult {
     bool lossy{false};
 };
 
-// 写一个已装配完成的 .gp5（ScoreDocument 契约）：只做写层校验（空小节/时值合计/kEmpty
-// 等）与编码，不含装配阶段的 lossy/strict；产品路径请用 write_score。保留旧签名给
-// write 子命令与编码器测试直接驱动。先写 <path>.tmp 再原子改名；失败不留下半成品。
-// 结构/范围/编码不合法时返回 E_WRITE，不做任何截断或替换；kEmpty beat 写出空拍 +
-// 可选 text 标记并计入 incomplete_beats（不猜音符/休止）。
-// 空小节/时值合计不符等“可写出但不完整”的情况默认降级写出并标 lossy；strict 时 E_WRITE。
-Result<WriteResult> write_gp5(const assemble::ScoreDocument& document,
+// MusicXML 4.0 score-partwise：直接写写谱音高/调号/谱号/结构与多谱表；options.tracks 同
+// write_gp7 的轨道选择语义；transpose_semitones 写成 <transpose><chromatic>。
+Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
+                                   const std::filesystem::path& output_path,
+                                   const WriteOptions& options = {});
+
+// Guitar Pro 7/8（.gp）：纯 C++ ZIP store 容器（VERSION "7.0" + Content/ +
+// Content/PartConfiguration + Content/score.gpif），GPIF XML 直接写写谱/实音音高：TAB 轨
+// （string_count>0）Note 用 String=tab.string-1/Fret；非 TAB 轨用 pitched-only
+// （ConcertPitch/TransposedPitch/Octave/Tone/Midi，不受固定弦域限制）；Track 下可多 Staff
+// （双谱表），每 bar 最多 4 声部（超出 E_WRITE）；移调写 Track/Transpose；
+// ConcertPitch/Midi=实音(written+transpose)、TransposedPitch=写谱拼写；tie 写 Note 级
+// <Tie origin/destination>（同 track/staff/voice 紧邻前一拍同音高起点，链中间音两者皆 true）。
+// slur 写 Beat 级 <Legato origin/destination> 链（起点 T/F、中间 T/T、终点 F/T；端点 voice 相同，
+// 只标该 voice 的拍；SlurKind 全写 Legato、不写 Hopo*；端点 voice 不同/非法/重叠合并 lossy）；
+// key 冲突、ghost/slide/dead/barline/repeat/navigation lossy（调弦/谱号仅 warning）；strict 拒绝。
+Result<WriteResult> write_gp7(const assemble::ScoreDocument& document,
                               const std::filesystem::path& output_path,
                               const WriteOptions& options = {});
 
@@ -67,7 +76,7 @@ struct ScoreWriteResult {
     WriteResult write;
 };
 
-// 统一写出入口（产品路径）：assemble_layout -> 合并装配 lossy/warnings（排在前）-> write_gp5。
+// 统一写出入口（产品路径）：assemble_layout -> 合并装配 lossy/warnings（排在前）-> write_gp7。
 // 直接 API 与 CLI 共用这一份合并/strict 逻辑；strict 时任一侧有损都返回 E_WRITE 且不落盘。
 // staff_symbols 可省略或传空向量：没有 staff 节奏证据时按 TAB 列/默认四分兜底并逐条记 lossy，
 // 不越界、不猜休止。staff_rows（T19B）：T17 逐 kept staff 行内容；空=非目标轨空占位。

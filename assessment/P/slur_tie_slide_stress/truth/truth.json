@@ -7197,5 +7197,5 @@
       "legato"
     ]
   ],
-  "truth_note": "measure truth derived directly from GP8 GPIF (fixture/slur_tie_slide_clean_v4_48.gp); slur ranges are supplementary (not consumed by current measure truth loader). GP5 format has NOTE_SLUR, but current writers/PyGuitarPro do not encode it."
+  "truth_note": "measure truth derived directly from GP8 GPIF (fixture/slur_tie_slide_clean_v4_48.gp); slur ranges are supplementary (not consumed by current measure truth loader). Legacy binary format has NOTE_SLUR, but current writers do not encode it."
 }

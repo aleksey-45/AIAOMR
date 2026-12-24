@@ -30,7 +30,7 @@ def _load(unit: str) -> tuple[dict[str, Any], truth_loader.TruthSource, Path]:
     unit_dir = ROOT / "assessment" / cls / name
     expected = expected_loader.load_expected(unit_dir)
     assert expected is not None, unit
-    truth = truth_loader.load_gp5(unit_dir / expected["truth"]["path"])
+    truth = truth_loader.load_truth(unit_dir / expected["truth"]["path"])
     return expected, truth, unit_dir
 
 
@@ -328,12 +328,12 @@ def test_track_shape_and_multi_scope_truth_gap_are_explicit() -> None:
     assert len(errs) == 1, errs
     assert "expected meta 有 2 个 track/staff scope，但 truth 仅 1 轨" in errs[0]
     assert "多轨 truth 对齐缺口显式" in errs[0]
-    # truth GP5 实际多轨时，缺口信息带上总轨数（loader 仍只读 track 0）。
+    # truth 实际多轨时，缺口信息带上总轨数（loader 仍只读 track 0）。
     multi_track_truth = replace(truth, track_count=3)
     candidate = copy.deepcopy(expected)
     add_vocal(candidate)
     errs = _errors(candidate, multi_track_truth)
-    assert "GP5 共 3 轨，loader 只读 track 0" in _messages(errs), errs
+    assert "truth 共 3 轨，loader 只读 track 0" in _messages(errs), errs
 
     def add_second_staff(item: dict[str, Any]) -> None:
         second = copy.deepcopy(_staff(item))

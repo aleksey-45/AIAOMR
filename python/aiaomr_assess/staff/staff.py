@@ -826,9 +826,9 @@ def _single_slides_metric(truth: dict, staff_dump: dict,
     }
 
 
-def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
+def _truth_marks_metric(expected_measure: dict[str, Any] | None,
                       staff_dump: dict[str, Any]) -> dict[str, Any]:
-    """GP5 expected/measure.json -> staff slide/tie 记录指标。
+    """truth expected/measure.json -> staff slide/tie 记录指标。
 
     expected 的 slide 来自 `note.effect.slides`，tie 来自 `NoteType.tie` 的 `tie_in`；
     这里是 record-only：staff 侧 slide 与 tie 弧的显示数量尚未完成坐标级校准，不参与 verdict。
@@ -848,7 +848,7 @@ def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
         expected_by_cell[index] = {"slides": slides, "ties": ties}
     actual_by_cell: dict[int, dict[str, int]] = {}
     dump_cells = {int(cell.get("index", 0)): cell for cell in staff_dump.get("cells") or []}
-    # 只比较 truth_scope 覆盖的显示格；staff 图/记谱范围可能比 GP5 truth 的
+    # 只比较 truth_scope 覆盖的显示格；staff 图/记谱范围可能比 truth 的
     # printed_from..printed_to 更长，truth 外的小节不应被误算成误报。
     for index in expected_by_cell:
         cell = dump_cells.get(index) or {}
@@ -888,7 +888,7 @@ def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
     slides_ok = actual_slides == expected_slides
     ties_ok = actual_ties == expected_ties
     observed = "pass" if ties_ok and (slides_ok or slides_record_only) else "fail"
-    detail = ("expected 由 GP5 effect.slides / NoteType.tie 派生；实际 slides 取 "
+    detail = ("expected 由 truth 的 slides / tie 字段 派生；实际 slides 取 "
               "staff.json slide_pairs（legato/shift，一条只算一次）+ raw 单侧/同 head 斜线 "
               "(from_head==to_head 或一侧<0)，raw pair 候选不重复计；ties 取 "
               "connectors(kind=tie)。跨小节 tie 挂在右格（tie_in 所在小节），"
@@ -1077,7 +1077,7 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
         "legato_slide_to": legato_metric,
         "shift_slide_to": shift_metric,
         "single_slides": _single_slides_metric(truth, staff_dump, bar_to_cell),
-        "gp5_marks": _gp5_marks_metric(expected_measure, staff_dump),
+        "truth_marks": _truth_marks_metric(expected_measure, staff_dump),
     }
     for name, metric in (("legato_slide_to", legato_metric),
                          ("shift_slide_to", shift_metric)):

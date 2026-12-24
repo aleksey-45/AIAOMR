@@ -6,8 +6,8 @@
   "expected_version": 1,
   "frozen_at": "2026-11-17",
   "truth": {
-    "path": "truth/kletka.gp5",
-    "gp5_measures": 65,
+    "path": "truth/kletka.gp",
+    "truth_measures": 65,
     "tempo": 120,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "notes": [
       "truth 无 repeat 起止",
       "truth 无 alternate ending",
-      "GP5 truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
+      "truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
     ]
   },
   "truth_scope": {
@@ -56,7 +56,7 @@
     "printed_to": 65,
     "display_cells": 65,
     "sum_multi_rest": 65,
-    "note": "GP5 65 小节全覆盖；1–2、64–65 是单格整小节休止，不压成计数格（page1 sys1 印 1、2；page3 sys17 印 63、64、65）"
+    "note": "truth 65 小节全覆盖；1–2、64–65 是单格整小节休止，不压成计数格（page1 sys1 印 1、2；page3 sys17 印 63、64、65）"
   },
   "display_model": {
     "kind": "none",
@@ -486,18 +486,18 @@
     "string_count": 4
   },
   "pending": [
-    "p0_marks.repeat_counts (xN)：图上反复系统右上印 4x，但 S3 xN 次数尚未读出；GP5 truth 无 repeat 标志 → 只作 P1 记录，不硬门",
+    "p0_marks.repeat_counts (xN)：图上反复系统右上印 4x，但 S3 xN 次数尚未读出；truth 无 repeat 标志 → 只作 P1 记录，不硬门",
     "p0_marks.endings：图面未见 volta/ending 括号；S3 当前 ending 检出一批 pass=0 假阳性，待 marks stream 修好后按 review 图冻结（expected 暂 null，不 gate）",
     "structure_f1: 只 gate 人工核对过的 special barline（source=page）+ multi_rests；plain single barline 不逐项 gate；未确认 kind 的检出只记录不判失败"
   ],
   "notes": "逐系统格数由人工裁行读图核对：page1 印 1..26（sys1 两格 1/2），page2 印 27..58 每系统 4 格，page3 印 59..62 + 63..65。special barline 全部按图人工核对：|: :| 7 组、18/42 双线、65 终止线。",
   "review": {
-    "printed_source": "印刷号按图人工核对；printed 与 GP5 小节序一致",
+    "printed_source": "印刷号按图人工核对；printed 与 truth 小节序一致",
     "artifacts": [
       "build/team/assess/probe/kletka_page1_sys1.png",
       "build/team/assess/probe/kletka_page2_part0..4.png",
       "build/team/assess/probe/kletka_page3_rows.png"
     ]
   },
-  "marks_note": "truth/图面冲突：kletka 图上明确有 |: … :| 反复（7 组：3–6、7–10、19–26、27–30、31–34、43–50、59–62，sys 右上印 4x），但 GP5 truth 的 repeat 标志全是 None/-1（PyGuitarPro 读不到）；因此 P0 repeat 以人工核对图面为准（p0_marks.barlines source=page），GP5 无 repeat 标志只作说明，不能拿 GP5 判 structure_f1 失败。ending/volta 图面未见（S3 现有 ending 检出为假阳性，待修后再冻结）。"
+  "marks_note": "truth/图面冲突：kletka 图上明确有 |: … :| 反复（7 组：3–6、7–10、19–26、27–30、31–34、43–50、59–62，sys 右上印 4x），但 truth 的 repeat 标志全是 None/-1（PyGuitarPro 读不到）；因此 P0 repeat 以人工核对图面为准（p0_marks.barlines source=page），truth 无 repeat 标志只作说明，不能拿旧 truth 判 structure_f1 失败。ending/volta 图面未见（S3 现有 ending 检出为假阳性，待修后再冻结）。"
 }

@@ -1,4 +1,4 @@
-// A5：writers 统一入口 write_score —— 装配 lossy 合并、strict 拒绝、旧分步路径字节一致，
+// A5：writers 统一入口 write_score —— 装配 lossy 合并、strict 拒绝、直接 write_gp7 字节一致，
 // 以及 staff_symbols 缺省/空向量安全。
 #include <filesystem>
 #include <fstream>
@@ -59,7 +59,7 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     const measure::MeasureResult measures = measures_with_columns(1, 4);
     const assemble::WriterMetadata metadata = make_metadata("TabOnly");
 
-    const fs::path out = dir / "tab_only.gp5";
+    const fs::path out = dir / "tab_only.gp";
     auto written = writers::write_score(skeleton, measures, metadata, out, {}, {});
     REQUIRE(written.ok());
     const writers::ScoreWriteResult& merged = written.value();
@@ -72,7 +72,7 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     CHECK_FALSE(has_lossy_code(merged.write.lossy_reasons, "empty_measure"));
     CHECK(fs::exists(out));
 
-    const fs::path strict_out = dir / "tab_only_strict.gp5";
+    const fs::path strict_out = dir / "tab_only_strict.gp";
     auto strict = writers::write_score(skeleton, measures, metadata, strict_out,
                                        writers::WriteOptions{true}, {});
     REQUIRE_FALSE(strict.ok());
@@ -92,21 +92,21 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     layout.lossy_reasons.push_back(
         assemble::LossyReason{"column_no_head", "TAB 数字没有符头时值证据"});
 
-    const fs::path relaxed_out = dir / "relaxed.gp5";
+    const fs::path relaxed_out = dir / "relaxed.gp";
     const auto relaxed = writers::write_score(layout, relaxed_out, {});
     REQUIRE(relaxed.ok());
     CHECK(relaxed.value().lossy);
     CHECK(same_lossy_reasons(relaxed.value().lossy_reasons, layout.lossy_reasons));
     CHECK(relaxed.value().warnings == layout.warnings);
-    // 文档本身完整：字节与直接 write_gp5 相同（合并只改诊断，不改编码）。
-    const fs::path document_out = dir / "document.gp5";
-    const auto direct = writers::write_gp5(layout.document, document_out, {});
+    // 文档本身完整：字节与直接 write_gp7 相同（合并只改诊断，不改编码）。
+    const fs::path document_out = dir / "document.gp";
+    const auto direct = writers::write_gp7(layout.document, document_out, {});
     REQUIRE(direct.ok());
     CHECK(relaxed.value().bytes == direct.value().bytes);
     CHECK(read_bytes(relaxed_out) == read_bytes(document_out));
     CHECK(fs::exists(relaxed_out));
 
-    const fs::path strict_out = dir / "strict_assembly.gp5";
+    const fs::path strict_out = dir / "strict_assembly.gp";
     const auto strict = writers::write_score(layout, strict_out, writers::WriteOptions{true});
     REQUIRE_FALSE(strict.ok());
     CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
@@ -118,7 +118,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     assemble::LayoutResult empty_layout;
     empty_layout.document = complete_document();
     empty_layout.document.measures.front().beats.clear();
-    const fs::path write_strict_out = dir / "strict_write.gp5";
+    const fs::path write_strict_out = dir / "strict_write.gp";
     const auto write_strict =
         writers::write_score(empty_layout, write_strict_out, writers::WriteOptions{true});
     REQUIRE_FALSE(write_strict.ok());
@@ -130,7 +130,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     // 装配与写层同时有损：装配原因排在前（对外顺序契约）。
     assemble::LayoutResult both = layout;
     both.document.measures.front().beats.clear();
-    const fs::path both_out = dir / "both.gp5";
+    const fs::path both_out = dir / "both.gp";
     const auto merged = writers::write_score(both, both_out, {});
     REQUIRE(merged.ok());
     REQUIRE(merged.value().lossy_reasons.size() == 2);

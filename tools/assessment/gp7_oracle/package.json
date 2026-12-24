@@ -1,0 +1,10 @@
+{
+  "name": "aiaomr-gp7-oracle",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dev-only alphaTab readback oracle for AIAOMR GP7 (.gp) writer verification.",
+  "type": "module",
+  "dependencies": {
+    "@coderline/alphatab": "1.9.0"
+  }
+}

@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 131 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/seiza_ni_naretara.gp5",
-    "gp5_measures": 131,
+    "path": "truth/seiza_ni_naretara.gp",
+    "truth_measures": 131,
     "tempo": 123,
     "string_count": 4,
     "tuning_midi": [
@@ -57,7 +57,7 @@
     "display_cells": 131,
     "sum_multi_rest": 131,
     "note_count": 0,
-    "note": "structure GP5 131 小节与 display_model=none 一一对应 → 131 格；sum(multi_rest_count)=131；无多小节休止压缩。"
+    "note": "structure .gp 131 小节与 display_model=none 一一对应 → 131 格；sum(multi_rest_count)=131；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -114,5 +114,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（131 小节 / 953 音）；structure truth/seiza_ni_naretara.gp5 为仅结构 GP5 stub；display_model=none → 131 格（无多小节压缩）；pages/systems 布局待人工冻结。 Half-step-down tuning [27,32,37,42] (lowest first); time signature changes 2/4@m108 -> 4/4@m109."
+  "notes": "truth 逐音来自 alphaTab JSON（131 小节 / 953 音）；structure truth/seiza_ni_naretara.gp 为仅结构 .gp stub；display_model=none → 131 格（无多小节压缩）；pages/systems 布局待人工冻结。 Half-step-down tuning [27,32,37,42] (lowest first); time signature changes 2/4@m108 -> 4/4@m109."
 }

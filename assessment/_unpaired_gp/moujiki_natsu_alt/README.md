@@ -6,5 +6,5 @@
   相同 string/fret 99/156，且含 4 个负品位（bar49 `1:-1`、bar128 `1:-2`）、标题/艺人空、key C major；
   与 PDF（Dropped D、A minor、bar5 结尾 `0,3`、bar8 空弦）不符。
 - 决策：truth 用 `もうじき夏が終わるから_n-buna.gp`；本文件仅留作比对证据，**不要**建单元。
-- 内容：`truth.json`（alphaTab 提取）、`structure.gp5`（PyGuitarPro 结构参考）、`source/moujiki_natsu_alt.gp`
+- 内容：`truth.json`（alphaTab 提取）、`structure.gp`（PyGuitarPro 结构参考）、`source/moujiki_natsu_alt.gp`
   （原 GP，无音频，未改动）。

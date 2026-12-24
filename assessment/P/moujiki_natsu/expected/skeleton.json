@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 156 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/moujiki_natsu.gp5",
-    "gp5_measures": 156,
+    "path": "truth/moujiki_natsu.gp",
+    "truth_measures": 156,
     "tempo": 120,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "display_cells": 156,
     "sum_multi_rest": 156,
     "note_count": 0,
-    "note": "structure GP5 156 小节与 display_model=none 一一对应 → 156 格；sum(multi_rest_count)=156；无多小节休止压缩。"
+    "note": "structure .gp 156 小节与 display_model=none 一一对应 → 156 格；sum(multi_rest_count)=156；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -93,8 +93,8 @@
   },
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）",
-    "moujiki_natsu 采用 もうじき夏が終わるから_n-buna.gp 的 truth（truth_moujiki_natsu.json / structure_moujiki_natsu.gp5）；因为夏日将终.gp（truth_moujiki_natsu_alt.*）为另一份转写（579 notes、4 个负 fret），未采用。",
+    "moujiki_natsu 采用 もうじき夏が終わるから_n-buna.gp 的 truth（truth_moujiki_natsu.json / structure_moujiki_natsu.gp）；因为夏日将终.gp（truth_moujiki_natsu_alt.*）为另一份转写（579 notes、4 个负 fret），未采用。",
     "【PDF 校正 2026-12-21】bars 132–135 的 GP truth 与 PDF 印刷 TAB 不一致（主 GP 每个音高 1 品；因为夏日将终.gp 在 132–134 与 PDF 逐音一致，bar135 为最低弦 7 7 7 5 5 9 7 ≠ PDF A 弦 0 0 0 0 0 3 0）。已按 PDF（输入）修正 truth bars 132–135：132=3 3 3 0 3、133=5 5 5 5 5 0 5、134=2 2 0 1 0、135=A 弦 0 0 0 0 0 3 0；仅改 note.string/fret，ticks/duration/rest 不变，总音数仍 574；详见 truth JSON 的 pdf_corrections 与 eval 诊断。"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（156 小节 / 574 音）；structure truth/moujiki_natsu.gp5 为仅结构 GP5 stub；display_model=none → 156 格（无多小节压缩）；pages/systems 布局待人工冻结。 Uses もうじき夏が終わるから_n-buna.gp (truth_moujiki_natsu); 因为夏日将终.gp (truth_moujiki_natsu_alt) rejected after PDF TAB comparison. PDF corr: bars 132-135 corrected to printed PDF (main GP +1 fret; alt GP differs at 135); see truth pdf_corrections."
+  "notes": "truth 逐音来自 alphaTab JSON（156 小节 / 574 音）；structure truth/moujiki_natsu.gp 为仅结构 .gp stub；display_model=none → 156 格（无多小节压缩）；pages/systems 布局待人工冻结。 Uses もうじき夏が終わるから_n-buna.gp (truth_moujiki_natsu); 因为夏日将终.gp (truth_moujiki_natsu_alt) rejected after PDF TAB comparison. PDF corr: bars 132-135 corrected to printed PDF (main GP +1 fret; alt GP differs at 135); see truth pdf_corrections."
 }

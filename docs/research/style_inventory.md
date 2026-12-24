@@ -16,7 +16,7 @@
 5. **“GP 源/truth”要单独看**：
    - `da_shi_sui_xiong_kou`、`stay_with_me`、`yuai` **没有 truth，也没有 GP 源**；画面是 GP-style，但录制时用的软件无法从仓库证实。
    - `hanabi`、`tenshi` 有用户提供的 `.gp` truth，但图片仍是视频截图，**画面软件未证实**。
-   - `kletka`/`night_dancer`/`old_man_and_sea` 是 `source.kind=scan`，**没有 `.gp` 源**；只有 GP5 truth。
+   - `kletka`/`night_dancer`/`old_man_and_sea` 是 `source.kind=scan`，**没有 `.gp` 源**；只有 GP truth（`.gp`）。
    - `staff_gallery` 明确是 GP8 PNG 导出；`slur_tie_slide_stress` 也是 GP8 PNG，但无 staff truth。
    - 结论：**不要让“有 GP truth”或“画面像 GP”被写成“已确认由 GP 软件渲染”**；严格说只能写 GP-style / GP-derived truth。
    - **字体补充**：`fire_bird`、`ishizue_no_kakan`、`parade_yorushika`、`sore_de_boku_wa_ongaku_o_yameta` 的 PDF 都内嵌 `GPBravuraRegular`；其 name table 显示 GPBravura v1.204 是 Bravura 的 OFL 改名/子集（© 2016 Steinberg，Reserved Font Name `Bravura`）。所以 GP8 属于 **Bravura 家族**，不是第四种独立字体设计；`staff_gallery` 是 GP8 PNG，无字体名，但同属 GP8 渲染链。
@@ -32,7 +32,7 @@
 | `doukoukai` | ready P | 7 | GP8.1.5 + PDF | 无 | GP8 风格 |
 | `eternal_flame` | ready P | 6 | GP8.1.5 + PDF | 无 | GP8 风格 |
 | `fire_bird` | dev-only | 5 | PDF-only（GPBravura 等；推测 GP 导出） | 无 | 无 truth |
-| `go_go_maniac` | ready P | 10 | GP5 → **alphaTab 1.8.4** | 无 | 其他渲染器；无 staff truth |
+| `go_go_maniac` | ready P | 10 | 旧二进制 GP → **alphaTab 1.8.4** | 无 | 其他渲染器；无 staff truth |
 | `ishizue_no_kakan` | dev-only | 5 | PDF-only（GPBravura 等） | 无 | 无 truth |
 | `kletka` | ready P | 3 | 真实扫描（400dpi；GP 风格） | **有** | 主 truth |
 | `moujiki_natsu` | ready P | 5 | GP8.1.5 + PDF | 无 | GP8 风格 |

@@ -137,6 +137,7 @@ struct HeadObservation {
     bool ring_position_ok{true};  // 中心不在临时记号豁免区
     double ring_white_ratio{1.0}; // 外圈白比例；尺寸过小/样本不足时按门豁免记 1.0
     double ring_side_min{1.0};    // 左右两侧白比例较小值（实心检查横向白门）
+    double ring_side_max{1.0};    // 左右两侧白比例较大值（诊断）
 };
 
 // 一行具名检查：rule_id/score/threshold/passed/reason + 是否写 B6 trace（保留规则）。

@@ -52,7 +52,7 @@ std::string scope_prefix(const Track& track, int staff, bool target_messages) {
 }
 
 // 每个 track/staff 的跨小节 tie/slide 状态（与旧 validate 的 per-string 状态机同义）。
-// TAB 音按弦号（1..7，旧 GP5 子集口径）；staff-only 音按写谱 MIDI 音高。
+// TAB 音按弦号（1..7，TAB 弦号口径）；staff-only 音按写谱 MIDI 音高。
 struct ScopeState {
     std::map<int, int> last_fret;  // tab: string -> fret
     std::map<int, int> last_pitch; // staff-only: written midi -> written midi
@@ -66,6 +66,7 @@ struct Scope {
     bool diagnostics{false};
     std::string prefix;
     ScopeState state;
+    ScopeState voice1_state; // staff 同谱表第二声部的跨小节 tie/slide 状态
 };
 
 struct DiagnosticsState {
@@ -170,7 +171,8 @@ bool same_note(const Note& left, const Note& right) {
 
 bool same_beat(const Beat& left, const Beat& right) {
     if (left.duration != right.duration || left.dotted != right.dotted || left.kind != right.kind ||
-        left.text != right.text || left.notes.size() != right.notes.size()) {
+        left.text != right.text || left.voice != right.voice ||
+        left.notes.size() != right.notes.size()) {
         return false;
     }
     for (std::size_t index = 0; index < left.notes.size(); ++index) {
@@ -634,7 +636,7 @@ int validate_beat(const Beat& beat, const std::string& where, const TrackHeader&
         if (has_tab && note.tab->string >= 1 && note.tab->string <= 7) {
             const int string = note.tab->string;
             if (!seen_strings.insert(string).second) {
-                errors.push_back(where + ": 同拍同弦重复（GP5 不允许）");
+                errors.push_back(where + ": 同拍同弦重复（目标格式不允许）");
             }
         }
         if (!has_tab && note.written_pitch.has_value() &&
@@ -703,23 +705,77 @@ void validate_staff_measure(const ScoreDocument& document, Scope& scope, std::si
             warnings.push_back(measure_where + ": 没有 beat（空小节）");
         }
     }
-    int total_ticks = 0;
-    for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
-        const std::string where = measure_where + " beat " + std::to_string(beat_index + 1);
-        total_ticks += validate_beat(content.beats[beat_index], where, scope.track->header,
-                                     scope.staff_index, scope, diagnostics, errors, warnings);
-    }
     const int bar_ticks = measure_ticks(shared.time_beats, shared.time_beat_type);
-    if (!content.beats.empty() && total_ticks != bar_ticks) {
-        if (scope.diagnostics) {
-            ++diagnostics.duration_mismatch_measures;
-            if (total_ticks < bar_ticks) {
-                ++diagnostics.duration_gap_measures;
-            } else {
-                ++diagnostics.duration_overflow_measures;
+    bool has_second_voice = false;
+    for (const Beat& beat : content.beats) {
+        has_second_voice = has_second_voice || beat.voice != 0;
+    }
+    if (!has_second_voice) {
+        int total_ticks = 0;
+        for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
+            const std::string where = measure_where + " beat " + std::to_string(beat_index + 1);
+            total_ticks += validate_beat(content.beats[beat_index], where, scope.track->header,
+                                         scope.staff_index, scope, diagnostics, errors, warnings);
+        }
+        if (!content.beats.empty() && total_ticks != bar_ticks) {
+            if (scope.diagnostics) {
+                ++diagnostics.duration_mismatch_measures;
+                if (total_ticks < bar_ticks) {
+                    ++diagnostics.duration_gap_measures;
+                } else {
+                    ++diagnostics.duration_overflow_measures;
+                }
+                warnings.push_back(measure_where + ": 时值合计 " + std::to_string(total_ticks) +
+                                   " != " + std::to_string(bar_ticks));
             }
-            warnings.push_back(measure_where + ": 时值合计 " + std::to_string(total_ticks) +
-                               " != " + std::to_string(bar_ticks));
+        }
+    } else {
+        // 同 staff 双声部：tie/slide 状态与 tick 合计都按 voice 分开，不把两个同时发生的
+        // 声部先后相加。voice0 继续用 scope.state，voice1 用 scope.voice1_state 跨小节保存。
+        ScopeState voice_state[2] = {scope.state, scope.voice1_state};
+        int voice_ticks[2] = {0, 0};
+        bool voice_present[2] = {false, false};
+        for (int voice = 0; voice < 2; ++voice) {
+            scope.state = voice_state[voice];
+            for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
+                const Beat& beat = content.beats[beat_index];
+                if (beat.voice != voice) {
+                    continue;
+                }
+                voice_present[voice] = true;
+                const std::string where = measure_where + " beat " + std::to_string(beat_index + 1);
+                voice_ticks[voice] +=
+                    validate_beat(beat, where, scope.track->header, scope.staff_index, scope,
+                                  diagnostics, errors, warnings);
+            }
+            voice_state[voice] = scope.state;
+        }
+        scope.state = voice_state[0];
+        scope.voice1_state = voice_state[1];
+        bool any_mismatch = false;
+        bool any_gap = false;
+        bool any_overflow = false;
+        for (int voice = 0; voice < 2; ++voice) {
+            if (voice_present[voice] && voice_ticks[voice] != bar_ticks && scope.diagnostics) {
+                any_mismatch = true;
+                if (voice_ticks[voice] < bar_ticks) {
+                    any_gap = true;
+                } else {
+                    any_overflow = true;
+                }
+                warnings.push_back(measure_where + ": voice " + std::to_string(voice) +
+                                   " 时值合计 " + std::to_string(voice_ticks[voice]) +
+                                   " != " + std::to_string(bar_ticks));
+            }
+        }
+        if (any_mismatch) {
+            ++diagnostics.duration_mismatch_measures;
+        }
+        if (any_gap) {
+            ++diagnostics.duration_gap_measures;
+        }
+        if (any_overflow) {
+            ++diagnostics.duration_overflow_measures;
         }
     }
 }

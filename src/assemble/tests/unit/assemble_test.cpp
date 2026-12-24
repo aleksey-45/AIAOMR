@@ -119,7 +119,7 @@ TEST_CASE("writers assemble: 拍号/调号/谱号变化 + 反复/结尾/导航�
     CHECK(document.measures[1].clef == skeleton::Clef::kUnknown);
     CHECK(document.measures[1].repeat_close == 3);
     CHECK(document.measures[1].repeat_alternative == 2);
-    // 导航保留在模型中（显示格 index 语义）；GP5 不写导航，由 GP5 写层记 lossy。
+    // 导航保留在模型中（显示格 index 语义）；GP7 写层记 lossy，装配层不记。
     REQUIRE(document.navigations.size() == 1);
     CHECK(document.navigations[0].measure == 2);
     CHECK(document.navigations[0].kind == skeleton::NavigationKind::kSegno);
@@ -225,7 +225,7 @@ TEST_CASE("writers assemble: double/final 小节线落位（final 按 double）"
     CHECK_FALSE(has_lossy_code(layout.value(), "double_final_barline_dropped"));
     CHECK(has_lossy_code(layout.value(), "ending_pass_invalid"));
     CHECK(has_lossy_code(layout.value(), "ending_range_invalid"));
-    CHECK(has_warning(layout.value(), "GP5 无独立 final 小节线"));
+    CHECK(has_warning(layout.value(), "目标格式无独立 final 小节线"));
 }
 
 TEST_CASE("writers assemble: 末格/右缘反复开始不静默丢", "[writers][assemble][lossy]") {

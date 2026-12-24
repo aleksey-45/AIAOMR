@@ -9,7 +9,7 @@
     "kind": "synthetic",
     "origin_name": "SLUR TIE SLIDE CLEAN V4 48",
     "license": "internal-only",
-    "notes": "AIAOMR synthetic GP8 stress fixture, manually exported by the user via Guitar Pro 8 PNG (2 pages, 3307x4677, 300dpi). 48 bars / 384 eighth notes: bars 1-8 tie, 9-24 legato sl. slides, 25-32 slur, 33-40 tie, 41-48 slur. Not a scan and not accuracy-gated; no GP5 truth yet. GP8 source and technique manifest are in fixture/."
+    "notes": "AIAOMR synthetic GP8 stress fixture, manually exported by the user via Guitar Pro 8 PNG (2 pages, 3307x4677, 300dpi). 48 bars / 384 eighth notes: bars 1-8 tie, 9-24 legato sl. slides, 25-32 slur, 33-40 tie, 41-48 slur. Not a scan and not accuracy-gated; no standalone truth/expected yet. GP8 source and technique manifest are in fixture/."
   },
   "images": [
     "images/page_001.png",

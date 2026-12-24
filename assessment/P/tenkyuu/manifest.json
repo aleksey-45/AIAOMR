@@ -9,7 +9,7 @@
     "kind": "synthetic",
     "origin_name": "天球 (そら) のMúsica",
     "license": "internal-only",
-    "notes": "原文件：原 PDF=天球 总 无伴奏 Final.pdf (sha256=d3b6e3726cc09a8ee1145c2fc0ab1f3c1b8883b5a951931ae24f4f39a27cbcc7)；原 GP（含内嵌音频）=天球 总 无伴奏 Final.gp (sha256=16e6c50d37bf664d07573ca73ca119989b231666fdbef144ea2b6d420fc3f34c)。 source/ 副本：source/tenkyuu.pdf（原 PDF 副本，sha256=d3b6e3726cc09a8ee1145c2fc0ab1f3c1b8883b5a951931ae24f4f39a27cbcc7）、source/tenkyuu.gp（去音频 score-only GP 副本，sha256=caab5fd6958588a082fe12f3007b1974aca6b56713c77d8334cbc169840224a6）。 原 GP 的内嵌音频（如有）已剥离；truth/tenkyuu.json 由 alphaTab 读取 bass 轨 转写；truth/tenkyuu.gp5 为仅结构 GP5 stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 打印 1..215，页面 tempo 标注 92 / 98 / 196 / 190 / 196；GP 215 小节，bass 轨 'Electric Bass'；tempo 变化 92@m1 → 98@m8 → 196@m9 → 190@m85 → 196@m137。"
+    "notes": "原文件：原 PDF=天球 总 无伴奏 Final.pdf (sha256=d3b6e3726cc09a8ee1145c2fc0ab1f3c1b8883b5a951931ae24f4f39a27cbcc7)；原 GP（含内嵌音频）=天球 总 无伴奏 Final.gp (sha256=16e6c50d37bf664d07573ca73ca119989b231666fdbef144ea2b6d420fc3f34c)。 source/ 副本：source/tenkyuu.pdf（原 PDF 副本，sha256=d3b6e3726cc09a8ee1145c2fc0ab1f3c1b8883b5a951931ae24f4f39a27cbcc7）、source/tenkyuu.gp（去音频 score-only GP 副本，sha256=caab5fd6958588a082fe12f3007b1974aca6b56713c77d8334cbc169840224a6）。 原 GP 的内嵌音频（如有）已剥离；truth/tenkyuu.json 由 alphaTab 读取 bass 轨 转写；truth/tenkyuu.gp 为仅结构 .gp stub（小节/拍号/调号/tempo/tuning、空小节）。 PDF 打印 1..215，页面 tempo 标注 92 / 98 / 196 / 190 / 196；GP 215 小节，bass 轨 'Electric Bass'；tempo 变化 92@m1 → 98@m8 → 196@m9 → 190@m85 → 196@m137。"
   },
   "images": [
     "images/page_001.png",
@@ -43,5 +43,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "truth 来自 alphaTab JSON（1158 音 / 215 小节 / 75 tie-in / 15 slide / 0 hammer；bar_mismatch 0）；truth/tenkyuu.gp5 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..215（display_cells=215，sum_multi_rest=215）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 Tempo changes (98@m8, 196@m9, 190@m85, 196@m137) are recorded in pending; expected freezes only initial tempo=92."
+  "notes": "truth 来自 alphaTab JSON（1158 音 / 215 小节 / 75 tie-in / 15 slide / 0 hammer；bar_mismatch 0）；truth/tenkyuu.gp 为仅结构 stub；audio stripped；无 staff_truth；expected/skeleton.json layout_pending=true、display_model=none、truth_scope=full 1..215（display_cells=215，sum_multi_rest=215）；expected/measure.json 由 build_measure_expected 生成；gated=true；skeleton frozen_at=2026-12-21。 Tempo changes (98@m8, 196@m9, 190@m85, 196@m137) are recorded in pending; expected freezes only initial tempo=92. Phase 3（2026-12-24）：原仅结构 truth 二进制（sha256=2091d7c36b79…，已删除）经 alphaTab 1.9.0 导出为 `truth/tenkyuu.gp`（sha256=8772c1a24455…，6892 bytes）；measure truth 仍同目录 `.json`；结构字段读回一致。"
 }

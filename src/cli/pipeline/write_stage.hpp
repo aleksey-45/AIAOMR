@@ -1,6 +1,6 @@
 #pragma once
 
-// CLI 的 write 阶段（产品路径）：assemble_layout -> native GP5 编码，不读图。
+// CLI 的 write 阶段（产品路径）：assemble_layout -> native GP7 编码，不读图。
 // 只允许 src/cli/ 内部 include；对外的 CLI 入口是 run --until write。
 #include <filesystem>
 
@@ -36,7 +36,7 @@ write_score(const skeleton::SkeletonResult& skeleton, const measure::MeasureResu
             const std::vector<measure::StaffRowSymbols>& staff_rows = {},
             const WriteTrackSelection& write_tracks = {});
 
-// --until write 收尾：写 <out>/<song>.gp5、dump score_doc、发出 write.done 与 run.finished。
+// --until write 收尾：写 <out>/<song>.gp、dump score_doc、发出 write.done 与 run.finished。
 int run_write_stage(PipelineContext& context, const measure::MeasureResult& measures);
 
 } // namespace aiaomr::cli

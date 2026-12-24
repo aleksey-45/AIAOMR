@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 129 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/eternal_flame.gp5",
-    "gp5_measures": 129,
+    "path": "truth/eternal_flame.gp",
+    "truth_measures": 129,
     "tempo": 148,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "display_cells": 129,
     "sum_multi_rest": 129,
     "note_count": 0,
-    "note": "structure GP5 129 小节与 display_model=none 一一对应 → 129 格；sum(multi_rest_count)=129；无多小节休止压缩。"
+    "note": "structure .gp 129 小节与 display_model=none 一一对应 → 129 格；sum(multi_rest_count)=129；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -94,5 +94,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（129 小节 / 727 音）；structure truth/eternal_flame.gp5 为仅结构 GP5 stub；display_model=none → 129 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-exported PDF + alphaTab truth JSON; not a scan."
+  "notes": "truth 逐音来自 alphaTab JSON（129 小节 / 727 音）；structure truth/eternal_flame.gp 为仅结构 .gp stub；display_model=none → 129 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-exported PDF + alphaTab truth JSON; not a scan."
 }

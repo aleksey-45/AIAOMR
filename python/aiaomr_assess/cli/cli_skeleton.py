@@ -32,7 +32,7 @@ def _truth_info(expected: dict[str, Any], truth_source: truth_loader.TruthSource
         full_sum = full_page.get("sum_multi_rest", full_page.get("measure_sum"))
     return {
         "path": truth_source.path,
-        "gp5_measures": truth_source.gp5_measures,
+        "truth_measures": truth_source.truth_measures,
         "tempo": truth_source.tempo,
         "string_count": truth_source.string_count,
         "track_count": truth_source.track_count,

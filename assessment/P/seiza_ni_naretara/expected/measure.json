@@ -11,7 +11,7 @@
   "ticks_per_beat": 480,
   "truth": {
     "path": "truth/seiza_ni_naretara.json",
-    "gp5_measures": 131,
+    "truth_measures": 131,
     "string_count": 4,
     "notes_total": 953,
     "rest_beats": 132,
@@ -16627,5 +16627,5 @@
     "truth 有 58 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）",
     "truth 有 34 个 hammer 音：检测尚未接入（记录）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 131 小节 / 953 音 / 132 个休止 beat；expected cells=131、展开小节=131、scope 内音数=953。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 131 小节 / 953 音 / 132 个休止 beat；expected cells=131、展开小节=131、scope 内音数=953。"
 }

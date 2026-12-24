@@ -58,7 +58,7 @@ void validate_note(const Note& note, const std::string& where, const ScoreHeader
     }
     if (note.string >= 1 && note.string <= 7) {
         if (seen_strings[note.string]) {
-            errors.push_back(where + ": 同拍同弦重复（GP5 不允许）");
+            errors.push_back(where + ": 同拍同弦重复（目标格式不允许）");
         }
         seen_strings[note.string] = true;
         if (state.slide_pending[note.string]) {
@@ -206,7 +206,7 @@ void validate_measure(const Measure& measure, int number, const ScoreHeader& hea
         }
     }
     if (measure.beats.empty()) {
-        // GP5 允许空小节（truth 里有），但不能静默：warning + lossy code 让人/下游看见。
+        // 空小节允许写出（truth 里有），但不能静默：warning + lossy code 让人/下游看见。
         ++state.empty_measures;
         warnings.push_back("measure " + std::to_string(number) + ": 没有 beat（空小节）");
     }

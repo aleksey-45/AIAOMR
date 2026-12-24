@@ -6,11 +6,11 @@
   python tools/assessment/make_expected.py --print-cells night_dancer
   python tools/assessment/make_expected.py --freeze-measure [--unit night_dancer]
 
-- `--check`：对 assessment/*/*/expected/skeleton.json 与 expected/measure.json 用 GP5 truth 对账：
+- `--check`：对 assessment/*/*/expected/skeleton.json 与 expected/measure.json 用 truth 对账：
   skeleton（显示格数/sum/printed/拍号调号/多小节休止）+ measure（逐格 beats/tick/duration/
   rest/note/tie、ticks_per_beat、truth_scope、展开小节数）；有错误返回 1。
 - `--print-cells`：打印 truth 按 display_model 换算出的显示格，用于人工复核 expected。
-- `--freeze-measure`：从 GP5 truth + 已冻结的 skeleton expected（display_model/truth_scope/
+- `--freeze-measure`：从 truth + 已冻结的 skeleton expected（display_model/truth_scope/
   class）生成/覆盖 expected/measure.json，并更新 expected/manifest.json 的 sha256。
   这是唯一会写 expected 的入口；skeleton expected 不会被自动改写。
 """
@@ -35,7 +35,12 @@ CLASSES = ("P", "V", "S")
 
 
 def truth_file(unit: Path) -> Path:
-    return unit / "truth" / f"{unit.name}.gp5"
+    """结构 truth 路径：优先 expected/skeleton truth.path，否则 truth/<unit>.gp。"""
+    expected = expected_loader.load_expected(unit)
+    rel = ((expected or {}).get("truth") or {}).get("path")
+    if rel:
+        return unit / rel
+    return unit / "truth" / f"{unit.name}.gp"
 
 
 def iter_units(unit_id: str | None, *, need_skeleton: bool = True) -> list[Path]:
@@ -66,7 +71,7 @@ def _check_skeleton(unit: Path) -> int:
         print(f"FAIL {unit.name}: truth 缺失 {truth_path}")
         return 1
     try:
-        truth_source = truth_loader.load_gp5(truth_path)
+        truth_source = truth_loader.load_truth(truth_path)
         errors = expected_loader.validate_expected(expected, truth_source)
     except (expected_loader.ExpectedError, truth_loader.TruthError) as exc:
         print(f"FAIL {unit.name}: {exc}")
@@ -74,7 +79,7 @@ def _check_skeleton(unit: Path) -> int:
     scope = expected_loader.truth_scope(expected)
     systems = expected_loader.expected_systems(expected)
     print(f"{'ok  ' if not errors else 'FAIL'} skeleton/{unit.name}: "
-          f"gp5={truth_source.gp5_measures} systems={len(systems)} "
+          f"truth={truth_source.truth_measures} systems={len(systems)} "
           f"pages={len(expected.get('pages') or [])} "
           f"truth_scope={scope.get('kind')} cells={scope.get('display_cells')} "
           f"sum={expected_loader.expected_measure_sum(expected)} "
@@ -125,7 +130,7 @@ def print_cells(unit_name: str) -> int:
     if expected is None:
         print(f"missing expected: {expected_loader.expected_path(unit)}", file=sys.stderr)
         return 1
-    truth_source = truth_loader.load_gp5(truth_file(unit))
+    truth_source = truth_loader.load_truth(truth_file(unit))
     cells = truth_loader.build_display_cells(truth_source, expected["display_model"])
     scope = expected_loader.truth_scope(expected)
     scoped = {cell["index"] for cell in truth_loader.scoped_cells(cells, scope)}

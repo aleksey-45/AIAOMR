@@ -17,7 +17,7 @@
 
 // 跨小节 tie/slur：逐格读图看不到边界另一侧的符头。这里把同一系统内左右相邻两格的
 // staff 图横向拼回一张，补跑一次 connector scan；只保留左右两端分属两格的弧，并挂到
-// 右格（GP5 的 tie 语义落在后一个音，挂右格才能按 cell 对齐 truth）。
+// 右格（tie 的语义落在后一个音，挂右格才能按 cell 对齐 truth）。
 // 不拼接 TAB、不触碰小节的裁片坐标；输出坐标相对右格 staff 图。
 
 namespace aiaomr::measure {
@@ -235,7 +235,7 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
                 !(connector.box.x < left_image.width && connector.box.x1() > left_image.width)) {
                 continue;
             }
-            // 跨小节 tie 的语义目标是右侧小节（tie_in）；挂到右格后 gp5_marks 的逐格
+            // 跨小节 tie 的语义目标是右侧小节（tie_in）；挂到右格后 staff 记号的逐格
             // expected/actual 才能按同一 cell 对齐。坐标换算回右格 staff 图。
             connector.box.x -= left_image.width;
             connector.box.y -= right_top;

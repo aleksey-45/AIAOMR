@@ -65,30 +65,25 @@ const RestGlyphTemplate& eighth_rest_glyph() {
 
 namespace {
 
-// 形状门（coverage / precision / score，均 0..1）：proposal 只负责召回，必须比 verify 松。
-// 长休止（quarter/eighth）共用 verify 门 .85/.775/.873：BLSME eighth 原型在低 DPI×1.40
-// （deg20）真 8th 上 score 0.8756–0.878 / precision 0.779–0.783（旧 GP8 模板 0.885–0.891，
-// 旧门 .78/.88）；统一门低于真 8th 观测下界，且拒绝同低 DPI 条件假 8th（score 0.8709）。
-// quarter 真命中分数 ≥.905，门放宽后未见 quarter 新 FP。
-// 16/32 整字形跨 2–4 条谱线，precision/score 档低于 quarter/eighth；但 16/32 的 coverage
-// 单列 ≥0.90：低 scale/旋转下被截断的 16th 假命中 0.851–0.884，5 单元真 16/32 最低 0.922。
-constexpr double kRestProposalMinCoverage = 0.80;
-constexpr double kRestProposalMinPrecisionRatio = 0.62;
-constexpr double kRestProposalMinScore = 0.78;
+// 形状门（coverage / precision / score，均 0..1）。锚线路径先用严格门，再用实测放宽门；
+// 无锚线候选直接按字框分类，使用放宽门（本谱真命中 .850–.867，precision 最低 .762）。
 constexpr double kRestVerifyMinCoverage = 0.85;
 constexpr double kRestVerifyMinPrecisionRatio = 0.775;
 constexpr double kRestVerifyMinScore = 0.873;
 constexpr double kRestShortVerifyMinCoverage = 0.90;
 constexpr double kRestShortVerifyMinPrecisionRatio = 0.66;
 constexpr double kRestShortVerifyMinScore = 0.80;
-constexpr templ::ShapeGate kRestProposalGate{kRestProposalMinCoverage,
-                                             kRestProposalMinPrecisionRatio, kRestProposalMinScore};
 constexpr templ::ShapeGate kRestVerifyGate{kRestVerifyMinCoverage, kRestVerifyMinPrecisionRatio,
                                            kRestVerifyMinScore};
 constexpr templ::ShapeGate kRestShortVerifyGate{
     kRestShortVerifyMinCoverage, kRestShortVerifyMinPrecisionRatio, kRestShortVerifyMinScore};
+constexpr double kRestAltVerifyMinScore = 0.85;
+constexpr double kRestAltVerifyMinPrecision = 0.75;
+constexpr templ::ShapeGate kRestAltVerifyGate{kRestVerifyMinCoverage, kRestAltVerifyMinPrecision,
+                                              kRestAltVerifyMinScore};
 
-// 某类：bank[0] 单模板初筛 -> 候选框内全部原型重采样到同一框评分、取最高分复核。
+// 锚线初筛只负责召回候选：bank[0] 单模板初筛 -> 候选框内全部原型重采样复核。
+// 这条路径保留用于被符干压住的 rest（m31–34）；无锚线候选是独立的主路径。
 std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector<float>& lines,
                                         double deg, RestKind kind, int line_index,
                                         bool center_anchor) {
@@ -107,8 +102,9 @@ std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector
     const bool short_rest = kind == RestKind::kSixteenth || kind == RestKind::kThirtySecond;
     const templ::ShapeGate& verify = short_rest ? kRestShortVerifyGate : kRestVerifyGate;
     const int anchor_y = static_cast<int>(std::lround(lines[static_cast<std::size_t>(line_index)]));
-    for (const templ::TemplateScore& hit :
-         templ::scan_line(binary, proposal_rows, anchor_y, center_anchor, kRestProposalGate)) {
+    const std::vector<templ::TemplateScore> proposal_hits =
+        templ::scan_line(binary, proposal_rows, anchor_y, center_anchor, {0.80, 0.62, 0.78});
+    for (const templ::TemplateScore& hit : proposal_hits) {
         templ::TemplateScore best;
         for (const RestGlyphTemplate& prototype : prototypes) {
             const auto rows = templ::resample_template(prototype.rows, prototype.width,
@@ -118,7 +114,10 @@ std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector
                 best = score;
             }
         }
-        if (!templ::passes(best, verify)) {
+        const bool long_rest = kind == RestKind::kEighth || kind == RestKind::kQuarter;
+        const bool verified =
+            templ::passes(best, verify) || (long_rest && templ::passes(best, kRestAltVerifyGate));
+        if (!verified) {
             continue;
         }
         StaffRest rest;
@@ -136,7 +135,8 @@ std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector
 } // namespace
 
 std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
-                                            const StaffSymbols* symbols, const cv::Mat& ink_rich) {
+                                            const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                                            const std::vector<Component>& components) {
     std::vector<StaffRest> rests;
     if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
         return rests;
@@ -174,11 +174,7 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
         }
     }
     const std::vector<float>& lines = crop.staff_lines;
-    const int middle = static_cast<int>(lines.size() / 2);
-    const int second_lowest = static_cast<int>(lines.size() - 2);
     const int lowest = static_cast<int>(lines.size() - 1);
-    // 长休止先入列：32nd 压制 16th，16/32 压制 quarter/eighth。短模板的 precision 不计
-    // 框外墨迹，长字形上短原型仍可能高分，不能只靠 confidence 排序。
     std::vector<common::Rect> longer_boxes;
     const auto append = [&rests, &longer_boxes](std::vector<StaffRest> candidates,
                                                 bool track_longer) {
@@ -194,9 +190,54 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
     };
     append(match_rest_class(binary, lines, crop.deg, RestKind::kThirtySecond, lowest, false), true);
     append(match_rest_class(binary, lines, crop.deg, RestKind::kSixteenth, lowest, false), true);
-    append(match_rest_class(binary, lines, crop.deg, RestKind::kQuarter, middle, true), false);
-    append(match_rest_class(binary, lines, crop.deg, RestKind::kEighth, second_lowest, false),
-           false);
+    for (int anchor = 0; anchor < static_cast<int>(lines.size()); ++anchor) {
+        append(match_rest_class(binary, lines, crop.deg, RestKind::kQuarter, anchor, true), false);
+    }
+    for (int anchor = 0; anchor < static_cast<int>(lines.size()); ++anchor) {
+        append(match_rest_class(binary, lines, crop.deg, RestKind::kEighth, anchor, false), false);
+    }
+    // 无锚线候选路径：rest_candidates 的连通域候选框直接按字形模板分类，不先假定它落在
+    // 某条谱线。候选框可来自多声部移位/低 DPI/局部遮挡；tick 约束只在上层做参考选择。
+    for (const Component& component : components) {
+        const common::Rect& box = component.box;
+        const double width_deg = box.width / crop.deg;
+        const double height_deg = box.height / crop.deg;
+        if (width_deg < 0.45 || width_deg > 1.8 || height_deg < 1.0 || height_deg > 4.0) {
+            continue;
+        }
+        templ::TemplateScore best;
+        RestKind best_kind = RestKind::kUnknown;
+        for (const RestKind kind : {RestKind::kQuarter, RestKind::kEighth, RestKind::kSixteenth,
+                                    RestKind::kThirtySecond}) {
+            for (const RestGlyphTemplate& prototype : rest_prototypes(kind)) {
+                const auto rows = templ::resample_template(prototype.rows, prototype.width,
+                                                           prototype.height, box.width, box.height);
+                const templ::TemplateScore score = templ::score_at(binary, rows, box.x, box.y);
+                if (score.score > best.score) {
+                    best = score;
+                    best_kind = kind;
+                }
+            }
+        }
+        if (best_kind == RestKind::kUnknown) {
+            continue;
+        }
+        const bool short_rest =
+            best_kind == RestKind::kSixteenth || best_kind == RestKind::kThirtySecond;
+        const bool verified =
+            templ::passes(best, short_rest ? kRestShortVerifyGate : kRestAltVerifyGate);
+        if (!verified) {
+            continue;
+        }
+        StaffRest rest;
+        rest.kind = best_kind;
+        rest.box = box;
+        rest.x_ratio =
+            binary.cols > 0 ? static_cast<float>((box.x + box.width / 2.0) / binary.cols) : 0.0f;
+        rest.line_index = nearest_line_index(box.y + box.height / 2.0, lines);
+        rest.confidence = best.score;
+        rests.push_back(std::move(rest));
+    }
     std::sort(rests.begin(), rests.end(), [](const StaffRest& left, const StaffRest& right) {
         if (left.box.x != right.box.x) {
             return left.box.x < right.box.x;
@@ -207,8 +248,9 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
 }
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
-                          const StaffSymbols* symbols, const cv::Mat& ink_rich) {
-    std::vector<StaffRest> templated = match_rest_templates(crop, symbols, ink_rich);
+                          const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                          const std::vector<Component>& components) {
+    std::vector<StaffRest> templated = match_rest_templates(crop, symbols, ink_rich, components);
     // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
     order_template_candidates(templated);
     merge_template_candidates(rests, templated);

@@ -58,7 +58,7 @@ TEST_CASE("A10: write 子命令只发 write.started/write.done（信封带 schem
     using namespace aiaomr::cli;
     ScratchDir dir("cli_event_contract_tmp");
     const fs::path score_doc = dir / "score_doc.json";
-    const fs::path out = dir / "complete.gp5";
+    const fs::path out = dir / "complete.gp";
     REQUIRE(write_score_document(score_doc, complete_document()));
     int code = -1;
     std::string captured;
@@ -80,11 +80,15 @@ TEST_CASE("A10: write 子命令只发 write.started/write.done（信封带 schem
     CHECK(keys_of(events[0]["data"]) == "out,score_doc,strict");
     CHECK(events[0]["data"]["strict"] == false);
     CHECK(events[0]["data"]["score_doc"] == score_doc.string());
-    // 完整文档：无 warnings、无 repeat，lossy_reasons 仍输出空数组。
-    CHECK(keys_of(events[1]["data"]) == "bytes,incomplete_beats,lossy,lossy_reasons,measures,out");
+    // 旧单轨 JSON 迁移出的 canonical 文档没有谱号信息：GP7 按 clef_transpose 推断谱号并记
+    // warning（不计 lossy），因此 write.done 带 warnings；lossy_reasons 仍输出空数组。
+    CHECK(keys_of(events[1]["data"]) ==
+          "bytes,incomplete_beats,lossy,lossy_reasons,measures,out,warnings");
     CHECK(events[1]["data"]["lossy"] == false);
     REQUIRE(events[1]["data"]["lossy_reasons"].is_array());
     CHECK(events[1]["data"]["lossy_reasons"].empty());
+    REQUIRE(events[1]["data"]["warnings"].is_array());
+    CHECK(events[1]["data"]["warnings"].size() == 1);
     CHECK(events[1]["data"]["bytes"].get<std::uint64_t>() > 0);
     // 文档约定：write 子命令是开发旁路，不发 run.started/run.finished。
     CHECK(find_event(events, "run.started") == nullptr);
@@ -98,11 +102,11 @@ TEST_CASE("A10: write 子命令失败只发 run.failed（E_INPUT 退出 1）", "
     std::string captured;
     {
         StreamCapture capture;
-        code = write_command((dir / "missing.json").string(), dir / "x.gp5", {}, 1, true, false);
+        code = write_command((dir / "missing.json").string(), dir / "x.gp", {}, 1, true, false);
         captured = capture.out.str();
     }
     CHECK(code == kExitCodeRuntime);
-    CHECK_FALSE(fs::exists(dir / "x.gp5"));
+    CHECK_FALSE(fs::exists(dir / "x.gp"));
     const auto events = parse_event_lines(captured);
     REQUIRE(events.size() == 1);
     CHECK(events[0]["event"] == "run.failed");
@@ -191,7 +195,7 @@ TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events
         {
             StreamCapture capture;
             record_review_failure(context, "measure", "write", "cannot write review png");
-            record_review_failure(context, "write", "copy", "cannot copy final gp5");
+            record_review_failure(context, "write", "copy", "cannot copy final gp");
             code = finish_event(context, common::Json{{"song", "s"}});
             out = capture.out.str();
         }

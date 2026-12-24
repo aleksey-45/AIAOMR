@@ -10,8 +10,8 @@
   "truth_conflicts": null,
   "ticks_per_beat": 480,
   "truth": {
-    "path": "truth/night_dancer.gp5",
-    "gp5_measures": 102,
+    "path": "truth/night_dancer.gp",
+    "truth_measures": 102,
     "string_count": 4,
     "notes_total": 352,
     "rest_beats": 142,
@@ -39,7 +39,7 @@
   },
   "display_model": {
     "kind": "compressed_all",
-    "reason": "GP5 空小节段在图上各画成 1 条多小节休止条，格上方印计数（5/8/8/1/3/2）",
+    "reason": "truth 空小节段在图上各画成 1 条多小节休止条，格上方印计数（5/8/8/1/3/2）",
     "explicit_runs": []
   },
   "full_page": {
@@ -6604,5 +6604,5 @@
   "pending": [
     "truth 有 6 个 tie 延续音：TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 102 小节 / 352 音 / 142 个休止 beat；expected cells=81、展开小节=102、scope 内音数=352。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 102 小节 / 352 音 / 142 个休止 beat；expected cells=81、展开小节=102、scope 内音数=352。"
 }

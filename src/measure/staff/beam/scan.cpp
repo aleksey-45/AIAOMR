@@ -457,8 +457,10 @@ void detect_beams(const cv::Mat& binary, const cv::Mat& ink_float, double deg,
     std::vector<Band> bands;
     for (std::size_t index = 0; index + 1 < order.size(); ++index) {
         std::size_t next = index + 1;
-        while (next < order.size() && stems[static_cast<std::size_t>(order[next])].x <=
-                                          stems[static_cast<std::size_t>(order[index])].x) {
+        while (next < order.size() && (stems[static_cast<std::size_t>(order[next])].x <=
+                                           stems[static_cast<std::size_t>(order[index])].x ||
+                                       stems[static_cast<std::size_t>(order[next])].up !=
+                                           stems[static_cast<std::size_t>(order[index])].up)) {
             ++next;
         }
         if (next < order.size()) {

@@ -1,5 +1,5 @@
-// assemble 模型校验（validate_score）：模型不变量归 assemble；GP5 可表示范围
-// （string_count/tuning/fret_count/clef_transpose/tempo/repeat_*）只由 writers/gp5 校验。
+// assemble 模型校验（validate_score）：模型不变量归 assemble；目标格式可表示范围
+// （string_count/tuning/fret_count/clef_transpose/tempo/repeat_*）只由 writers 层校验。
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,10 +39,10 @@ assemble::ScoreDocument valid_model_document() {
 
 } // namespace
 
-TEST_CASE("assemble validate: 模型合法但仅超 GP5 可表示范围时不报错", "[assemble][validate]") {
+TEST_CASE("assemble validate: 模型合法但仅超目标格式可表示范围时不报错", "[assemble][validate]") {
     assemble::ScoreDocument document = valid_model_document();
     document.header.string_count = 3;
-    document.header.tuning = {40, 40, 200}; // 非严格递增 / MIDI 越界：只属 GP5 格式契约
+    document.header.tuning = {40, 40, 200}; // 非严格递增 / MIDI 越界：只属 writer 格式契约
     document.header.fret_count = 37;
     document.header.clef_transpose = 30;
     document.header.tempo = 500;

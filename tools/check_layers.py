@@ -97,7 +97,7 @@ CONTRACT_EXEMPTIONS: dict[tuple[str, str], str] = {}
 
 # 公共头非空行预算：基线为 2026-12-15 非空行数（common 231 / recognition 59 / purify 200 /
 # skeleton 395 / measure 670）；2026-12-21 提取 assemble 后，writers 基线降为 68（原 185，
-# 只剩 GP5 writer API），新增 assemble 基线 167。均 +约 15% 余量并向上取整到 10。
+# 只剩 Guitar Pro writer API），新增 assemble 基线 167。均 +约 15% 余量并向上取整到 10。
 # D3 决定不拆公共头；调整预算属评审事项（先把新增类型迁出或说明必要性）。
 PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # T18A (2026-12-23): canonical Track/TrackHeader/Staff/Pitch/Note/共享结构 + 写谱音高/
@@ -117,7 +117,8 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # CP5-B (2026-12-24): 调号/拍号真实测量门 12 个 Header 字段（线位/紧贴符头/♯簇/拍号半片
     # 宽；每项带实测依据注释）+ T21 key_match 3 字段；542 非空行，+约 3% 余量取 560。
     "include/aiaomr/skeleton/api.hpp": 560,
-    "include/aiaomr/writers/api.hpp": 80,
+    # GP7 迁移：删除旧二进制 writer 声明后 83 非空行。
+    "include/aiaomr/writers/api.hpp": 83,
 }
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*(?:<([^>]+)>|"([^"]+)")', re.MULTILINE)

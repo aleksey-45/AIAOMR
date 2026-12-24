@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 162 格（display_model=explicit：189 小节 → 162 格，多小节休止 4 段；sum(multi_rest_count)=189）。",
   "truth": {
-    "path": "truth/black_shout.gp5",
-    "gp5_measures": 189,
+    "path": "truth/black_shout.gp",
+    "truth_measures": 189,
     "tempo": 185,
     "string_count": 4,
     "tuning_midi": [
@@ -163,5 +163,5 @@
     "truth JSON 已按 bar_offset=1 丢弃 GP anacrusis 小节 [1]（gp_bars=190 → truth 189 小节）；truth 小节序号 1..189 与印刷小节 1..N 对齐，原 anacrusis 小节不在 expected 内。",
     "BLACK SHOUT：原 GP 有 190 小节（bar1 为 anacrusis，被 truth 转写丢弃）；truth/expected 以 189 小节 = 印刷小节 1..189 为准，原 pickup 小节不在 expected 内，pages/systems 布局待人工冻结。"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（189 小节 / 832 音）；structure truth/black_shout.gp5 为仅结构 GP5 stub；display_model=explicit → 162 显示格（189 小节，多小节休止 4 段，sum_multi_rest=189）；pages/systems 布局待人工冻结。 Anacrusis/pickup bar dropped by truth extraction (bar_offset=1): 189 truth cells = printed bars 1..189."
+  "notes": "truth 逐音来自 alphaTab JSON（189 小节 / 832 音）；structure truth/black_shout.gp 为仅结构 .gp stub；display_model=explicit → 162 显示格（189 小节，多小节休止 4 段，sum_multi_rest=189）；pages/systems 布局待人工冻结。 Anacrusis/pickup bar dropped by truth extraction (bar_offset=1): 189 truth cells = printed bars 1..189."
 }

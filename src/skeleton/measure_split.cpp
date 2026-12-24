@@ -10,9 +10,16 @@
 #include "internal/barline_evidence.hpp"
 #include "internal/image.hpp"
 #include "internal/system_detect.hpp"
+#include "meta/meta_internal.hpp"
 
 namespace aiaomr::skeleton::detail {
 namespace {
+
+// 单 staff 纯谱面的实心小节线笔画实测宽 5–6px @deg30（0.17–0.20deg）；被 coverage 0.90
+// 放进来的符干只有 3px（0.10deg）。落入小节线宽度带的 run 不拿 hairpin/slur 横切的
+// arm 当否决证据（真小节线被误拒的实测）；带外仍走 attachment 判据。
+constexpr double kBarlineStrokeMinWidthDeg = 0.15;
+constexpr double kBarlineStrokeMaxWidthDeg = 0.21;
 
 bool row_matches_line(int y, const std::vector<float>& line_ys, int pad) {
     for (const float line_y : line_ys) {
@@ -307,7 +314,10 @@ std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& syste
             const int edge_margin = static_cast<int>(std::lround(0.5 * system.deg));
             const bool at_system_edge =
                 run.first - x0 <= edge_margin || x1 - run.last <= edge_margin;
-            if (at_system_edge ||
+            const bool barline_width =
+                static_cast<double>(run.width()) >= kBarlineStrokeMinWidthDeg * system.deg &&
+                static_cast<double>(run.width()) <= kBarlineStrokeMaxWidthDeg * system.deg;
+            if (at_system_edge || barline_width ||
                 !single_staff_run_has_attachment(gray, run, system.staff_lines, cut, system.deg)) {
                 isolated.push_back(run);
             }
@@ -467,6 +477,17 @@ std::vector<common::Rect> split_build_measure_boxes(const Gray& gray, const Syst
         warnings.push_back({"no_barlines", "no measure box after bar filtering", std::nullopt});
         boxes.push_back(common::Rect{x0, system.top, x1 - x0, system.bottom - system.top});
         return boxes;
+    }
+    // 系统开头不一定会画小节线（MuseScore 常省略）：第一个 divider 之前同样是第一小节。
+    // 左边界取五线谱横线左端（staff_left_edge），不是 content.x：content 的页边留白/页眉
+    // 不属于第一格，但也要把谱号/调号/拍号所在的格首 header 包进第一格。
+    const int min_left_run =
+        std::max(1, static_cast<int>(std::lround(thresholds.header.left_run_min_deg * system.deg)));
+    const int staff_left =
+        std::max(x0, staff_left_edge(gray, cut, system.staff_lines, min_left_run));
+    if (staff_left > 0 && staff_left < dividers.front()) {
+        dividers.insert(dividers.begin(), staff_left);
+        divider_clusters.insert(divider_clusters.begin(), nullptr);
     }
     const Cluster* tail_right_cluster = nullptr;
     for (std::size_t index = 1; index < dividers.size(); ++index) {

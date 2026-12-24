@@ -109,7 +109,7 @@ def expected_two_cells() -> dict:
     return {
         "schema_version": 1, "layer": "measure", "unit": "synthetic", "class": "P",
         "record_only": False,
-        "truth": {"path": "truth/synthetic.gp5", "gp5_measures": 2, "notes_total": 2,
+        "truth": {"path": "truth/synthetic.gp", "truth_measures": 2, "notes_total": 2,
                   "tie_in_total": 0},
         "truth_scope": {"kind": "full", "printed_from": 1, "printed_to": 2,
                         "display_cells": 2, "sum_multi_rest": 2, "note_count": 2},
@@ -210,7 +210,7 @@ def expected_cells(cells: list[dict]) -> dict:
     return {
         "schema_version": 1, "layer": "measure", "unit": "synthetic", "class": "P",
         "record_only": False,
-        "truth": {"path": "truth/synthetic.gp5", "gp5_measures": len(cells),
+        "truth": {"path": "truth/synthetic.gp", "truth_measures": len(cells),
                   "notes_total": 1, "tie_in_total": 0},
         "truth_scope": {"kind": "full", "printed_from": 1, "printed_to": len(cells),
                         "display_cells": len(cells), "sum_multi_rest": len(cells),

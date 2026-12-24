@@ -1,5 +1,5 @@
 // writers 写层 validate：tie 前驱状态（休止/空拍/dead/跨事件）与跨小节/和弦 tie 回归。
-// tie 链是 assemble::validate_score 的模型不变量；write_gp5 另跑 writers/gp5 格式范围校验。
+// tie 链是 assemble::validate_score 的模型不变量；write_gp7 先跑 validate_score 再投影。
 #include "catch_amalgamated.hpp"
 
 #include <filesystem>
@@ -10,16 +10,18 @@
 #include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace assemble = aiaomr::assemble;
 namespace writers = aiaomr::writers;
+using aiaomr::test_support::has_lossy_code;
 
 namespace {
 
-// validate/write 路径探针：写当前目录下的临时 gp5，失败（E_WRITE）不会落盘。
+// validate/write 路径探针：写当前目录下的临时 .gp，失败（E_WRITE）不会落盘。
 std::filesystem::path tie_probe_path(const std::string& name) {
-    return std::filesystem::current_path() / ("writers_tie_" + name + ".gp5");
+    return std::filesystem::current_path() / ("writers_tie_" + name + ".gp");
 }
 
 common::Result<writers::WriteResult> write_tie_probe(const assemble::ScoreDocument& document,
@@ -28,7 +30,7 @@ common::Result<writers::WriteResult> write_tie_probe(const assemble::ScoreDocume
     const std::filesystem::path path = tie_probe_path(name);
     std::error_code error;
     std::filesystem::remove(path, error);
-    return writers::write_gp5(document, path, options);
+    return writers::write_gp7(document, path, options);
 }
 
 void remove_tie_probe(const std::string& name) {
@@ -171,8 +173,12 @@ TEST_CASE("writers validate: 跨小节 tie、和弦局部 tie 与连续 tie 链�
         document.measures.push_back(
             score_measure(2, {next, quarter_rest(), quarter_rest(), quarter_rest()}));
         const std::string name = "chord_dead_ok";
-        const auto result = write_tie_probe(document, name, writers::WriteOptions{true});
+        // GP7 把 dead 按普通音写出并记 dead_note_unrepresented lossy；tie 模型校验仍成立，
+        // 故 non-strict 可写出（strict 会因 dead 的 lossy 拒绝）。
+        const auto result = write_tie_probe(document, name);
         REQUIRE(result.ok());
+        CHECK(has_lossy_code(result.value(), "dead_note_unrepresented"));
+        CHECK_FALSE(has_lossy_code(result.value(), "tie_unmatched"));
         CHECK(std::filesystem::exists(tie_probe_path(name)));
         remove_tie_probe(name);
     }

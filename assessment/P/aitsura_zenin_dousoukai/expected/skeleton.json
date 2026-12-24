@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 136 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/aitsura_zenin_dousoukai.gp5",
-    "gp5_measures": 136,
+    "path": "truth/aitsura_zenin_dousoukai.gp",
+    "truth_measures": 136,
     "tempo": 131,
     "string_count": 4,
     "tuning_midi": [
@@ -47,7 +47,7 @@
     "display_cells": 136,
     "sum_multi_rest": 136,
     "note_count": 0,
-    "note": "structure GP5 136 小节与 display_model=none 一一对应 → 136 格；sum(multi_rest_count)=136；无多小节休止压缩。"
+    "note": "structure .gp 136 小节与 display_model=none 一一对应 → 136 格；sum(multi_rest_count)=136；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -94,5 +94,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（136 小节 / 874 音）；structure truth/aitsura_zenin_dousoukai.gp5 为仅结构 GP5 stub；display_model=none → 136 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic bass unit; different arrangement from P/doukoukai (同好会.gp)."
+  "notes": "truth 逐音来自 alphaTab JSON（136 小节 / 874 音）；structure truth/aitsura_zenin_dousoukai.gp 为仅结构 .gp stub；display_model=none → 136 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic bass unit; different arrangement from P/doukoukai (同好会.gp)."
 }

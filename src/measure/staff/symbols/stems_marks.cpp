@@ -61,19 +61,7 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     const auto t_stems_start = std::chrono::steady_clock::now();
     const std::vector<std::vector<int>> groups =
         group_chord_heads(result.noteheads, options.stems.group_x_tol_deg, deg);
-
-    for (const std::vector<int>& members : groups) {
-        // Otsu 对低对比符干可能只留下上半段；用已算好的 hysteresis 二值图重试同一套 Stems 门，
-        // 不合成几何。真实 V 裁片中下半段未过 Otsu 的符干在 hysteresis 图上连续成带。
-        StemCandidate candidate =
-            find_stem_for_group(ink_full, result.noteheads, members, deg, options.stems);
-        if (candidate.length <= 0.0) {
-            candidate =
-                find_stem_for_group(ink_rich, result.noteheads, members, deg, options.stems);
-        }
-        if (candidate.length <= 0.0) {
-            continue;
-        }
+    const auto push_stem = [&](const StemCandidate& candidate, std::vector<int> members) {
         Stem stem;
         const int x = static_cast<int>(std::lround(candidate.x));
         const int width = std::max(1, static_cast<int>(std::lround(candidate.width)));
@@ -85,9 +73,67 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
         stem.y_bottom = static_cast<float>(candidate.y_bottom);
         stem.up = candidate.up;
         stem.length_deg = static_cast<float>(candidate.length / deg);
-        stem.notehead_indices = members;
+        stem.notehead_indices = std::move(members);
         stem.confidence = 0.8f;
         result.stems.push_back(std::move(stem));
+    };
+
+    for (const std::vector<int>& members : groups) {
+        // Otsu 对低对比符干可能只留下上半段；用已算好的 hysteresis 二值图重试同一套 Stems 门，
+        // 不合成几何。真实 V 裁片中下半段未过 Otsu 的符干在 hysteresis 图上连续成带。
+        StemCandidate candidate =
+            find_stem_for_group(ink_full, result.noteheads, members, deg, options.stems);
+        if (candidate.length <= 0.0) {
+            candidate =
+                find_stem_for_group(ink_rich, result.noteheads, members, deg, options.stems);
+        }
+        if (candidate.length > 0.0) {
+            push_stem(candidate, members);
+            continue;
+        }
+        // 同 x 的两个声部各自有独立符干：整组“共干和弦”找不到时，按单个符头再找。
+        // 同 x 的另一个符头可能属于另一根方向相反的 stem（m31-33 实测）；也可能两个
+        // 符头各自找到同一根 stem（真和弦），按 (x, up) 合并 notehead_indices。
+        std::vector<Stem> split_stems;
+        for (const int member : members) {
+            const std::vector<int> single{member};
+            StemCandidate one =
+                find_stem_for_group(ink_full, result.noteheads, single, deg, options.stems);
+            if (one.length <= 0.0) {
+                one = find_stem_for_group(ink_rich, result.noteheads, single, deg, options.stems);
+            }
+            if (one.length <= 0.0) {
+                continue;
+            }
+            bool merged = false;
+            for (Stem& stem : split_stems) {
+                if (stem.up == one.up &&
+                    static_cast<int>(std::lround(stem.x)) == static_cast<int>(std::lround(one.x))) {
+                    stem.notehead_indices.push_back(member);
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                Stem stem;
+                const int x = static_cast<int>(std::lround(one.x));
+                const int width = std::max(1, static_cast<int>(std::lround(one.width)));
+                stem.box = common::Rect{
+                    x - width / 2, static_cast<int>(std::lround(one.y_top)), width,
+                    std::max(1, static_cast<int>(std::lround(one.y_bottom - one.y_top)))};
+                stem.x = static_cast<float>(one.x);
+                stem.y_top = static_cast<float>(one.y_top);
+                stem.y_bottom = static_cast<float>(one.y_bottom);
+                stem.up = one.up;
+                stem.length_deg = static_cast<float>(one.length / deg);
+                stem.notehead_indices = single;
+                stem.confidence = 0.8f;
+                split_stems.push_back(std::move(stem));
+            }
+        }
+        for (Stem& stem : split_stems) {
+            result.stems.push_back(std::move(stem));
+        }
     }
     result.timings.stems =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_stems_start)

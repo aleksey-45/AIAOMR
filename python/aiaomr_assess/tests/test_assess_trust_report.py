@@ -47,7 +47,7 @@ def _run_main(tmp_path: Path, monkeypatch, runner, *, formal: bool = False,
 def _failing_measure_result() -> dict[str, Any]:
     return {
         "id": "kletka", "class": "P", "display_name": "kletka", "mode": "measure",
-        "dev_only": False, "status": "fail", "final_gp5": "x.gp5", "exit_code": 0,
+        "dev_only": False, "status": "fail", "final_gp": "x.gp", "exit_code": 0,
         "checks": {"class_match": False, "page_gate_ok": True,
                    "recognition_auto_checked": False},
         "staff": {"status": "pass", "metrics": {}},
@@ -104,10 +104,10 @@ def test_formal_keeps_gate_status_and_degraded_in_report(tmp_path: Path,
     assert "fabrication: actual=1 expected=0" in text
 
 
-def test_formal_does_not_demote_without_final_gp5(tmp_path: Path,
+def test_formal_does_not_demote_without_final_gp(tmp_path: Path,
                                                   monkeypatch) -> None:
     result = _failing_measure_result()
-    result["final_gp5"] = None
+    result["final_gp"] = None
 
     def fake_runner(*args, **kwargs):
         return result

@@ -104,6 +104,7 @@ HeadObservation observe_candidate(const CandidateContext& context,
         observation.measured_cy, observation.measured_width, observation.measured_height,
         head_template.frame.angle_deg, context.options.outer_ring_scale, &sides);
     observation.ring_side_min = std::min(sides.white[0], sides.white[1]);
+    observation.ring_side_max = std::max(sides.white[0], sides.white[1]);
     observation.ring_position_ok = ring_position_allowed(context, observation);
     return observation;
 }

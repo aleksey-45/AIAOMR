@@ -21,7 +21,7 @@ def expected_for(unit: str) -> dict:
 
 
 def truth_for(unit: str) -> truth_loader.TruthSource:
-    return truth_loader.load_gp5(unit_path(unit) / "truth" / f"{unit}.gp5")
+    return truth_loader.load_truth(unit_path(unit) / "truth" / f"{unit}.gp")
 
 
 def test_clef_key_time_metric_passes_with_wired_meta() -> None:

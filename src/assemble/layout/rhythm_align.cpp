@@ -268,6 +268,18 @@ bool orphan_over_rest(int column_index, const std::vector<double>& column_x,
 }
 
 void place_event_beats(CellRhythmState& state, double tolerance) {
+    // 有多个 voice 时每个 voice 独立推进 tick（同 onset 的两个 stem 不能先后相加）。
+    // 无 voice 的旧路径完全不变。
+    int voice_count = 0;
+    for (const RhythmEvent& event : state.events) {
+        voice_count = std::max(voice_count, event.voice + 1);
+    }
+    const bool voiced = voice_count > 1;
+    std::vector<int> voice_ticks(static_cast<std::size_t>(voice_count), 0);
+    std::vector<std::vector<Note>> voice_previous(static_cast<std::size_t>(voice_count));
+    if (voiced) {
+        voice_previous[0] = state.previous_notes;
+    }
     // 孤儿列按 x 与事件交错写出：默认四分音符、保序；不再整列丢弃。
     const auto emit_orphan = [&](std::size_t slot) {
         const int column_index = state.unmatched_columns[slot];
@@ -289,6 +301,11 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             emit_orphan(slot);
         }
         const RhythmEvent& event = state.events[event_index];
+        const int voice = event.voice;
+        if (voiced) {
+            state.tick = voice_ticks[static_cast<std::size_t>(voice)];
+            state.previous_notes = voice_previous[static_cast<std::size_t>(voice)];
+        }
         DurationValue duration = event.duration;
         bool dotted = event.dotted;
         if (!event.duration_known) {
@@ -298,6 +315,7 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
         }
         const int ticks = duration_ticks(duration, dotted);
         Beat beat;
+        beat.voice = event.voice;
         beat.duration = duration;
         beat.dotted = dotted;
         if (event.rest) {
@@ -307,6 +325,10 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             state.placed.push_back(PlacedBeat{state.tick, ticks, event.x,
                                               static_cast<int>(event_index), std::move(beat)});
             state.tick += ticks;
+            if (voiced) {
+                voice_ticks[static_cast<std::size_t>(voice)] = state.tick;
+                voice_previous[static_cast<std::size_t>(voice)] = state.previous_notes;
+            }
             continue;
         }
         const std::vector<int>& event_columns = state.columns_of_event[event_index];
@@ -324,6 +346,10 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
         state.placed.push_back(
             PlacedBeat{state.tick, ticks, event.x, static_cast<int>(event_index), std::move(beat)});
         state.tick += ticks;
+        if (voiced) {
+            voice_ticks[static_cast<std::size_t>(voice)] = state.tick;
+            voice_previous[static_cast<std::size_t>(voice)] = state.previous_notes;
+        }
     }
     while (next_orphan < state.unmatched_columns.size()) {
         const int column_index = state.unmatched_columns[next_orphan];
@@ -332,6 +358,10 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
             continue;
         }
         emit_orphan(slot);
+    }
+    if (voiced) {
+        state.tick = voice_ticks[0];
+        state.previous_notes = voice_previous[0];
     }
 }
 
@@ -481,7 +511,8 @@ void apply_pair_slides(CellRhythmState& state) {
             if (dest_pitch < 0 || pitch_of(dest_note) != dest_pitch) {
                 continue;
             }
-            // 通过：写起点 mask；legato/shift 起点由 slides 表达，GP5 写层不标 hammer/legato 位。
+            // 通过：起点音记 kLegatoSlideTo/kShiftSlideTo；目标 writer 按 slides 语义表达或记
+            // lossy。
             origin_note.slides.push_back(slide.legato ? assemble::SlideKind::kLegatoSlideTo
                                                       : assemble::SlideKind::kShiftSlideTo);
             --state.slide_dropped;

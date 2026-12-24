@@ -1,4 +1,4 @@
-"""expected/measure.json：measure 层冻结的语义期望（硬门）+ 与 GP5 truth 对账。
+"""expected/measure.json：measure 层冻结的语义期望（硬门）+ 与 truth 对账。
 
 设计约束（docs/archive/plan/20261117measure_plan.md §6.2）：
 
@@ -107,8 +107,8 @@ def validate_measure_expected(expected: dict[str, Any],
     _check(expected_truth_path.parts[-2:] == actual_truth_path.parts[-2:],
            f"truth.path={expected['truth'].get('path')!r} 与实际 {measure_truth.path!r} 不一致",
            errors)
-    _check(int(expected["truth"].get("gp5_measures", -1)) == len(measure_truth.measures),
-           f"truth.gp5_measures={expected['truth'].get('gp5_measures')} 与 "
+    _check(int(expected["truth"].get("truth_measures", -1)) == len(measure_truth.measures),
+           f"truth.truth_measures={expected['truth'].get('truth_measures')} 与 "
            f"{len(measure_truth.measures)} 不一致", errors)
 
     _check(bool(cells), "cells 不能为空", errors)

@@ -72,6 +72,7 @@ headscan::HeadObservation solid(double raw_ncc, double interior_ink = 0.90) {
     o.ring_position_ok = true;
     o.ring_white_ratio = 0.90;
     o.ring_side_min = 0.90;
+    o.ring_side_max = 0.90;
     return o;
 }
 
@@ -91,6 +92,7 @@ headscan::HeadObservation hollow(Group group, double raw_ncc) {
     o.ring_position_ok = true;
     o.ring_white_ratio = 0.90;
     o.ring_side_min = 0.90;
+    o.ring_side_max = 0.90;
     return o;
 }
 
@@ -153,7 +155,8 @@ TEST_CASE("B1 head decision table: 检查行通过但后置门拒绝（被拒候
     }
     SECTION("实心检查横向两侧被墨占（梁端形态）与中心落临时记号豁免区") {
         headscan::HeadObservation o = solid(0.60, 0.90);
-        o.ring_side_min = 0.50; // < 0.70
+        o.ring_side_min = 0.52; // yuai M44 梁端：左右 0.67/0.52，两侧都 < 0.70
+        o.ring_side_max = 0.67;
         expect_rejected(decide(o), "head.gate.ring");
         o = solid(0.80, 0.90);
         o.ring_position_ok = false;

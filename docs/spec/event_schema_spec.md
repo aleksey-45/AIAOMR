@@ -7,6 +7,8 @@
 > 实现：`src/cli/core/events.{hpp,cpp}`、`src/cli/core/options.cpp`、`src/cli/pipeline/*`。
 > 事实基准：2026-12-15 用当前构建对 P/kletka 跑 `--until recognition|purify|skeleton|staff|measure|write`、
 > `--review`、`--no-review --dump`、参数/输入失败与 `aiaomr write` 的实际 stdout 事件流核对。
+> 2026-12-24：写出产物改为 Guitar Pro 7/8 `.gp`（`run --until write` / `aiaomr write --out`）；
+> `--musicxml` 同次另写 `<out>/<song>.musicxml`，不新增事件字段（见 §3 `write.done` 后注）。
 
 ## 1. 信封与输出约定
 
@@ -43,8 +45,8 @@
 | `staff.done` | staff 符号检测完成 | 1 | 仅 `--until staff|measure|write` |
 | `measure.started` | measure 阶段开始 | 1 | 仅 `--until measure|write` |
 | `measure.done` | measure 汇总完成 | 1 | 仅 `--until measure|write` |
-| `write.started` | 开始写 `.gp5` | 1 | `run --until write` 与 `write` 子命令各 1 条 |
-| `write.done` | `.gp5` 写出完成 | 1 | 同上；`write` 子命令成功流到它结束 |
+| `write.started` | 开始写 `.gp` | 1 | `run --until write` 与 `write` 子命令各 1 条 |
+| `write.done` | `.gp` 写出完成 | 1 | 同上；`write` 子命令成功流到它结束 |
 | `review.render` | 显式 `--review` 且实际发生渲染（`total_ms > 0`） | 至多 1 条 | 仅 `--review`；`--no-review --dump` 不发 |
 | `review.write_failed` | review 写/复制/index 失败 | 0..N 条 | 不中止主流程；见 §3/§4 |
 | `run.finished` | 流水线正常收尾（含 `--until` 早退） | 1 条，最后 | 仅 `run` 子命令；`--review` 有 review 错误时仍发且退出码 2 |
@@ -161,7 +163,7 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |---|---|---|---|
-| `out` | 是 | string | 输出 `.gp5` 路径 |
+| `out` | 是 | string | 输出 `.gp` 路径 |
 | `strict` | 是 | bool | `--strict` 是否生效 |
 | `score_doc` | 条件 | string | **仅 `aiaomr write` 子命令**出现（输入 `ScoreDocument` JSON 路径）；`run --until write` 无此键 |
 
@@ -169,14 +171,19 @@
 
 | 字段 | 必填 | 类型 | 说明 |
 |---|---|---|---|
-| `out` | 是 | string | 输出 `.gp5` 路径 |
+| `out` | 是 | string | 输出 `.gp` 路径 |
 | `bytes` | 是 | int | 写出字节数（uint64） |
-| `measures` | 是 | int | 写出的 GP5 小节数 |
+| `measures` | 是 | int | 写出的 GP7 小节数 |
 | `incomplete_beats` | 是 | int | `kEmpty` 占位拍数（>0 需人工补） |
 | `lossy` | 是 | bool | 是否 lossy；等价于 `lossy_reasons` 非空 |
 | `lossy_reasons` | 是 | array | 元素 `{code:string, message:string}`；**始终输出数组，空数组也输出**；`code` 稳定可机器分类，`message` 人类可读、不保证稳定文本 |
 | `warnings` | 否 | string[] | 仅非空时出现；人类可读，不用于机器分类 |
 | `repeat` | 否 | int | 仅 `aiaomr write --repeat N`（N>1）出现 |
+
+> `--musicxml`（仅 `run --until write`）：同一次写出另写 `<out>/<song>.musicxml`（MusicXML 4.0），
+> 但**不新增事件或字段**——`write.started`/`write.done`/`run.finished` 的 `out`/`bytes` 仍指 `.gp`；
+> 非 `--json` 人类摘要额外打印 `write: musicxml=<path> bytes=<N>`。MusicXML 写失败按 `E_WRITE`
+> 失败（`run.failed`、退出 2；已写出的 `.gp` 不回收）。
 
 ### `review.render`
 
@@ -190,7 +197,7 @@
 | 字段 | 必填 | 类型 | 说明 |
 |---|---|---|---|
 | `stage` | 是 | `"purify"\|"skeleton"\|"staff"\|"measure"\|"write"` | 失败所属阶段 |
-| `operation` | 是 | `"write"\|"copy"\|"index"` | `write`=review PNG/annotations 写出或移动；`copy`=最终 gp5 复制；`index`=index 写入 |
+| `operation` | 是 | `"write"\|"copy"\|"index"` | `write`=review PNG/annotations 写出或移动；`copy`=最终 `.gp` 复制；`index`=index 写入 |
 | `message` | 是 | string | 错误描述（人类可读） |
 
 ### `run.finished`
@@ -273,7 +280,7 @@
 - CLI11 解析：help/version 的 `0` 保持 `0`；其余解析错误统一映射为 `3`（`exit_code_for_cli_parse`）。
 - 无子命令：打印 `--help` 到 stdout 并退出 `3`；`--json` 不改变该行为，不发事件。
 - `--review` 且 `review_errors` 非空：主产物已写出，发 `run.finished`（不补发 `run.failed`），退出 `2`。
-- `--strict` 失败：`fail()` 发 `run.failed`（`code=E_WRITE`），不写 `.gp5`、不发 `write.done`/`run.finished`。
+- `--strict` 失败：`fail()` 发 `run.failed`（`code=E_WRITE`），不写 `.gp`、不发 `write.done`/`run.finished`。
 - `aiaomr write` 继承同一 0/1/2/3 表；但成功流只到 `write.done`（无 `run.finished`）。
 
 ## 6. 兼容策略
@@ -313,8 +320,9 @@ fixture 时忽略未知或缺失字段，不因旧事件流崩溃）。不存在
 
 - Python：`python/aiaomr_assess/cli/cli_io.py::parse_events` 只解析 JSON 行（非 JSON 行忽略）；
   `cli_run.py::events_review_errors` 读 `run.finished.data.review_errors`（空/缺失返回 `[]`）；
-  `cli_run.py::_attach_final_gp5` 读 `write.done`（`bytes/measures/incomplete_beats/lossy/lossy_reasons`）
-  与 `write.started.strict`。这些读取方忽略新信封的 `schema_version`，对旧事件流保持兼容。
+  `cli_run.py::_attach_final_gp` 读 `write.done`（`bytes/measures/incomplete_beats/lossy/
+  lossy_reasons`）与 `write.started.strict`，并把最终 `.gp` 挂到 `final_gp`/`review_final_gp`。
+  这些读取方忽略新信封的 `schema_version`，对旧事件流保持兼容。
 - 工具：`tools/assessment/benchmark.py` 读 `run.finished.data.timings_ms`；
   `tools/webui` 读 `write.done`/`write.started` 的 `data`。均只按 `event`/`data` 取字段。
   （旧 `tools/perf/run_perf.py` 已随 2026-12-19 Python 清理删除。）
@@ -332,3 +340,7 @@ fixture 时忽略未知或缺失字段，不因旧事件流崩溃）。不存在
   `run.finished(until=recognition)` 新增 `song`；`run.finished(until=write)` 与 `write.done` 改由
   `write_result_json` 同源构造，因而新增 `bytes` 与（非空时的）`warnings`。未删除/重命名/改类型任何
   既有字段。
+- **2026-12-24（schema 仍 1，产物格式变更）**：写出产物由旧二进制改为 Guitar Pro 7/8 `.gp`
+  （`write.started.out`/`write.done.out` 后缀 `.gp`；`measures` 为 GP7 小节数；`lossy_reasons` 的
+  code 集合改为 GP7 写层口径，见 [gp7_format_notes.md](gp7_format_notes.md) §5）；新增 `--musicxml`
+  并列输出但不新增事件字段。信封、事件名、字段集合与退出码不变。

@@ -164,7 +164,7 @@ TEST_CASE("writers rhythm: slur connector 产出起止 span（含中间拍、终
     for (const assemble::Beat& beat : measure.beats) {
         REQUIRE(beat.notes.size() == 1);
     }
-    // 事件 1..4 → beat 1..4 为闭区间端点；GP5 只标 [from_beat, to_beat) = beat 1..3。
+    // 事件 1..4 → beat 1..4 为闭区间端点（两端都含；writer 写 Legato 链覆盖 1..4）。
     REQUIRE(measure.slurs.size() == 1);
     CHECK(measure.slurs[0].from_beat == 1);
     CHECK(measure.slurs[0].to_beat == 4);

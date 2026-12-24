@@ -427,7 +427,7 @@ TEST_CASE("explicit instrument→staves hierarchy normalizes to ordered tracks a
     CHECK(pianos.value().patterns[0].rows[0].track == std::optional<std::string>{"piano1"});
     CHECK(pianos.value().patterns[0].rows[2].track == std::optional<std::string>{"piano2"});
 
-    // 显式 3 谱表：入口接受并保留 3 staff 一轨；GP5 的 >2 拒绝在 writer 层，不在结构层。
+    // 显式 3 谱表：入口接受并保留 3 staff 一轨；结构层不限制 staff 数。
     common::InstrumentPlan organ;
     organ.instruments.push_back(
         common::InstrumentEntry{"organ",

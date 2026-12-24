@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import * as alphaTab from '@coderline/alphatab';
+const tex = "\\title \"Minimal\"\n\\tempo 100\n\\instrument 0\n.\nC4.4 D4.4 | E4.4 F4.4";
+const importer = new alphaTab.importer.AlphaTexImporter();
+importer.initFromString(tex, new alphaTab.Settings());
+const score = importer.readScore();
+console.log('score tracks', score.tracks.length, 'bars', score.tracks[0].staves[0].bars.length);
+const exporter = new alphaTab.exporter.Gp7Exporter();
+const bytes = exporter.export(score, new alphaTab.Settings());
+fs.writeFileSync('E:/Workspace/AIAOMR/build/tmp/migration_phase0/gp_reference/minimal_alphatab_export.gp', bytes);
+console.log('exported bytes', bytes.length);

@@ -67,6 +67,20 @@ void map_system_marks(SkeletonResult& result, const StructureMarks& marks,
             result.meta.navigations.push_back({measure, hit.kind});
         }
     }
+    for (const TempoText& hit : marks.tempo_text) {
+        const int measure = to_global_box(box_global, hit.box);
+        if (measure <= 0) {
+            continue;
+        }
+        for (MeasureCrop& crop : result.measures) {
+            if (crop.index != measure) {
+                continue;
+            }
+            crop.glyph_exclusions.push_back(common::Rect{
+                hit.area.x - crop.box.x, hit.area.y - crop.box.y, hit.area.width, hit.area.height});
+            break;
+        }
+    }
 }
 
 void normalize_barlines(SkeletonResult& result) {

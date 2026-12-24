@@ -8,8 +8,8 @@
   "layout_pending": true,
   "layout_note": "pages/systems 布局待人工冻结；measure expected 使用 truth 语义的 232 格（display_model=none，无多小节压缩）。",
   "truth": {
-    "path": "truth/plan_b.gp5",
-    "gp5_measures": 232,
+    "path": "truth/plan_b.gp",
+    "truth_measures": 232,
     "tempo": 142,
     "string_count": 6,
     "tuning_midi": [
@@ -54,7 +54,7 @@
     "display_cells": 232,
     "sum_multi_rest": 232,
     "note_count": 0,
-    "note": "structure GP5 232 小节与 display_model=none 一一对应 → 232 格；sum(multi_rest_count)=232；无多小节休止压缩。"
+    "note": "structure .gp 232 小节与 display_model=none 一一对应 → 232 格；sum(multi_rest_count)=232；无多小节休止压缩。"
   },
   "display_model": {
     "kind": "none",
@@ -106,5 +106,5 @@
   "pending": [
     "layout_pending：pages/systems 待人工冻结（measure expected 仍可用 truth 生成）"
   ],
-  "notes": "truth 逐音来自 alphaTab JSON（232 小节 / 2226 音）；structure truth/plan_b.gp5 为仅结构 GP5 stub；display_model=none → 232 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic GUITAR unit (no bass track): 6 strings [40,45,50,55,59,64], treble clef, 1/4 bar1 -> 4/4 bar2."
+  "notes": "truth 逐音来自 alphaTab JSON（232 小节 / 2226 音）；structure truth/plan_b.gp 为仅结构 .gp stub；display_model=none → 232 格（无多小节压缩）；pages/systems 布局待人工冻结。 GP-only synthetic GUITAR unit (no bass track): 6 strings [40,45,50,55,59,64], treble clef, 1/4 bar1 -> 4/4 bar2."
 }

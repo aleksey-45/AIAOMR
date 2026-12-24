@@ -42,6 +42,9 @@ struct RhythmSlide {
 
 struct RhythmEvent {
     double x{0.0};
+    int voice{0};       // 同 staff 并行声部：仅同 x 异符干时拆 0/1
+    int stem_index{-1}; // 来源符干下标；无符干事件为 -1
+    bool stem_up{false};
     bool rest{false};
     DurationValue duration{DurationValue::kQuarter};
     bool dotted{false};

@@ -163,8 +163,7 @@ FORMAT_INVARIANT_NAMES = frozenset(
         "kMaxSingleStaffBlockLines",
         "kDegRoundScale",
         "kTemplateBlurSigma",
-        "kVirtualStringCount", "kVirtualFretCount", "kVirtualTuningHighToLow",
-        "kShiftByPitchClass",
+        "kDivisions", "kDefaultVoiceStride",
     }
 )
 OPERATIONAL_LIMIT_NAMES = frozenset(
@@ -182,7 +181,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kAabbPad", "kShift",
         "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
         "kMinLineThicknessPx", "kMinStaffSpacingPx",
-        "kMaxGp5Tracks",
+        "kMaxMeasuresShown",
     }
 )
 MECHANICAL_PIXEL_NAMES = frozenset(
@@ -196,13 +195,16 @@ SENTINEL_OR_GUARD_NAMES = frozenset(
 )
 EXEMPT_DETAILS = {
     "kPi": "圆周率常量（数学常量）",
-    "kTicksPerQuarter": "GP5 四分音符 960 ticks（格式常量）",
+    "kTicksPerQuarter": "内部 measure truth 每四分音符 960 ticks（固定分辨率，非校准阈值）",
     "kMinStaffLines": "最小可识别 staff 线数 = 5−2（格式派生，非校准阈值）",
     "kMinTabLines": "最小可识别 TAB 弦数 = 4−1（格式派生，非校准阈值）",
     "kMaxMissingStaffLines": "缺失带最多 2 根 staff 线 = 5−3（格式派生，非校准阈值）",
     "kMaxSingleStaffBlockLines": "单 staff 块行数上限 = kStaffLineCount + 1（格式派生容差，非校准阈值）",
     "kTabLineGapToDeg": "TAB 弦距→staff 线距的固定换算系数 1.5（格式关系，非校准阈值）",
     "kDegRoundScale": "deg 保留 1 位小数的量化尺度 10（输出精度，非判定阈值）",
+    "kDivisions": "MusicXML divisions=960（每四分音符 tick 数；格式常量）",
+    "kDefaultVoiceStride": "MusicXML 每 staff 预留的 voice 编号步长 4（格式布局常量）",
+    "kMaxMeasuresShown": "GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值）",
     "kDefaultTimeBeats": "默认拍号 4/4 的分子（格式默认）",
     "kDefaultTimeBeatType": "默认拍号 4/4 的分母（格式默认）",
     "kStaffLineCount": "五线谱固定 5 条谱线（格式不变量）",
@@ -294,11 +296,6 @@ EXEMPT_DETAILS = {
     "kFlatVariance": "数值保护 epsilon（方差≈0 判平）",
     "kZeroAngleDeg": "数值保护 epsilon（角度≈0 不旋转）",
     "kNoKind": "T22 accidental 候选 kind 哨兵 = kAccidentalCandidateKinds.size()（派生计数，非校准阈值）",
-    "kVirtualStringCount": "T05/T19D 非 TAB 轨虚拟 7 弦投影网格的弦数（GP5 表示格式，覆盖 MIDI 0..127；非校准阈值）",
-    "kVirtualFretCount": "T05/T19D 虚拟网格最大品数 36（fret 0..36 覆盖 MIDI 0..127；GP5 表示格式，非校准阈值）",
-    "kVirtualTuningHighToLow": "T05/T19D 虚拟 7 弦调弦表 {108,90,72,54,36,18,0}（高→低；投影表示格式，非校准阈值）",
-    "kShiftByPitchClass": "T19D 移调半音→五度圈拼写表（12 项固定音级映射；GP5 表示格式，非校准阈值）",
-    "kMaxGp5Tracks": "GP5 写出轨数上限 7：首 16 MIDI 通道成对并避开打击乐通道 9 剩 7 对（T05/T19D 格式/端口限制，非校准阈值）",
 }
 
 # 流程支持（非乐谱判定）常量：仍登记/进证据预算以便追踪，但不冒充决策阈值。
@@ -2915,7 +2912,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
     add("- 未覆盖 / 下一阶段：B6 rescue budget/trace、legacy 证据补齐（见 "
         "`docs/review/20261214_audit_evidence/calibration/"
-        "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；"
+        "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真谱面单元 P4/V1，S 暂缺；"
         "遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout "
         "计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。")
     add("")

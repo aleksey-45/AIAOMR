@@ -95,13 +95,13 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
     if report.get("until") == "skeleton":
         lines.append("## expected 计数（truth 换算）")
         lines.append("")
-        lines.append("| unit | gp5 小节 | 空小节段 | truth_scope 显示格 | "
+        lines.append("| unit | truth 小节 | 空小节段 | truth_scope 显示格 | "
                      "truth_scope sum | 整页显示格（记录） | 整页 sum（记录） |")
         lines.append("|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             truth_info = unit.get("truth") or {}
             lines.append(
-                f"| {unit.get('id')} | {_fmt(truth_info.get('gp5_measures'))} | "
+                f"| {unit.get('id')} | {_fmt(truth_info.get('truth_measures'))} | "
                 f"{len(truth_info.get('empty_runs') or [])} | "
                 f"{_fmt(truth_info.get('scope_display_cells'))} | "
                 f"{_fmt(truth_info.get('scope_measure_sum'))} | "
@@ -221,7 +221,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
     elif report.get("until") == "measure":
         lines.append("## expected 计数（measure truth；TAB-only）")
         lines.append("")
-        lines.append("| unit | kind | gp5 小节 | truth 显示格 | truth 新弹响 | truth tie_in | "
+        lines.append("| unit | kind | truth 小节 | truth 显示格 | truth 新弹响 | truth tie_in | "
                      "scope |")
         lines.append("|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
@@ -233,7 +233,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 continue
             lines.append(
                 f"| {unit.get('id')} | {_measure_kind(unit)} | "
-                f"{_fmt(truth_info.get('gp5_measures'))} | "
+                f"{_fmt(truth_info.get('truth_measures'))} | "
                 f"{_fmt(truth_info.get('scope_display_cells'))} | "
                 f"{_fmt(truth_info.get('scope_notes'))} | "
                 f"{_fmt(truth_info.get('tie_in_total'))} | "

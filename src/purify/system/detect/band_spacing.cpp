@@ -157,6 +157,8 @@ std::vector<TypedBlock> raw_typed_blocks(std::span<const int> centers, int block
 // （hanabi contrast 的 y=7 杂线就是如此）。仅当行数 >5 且端点间距 >1.6×中位线距时从该端剔除；
 // 端点规则处理不了的内部离群 gap（如噪声顶带里 2 条假线与真 5 线之间隔 46px）再按最大 gap
 // 拆出近等距的 5 线一侧、丢掉另一侧零散线；正常 5 线块、缺线块、线距近均匀的真 6/7 线块不动。
+// 另见 trim_endpoint_extra_lines：多横梁层的梁行紧贴谱线（行心距远小于 staff 线距）被并进
+// 同一块时，在端点剔除非 staff 行簇，找回被掩掉的 5 线 staff。
 namespace {
 
 // staff 线距离群比沿用既有端点离群规则的字面量 1.6（不改数值、不新增 C4 常量）：某 gap >
@@ -243,6 +245,75 @@ void trim_staff_block_outliers(TypedBlock& block) {
     trim_internal_staff_outlier(block);
 }
 
+// 长横梁层贴谱线：多横梁的梁行行心距远小于 staff 线距（实测梁行 7px、线距 30px），且与
+// 顶/底谱线相距不超过 block_gap 而被并进同一块，形成 7 行“staff”。这种块 >6 行会被
+// detect.cpp 当 oversized 单独成带，行数超过 staff 声明上限而匹配不到任何行；纯 staff 声明页
+// 还因此少一个可用块、块数不能整除 K，退化为间距分组把多条系统并成一条。
+// 候选 = 唯一的 5 行窗口：4 个相邻 gap 都落在 staff 线距容差内（沿用 block_kind_tolerance，
+// 与 classify_block 同口径），多余行全在同一端、彼此也不是 staff 步进（两端都有梁行时
+// 候选会把真谱线让给梁行，不裁），且多余行本身不是可识别的 staff/TAB 块（9 行 staff+TAB
+// 粘连块保持 oversized 原样）。无候选/多候选（均匀 6 行两端皆可）都不猜。
+bool trim_endpoint_extra_lines(TypedBlock& block, int spacing, const SystemDetectParams& params) {
+    if (block.kind != BlockKind::kStaff || block.lines() <= kStaffLineCount || spacing <= 0) {
+        return false;
+    }
+    const std::vector<int>& centers = block.centers;
+    const std::size_t count = centers.size();
+    const auto staff_step = [spacing, &params](int gap) {
+        return std::abs(static_cast<double>(gap) / static_cast<double>(spacing) - 1.0) <=
+               params.block_kind_tolerance;
+    };
+    std::size_t kept_begin = 0;
+    std::size_t kept_end = 0;
+    int candidates = 0;
+    for (std::size_t begin = 0; begin + kStaffLineCount <= count; ++begin) {
+        const std::size_t end = begin + kStaffLineCount;
+        if (begin > 0 && end < count) {
+            continue; // 多余行必须全在同一端
+        }
+        bool staff_like = true;
+        for (std::size_t index = begin; index + 1 < end; ++index) {
+            if (!staff_step(centers[index + 1] - centers[index])) {
+                staff_like = false;
+                break;
+            }
+        }
+        if (!staff_like) {
+            continue;
+        }
+        const bool extra_after = begin == 0;
+        const std::size_t extra_begin = extra_after ? end : 0;
+        const std::size_t extra_count = extra_after ? count - end : begin;
+        if (extra_count >= 2) {
+            const std::span<const int> extra(centers.data() + extra_begin, extra_count);
+            bool tight_extra = true;
+            for (std::size_t index = extra_begin; index + 1 < extra_begin + extra_count; ++index) {
+                if (staff_step(centers[index + 1] - centers[index])) {
+                    tight_extra = false; // 多余行里混着 staff 步进：可能是真谱线，不裁
+                    break;
+                }
+            }
+            if (!tight_extra ||
+                classify_block(median_spacing(extra), spacing, params) != BlockKind::kOther) {
+                continue; // 另一端是结构化 staff/TAB 块（如 staff+TAB 粘连）：保持原样
+            }
+        }
+        kept_begin = begin;
+        kept_end = end;
+        ++candidates;
+    }
+    if (candidates != 1) {
+        return false;
+    }
+    std::vector<int> kept(centers.begin() + static_cast<std::ptrdiff_t>(kept_begin),
+                          centers.begin() + static_cast<std::ptrdiff_t>(kept_end));
+    if (!staff_lines_near_uniform(kept)) {
+        return false;
+    }
+    block.centers = std::move(kept);
+    return true;
+}
+
 } // namespace
 
 // 缺弦切开的单线块并回相邻 tab 块；相邻 tab 块间距 ≤ tab_merge×s 时合并成一块。
@@ -256,6 +327,7 @@ std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spa
     }
     for (TypedBlock& block : blocks) {
         trim_staff_block_outliers(block);
+        trim_endpoint_extra_lines(block, spacing, params);
     }
     // 页内已有完整 5 线 staff 时，用它的中位线距作基准：4 线等距块若比 staff 线距大 >1.25×，
     // 是 TAB 弦距而不是 staff（全局 s 被杂线/噪声拉偏时，35px/29.5 会落在 staff 容差内，

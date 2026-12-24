@@ -179,7 +179,7 @@ def test_slur_expected_only_counts_independent_slurs() -> None:
     assert result["metrics"]["legato_slide_to"]["expected"] == 1
 
 
-def test_gp5_marks_counts_pairs_plus_single_slides_without_double_count() -> None:
+def test_truth_marks_counts_pairs_plus_single_slides_without_double_count() -> None:
     expected_measure = {"class": "P", "cells": [{"index": 1, "beats": [{"notes": [
         {"slides": ["legatoSlideTo"]},
         {"slides": ["outDownwards"]},
@@ -193,7 +193,7 @@ def test_gp5_marks_counts_pairs_plus_single_slides_without_double_count() -> Non
             {"from_head": -1, "to_head": 3},  # 单侧
         ])
     result = staff.evaluate(truth, dump, skeleton, expected_measure=expected_measure)
-    marks = result["metrics"]["gp5_marks"]
+    marks = result["metrics"]["truth_marks"]
     assert marks["status"] == "record"
     assert marks["slides"] == {"expected": 3, "actual": 3, "matched": 3}
     assert marks["observed"] == "pass"

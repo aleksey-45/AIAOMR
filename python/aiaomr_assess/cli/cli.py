@@ -3,9 +3,9 @@
 发现 assessment 下所有有 truth 的 ready 单元，逐个调用 C++ CLI：
 
 - 默认 `--until purify`：M1 smoke（页数/内容框/掩码尺寸/审核图），行为与旧版兼容；
-- `--until skeleton`：P 单元跑骨架层，按 `expected/skeleton.json` + GP5 truth 计算
+- `--until skeleton`：P 单元跑骨架层，按 `expected/skeleton.json` + truth 计算
   plan §6.3 指标/门、写 report.json/report.md，并把 skeleton dump 拷进 review 目录；
-- `--until measure`：再跑 measure 层（M3），按 `expected/measure.json` + GP5 truth 计算
+- `--until measure`：再跑 measure 层（M3），按 `expected/measure.json` + truth 计算
   note_f1/bar_duration_ok/coverage/fabrication/multi_rest_expansion 等；P 与 V/hanabi 按 truth 门，
   无 truth 单元只 smoke。休止符 R5 也按 expected.gated 进硬门。
 
@@ -78,7 +78,7 @@ from .cli_prepare import (
 from .cli_run import (
     _CLI_HELP_CACHE,
     UnsafeCleanError,
-    _attach_final_gp5,
+    _attach_final_gp,
     _clean,
     _clean_review_root,
     _copy_if_absent,
@@ -138,7 +138,7 @@ __all__ = [
     "Unit",
     "UnsafeCleanError",
     "_DataError",
-    "_attach_final_gp5",
+    "_attach_final_gp",
     "_clean",
     "_clean_review_root",
     "_copy_if_absent",
@@ -323,7 +323,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         checks["measure_dump_present"] = (measure_result or {}).get("schema") != "missing"
         checks["measure_schema_tab"] = (
             (measure_result or {}).get("schema") == measure_mod.SCHEMA_TAB)
-    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
+    _attach_final_gp(out_dir, review_dir, unit, base, checks, events)
 
     # 单元 pass 需 staff 与 measure 组件都 pass；fail/pending/error 优先级沿用汇总口径。
     component_statuses = [evaluation["status"]]

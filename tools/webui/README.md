@@ -1,6 +1,6 @@
 # AIAOMR WebUI（演示用）
 
-极简 Node.js 页面：上传贝斯谱图片 → 调用本机 CLI → 下载 `.gp5`。无第三方依赖。
+极简 Node.js 页面：上传贝斯谱图片 → 调用本机 CLI → 下载 Guitar Pro 7/8 `.gp`。无第三方依赖。
 
 ## 启动
 
@@ -20,7 +20,7 @@ node tools/webui/server.mjs
 
 - 多图上传 + 浏览器内预览（FileReader）
 - P（扫描页）/ V（视频帧）切换；V 自动带 `--stitch-domain ordered_sequence`
-- 生成后显示 `measures/bytes/incomplete_beats/lossy`，并提供 `.gp5` 下载
+- 生成后显示 `measures/bytes/incomplete_beats/lossy`，并提供 `.gp` 下载（服务路由 `/api/gp/<job>`）
 - 中间产物在 `build/tmp/webui/<job>/`，服务退出时可清理
 
 ## 文件

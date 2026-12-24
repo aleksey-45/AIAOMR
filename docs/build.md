@@ -40,13 +40,17 @@ CMake/ctest/Ninja 在 Build Tools 的 `Common7\IDE\CommonExtensions\Microsoft\CM
 ### 1.1 Python 开发环境（仅评估/优化）
 
 产品 `aiaomr.exe` 是纯 C++，不依赖 Python、`.venv` 或 PyGuitarPro。只有 assessment、
-truth 读取与性能基准需要 Python；其中 PyGuitarPro 是**开发期 oracle**（读取 truth `.gp5`），
-不进入产品运行链。
+truth 读取与性能基准需要 Python；truth 是 Guitar Pro `.gp`，由
+`python/aiaomr_assess/truth/gp7_truth.py` 纯 Python（zipfile + GPIF XML）读取，不需要
+PyGuitarPro。`.gp` 读回/旧 truth 转换用 alphaTab 1.9.0（`tools/assessment/gp7_oracle/`，
+Node 开发期 oracle），不进入产品运行链。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pyguitarpro psutil tomli
+.\.venv\Scripts\python.exe -m pip install psutil tomli
 ```
+
+（跑 `python/aiaomr_assess/tests` 另需 `pytest`。）
 
 所有评估/基准命令显式使用 `.\.venv\Scripts\python.exe`，并需要把 `python/` 加入模块路径：
 
@@ -57,8 +61,8 @@ $env:PYTHONPATH = "python"
 ```
 
 不要用 PATH 里的系统 `python` 跑 assessment/benchmark：子进程会用同一个解释器，
-在 truth 读取阶段报 `No module named 'guitarpro'`（错误信息提示 `.venv` 未安装，但实际
-通常是解释器选错）。`.venv/` 在 `.gitignore` 中，不提交。
+会缺 `psutil`/`tomli` 等依赖（错误信息提示 `.venv` 未安装，但实际通常是解释器选错）。
+`.venv/` 在 `.gitignore` 中，不提交。
 
 ## 2. 日常构建（推荐）
 
@@ -86,7 +90,7 @@ cl 的 `/showIncludes` 与 CMake 生成的 `msvc_deps_prefix` 代码页不一致
 **修复前配置过的旧 `build/` 目录要重配一次**：普通 reconfigure 不会重写旧前缀，用
 `.\tools\configure_dev.ps1 -Clean` 删掉 preset 的 build 目录后重配（之后全量重建一次）。
 
-**日常不要运行** `cmake --build build --config Release`（不带 `--target`），它会把 6 个测试 exe 全部链接一遍。
+**日常不要运行** `cmake --build build --config Release`（不带 `--target`），它会把 8 个测试 exe 全部链接一遍。
 
 ### 2.1 PCH（默认开启）
 
@@ -235,6 +239,13 @@ ctest --test-dir build/ninja -L health --output-on-failure
   `-DAIAOMR_HEALTH_PYTHON=<python.exe>`。都找不到时 configure 直接失败（避免门禁被静默跳过）。
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
+
+> 当前状态（2026-12-24，Guitar Pro 7 `.gp` 迁移后）：`check_format`、`check_layers --strict-submodules`、
+> `check_config_defaults`、`check_spec_counts` 通过；`check_px_thresholds --strict`
+> （`src/skeleton/system/marks/marks.cpp:40` 未登记阈值）与
+> `check_calibration_registry --strict-evidence`（既有 dirty-worktree 的
+> `rest_template`/`measure_split` 阈值与预算）为迁移前既有失败，未在本迁移中处理，
+> 不得声称 health 7/7 全过。
 
 ### 9.2 提交前最小检查
 

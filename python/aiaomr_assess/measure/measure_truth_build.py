@@ -21,11 +21,14 @@ def build_expected_cells(measure_truth: MeasureTruth,
     """按 skeleton expected 的 display_model/truth_scope 生成 measure 期望显示格。
 
     - 多小节休止格（multi_rest_count>1）：beats=[]（M3 只返回空 beats，M4 展开）；
-    - 其余格：beats 取自对应 GP5 小节 truth；
+    - 其余格：beats 取自对应 truth 小节；
     - old_man 只取 truth_scope=印刷 1–38 的 17 格。
     """
     if structure is None:
-        structure = structure_truth.load_gp5(ROOT / measure_truth.path)
+        if Path(measure_truth.path).suffix.lower() != ".gp":
+            raise structure_truth.TruthError(
+                "build_expected_cells 需要显式 structure truth（measure truth 不是 .gp）")
+        structure = structure_truth.load_truth(ROOT / measure_truth.path)
     display_model = skeleton_expected.get("display_model") or {}
     truth_scope = skeleton_expected.get("truth_scope") or {}
     display_cells = structure_truth.build_display_cells(structure, display_model)
@@ -62,23 +65,22 @@ def build_expected_cells(measure_truth: MeasureTruth,
 
 def build_measure_expected(unit: str, unit_path: Path,
                            skeleton_expected: dict[str, Any]) -> dict[str, Any]:
-    """从 measure truth（gp5 或用户 JSON）+ skeleton expected 生成 expected/measure.json（冻结用）。
+    """从 measure truth（`.gp` 或用户 JSON）+ skeleton expected 生成 expected/measure.json。
 
     - measure 音符/连音以 manifest.truth 声明的文件为准（hanabi 用手写 JSON：视频谱面真值）；
-    - 显示格结构（小节数/多小节压缩/印刷号）仍用同曲 gp5（两份转写的小节结构一致）。
+    - 显示格结构（小节数/多小节压缩/印刷号）取 skeleton expected 的 structure truth
+      （`truth/<unit>.gp`）；JSON measure truth 单元与 actual truth 单元都如此。
     """
     truth_path = resolve_truth_path(unit_path)
     if not truth_path.is_file():
         raise MeasureTruthError(f"measure truth 缺失: {truth_path}")
     measure_truth = load_measure_truth(truth_path)
-    structure_path = unit_path / "truth" / f"{unit}.gp5"
+    structure_rel = (skeleton_expected.get("truth") or {}).get("path") or f"truth/{unit}.gp"
+    structure_path = unit_path / structure_rel
     if not structure_path.is_file():
-        if truth_path.suffix.lower() == ".gp5":
-            structure_path = truth_path
-        else:
-            raise MeasureTruthError(
-                f"{unit}: 缺 gp5 结构参考 truth/{unit}.gp5（显示格结构需要）")
-    structure = structure_truth.load_gp5(structure_path)
+        raise MeasureTruthError(
+            f"{unit}: 缺结构 truth {structure_rel}（显示格结构需要）")
+    structure = structure_truth.load_truth(structure_path)
     cells = build_expected_cells(measure_truth, skeleton_expected, structure)
     scope = skeleton_expected.get("truth_scope") or {}
     note_count = measure_truth.note_count_in_scope(cells)
@@ -135,7 +137,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "ticks_per_beat": measure_truth.ticks_per_beat,
         "truth": {
             "path": truth_path.relative_to(unit_path).as_posix(),
-            "gp5_measures": len(measure_truth.measures),
+            "truth_measures": len(measure_truth.measures),
             "string_count": measure_truth.string_count,
             "notes_total": measure_truth.notes_total,
             "rest_beats": measure_truth.rest_beats,
@@ -163,7 +165,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "cells": cells,
         "pending": pending,
         "notes": (
-            f"tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。"
+            f"tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。"
             f"truth 共 {len(measure_truth.measures)} 小节 / {measure_truth.notes_total} 音 / "
             f"{measure_truth.rest_beats} 个休止 beat；expected cells={len(cells)}、"
             f"展开小节={expanded}、scope 内音数={note_count}。" +

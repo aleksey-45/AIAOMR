@@ -38,18 +38,28 @@ struct NavigationHit {
     NavigationKind kind{NavigationKind::kSegno};
 };
 
+// 首系统文字带里识别到的 tempo 表达式（如 ♩=132）：bpm 只为诊断；整条文字带 union 的
+// 页面矩形用于把 Allegretto 等速度文字排除出符头候选。
+struct TempoText {
+    int box{0};
+    int bpm{0};
+    common::Rect area;
+};
+
 struct StructureMarks {
     std::vector<BarlineHit> barlines;
     std::vector<RepeatHit> repeats;
     std::vector<EndingHit> endings;
     std::vector<NavigationHit> navigations;
+    std::vector<TempoText> tempo_text;
     std::vector<SkeletonWarning> warnings;
 };
 
 // 检出即记录；无把握只 warning，不硬猜。boxes 为本系统内显示格框（已按切分顺序）。
 StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system,
                                       const std::vector<common::Rect>& boxes, double cut,
-                                      const SkeletonThresholds& thresholds = {});
+                                      const SkeletonThresholds& thresholds = {},
+                                      int system_index = -1);
 
 // --- api 层结构记号落表规则（声明在内部头，便于单测直接注入脏数据验证） ---
 

@@ -11,7 +11,7 @@
   "ticks_per_beat": 480,
   "truth": {
     "path": "truth/black_shout.json",
-    "gp5_measures": 189,
+    "truth_measures": 189,
     "string_count": 4,
     "notes_total": 832,
     "rest_beats": 106,
@@ -13962,5 +13962,5 @@
     "truth 有 13 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）",
     "truth 有 3 个 hammer 音：检测尚未接入（记录）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 189 小节 / 832 音 / 106 个休止 beat；expected cells=162、展开小节=189、scope 内音数=832。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 189 小节 / 832 音 / 106 个休止 beat；expected cells=162、展开小节=189、scope 内音数=832。"
 }

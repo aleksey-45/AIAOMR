@@ -41,13 +41,13 @@ int write_command(const std::string& score_doc_path, const fs::path& out, const 
 
     writers::WriteOptions options;
     options.strict = strict;
-    auto result = writers::write_gp5(document, out, options);
+    auto result = writers::write_gp7(document, out, options);
     if (!result) {
         return fail(result.error(), json_mode);
     }
     writers::WriteResult last = result.take();
     for (int index = 1; index < repeat; ++index) {
-        auto again = writers::write_gp5(document, out, options);
+        auto again = writers::write_gp7(document, out, options);
         if (!again) {
             return fail(again.error(), json_mode);
         }

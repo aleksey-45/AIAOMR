@@ -250,8 +250,8 @@ common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& pa
     // header 逐行证据回填 core.rows，并同步到已 push 的 SystemLayout（含 T15 元数据）。
     detail::apply_row_headers(plan.consumed.core.rows, header);
     result.meta.systems.back().rows = plan.consumed.core.rows;
-    detail::StructureMarks marks =
-        detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
+    detail::StructureMarks marks = detail::detect_structure_marks(
+        gray, system, plan.boxes, page.cut, thresholds, system_index);
     ensure_plan_printed(plan, page, options, result, &header);
     for (const SkeletonWarning& warning : header.warnings) {
         result.warnings.push_back(warning);

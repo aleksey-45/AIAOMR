@@ -14,8 +14,8 @@ dump 契约（是并行 C++ task-20 的目标 schema，见 include/aiaomr/measur
             warnings: [...]
         }]
     }
-    x_ratio = 列中心相对裁片宽度（0..1）；string 1 = 最低音弦（GP5）。
-    slide_in/slide_out 为可选字符串（GP5 SlideType 名，如 intoFromBelow/outDownwards）；
+    x_ratio = 列中心相对裁片宽度（0..1）；string 1 = 最低音弦（TAB）。
+    slide_in/slide_out 为可选字符串（SlideType 名，如 intoFromBelow/outDownwards）；
     检测端未判定时省略字段。expected/measure.json 的 note 用可选 slides 列表表达同一语义。
 
 方向变更：节奏不做（bar/onset/时值待重新设计），本模块只评 TAB：

@@ -88,7 +88,7 @@ Result<void> fill_header(ScoreHeader& header, const skeleton::ScoreMeta& meta,
     if (tab_capable && (header.string_count < 4 || header.string_count > 7)) {
         return common::make_error(ErrorCode::kWriteFailed,
                                   "skeleton string_count=" + std::to_string(header.string_count) +
-                                      " 不在 4..7（GP5 调弦只有 7 个槽位）");
+                                      " 不在 4..7（TAB 调弦只有 7 个槽位）");
     }
     if (tab_capable && metadata.tuning.empty()) {
         const auto tuning = common::default_tuning(target, header.string_count);
@@ -250,8 +250,8 @@ BarlinePlan collect_barline_plan(const skeleton::ScoreMeta& meta, LayoutResult& 
         }
     }
     if (plan.final_downgraded > 0) {
-        // GP5 header 只有 double 位（0x80），没有独立 final 类型；按 double 写出并明确告知。
-        result.warnings.push_back("GP5 无独立 final 小节线，按 double 写出（" +
+        // 目标格式的小节线只有 double 位，没有独立 final 类型；按 double 写出并明确告知。
+        result.warnings.push_back("目标格式无独立 final 小节线，按 double 写出（" +
                                   std::to_string(plan.final_downgraded) + " 处）");
     }
     return plan;
@@ -472,7 +472,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     if (!header_result.ok()) {
         return header_result.error();
     }
-    // 导航记号保留在模型中（显示格 index 语义）；GP5 不写，由 GP5 writer 记 lossy。
+    // 导航记号保留在模型中（显示格 index 语义）；GP7 writer 记 navigation_dropped，MusicXML 写出。
     result.document.navigations = meta.navigations;
 
     const Result<std::set<int>> order = validate_display_order(skeleton.measures);

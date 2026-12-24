@@ -675,7 +675,7 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
 - 证据：hanabi `crop_in_2px`/`crop_out_2px`/`shift_x_p8` 的假去重（frame0 band1 ↔ frame2 band1，
   content 0.9086）消失，TAB F1 0.6723→1.0、13 systems/69 cells 与 baseline 一致；hanabi ±2°
   13 systems（原 15）；da_shi ±2° 44 systems（原 49；7 对重复行全部去重，另 frame0 页边残带在
-  旋转后未检出，-1 不属重复）。baseline 5 单元 GP5/JSON 不变。
+  旋转后未检出，-1 不属重复）。baseline 5 单元写出产物/JSON 不变。
 
 ### 7.11 竖线（小节线）证据同源（B2b，2026-12-16）
 
@@ -686,7 +686,7 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
   `band_completeness`（小节线数/左右端覆盖）共用；y0/y1 窗口仍由各调用方显式给出
   （行模式用帧坐标，band 完整度用样本内坐标），不合并窗口语义。
 - 竖线序列匹配率只有 `barline_x_match_score` 一份（±3px 对应、按 a 序列命中率）；`row_geometry`
-  的 `barline_match_score` 只做窗口选择后调用它。阈值/判定/JSON/GP5 字节不变；baseline 5 单元
+  的 `barline_match_score` 只做窗口选择后调用它。阈值/判定/JSON/写出字节不变；baseline 5 单元
   与 wave17 相同、C3 12 代表条件不变。
 
 ### 7.12 V ±2° raw-deskew-before-clean（task-82，2026-12-17）
@@ -712,7 +712,7 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
     **0.5155→0.9980**、measures **67→69**、gate fail 5→**0**（TP246/FN1/FP0，剩 1 个 TAB
     品数漏读）；baseline F1 1.0。
   - baseline5（kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi 到 write，full dump）：
-    **5/5 逐字节相同**（GP5+JSON；仅 purify/report 计时归一化）。
+    **5/5 逐字节相同**（写出产物+JSON；仅 purify/report 计时归一化）。
   - C3 12 代表：**11/12 逐字节相同** + hanabi rotate_p2deg 预期变化（F1 1.0/pass 不变；dump 走
     raw-deskew 路径）；P rotate 6/6（kletka/night/old_man × ±2°）F1 1.0、measure 数不变。
   - V rotate×scale（px1 输入：hanabi/da_shi × ±2° × 0.70/1.40/2.00）：

@@ -48,7 +48,7 @@ def _normalize_abstain(value: Any) -> str | None:
 
 
 def _normalize_slide(value: Any) -> str | None:
-    """dump 的 slide_in/slide_out：可选字符串（GP5 SlideType 名）；非法/空值当未检测。"""
+    """dump 的 slide_in/slide_out：可选字符串（SlideType 名）；非法/空值当未检测。"""
     return value if isinstance(value, str) and value else None
 
 

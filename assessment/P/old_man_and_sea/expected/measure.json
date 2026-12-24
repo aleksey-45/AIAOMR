@@ -10,8 +10,8 @@
   "truth_conflicts": null,
   "ticks_per_beat": 480,
   "truth": {
-    "path": "truth/old_man_and_sea.gp5",
-    "gp5_measures": 38,
+    "path": "truth/old_man_and_sea.gp",
+    "truth_measures": 38,
     "string_count": 4,
     "notes_total": 111,
     "rest_beats": 24,
@@ -34,7 +34,7 @@
   },
   "display_model": {
     "kind": "explicit",
-    "reason": "GP5 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
+    "reason": "truth 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
     "explicit_runs": [
       {
         "first": 1,
@@ -1776,5 +1776,5 @@
   "pending": [
     "truth 有 2 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 38 小节 / 111 音 / 24 个休止 beat；expected cells=17、展开小节=38、scope 内音数=111。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 38 小节 / 111 音 / 24 个休止 beat；expected cells=17、展开小节=38、scope 内音数=111。"
 }

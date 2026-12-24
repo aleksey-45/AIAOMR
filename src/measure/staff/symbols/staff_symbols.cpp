@@ -69,10 +69,24 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     // 旧版路线：椭圆模板 NCC 扫描；不擦谱线，不做连通域分割。
     detail::headscan::HeadScanStats scan_stats;
     detail::headscan::HeadScanScratch scan_scratch;
-    const std::vector<detail::headscan::RawNoteHead> raw =
-        detail::headscan::find_template_noteheads(
-            ink_float, ink_full, ink.line_mask, deg, crop.staff_lines, options.noteheads,
-            &scan_stats, &scan_scratch, &ring_exemption, crop.index, &result.decision_trace);
+    std::vector<detail::headscan::RawNoteHead> raw = detail::headscan::find_template_noteheads(
+        ink_float, ink_full, ink.line_mask, deg, crop.staff_lines, options.noteheads, &scan_stats,
+        &scan_scratch, &ring_exemption, crop.index, &result.decision_trace);
+    if (!crop.glyph_exclusions.empty()) {
+        raw.erase(std::remove_if(raw.begin(), raw.end(),
+                                 [&crop](const detail::headscan::RawNoteHead& head) {
+                                     const double cx = head.box.x + head.box.width / 2.0;
+                                     const double cy = head.box.y + head.box.height / 2.0;
+                                     for (const common::Rect& exclusion : crop.glyph_exclusions) {
+                                         if (cx >= exclusion.x && cx <= exclusion.x1() &&
+                                             cy >= exclusion.y && cy <= exclusion.y1()) {
+                                             return true;
+                                         }
+                                     }
+                                     return false;
+                                 }),
+                  raw.end());
+    }
     result.timings.prefilter = scan_stats.prefilter_ms;
     result.timings.template_solid = scan_stats.solid_ms;
     result.timings.template_hollow_small = scan_stats.hollow_small_ms;

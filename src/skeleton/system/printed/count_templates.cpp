@@ -90,7 +90,6 @@ const std::vector<CountSoftTemplate>& p_count_soft_templates() {
     return built;
 }
 
-
 const std::vector<CountSoftTemplate>& count_soft_templates() {
     return p_count_soft_templates();
 }
@@ -142,8 +141,7 @@ float largest_hole_centroid(const cv::Mat& mask) {
 
 // 单个计数大字字形的读数：先按孔洞数（旧模板或实测软模板）收窄候选，再用「旧细模板
 // 二值变体 + 实测粗体软模板」取最高分。
-DigitMatch match_count_glyph(const Glyph& glyph,
-                             const SkeletonThresholds& thresholds) {
+DigitMatch match_count_glyph(const Glyph& glyph, const SkeletonThresholds& thresholds) {
     const SkeletonThresholds::Count& c = thresholds.count;
     const Canvas binary_canvas = normalize_glyph(glyph.mask);
     const Canvas soft_canvas = normalize_soft(glyph.gray);
@@ -159,12 +157,10 @@ DigitMatch match_count_glyph(const Glyph& glyph,
                              std::abs(template_centroid - centroid) <= c.hole_centroid_tol;
         }
         const CountSoftTemplate* soft = find_count_soft_template(digit);
-        bool soft_compatible = false;
-        if (soft != nullptr && soft->holes == holes) {
-            soft_compatible = centroid < 0.0f ||
-                              (soft->hole_centroid >= 0.0f &&
-                               std::abs(soft->hole_centroid - centroid) <= c.hole_centroid_tol);
-        }
+        // MuseScore 的粗衬线 2/5 实测内孔与旧/软模板先验不一致（2/5 这里都有 1 个
+        // 内孔，旧先验 2/5 holes=0 → 只有 6 能参加比较，2→6、5→6）。soft 原型改为
+        // 不靠孔洞门（score 本身还要过 digit_accept）；旧模板继续用孔洞先验。
+        const bool soft_compatible = soft != nullptr;
         if (!old_compatible && !soft_compatible) {
             continue;
         }
@@ -186,8 +182,7 @@ DigitMatch match_count_glyph(const Glyph& glyph,
             match.runner_up = score;
         }
     }
-    match.accepted =
-        match.digit >= 1 && match.score >= c.digit_accept;
+    match.accepted = match.digit >= 1 && match.score >= c.digit_accept;
     return match;
 }
 

@@ -1,4 +1,4 @@
-// writers P3：measure 融合出的 slide_pairs（legato/shift）→ 起点音 GP5 slide mask；
+// writers P3：measure 融合出的 slide_pairs（legato/shift）→ 起点音记 SlideKind；
 // 目标校验/降级（缺同弦目标、错品、错弦、跨休止/空拍/同弦事件、歧义、tie 冲突）。
 #include <filesystem>
 #include <string>

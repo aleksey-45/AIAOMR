@@ -15,9 +15,10 @@
 
 ## 归档范围与规则
 
-- 归档对象：被后续实现/决策取代的旧 plan、旧 review / audit、旧 survey 与旧 manual_review 设计稿；共 65 份（`plan/` 35、`review/` 22、`survey/` 7、`architecture/` 1）。
+- 归档对象：被后续实现/决策取代的旧 plan、旧 review / audit、旧 survey、旧 manual_review 设计稿与旧格式说明；共 66 份（`plan/` 35、`review/` 22、`survey/` 7、`architecture/` 1、`spec/` 1）。
 - **不归档**：`docs/plan/20261214_architecture_algorithm_plan.md`（历史主计划）、`docs/plan/20261217_remaining_items.md`（当前未完成项），以及 `docs/review/20261214_*`（20261214 audit 与 `20261214_audit_evidence/`，仍为当前审计证据）。
 - `docs/architecture/manual_review.md`（旧版人工审核计划）已移入本目录 `architecture/`；人工审核图的现行规范是 [docs/spec/manual_review_spec.md](../spec/manual_review_spec.md)。
+- 旧 GP5 二进制格式说明 `docs/spec/gp5_format_notes.md`（2026-12-24 GP5 → GP7 迁移后不再适用）已移入本目录 `spec/`；现行格式说明是 [docs/spec/gp7_format_notes.md](../spec/gp7_format_notes.md)。
 - 旧 `holdout_plan.md`（原 `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`）已归档至 `review/holdout_plan.md`，不再生效；**C1 现口径为“扩充测试集”**。此处只记录这次归档与改名背景，不展开旧 holdout 口径；以 AGENTS.md、threshold_policy.md、remaining_items 为准。
 - 归档文档内的 Markdown 相对链接已按新位置 rebase（归档层在 `docs/archive/` 下，指向活跃文档需多退一级，指向仓库根文件需退三级）；正文语义未改。
 - 后续新增归档按 `plan/`、`review/`、`survey/`、`architecture/` 分类放入，并在本索引登记；不要再把过期文档留在活跃目录。
@@ -110,3 +111,7 @@
 ### architecture/（1 份）
 
 - [manual_review.md](architecture/manual_review.md) — 人工审核输出（manual review）计划（旧版设计稿；现行规范见 [docs/spec/manual_review_spec.md](../spec/manual_review_spec.md)）
+
+### spec/（1 份）
+
+- [gp5_format_notes.md](spec/gp5_format_notes.md) — 旧 GP5 二进制子集写出格式笔记（历史；现行格式见 [docs/spec/gp7_format_notes.md](../spec/gp7_format_notes.md)）

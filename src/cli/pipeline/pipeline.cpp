@@ -145,7 +145,7 @@ int run_command(const RunOptions& run) {
         if (auto exit_code = run_staff_stage(context)) {
             return *exit_code;
         }
-        // measure 阶段在 --until write 时继续接 write 阶段（装配 + native GP5 编码）。
+        // measure 阶段在 --until write 时继续接 write 阶段（装配 + native GP7 编码）。
         return run_measure_stage(context);
     }
 

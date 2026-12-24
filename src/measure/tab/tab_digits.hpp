@@ -28,7 +28,7 @@ struct TabBlock {
     common::Rect box;                      // 块外接框（裁片像素；含被剥离的括号）
     std::vector<common::Rect> glyph_boxes; // 参与本块的品数字形框（不含括号）
     int tab_line_index{-1};                // 0 = 最上面那根弦；-1 = 没落到任何弦上
-    int string{0};    // GP5 弦号：strings - tab_line_index + 1（1=最低音弦）；0=未判
+    int string{0};    // TAB 弦号：strings - tab_line_index + 1（1=最低音弦）；0=未判
     bool tied{false}; // 被一对括号夹住（`(3)` / `(12)`，不算新弹响）
     bool readable{false};
     bool mute{false};       // 闷音 X（SVG x.svg 模板，单独成块；value=0）

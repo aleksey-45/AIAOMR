@@ -24,7 +24,7 @@ namespace aiaomr::cli {
 struct ReviewFailure {
     std::string stage; // purify/skeleton/staff/measure/write
     std::string
-        operation; // write（PNG/annotations 画出/移动失败）/copy（gp5 复制）/index（index 写）
+        operation; // write（PNG/annotations 画出/移动失败）/copy（gp 复制）/index（index 写）
     std::string message;
 };
 
