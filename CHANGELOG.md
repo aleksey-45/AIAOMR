@@ -45,7 +45,7 @@
 
 ### 移除
 
-- 删除旧二进制 Guitar Pro writer/API/测试与旧 `Gp5*` 类型。
+- 删除旧二进制 Guitar Pro writer/API/测试与相关旧类型。
 - 退役旧二进制 truth Python reader 与 `tools/assessment/truth_to_score_doc.py`；
   转换工具仅保留 `legacy_binary_to_gp7.mjs`（dev-only）。
 - 活跃代码/文档/assessment 中旧二进制引用清零；旧格式说明归档至 `docs/archive/spec/`。
