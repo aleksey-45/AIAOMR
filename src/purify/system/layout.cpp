@@ -246,8 +246,13 @@ std::vector<ScoreSystem> build_systems(const GrayImage& page,
     // 页底残区常只有一条短系统（如 staff_gallery 末行只占 58% 页宽），局部线距会因 gap
     // 计数不足把 TAB 块误判成 staff，整条带被丢；布局路径允许复用全页线距重试。
     detect_params.retry_short_bottom_band_with_page_spacing = true;
-    const std::vector<SystemBand> bands =
-        detect_system_bands_by_spacing(page, detect_params);
+    // 声明行只有 staff 的纯 staff 页，页底短系统本来就没有 TAB 块；残区短带不能按“必须
+    // 含 TAB”把它当页脚残线丢掉。声明含 TAB 或推断布局仍保持原来的 TAB 要求。
+    detect_params.bottom_band_requires_tab =
+        declared.empty() || std::any_of(declared.begin(), declared.end(), [](common::RowKind kind) {
+            return kind == common::RowKind::kTab;
+        });
+    const std::vector<SystemBand> bands = detect_system_bands_by_spacing(page, detect_params);
     if (bands.empty()) {
         add_warning(warnings, "systems_not_found", "no system band detected on page");
         return systems;

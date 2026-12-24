@@ -152,18 +152,25 @@ BarScanSpec split_bar_spec(int x0, int x1, int y0, int y1, double cut, double co
 // 去掉谱线行后，真小节线在端点/邻域不应连着宽墨块（符头）或横向 run（符梁）；符干常贯穿整带，
 // 仅靠 coverage 会混进候选。实测（staff_gallery 23 个纯 staff 系统，deg≈30）真小节线的最大
 // 横向臂 0–2px（系统首尾竖线可能贴着边界墨迹，单独豁免边界），符干/符梁为 23px 以上；
-// 0.60deg≈18px 给反复圆点/贴边留小窗口，同时挡住符干。
+// 0.60deg≈18px 给反复圆点/贴边留小窗口，同时挡住符干。全页纯 staff 页上印刷小节号数字会
+// 贴着真小节线（横笔 arm 19–36px），谱表上方需达到梁/加线量级（≥1.5deg，实测 49px 起）才算附着。
 bool single_staff_run_has_attachment(const Gray& gray, const Run& run,
                                      const std::vector<float>& staff_lines, double cut,
                                      double deg) {
     constexpr double kMaxArmDeg = 0.60;
     constexpr double kNeighborRowsDeg = 2.0;
+    // 谱表上方的横墨要达到“梁/加线”量级才算符干附着：印刷小节号数字的横笔/底笔只有
+    // 19–36px（0.64–1.22deg），全页 gallery 的 6 个真小节线都因此被误拒；谱表上方真实的
+    // 梁/加线实测 ≥49px（1.66deg）。谱带内与谱表下方的判据不变（0.60deg）。
+    constexpr double kAboveStaffMinArmDeg = 1.5;
     const int arm_limit = std::max(2, static_cast<int>(std::lround(kMaxArmDeg * deg)));
+    const int above_staff_arm_limit =
+        std::max(arm_limit, static_cast<int>(std::lround(kAboveStaffMinArmDeg * deg)));
     // 谱线笔画有 3–4px 厚，且线位取整后与实际墨线中心可能差 1–2px；留 0.25deg 窗口，
     // 避免残留的谱线行被当成横向符梁。
     const int line_pad = std::max(3, static_cast<int>(std::lround(0.25 * deg)));
-    const int top = std::max(
-        0, static_cast<int>(std::lround(staff_lines.front() - kNeighborRowsDeg * deg)));
+    const int top =
+        std::max(0, static_cast<int>(std::lround(staff_lines.front() - kNeighborRowsDeg * deg)));
     const int bottom =
         std::min(gray.height,
                  static_cast<int>(std::lround(staff_lines.back() + kNeighborRowsDeg * deg)) + 1);
@@ -196,7 +203,8 @@ bool single_staff_run_has_attachment(const Gray& gray, const Run& run,
              ++x) {
             ++arm;
         }
-        if (arm > arm_limit) {
+        const bool above_staff = y < static_cast<int>(std::lround(staff_lines.front()));
+        if (arm > (above_staff ? above_staff_arm_limit : arm_limit)) {
             return true;
         }
     }
