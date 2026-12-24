@@ -23,13 +23,13 @@ const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(data, settings);
 
 const tracks = [];
 let totalNotes = 0;
-let totalTies = 0;
+let totalTieEndpoints = 0;
 let totalSlurRuns = 0;
 for (const track of score.tracks) {
     const staves = [];
     for (const staff of track.staves) {
         let notes = 0;
-        let ties = 0;
+        let tieEndpoints = 0;
         let tieOrigins = 0;
         let tieDestinations = 0;
         let legatoOrigins = 0;
@@ -52,8 +52,8 @@ for (const track of score.tracks) {
                         notes++;
                         barHasNote = true;
                         pitches.add(note.realValue);
-                        if (note.tieOrigin) ties++;
-                        if (note.tieDestination) ties++;
+                        if (note.tieOrigin) tieEndpoints++;
+                        if (note.tieDestination) tieEndpoints++;
                         if (note.isTieOrigin) tieOrigins++;
                         if (note.isTieDestination) tieDestinations++;
                     }
@@ -62,7 +62,7 @@ for (const track of score.tracks) {
             if (barHasNote) barsWithNotes++;
         }
         totalNotes += notes;
-        totalTies += ties;
+        totalTieEndpoints += tieEndpoints;
         totalSlurRuns += slurRuns;
         staves.push({
             index: staff.index,
@@ -71,7 +71,9 @@ for (const track of score.tracks) {
             notes,
             tieOrigins,
             tieDestinations,
-            ties,
+            // ties = tie 端点标记数（origin + destination 两个方向），不是 tie 条数；
+            // tieOrigins/tieDestinations 在链完整时各等于 tie 条数。
+            ties: tieEndpoints,
             // alphaTab 只读 Legato.origin；连续 origin=true 的一段即一条 slur 链（中间拍也是 origin）。
             legatoOrigins,
             slurRuns,
@@ -95,7 +97,7 @@ for (const track of score.tracks) {
 
 const summary = {
     input,
-    alphaTabVersion: alphaTab.VersionInfo ? alphaTab.VersionInfo.version : null,
+    alphaTabVersion: alphaTab.meta.version,
     title: score.title,
     artist: score.artist,
     masterBars: score.masterBars.length,
@@ -104,7 +106,8 @@ const summary = {
         tracks: tracks.length,
         staves: tracks.reduce((n, t) => n + t.staves.length, 0),
         notes: totalNotes,
-        ties: totalTies,
+        // 所有轨/谱表的 tie 端点标记总数（origin + destination），不是 tie 条数。
+        ties: totalTieEndpoints,
         slurRuns: totalSlurRuns,
     },
 };

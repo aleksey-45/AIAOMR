@@ -165,7 +165,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "cells": cells,
         "pending": pending,
         "notes": (
-            f"tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。"
+            f"tick 基准 ticks_per_beat={measure_truth.ticks_per_beat}（quarter）；弦号 1=最低音弦（TAB）。"
             f"truth 共 {len(measure_truth.measures)} 小节 / {measure_truth.notes_total} 音 / "
             f"{measure_truth.rest_beats} 个休止 beat；expected cells={len(cells)}、"
             f"展开小节={expanded}、scope 内音数={note_count}。" +

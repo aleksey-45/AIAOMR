@@ -11449,5 +11449,5 @@
     }
   ],
   "pending": [],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 156 小节 / 574 音 / 124 个休止 beat；expected cells=156、展开小节=156、scope 内音数=574。"
+  "notes": "tick 基准 ticks_per_beat=480（quarter）；弦号 1=最低音弦（TAB）。truth 共 156 小节 / 574 音 / 124 个休止 beat；expected cells=156、展开小节=156、scope 内音数=574。"
 }

@@ -17,7 +17,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..truth import truth as structure_truth
 from . import measure_truth as measure_truth_loader
 
 SCHEMA_VERSION = 2
@@ -92,8 +91,7 @@ def _beats_equal(actual: list[dict[str, Any]], expected: list[dict[str, Any]]) -
 
 
 def validate_measure_expected(expected: dict[str, Any],
-                              measure_truth: measure_truth_loader.MeasureTruth,
-                              structure: structure_truth.TruthSource | None = None) -> list[str]:
+                              measure_truth: measure_truth_loader.MeasureTruth) -> list[str]:
     errors: list[str] = []
     scope = expected.get("truth_scope") or {}
     cells = expected.get("cells") or []
@@ -185,7 +183,6 @@ def validate_measure_expected(expected: dict[str, Any],
             excluded = conflicts.get("excluded_from")
             _check(isinstance(excluded, list) and all(isinstance(item, str) for item in excluded),
                    "truth_conflicts.excluded_from 必须是字符串列表", errors)
-    del structure  # display_model 已在 skeleton expected 校验；这里不重复像素/结构校验
     return errors
 
 

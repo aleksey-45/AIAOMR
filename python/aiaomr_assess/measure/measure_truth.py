@@ -1,9 +1,10 @@
-"""measure truth 门面：逐小节 beats/notes（TAB 语义；`.gp` 或用户手写 JSON）。
+"""measure truth 门面：逐小节 beats/notes（TAB 语义；`.gp`、alphaTab JSON 或用户手写 JSON）。
 
 口径（docs/archive/plan/20261117measure_plan.md §6.2）：
 
-- tick 以「拍」为基准：expected 固定 `ticks_per_beat = 960`（旧二进制 truth 原生分辨率，
-  quarter=960）；C++ 侧若用别的分辨率，assessment loader 会用小节总时值反推并归一化。
+- tick 以「拍」为基准：expected 固定 `ticks_per_beat = 480`（quarter=480）；JSON truth 原生
+  960/quarter 在 loader 统一缩放到 480，GP7 reader 直接按 480 输出；C++ 侧若用别的分辨率，
+  assessment loader 会用小节总时值反推并归一化。
 - `tick` 为小节内相对 tick（0 起），`duration_ticks` 为实际时长（附点 ×1.5，连音/三连音按
   tuplet 折算）；本语料 tuplet 仅在 staff_gallery。
 - 弦号按计划统一成 TAB 语义：**1 = 最低音弦**。GP7 truth 的 String/Fret 由
@@ -26,10 +27,7 @@ from .measure_truth_load import (
     TICKS_PER_BEAT,
     MeasureTruth,
     MeasureTruthError,
-    _bar_ticks,
-    _display_path,
     load_measure_truth,
-    load_measure_truth_json,
     resolve_truth_path,
 )
 
@@ -39,12 +37,9 @@ __all__ = [
     "TICKS_PER_BEAT",
     "MeasureTruth",
     "MeasureTruthError",
-    "_bar_ticks",
-    "_display_path",
     "build_expected_cells",
     "build_measure_expected",
     "load_measure_truth",
-    "load_measure_truth_json",
     "resolve_truth_path",
     "structure_truth",
 ]

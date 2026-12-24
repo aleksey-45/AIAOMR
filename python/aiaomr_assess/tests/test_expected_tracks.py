@@ -96,6 +96,10 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
         # manifest 的 skeleton.json sha256 已随迁移更新。
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         assert expected_manifest["files"]["skeleton.json"] == digest, unit
+        measure_path = unit_dir / "expected" / "measure.json"
+        if measure_path.is_file():
+            measure_digest = hashlib.sha256(measure_path.read_bytes()).hexdigest()
+            assert expected_manifest["files"]["measure.json"] == measure_digest, unit
     # go_go_maniac：9 条 truth（含 m1 初始）→ expected 8 条纯变化。
     go_go, _, _ = _load("P/go_go_maniac")
     changes = _staff(go_go)["key_changes"]

@@ -18,8 +18,6 @@ from typing import Any
 TICKS_PER_BEAT = 480
 
 NOTE_VALUES = {
-    "Long": -4,
-    "DoubleWhole": -2,
     "Whole": 1,
     "Half": 2,
     "Quarter": 4,
@@ -150,7 +148,7 @@ class GP7File:
                         mask |= 1 << value
                 if mask:
                     endings.append({"measure": index + 1, "pass": mask})
-            out.append({"index": index + 1, "numerator": numerator,
+            out.append({"numerator": numerator,
                         "denominator": denominator, "fifths": fifths,
                         "major": mode == "major", "bars": refs,
                         "repeats": repeats, "endings": endings})
@@ -161,9 +159,7 @@ class GP7File:
         for bar in self.root.findall("Bars/Bar"):
             bar_id = bar.get("id")
             out[bar_id] = {
-                "id": bar_id,
                 "voices": (_text(bar, "Voices", "") or "").split(),
-                "clef": _text(bar, "Clef", "") or "",
             }
         return out
 
@@ -178,13 +174,9 @@ class GP7File:
         for beat in self.root.findall("Beats/Beat"):
             beat_id = beat.get("id")
             rhythm = beat.find("Rhythm")
-            legato = beat.find("Legato")
             out[beat_id] = {
-                "id": beat_id,
                 "rhythm_ref": rhythm.get("ref") if rhythm is not None else None,
                 "notes": [token for token in (_text(beat, "Notes", "") or "").split()],
-                "legato": None if legato is None else (
-                    legato.get("origin") == "true", legato.get("destination") == "true"),
             }
         return out
 
@@ -228,7 +220,6 @@ class GP7File:
                     slide_names.append("pickSlideUp")
             hopo_origin = props.get("HopoOrigin")
             out[note.get("id")] = {
-                "id": note.get("id"),
                 "string": string,
                 "fret": fret,
                 "tie_in": tie is not None and (tie.get("destination") or "").lower() == "true",
@@ -260,6 +251,14 @@ class GP7File:
                  staff_index: int = 0) -> str | None:
         return self.bar_refs[measure_index].get((track_index, staff_index))
 
+    def _tuning_for(self, track_index: int, staff_index: int) -> list[int]:
+        if track_index >= len(self.track_order):
+            raise GP7TruthError(f"track_index={track_index} 超出 {self.path} 的轨数")
+        track = self.track_order[track_index]
+        if staff_index >= len(track["staves"]):
+            raise GP7TruthError(f"staff_index={staff_index} 超出 {self.path} 的 staff 数")
+        return track["staves"][staff_index]["tuning_low_to_high"]
+
     def _measure_empty(self, measure_index: int, track_index: int = 0,
                        staff_index: int = 0) -> bool:
         bar_id = self._bar_for(measure_index, track_index, staff_index)
@@ -286,12 +285,7 @@ class GP7File:
 
     def truth_source(self, track_index: int = 0, staff_index: int = 0) -> dict[str, Any]:
         """结构事实；字段与 `TruthSource` 对齐。"""
-        if track_index >= len(self.track_order):
-            raise GP7TruthError(f"track_index={track_index} 超出 {self.path} 的轨数")
-        track = self.track_order[track_index]
-        if staff_index >= len(track["staves"]):
-            raise GP7TruthError(f"staff_index={staff_index} 超出 {self.path} 的 staff 数")
-        tuning = list(reversed(track["staves"][staff_index]["tuning_low_to_high"]))
+        tuning = list(reversed(self._tuning_for(track_index, staff_index)))
         empty_measures = [index + 1 for index in range(len(self.masterbars))
                           if self._measure_empty(index, track_index, staff_index)]
         time_signatures: list[dict[str, int]] = []
@@ -356,18 +350,12 @@ class GP7File:
     def measure_truth(self, track_index: int = 0, staff_index: int = 0,
                       ticks_per_beat: int = TICKS_PER_BEAT) -> dict[str, Any]:
         """逐小节 beats/notes 事实；字段与 `measure_truth_load.MeasureTruth` 对齐。"""
-        if track_index >= len(self.track_order):
-            raise GP7TruthError(f"track_index={track_index} 超出 {self.path} 的轨数")
-        track = self.track_order[track_index]
-        if staff_index >= len(track["staves"]):
-            raise GP7TruthError(f"staff_index={staff_index} 超出 {self.path} 的 staff 数")
-        string_count = len(track["staves"][staff_index]["tuning_low_to_high"])
+        string_count = len(self._tuning_for(track_index, staff_index))
         parsed: list[dict[str, Any]] = []
         notes_total = rest_beats = tie_in_total = slide_notes_total = hammer_notes_total = 0
         duration_histogram: dict[str, int] = {}
         multi_voice_measures: list[int] = []
         bar_mismatches: list[dict[str, Any]] = []
-        warnings: list[str] = []
         for index, mb in enumerate(self.masterbars):
             measure_no = index + 1
             beat_type = mb["denominator"] or 4
@@ -468,8 +456,6 @@ class GP7File:
                 "implicit_rest": implicit_rest,
                 "beats": beats,
             })
-        if not bar_mismatches:
-            warnings.append("所有小节 sum(duration_ticks) == 拍号 bar_ticks")
         return {
             "ticks_per_beat": ticks_per_beat,
             "string_count": string_count,
@@ -482,18 +468,36 @@ class GP7File:
             "duration_histogram": duration_histogram,
             "multi_voice_measures": multi_voice_measures,
             "bar_mismatches": bar_mismatches,
-            "warnings": warnings,
         }
+
+
+_FILES: dict[tuple[str, int, int], GP7File] = {}
+
+
+def _load_file(path: str | Path) -> GP7File:
+    """按 (绝对路径, size, mtime_ns) 复用 GP7File，避免同一 `.gp` 被结构/measure 各解析一次。"""
+    file_path = Path(path)
+    try:
+        stat = file_path.stat()
+    except OSError as exc:
+        raise GP7TruthError(f".gp 读取失败: {file_path}: {exc}") from exc
+    key = (str(file_path.resolve()), stat.st_size, stat.st_mtime_ns)
+    cached = _FILES.get(key)
+    if cached is not None:
+        return cached
+    loaded = GP7File(file_path)
+    _FILES[key] = loaded
+    return loaded
 
 
 def read_structure(path: str | Path, *, track_index: int = 0,
                    staff_index: int = 0) -> dict[str, Any]:
     """读取 `.gp` 的结构事实（`TruthSource` 字段，不含 path）。"""
-    return GP7File(path).truth_source(track_index=track_index, staff_index=staff_index)
+    return _load_file(path).truth_source(track_index=track_index, staff_index=staff_index)
 
 
 def read_measure(path: str | Path, *, ticks_per_beat: int = TICKS_PER_BEAT,
                  track_index: int = 0, staff_index: int = 0) -> dict[str, Any]:
     """读取 `.gp` 的逐小节 truth（`MeasureTruth` 字段，不含 path）。"""
-    return GP7File(path).measure_truth(
+    return _load_file(path).measure_truth(
         track_index=track_index, staff_index=staff_index, ticks_per_beat=ticks_per_beat)

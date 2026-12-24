@@ -20,7 +20,7 @@ from typing import Any
 from .gp7_truth import GP7TruthError, read_structure
 
 ROOT = Path(__file__).resolve().parents[3]
-DISPLAY_MODEL_KINDS = ("full", "none", "compressed_all", "explicit")
+DISPLAY_MODEL_KINDS = ("none", "compressed_all", "explicit")
 TRUTH_SCOPE_KINDS = ("full", "printed_range")
 
 
@@ -51,7 +51,7 @@ class TruthSource:
 _CACHE: dict[tuple[str, int, int], TruthSource] = {}
 
 
-def load_gp7(truth_path: Path | str) -> TruthSource:
+def _load_gp7(truth_path: Path | str) -> TruthSource:
     """解析 `.gp` truth（纯 Python GPIF）；同一进程内按 (路径,size,mtime) 缓存。"""
     path = Path(truth_path)
     try:
@@ -75,7 +75,7 @@ def load_truth(truth_path: Path | str) -> TruthSource:
     """按 truth 类型加载结构事实：当前只接受 `.gp`。"""
     path = Path(truth_path)
     if path.suffix.lower() == ".gp":
-        return load_gp7(path)
+        return _load_gp7(path)
     raise TruthError(
         f"truth 只接受 `.gp`: {path}")
 
@@ -85,15 +85,12 @@ def build_display_cells(truth: TruthSource,
     """按冻结的 display_model 把 truth 小节映射为显示格（1 起，跨页连续）。
 
     返回每格：{index, printed, multi_rest_count, source_measures:[first,last]}。
-    printed 取该格第一个来源小节的 truth 序；本语料三首的印刷号与 truth 序一致
+    printed 取该格第一个来源小节的 truth 序；本语料印刷号与 truth 序一致
     （已在审核图上核对），但 expected 仍把它标为 review 用信息，不作为硬门。
     """
     kind = display_model.get("kind")
     if kind not in DISPLAY_MODEL_KINDS:
         raise TruthError(f"display_model.kind 非法: {kind!r}（可选 {DISPLAY_MODEL_KINDS}）")
-
-    if kind == "full":
-        raise TruthError("display_model.kind=full 只用于整页无压缩的显式记录；请用 none/explicit")
 
     runs: dict[int, list[int]] = {}
     if kind == "compressed_all":
@@ -152,10 +149,9 @@ def scoped_cells(cells: list[dict[str, Any]], truth_scope: dict[str, Any]) -> li
         return list(cells)
     if kind != "printed_range":
         raise TruthError(f"truth_scope.kind 非法: {kind!r}（可选 {TRUTH_SCOPE_KINDS}）")
-    if "printed_from" in truth_scope and "printed_to" in truth_scope:
-        first, last = truth_scope["printed_from"], truth_scope["printed_to"]
-    else:
-        first, last = truth_scope.get("printed_range", [0, -1])
+    if "printed_from" not in truth_scope or "printed_to" not in truth_scope:
+        raise TruthError(f"truth_scope 缺 printed_from/printed_to: {truth_scope!r}")
+    first, last = truth_scope["printed_from"], truth_scope["printed_to"]
     first = int(first)
     last = int(last)
     scoped = [cell for cell in cells
@@ -167,8 +163,7 @@ def display_measure_sum(cells: list[dict[str, Any]]) -> int:
     return sum(int(cell["multi_rest_count"]) for cell in cells)
 
 
-def multi_rest_marks(cells: list[dict[str, Any]],
-                     scoped: bool = False) -> list[dict[str, Any]]:
+def multi_rest_marks(cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """从显示格导出 P0 多小节休止标记（count>1 才算 multirest）。"""
     marks: list[dict[str, Any]] = []
     for cell in cells:
@@ -198,7 +193,6 @@ __all__ = [
     "TruthSource",
     "build_display_cells",
     "display_measure_sum",
-    "load_gp7",
     "load_truth",
     "multi_rest_marks",
     "scoped_cells",

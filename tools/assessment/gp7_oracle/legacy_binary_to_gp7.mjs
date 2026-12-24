@@ -4,11 +4,11 @@
 // alphaTab's legacy importer reads the old binary; Gp7Exporter writes VERSION=7.0 with
 // GPIF GPVersion=8.1.3. This was validated for the Phase 3 truth migration (2026-12-24):
 // 18/18 target files convert; alphaTab-level note/tie/hammer/slide/legato signatures and
-// the pure-Python truth readers match the old PyGuitarPro truth (see
-// build/tmp/migration_phase0/truth_migration_analysis.md). Guitar Pro itself is unverified.
+// the pure-Python truth readers match the old PyGuitarPro truth (Phase 3 migration evidence;
+// see docs/plan/20261224_guitarpro_gp7_migration.md). Guitar Pro itself is unverified.
 import fs from 'node:fs';
 import path from 'node:path';
-import * as alphaTab from './node_modules/@coderline/alphatab/dist/alphaTab.mjs';
+import * as alphaTab from '@coderline/alphatab';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) {
@@ -28,7 +28,7 @@ console.log(JSON.stringify({
     input,
     output,
     bytes: out.length,
-    alphaTabVersion: '1.9.0',
+    alphaTabVersion: alphaTab.meta.version,
     tracks: score.tracks.length,
     masterBars: score.masterBars.length,
 }));

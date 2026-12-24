@@ -1,4 +1,4 @@
-"""measure truth 解析/缓存：`.gp`（纯 Python GPIF）与用户手写 JSON。"""
+"""measure truth 解析/缓存：`.gp`（纯 Python GPIF）、alphaTab bass 轨 JSON 与用户手写 JSON。"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -37,7 +37,6 @@ class MeasureTruth:
     duration_histogram: dict[str, int] = field(default_factory=dict)
     multi_voice_measures: list[int] = field(default_factory=list)
     bar_mismatches: list[dict[str, Any]] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
 
     def measure(self, index: int) -> dict[str, Any] | None:
         if 1 <= index <= len(self.measures):
@@ -63,10 +62,14 @@ def _bar_ticks(time_signature: dict[str, int], ticks_per_beat: int) -> int:
 
 
 def load_measure_truth_json(path: Path) -> MeasureTruth:
-    """解析用户手写 truth JSON（视频里那份谱面的真值；格式见 assessment/V/hanabi/truth/truth-user.json）。
+    """解析 JSON measure truth（P 单元 alphaTab bass 轨导出，或用户手写真值）。
+
+    当前 P 单元示例：assessment/P/aitsura_zenin_dousoukai/truth/aitsura_zenin_dousoukai.json。
+    旧用户手写格式示例：assessment/V/hanabi/truth/truth-user.json（hanabi 现行 scoring truth
+    已迁为 `truth/hanabi.gp`，该 JSON 仅作辅助核对）。
 
     口径：
-    - `beats[].ticks` 是**该拍时值**（用户 truth 用 960/quarter），本层统一缩放到 480/quarter；
+    - `beats[].ticks` 是**该拍时值**（JSON truth 均为 960/quarter），本层统一缩放到 480/quarter；
     - `beats[].duration` 保留 raw truth 的 nominal 时值（GP duration enum：1/2/4/8/16/32/64，
       对应 whole..64th）；`duration_ticks` 是 tuplet/附点缩放后的实际时长（拍位用）；
     - 拍序即时间顺序（没有绝对 onset 字段），逐拍累加得到小节内 tick；
@@ -79,7 +82,7 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
     data = json.loads(path.read_text(encoding="utf-8"))
     raw_measures = data.get("measures") or []
     if not raw_measures:
-        raise MeasureTruthError(f"user truth 没有 measures: {path}")
+        raise MeasureTruthError(f"JSON truth 没有 measures: {path}")
     tuning = data.get("tuning") or []
     string_count = len(tuning) if tuning else 4
     scale = TICKS_PER_BEAT / 960
@@ -157,8 +160,6 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                        "bar_ticks": bar_ticks,
                        "implicit_rest": False,
                        "beats": beats})
-    warnings = [("measure truth 来自用户手写 JSON（以视频谱面为准）；"
-                 "同曲结构 truth（`.gp`）是另一份转写，仅用于显示格结构")]
     return MeasureTruth(path=_display_path(path),
                         ticks_per_beat=TICKS_PER_BEAT,
                         string_count=string_count,
@@ -170,8 +171,7 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                         hammer_notes_total=hammer_notes_total,
                         duration_histogram=duration_histogram,
                         multi_voice_measures=[],
-                        bar_mismatches=bar_mismatches,
-                        warnings=warnings)
+                        bar_mismatches=bar_mismatches)
 
 
 def resolve_truth_path(unit_path: Path) -> Path:
@@ -189,7 +189,7 @@ def resolve_truth_path(unit_path: Path) -> Path:
 
 
 def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
-    """解析 measure truth（`.gp` 或用户手写 `.json`）；按 (路径,size,mtime) 缓存。"""
+    """解析 measure truth（`.gp` 或 JSON：alphaTab bass 轨 / 用户手写）；按 (路径,size,mtime) 缓存。"""
     path = Path(truth_path)
     try:
         stat = path.stat()

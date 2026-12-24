@@ -3,15 +3,18 @@
 真 `.gp` truth 来自 alphaTab 1.9.0 迁移（见 assessment notes/Phase 3 报告）；测试保护：
 - 结构事实与 measure 事实的旧 truth 口径（含 old_man 空小节 implicit rest、slides、staff_gallery tuplet）；
 - `_prepare_skeleton` 对 JSON-truth 单元从 expected/skeleton truth.path 取结构 truth（不再误读 JSON）；
-- 多轨 source 的结构读取（go_go_maniac 9 轨，仅结构；measure 真值仍 JSON）。
+- 多轨 source 的结构读取（go_go_maniac 9 轨，仅结构；measure 真值仍 JSON）；
+- 同一路径 `.gp` 的结构/measure 读取共享一次 GPIF 解析，文件变更后缓存失效。
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from aiaomr_assess.cli import cli
 from aiaomr_assess.cli.cli_prepare import _prepare_skeleton
 from aiaomr_assess.measure import measure_truth_load as measure_truth_loader
+from aiaomr_assess.truth import gp7_truth
 from aiaomr_assess.truth import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -47,7 +50,7 @@ def test_gp7_old_man_empty_bars_use_implicit_rest_and_keep_slides() -> None:
     first = measure.measure(1)
     assert first is not None and first["implicit_rest"] is True
     assert first["bar_ticks"] == 1920
-    # 空小节无 beat：按旧 旧二进制 loader 口径补 implicit full-bar rest（无 nominal duration）。
+    # 空小节无 beat：按旧二进制 loader 口径补 implicit full-bar rest（无 nominal duration）。
     assert first["beats"] == [{"tick": 0, "duration_ticks": 1920, "rest": True, "notes": []}]
     assert measure.notes_total == 111
     assert measure.slide_notes_total == 2
@@ -107,3 +110,37 @@ def test_gp7_reader_reads_multitrack_source_structure() -> None:
         "Bass (Akiyama Mio)", "Drums (Tainaka Ritsu)",
     ]
     assert truth.tempo == 240
+
+
+def test_gp7_file_cache_is_shared_across_loaders_and_invalidates_on_change(
+        tmp_path: Path, monkeypatch) -> None:
+    cached_path = tmp_path / "cached.gp"
+    other_path = tmp_path / "other.gp"
+    shutil.copyfile(P / "kletka" / "truth" / "kletka.gp", cached_path)
+    shutil.copyfile(P / "old_man_and_sea" / "truth" / "old_man_and_sea.gp", other_path)
+    reads: list[Path] = []
+    original_read = gp7_truth._read_gpif
+
+    def counting_read(path: Path):
+        reads.append(path)
+        return original_read(path)
+
+    monkeypatch.setattr(gp7_truth, "_read_gpif", counting_read)
+    gp7_truth._FILES.clear()
+    try:
+        structure = truth_loader.load_truth(cached_path)
+        measure = measure_truth_loader.load_measure_truth(cached_path)
+        assert structure.truth_measures == 65
+        assert len(measure.measures) == 65
+        assert len(reads) == 1
+
+        other = truth_loader.load_truth(other_path)
+        assert other.truth_measures == 38
+        assert len(reads) == 2  # 不同路径不共享缓存
+
+        shutil.copyfile(P / "old_man_and_sea" / "truth" / "old_man_and_sea.gp", cached_path)
+        reloaded = truth_loader.load_truth(cached_path)
+        assert reloaded.truth_measures == 38
+        assert len(reads) == 3  # size/mtime 变化后重新解析
+    finally:
+        gp7_truth._FILES.clear()

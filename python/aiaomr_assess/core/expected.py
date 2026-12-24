@@ -221,10 +221,6 @@ def truth_scope(expected: dict[str, Any]) -> dict[str, Any]:
     return dict(expected.get("truth_scope") or {})
 
 
-def scope_is_full(expected: dict[str, Any]) -> bool:
-    return (expected.get("truth_scope") or {}).get("kind") == "full"
-
-
 def expected_measure_sum(expected: dict[str, Any]) -> int:
     """硬门目标：truth_scope 内 sum(multi_rest_count)。"""
     scope = expected.get("truth_scope") or {}
@@ -252,7 +248,6 @@ __all__ = [
     "expected_scope_display_cells",
     "expected_systems",
     "load_expected",
-    "scope_is_full",
     "truth_scope",
     "validate_expected",
 ]

@@ -12017,5 +12017,5 @@
     "truth 有 23 个 tie 延续音：TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）",
     "truth 有 34 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 129 小节 / 727 音 / 57 个休止 beat；expected cells=129、展开小节=129、scope 内音数=727。"
+  "notes": "tick 基准 ticks_per_beat=480（quarter）；弦号 1=最低音弦（TAB）。truth 共 129 小节 / 727 音 / 57 个休止 beat；expected cells=129、展开小节=129、scope 内音数=727。"
 }

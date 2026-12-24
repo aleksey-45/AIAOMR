@@ -33411,5 +33411,5 @@
     "truth 有 92 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）",
     "truth 有 22 个 hammer 音：检测尚未接入（记录）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（TAB）。truth 共 232 小节 / 2226 音 / 254 个休止 beat；expected cells=232、展开小节=232、scope 内音数=2226。"
+  "notes": "tick 基准 ticks_per_beat=480（quarter）；弦号 1=最低音弦（TAB）。truth 共 232 小节 / 2226 音 / 254 个休止 beat；expected cells=232、展开小节=232、scope 内音数=2226。"
 }
