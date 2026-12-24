@@ -807,7 +807,7 @@
 | `cal.ex.skeleton.system.printed.chain.kPrintedMaxDigits` | `4` | src/skeleton/system/printed/chain.hpp:40 | 印刷小节号最多 4 位（格式限制） |
 | `cal.ex.skeleton.system.printed.chain.kCountMaxDigits` | `2` | src/skeleton/system/printed/chain.hpp:41 | 多小节休止计数最多 2 位（格式限制） |
 | `cal.ex.skeleton.system.printed.glyph.kTemplateBlurSigma` | `0.8` | src/skeleton/system/printed/glyph.cpp:28 | 字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定） |
-| `cal.ex.writers.gp5.project.kShiftByPitchClass` | `{0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5}` | src/writers/gp5/project.cpp:127 | T19D 移调半音→五度圈拼写表（12 项固定音级映射；GP5 表示格式，非校准阈值） |
+| `cal.ex.writers.gp5.project.kShiftByPitchClass` | `{0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5}` | src/writers/gp5/project.cpp:96 | T19D 移调半音→五度圈拼写表（12 项固定音级映射；GP5 表示格式，非校准阈值） |
 | `cal.ex.writers.gp5.project.kVirtualStringCount` | `7` | src/writers/gp5/project.hpp:23 | T05/T19D 非 TAB 轨虚拟 7 弦投影网格的弦数（GP5 表示格式，覆盖 MIDI 0..127；非校准阈值） |
 | `cal.ex.writers.gp5.project.kVirtualFretCount` | `36` | src/writers/gp5/project.hpp:24 | T05/T19D 虚拟网格最大品数 36（fret 0..36 覆盖 MIDI 0..127；GP5 表示格式，非校准阈值） |
 | `cal.ex.writers.gp5.project.kVirtualTuningHighToLow` | `{108, 90, 72, 54, 36, 18, 0}` | src/writers/gp5/project.hpp:25 | T05/T19D 虚拟 7 弦调弦表 {108,90,72,54,36,18,0}（高→低；投影表示格式，非校准阈值） |

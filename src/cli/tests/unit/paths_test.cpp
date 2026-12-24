@@ -406,6 +406,8 @@ TEST_CASE("T11: --rows tokens cover drop/instrument/track/target and @page.syste
 
     // 合法 kept 子类型与 ~ 丢弃任何 instrument。
     CHECK(aiaomr::cli::parse_row_plan("staff:alto_sax,staff:trombone,tab").ok());
+    CHECK(aiaomr::cli::parse_row_plan("staff:violin").ok());
+    CHECK(aiaomr::cli::parse_row_plan("staff:flute,staff:french_horn,staff:keys").ok());
     CHECK(aiaomr::cli::parse_row_plan("~staff:drums,~staff:other,~staff:sax,staff:bass,tab").ok());
     CHECK(aiaomr::cli::parse_row_plan("@1.2:tab").ok());
 }
@@ -422,7 +424,6 @@ TEST_CASE("T11: --rows rejects malformed grammar, kept instruments and binding/t
         "staff;;tab",
         "~",
         "bogus",
-        "staff:violin",
         "staff:",
         "staff@",
         "staff:bass@lead:vocal",

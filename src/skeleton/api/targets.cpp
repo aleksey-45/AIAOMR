@@ -32,9 +32,19 @@ Clef header_clef(const SystemHeader& header, int row_index) {
     return Clef::kUnknown;
 }
 
-// 目标必须是 bass：instrument 显式 bass 或省略（省略=默认 bass）。
-bool bass_or_omitted(Instrument instrument) {
-    return instrument == Instrument::kBass || instrument == Instrument::kUnknown;
+// 有 TAB 的目标轨只承载 guitar/bass（或省略=默认 bass）；其它乐器不走 TAB。
+bool tab_target(Instrument instrument) {
+    return instrument == Instrument::kBass || instrument == Instrument::kGuitar ||
+           instrument == Instrument::kUnknown;
+}
+
+bool assignable_target(const SystemRow& row) {
+    if (row.instrument == Instrument::kUnknown)
+        return true; // 省略=默认 bass（旧兼容）
+    if (!common::instrument_is_pitched(row.instrument))
+        return false;
+    return common::default_transpose_semitones(row.instrument).has_value() ||
+           row.transpose_semitones.has_value();
 }
 
 } // namespace
@@ -80,7 +90,7 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
     int target_row = -1;
     bool legacy_clef_unknown = false;
     if (tab_count == 1) {
-        // TAB 上方最近的 kept staff（行序自上而下）。
+        // TAB 上方最近的 kept staff（行序自上而下）；TAB 目标是 fretted/省略默认 bass。
         int nearest = -1;
         for (const int index : staff_rows) {
             if (index < tab_row)
@@ -95,20 +105,20 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
                                      "TAB");
         }
         const SystemRow& row = core.rows[static_cast<std::size_t>(nearest)];
-        if (!bass_or_omitted(row.instrument)) {
+        if (!tab_target(row.instrument)) {
             return target_error("target_not_bass",
-                                at + ": target staff has instrument '" +
+                                at + ": TAB target staff has instrument '" +
                                     std::string(common::instrument_name(row.instrument)) +
-                                    "' (must be bass or omitted)");
+                                    "' (must be guitar/bass or omitted)");
         }
         const Clef clef = clef_of(nearest);
-        if (clef == Clef::kBass) {
+        if (clef != Clef::kUnknown) {
             target_row = nearest;
-        } else if (clef == Clef::kUnknown && single_staff) {
+        } else if (single_staff) {
             target_row = nearest;
             legacy_clef_unknown = true;
         } else {
-            return target_error("target_unknown", at + ": target staff clef is not bass");
+            return target_error("target_unknown", at + ": TAB target staff clef is unknown");
         }
     } else {
         if (staff_rows.empty()) {
@@ -116,26 +126,28 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
         }
         if (explicit_count == 1) {
             const SystemRow& row = core.rows[static_cast<std::size_t>(explicit_target)];
-            if (!bass_or_omitted(row.instrument)) {
+            if (!assignable_target(row)) {
                 return target_error("target_not_bass",
                                     at + ": explicit target has instrument '" +
                                         std::string(common::instrument_name(row.instrument)) +
-                                        "' (must be bass or omitted)");
+                                        "' which is not a pitched target");
             }
             const Clef clef = clef_of(explicit_target);
-            if (clef == Clef::kBass) {
+            if (clef != Clef::kUnknown) {
                 target_row = explicit_target;
-            } else if (clef == Clef::kUnknown && single_staff) {
+            } else if (single_staff) {
                 target_row = explicit_target;
                 legacy_clef_unknown = true;
             } else {
-                return target_error("target_unknown", at + ": explicit target clef is not bass");
+                return target_error("target_unknown",
+                                    at + ": explicit target clef is unknown on multi-staff system");
             }
         } else {
             std::vector<int> candidates;
             for (const int index : staff_rows) {
                 const SystemRow& row = core.rows[static_cast<std::size_t>(index)];
-                if (bass_or_omitted(row.instrument) && clef_of(index) == Clef::kBass) {
+                if (assignable_target(row) && tab_target(row.instrument) &&
+                    clef_of(index) != Clef::kUnknown) {
                     candidates.push_back(index);
                 }
             }
@@ -144,20 +156,22 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
             } else if (candidates.size() > 1) {
                 return target_error("target_ambiguous",
                                     at + ": " + std::to_string(candidates.size()) +
-                                        " kept bass staff rows; give explicit '*' target");
+                                        " kept fretted/bass staff rows; give explicit '*' target");
             } else if (single_staff) {
-                // 旧兼容：系统唯一 kept staff 且 clef unknown → 选它 + warning。
+                // 无 TAB 的单谱表页：唯一可写 staff 可以是任意常见旋律乐器；
+                // clef unknown 仍给 legacy warning（旧兼容）。
                 const SystemRow& row = core.rows[static_cast<std::size_t>(staff_rows.front())];
-                if (bass_or_omitted(row.instrument) &&
-                    clef_of(staff_rows.front()) == Clef::kUnknown) {
+                if (assignable_target(row)) {
                     target_row = staff_rows.front();
-                    legacy_clef_unknown = true;
+                    if (clef_of(staff_rows.front()) == Clef::kUnknown) {
+                        legacy_clef_unknown = true;
+                    }
                 }
             }
             if (target_row < 0) {
                 return target_error("target_unknown",
-                                    at + ": no kept bass staff row (clef bass + instrument bass "
-                                         "or omitted)");
+                                    at + ": no pitched target staff row (fretted/bass default, "
+                                         "explicit '*' or single pitched staff)");
             }
         }
     }

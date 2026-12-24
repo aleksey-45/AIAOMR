@@ -88,38 +88,7 @@ std::optional<int> resolve_program(const assemble::TrackHeader& header) {
     if (header.program.has_value()) {
         return header.program;
     }
-    switch (header.instrument) {
-    case common::Instrument::kBass:
-        return 33; // Electric Bass (finger)：与旧单轨目标一致
-    case common::Instrument::kGuitar:
-        return 25; // Acoustic Guitar (steel)
-    case common::Instrument::kVocal:
-        return 53; // Voice Oohs（T05 probe 口径）
-    case common::Instrument::kKeys:
-        return 4; // Electric Piano 1
-    case common::Instrument::kPiano:
-        return 0; // Acoustic Grand Piano
-    case common::Instrument::kTrombone:
-        return 57;
-    case common::Instrument::kTrumpet:
-        return 56;
-    case common::Instrument::kSopranoSax:
-        return 64;
-    case common::Instrument::kAltoSax:
-        return 65;
-    case common::Instrument::kTenorSax:
-        return 66;
-    case common::Instrument::kBaritoneSax:
-        return 67;
-    case common::Instrument::kSax:
-        return 65; // 泛称回放音色缺省 Alto Sax；移调由 canonical 显式量决定
-    case common::Instrument::kOther:
-        return 48; // 泛称回放音色缺省 Strings；移调由 canonical 显式量决定
-    case common::Instrument::kUnknown:
-    case common::Instrument::kDrums:
-        return std::nullopt;
-    }
-    return std::nullopt;
+    return common::default_program(header.instrument);
 }
 
 int transpose_key_fifths_shift(int semitones) {

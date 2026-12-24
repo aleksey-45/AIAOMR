@@ -209,13 +209,19 @@ TEST_CASE("T15: 无 TAB 目标规则（唯一 bass / 显式 * / 歧义 / 无 bas
         detail::TargetState state;
         skeleton::SkeletonResult result;
         detail::SystemCore core = core_of({staff_row(common::Instrument::kVocal)});
-        expect_error(assign(core, {skeleton::Clef::kBass}, state, result), "target_unknown");
+        REQUIRE(assign(core, {skeleton::Clef::kBass}, state, result).ok());
+        CHECK(core.rows[0].target);
+        CHECK(core.rows[0].track == "vocal");
+        CHECK(core.rows[0].transpose_semitones == 0);
     }
     {
         detail::TargetState state;
         skeleton::SkeletonResult result;
         detail::SystemCore core = core_of({staff_row(common::Instrument::kVocal, nullptr, true)});
-        expect_error(assign(core, {skeleton::Clef::kBass}, state, result), "target_not_bass");
+        REQUIRE(assign(core, {skeleton::Clef::kBass}, state, result).ok());
+        CHECK(core.rows[0].target);
+        CHECK(core.rows[0].track == "vocal");
+        CHECK(core.rows[0].transpose_semitones == 0);
     }
     {
         // 多 kept staff 且 clef unknown：不享受 legacy 例外。
@@ -225,5 +231,35 @@ TEST_CASE("T15: 无 TAB 目标规则（唯一 bass / 显式 * / 歧义 / 无 bas
             core_of({staff_row(common::Instrument::kBass), staff_row(common::Instrument::kVocal)});
         expect_error(assign(core, {skeleton::Clef::kUnknown, skeleton::Clef::kBass}, state, result),
                      "target_unknown");
+    }
+    {
+        // 无 TAB 的单谱表小提琴页：不需要 TAB/弦数，唯一 pitched staff 可作为目标。
+        detail::TargetState state;
+        skeleton::SkeletonResult result;
+        detail::SystemCore core = core_of({staff_row(common::Instrument::kViolin)});
+        REQUIRE(assign(core, {skeleton::Clef::kTreble}, state, result).ok());
+        CHECK(core.rows[0].target);
+        CHECK(core.rows[0].track == "violin");
+        CHECK(core.rows[0].instrument == common::Instrument::kViolin);
+        CHECK(core.rows[0].transpose_semitones == 0);
+        CHECK(result.meta.target_track == std::optional<std::string>{"violin"});
+        CHECK_FALSE(has_warning(result, "target_clef_unknown_legacy"));
+    }
+    {
+        // 无 TAB 单谱表 guitar：fretted，目标缺省标准调弦，不需要 TAB 行。
+        detail::TargetState state;
+        skeleton::SkeletonResult result;
+        detail::SystemCore core = core_of({staff_row(common::Instrument::kGuitar)});
+        REQUIRE(assign(core, {skeleton::Clef::kTreble}, state, result).ok());
+        CHECK(core.rows[0].target);
+        CHECK(core.rows[0].instrument == common::Instrument::kGuitar);
+        CHECK(core.rows[0].transpose_semitones == -12);
+    }
+    {
+        // TAB 上方是 vocal：TAB 目标仍必须 guitar/bass/omitted。
+        detail::TargetState state;
+        skeleton::SkeletonResult result;
+        detail::SystemCore core = core_of({staff_row(common::Instrument::kViolin), tab_row()});
+        expect_error(assign(core, {skeleton::Clef::kTreble}, state, result), "target_not_bass");
     }
 }

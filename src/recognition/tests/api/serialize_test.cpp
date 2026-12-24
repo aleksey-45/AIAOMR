@@ -282,3 +282,76 @@ TEST_CASE("default track layout follows plan §3.2 grouping and ambiguity rules"
     id_conflict.rows[0].track = "vocal";
     CHECK_FALSE(common::resolve_track_layout(id_conflict).ok());
 }
+
+TEST_CASE("instrument registry covers rock/orchestra common set and fretted/TAB defaults",
+          "[recognition][row_spec]") {
+    const std::pair<Instrument, const char*> added[] = {
+        {Instrument::kElectricPiano, "electric_piano"},
+        {Instrument::kOrgan, "organ"},
+        {Instrument::kHarpsichord, "harpsichord"},
+        {Instrument::kFlute, "flute"},
+        {Instrument::kPiccolo, "piccolo"},
+        {Instrument::kOboe, "oboe"},
+        {Instrument::kEnglishHorn, "english_horn"},
+        {Instrument::kClarinet, "clarinet"},
+        {Instrument::kBassClarinet, "bass_clarinet"},
+        {Instrument::kBassoon, "bassoon"},
+        {Instrument::kContrabassoon, "contrabassoon"},
+        {Instrument::kFrenchHorn, "french_horn"},
+        {Instrument::kBassTrombone, "bass_trombone"},
+        {Instrument::kTuba, "tuba"},
+        {Instrument::kViolin, "violin"},
+        {Instrument::kViola, "viola"},
+        {Instrument::kCello, "cello"},
+        {Instrument::kDoubleBass, "double_bass"},
+        {Instrument::kHarp, "harp"},
+    };
+    for (const auto& [instrument, name] : added) {
+        CHECK(std::string(common::instrument_name(instrument)) == name);
+        CHECK(common::parse_instrument(name) == instrument);
+        CHECK(common::instrument_is_pitched(instrument));
+        CHECK_FALSE(common::instrument_has_tab(instrument));
+        CHECK(common::default_string_count(instrument) == 0);
+        CHECK_FALSE(common::default_tuning(instrument, 4).has_value());
+    }
+    CHECK(common::parse_instrument("electric_guitar") == Instrument::kGuitar);
+    CHECK(common::parse_instrument("bass_guitar") == Instrument::kBass);
+    CHECK(common::parse_instrument("french_horn") == Instrument::kFrenchHorn);
+    CHECK(common::parse_instrument("horn") == Instrument::kFrenchHorn);
+    CHECK(common::parse_instrument("contrabass") == Instrument::kDoubleBass);
+    CHECK(common::parse_instrument("violoncello") == Instrument::kCello);
+    CHECK(common::parse_instrument("synth") == Instrument::kKeys);
+
+    CHECK(common::default_transpose_semitones(Instrument::kPiccolo) == 12);
+    CHECK(common::default_transpose_semitones(Instrument::kEnglishHorn) == -7);
+    CHECK(common::default_transpose_semitones(Instrument::kFrenchHorn) == -7);
+    CHECK(common::default_transpose_semitones(Instrument::kClarinet) == -2);
+    CHECK(common::default_transpose_semitones(Instrument::kBassClarinet) == -14);
+    CHECK(common::default_transpose_semitones(Instrument::kDoubleBass) == -12);
+    CHECK(common::default_transpose_semitones(Instrument::kContrabassoon) == -12);
+    CHECK(common::default_transpose_semitones(Instrument::kViolin) == 0);
+    CHECK(common::default_transpose_semitones(Instrument::kOrgan) == 0);
+
+    CHECK(common::instrument_has_tab(Instrument::kBass));
+    CHECK(common::instrument_has_tab(Instrument::kGuitar));
+    CHECK(common::default_string_count(Instrument::kBass) == 4);
+    CHECK(common::default_string_count(Instrument::kGuitar) == 6);
+    CHECK(common::default_tuning(Instrument::kBass, 4) == std::vector<int>{28, 33, 38, 43});
+    CHECK(common::default_tuning(Instrument::kGuitar, 6) ==
+          std::vector<int>{40, 45, 50, 55, 59, 64});
+    CHECK(common::default_tuning(Instrument::kGuitar, 7) ==
+          std::vector<int>{35, 40, 45, 50, 55, 59, 64});
+    CHECK_FALSE(common::default_tuning(Instrument::kGuitar, 4).has_value());
+
+    CHECK(common::default_staves(Instrument::kPiano) == 2);
+    CHECK(common::default_staves(Instrument::kOrgan) == 2);
+    CHECK(common::default_staves(Instrument::kHarp) == 2);
+    CHECK(common::default_staves(Instrument::kViolin) == 1);
+    CHECK(common::default_staves(Instrument::kGuitar) == 1);
+    CHECK(common::default_staves(Instrument::kUnknown) == 0);
+    CHECK(common::default_program(Instrument::kViolin) == 40);
+    CHECK(common::default_program(Instrument::kFlute) == 73);
+    CHECK(common::default_program(Instrument::kFrenchHorn) == 60);
+    CHECK(common::default_program(Instrument::kGuitar) == 25);
+    CHECK_FALSE(common::default_program(Instrument::kUnknown).has_value());
+}

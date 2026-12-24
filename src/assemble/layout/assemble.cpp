@@ -24,20 +24,17 @@ namespace {
 
 using common::ErrorCode;
 
-// 标准贝斯调弦（MIDI，低音弦在前）；GP5 只有 7 个调弦槽位。
-std::optional<std::vector<int>> standard_bass_tuning(int string_count) {
-    switch (string_count) {
-    case 4:
-        return std::vector<int>{28, 33, 38, 43}; // E1 A1 D2 G2
-    case 5:
-        return std::vector<int>{23, 28, 33, 38, 43}; // B0 E1 A1 D2 G2
-    case 6:
-        return std::vector<int>{23, 28, 33, 38, 43, 48}; // + C3
-    case 7:
-        return std::vector<int>{23, 28, 33, 38, 43, 48, 53}; // + F3
-    default:
-        return std::nullopt;
+// 缺省目标乐器：来自 skeleton 目标行；旧单行/缺失时沿用 bass 领域默认。
+common::Instrument target_instrument(const skeleton::ScoreMeta& meta) {
+    for (const skeleton::SystemLayout& system : meta.systems) {
+        for (const skeleton::SystemRow& row : system.rows) {
+            if (row.kind == skeleton::RowKind::kStaff && row.target &&
+                row.instrument != common::Instrument::kUnknown) {
+                return row.instrument;
+            }
+        }
     }
+    return common::Instrument::kBass;
 }
 
 // 有损降级：既进人读 warning，也进结构化 lossy_reasons（code 供下游分类）。
@@ -61,6 +58,8 @@ Result<void> fill_header(ScoreHeader& header, const skeleton::ScoreMeta& meta,
     header.title = metadata.title;
     header.artist = metadata.artist;
     header.tabber = metadata.tabber;
+    const common::Instrument target = target_instrument(meta);
+    const bool tab_capable = common::instrument_has_tab(target);
     header.string_count = meta.string_count;
     if (header.string_count == 0 && !metadata.tuning.empty()) {
         // staff-only 谱没有 TAB 线可数弦：按调用方给定的调弦长度确定弦数。
@@ -68,27 +67,51 @@ Result<void> fill_header(ScoreHeader& header, const skeleton::ScoreMeta& meta,
         result.warnings.push_back("skeleton 未读到 TAB 弦数，按 tuning 长度取 " +
                                   std::to_string(header.string_count));
     }
-    if (header.string_count < 4 || header.string_count > 7) {
+    if (!tab_capable) {
+        if (!metadata.tuning.empty()) {
+            return common::make_error(ErrorCode::kWriteFailed,
+                                      std::string("非 TAB 乐器 ") +
+                                          std::string(common::instrument_name(target)) +
+                                          " 不使用调弦；显式 tuning 不适用于该轨");
+        }
+        header.string_count = 0;
+        header.tuning.clear();
+    } else if (header.string_count == 0) {
+        // fretted 乐器即使没有 TAB 行也需要缺省弦数；0=未知，不当作已知检测值。
+        header.string_count = common::default_string_count(target);
+        if (header.string_count > 0) {
+            result.warnings.push_back("skeleton 未读到 TAB 弦数，按 " +
+                                      std::string(common::instrument_name(target)) + " 缺省弦数 " +
+                                      std::to_string(header.string_count) + " 取");
+        }
+    }
+    if (tab_capable && (header.string_count < 4 || header.string_count > 7)) {
         return common::make_error(ErrorCode::kWriteFailed,
                                   "skeleton string_count=" + std::to_string(header.string_count) +
                                       " 不在 4..7（GP5 调弦只有 7 个槽位）");
     }
-    if (metadata.tuning.empty()) {
-        const auto tuning = standard_bass_tuning(header.string_count);
+    if (tab_capable && metadata.tuning.empty()) {
+        const auto tuning = common::default_tuning(target, header.string_count);
         if (!tuning.has_value()) {
-            return common::make_error(ErrorCode::kWriteFailed, "没有标准调弦可用");
+            return common::make_error(
+                ErrorCode::kWriteFailed,
+                std::string("没有 ") + std::string(common::instrument_name(target)) +
+                    " 的标准调弦可用（string_count=" + std::to_string(header.string_count) + "）");
         }
         header.tuning = *tuning;
-        result.warnings.push_back("调弦未提供，使用标准贝斯调弦（" +
-                                  std::to_string(header.string_count) + " 弦）");
-    } else {
+        result.warnings.push_back(
+            target == common::Instrument::kBass
+                ? "调弦未提供，使用标准贝斯调弦（" + std::to_string(header.string_count) + " 弦）"
+                : "调弦未提供，使用 " + std::string(common::instrument_name(target)) +
+                      " 标准调弦（" + std::to_string(header.string_count) + " 弦）");
+    } else if (tab_capable) {
         header.tuning = metadata.tuning;
         if (header.tuning.size() != static_cast<std::size_t>(header.string_count)) {
             return common::make_error(ErrorCode::kWriteFailed, "tuning 长度与 string_count 不一致");
         }
     }
     header.fret_count = metadata.fret_count;
-    header.clef_transpose = metadata.clef_transpose;
+    header.clef_transpose = tab_capable ? metadata.clef_transpose : 0;
     if (metadata.tempo > 0) {
         header.tempo = metadata.tempo;
     } else {

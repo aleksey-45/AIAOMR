@@ -90,6 +90,8 @@ TargetStaffMeta resolve_target_meta(const skeleton::SkeletonResult& skeleton) {
         meta.staff = first->staff;
         if (first->transpose_semitones.has_value()) {
             meta.transpose_semitones = *first->transpose_semitones;
+        } else if (const auto resolved = resolved_transpose(*first); resolved.has_value()) {
+            meta.transpose_semitones = *resolved;
         }
     }
     if (meta.track.empty()) {
@@ -358,14 +360,18 @@ common::Result<void> build_canonical_tracks(const skeleton::SkeletonResult& skel
         TrackHeader& header = track.header;
         header.id = info.id;
         if (info.id == target_meta.track) {
-            header.name = "Bass";
-            header.instrument = common::Instrument::kBass;
-            header.transpose_semitones = target_meta.transpose_semitones;
-            header.string_count = document.header.string_count;
-            header.tuning = document.header.tuning;
+            const common::Instrument target_instrument =
+                info.instrument != common::Instrument::kUnknown ? info.instrument
+                                                                : common::Instrument::kBass;
+            const bool tab_capable = common::instrument_has_tab(target_instrument);
+            header.name = target_instrument == common::Instrument::kBass ? "Bass" : info.id;
+            header.instrument = target_instrument;
+            header.transpose_semitones = info.transpose_semitones;
+            header.string_count = tab_capable ? document.header.string_count : 0;
+            header.tuning = tab_capable ? document.header.tuning : std::vector<int>{};
             header.fret_count = document.header.fret_count;
-            header.clef_transpose = document.header.clef_transpose;
-            header.program = 33;
+            header.clef_transpose = tab_capable ? document.header.clef_transpose : 0;
+            header.program = common::default_program(target_instrument);
         } else {
             header.name = info.id;
             header.instrument = info.instrument;
