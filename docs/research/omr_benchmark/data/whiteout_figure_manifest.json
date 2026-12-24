@@ -1,0 +1,86 @@
+{
+  "generated_at": "2026-12-24T05:36:52+00:00",
+  "generator": "build/tmp/omr_benchmark/final/make_figures_whiteout.py",
+  "dpi": 220,
+  "unit": "gallery_without_tab",
+  "figures": {
+    "fig4_whiteout_five_system": {
+      "title": "Five systems on gallery_without_tab (primary, same pages, staff-only)",
+      "inputs": [
+        "five_system.{homr,AIAOMR,Audiveris,oemer,SMT-fp}.metrics.{strict_f1,pitch_f1,rest_f1,bars_exact,bars_total}"
+      ],
+      "png": "build/tmp/omr_benchmark/charts/fig4_whiteout_five_system.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig4_whiteout_five_system.svg",
+      "png_bytes": 240676,
+      "svg_bytes": 181580,
+      "png_sha256": "eeb43ef86f6c46cef52011f748ed31486c3f59ac4415c6a53c987502108d7d7b",
+      "svg_sha256": "2aacdf3e26c33e03e94cf9d7bc6be7703da533e9f50e0ea063d74181d8e81ccf",
+      "png_size_px": [
+        1672,
+        1309
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        7.6,
+        5.95
+      ],
+      "layout_check": {
+        "texts_checked": 50,
+        "issues": []
+      }
+    },
+    "fig5_whiteout_aiaomr": {
+      "title": "AIAOMR on gallery_without_tab: before/after key-signature timeline fix + staff_gallery TAB reference",
+      "inputs": [
+        "keyfix.before.{strict_f1,pitch_f1,rest_f1,bars_exact}",
+        "five_system.AIAOMR.metrics.{strict_f1,pitch_f1,rest_f1,bars_exact,bars_total}",
+        "keyfix.gallery_tab_reference.{strict_f1,pitch_f1,rest_f1,bars_exact,bars_total}"
+      ],
+      "png": "build/tmp/omr_benchmark/charts/fig5_whiteout_aiaomr.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig5_whiteout_aiaomr.svg",
+      "png_bytes": 293782,
+      "svg_bytes": 222183,
+      "png_sha256": "13635424ae3a581bfde5c19088b14a2db72b7a2e99cbd3b262d7eae6700a012b",
+      "svg_sha256": "83c9124445ff4ccb5a2ca87b0a40731f949e4d144b5cf59937a1a66d764d8062",
+      "png_size_px": [
+        1672,
+        1298
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        7.6,
+        5.9
+      ],
+      "layout_check": {
+        "texts_checked": 32,
+        "issues": []
+      }
+    },
+    "fig6_whiteout_runtime": {
+      "title": "Strict F1 vs wall time on gallery_without_tab (as-shipped, log x)",
+      "inputs": [
+        "five_system.{AIAOMR,homr,Audiveris,oemer,SMT-fp}.metrics.{wall_s,strict_f1}"
+      ],
+      "caveat": "as-shipped wall time on heterogeneous hardware; SMT-fp contended with oemer on the same GPU; oemer input 0.5x (300 dpi); no Pareto frontier claimed",
+      "png": "build/tmp/omr_benchmark/charts/fig6_whiteout_runtime.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig6_whiteout_runtime.svg",
+      "png_bytes": 192556,
+      "svg_bytes": 153138,
+      "png_sha256": "eb5de980c715f1df1fb7552c5228cb634e8bbf795d5e6b1f7f05d25ab77aa9ba",
+      "svg_sha256": "f2a58d689788dd94613794763baf926b400fd287de2ae80185f4f232296562e9",
+      "png_size_px": [
+        1518,
+        1089
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        6.9,
+        4.95
+      ],
+      "layout_check": {
+        "texts_checked": 21,
+        "issues": []
+      }
+    }
+  }
+}

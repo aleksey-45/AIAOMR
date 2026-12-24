@@ -1,0 +1,14 @@
+{
+  "fig4_whiteout_five_system": {
+    "texts_checked": 50,
+    "issues": []
+  },
+  "fig5_whiteout_aiaomr": {
+    "texts_checked": 32,
+    "issues": []
+  },
+  "fig6_whiteout_runtime": {
+    "texts_checked": 21,
+    "issues": []
+  }
+}

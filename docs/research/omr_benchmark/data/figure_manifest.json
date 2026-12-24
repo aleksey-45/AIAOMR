@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-12-23T16:53:52+00:00",
+  "generator": "build/tmp/omr_benchmark/final/make_figures.py",
+  "dpi": 220,
+  "figures": {
+    "fig1_five_system": {
+      "title": "Five-system comparison on staff_gallery",
+      "inputs": [
+        "five_system.*.metrics.strict_f1, pitch_f1, rest_f1, bars_exact, bars_total"
+      ],
+      "png": "build/tmp/omr_benchmark/charts/fig1_five_system.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig1_five_system.svg",
+      "png_bytes": 196088,
+      "svg_bytes": 148662,
+      "png_sha256": "6fe0db0eaa172655c78bd3901e25a740013274946180ab4ec30dba44e53a4128",
+      "svg_sha256": "f403f497dbe2429f928a24b0a580ba64fae331b07a59e15da2420e44711bbbea",
+      "png_size_px": [
+        1672,
+        1133
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        7.6,
+        5.15
+      ],
+      "layout_check": {
+        "texts_checked": 50,
+        "issues": []
+      }
+    },
+    "fig2_aiaomr_pure_staff": {
+      "title": "AIAOMR pure staff (no TAB) vs gallery (TAB-assisted)",
+      "inputs": [
+        "five_system.AIAOMR.metrics.{strict_f1,pitch_f1,rest_f1,bars_exact}",
+        "pure_staff.metrics.{strict_f1,pitch_f1,rest_f1,bars_exact,heads_detected,heads_expected,systems_cells_ok,systems_total,gp5_written}"
+      ],
+      "png": "build/tmp/omr_benchmark/charts/fig2_aiaomr_pure_staff.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig2_aiaomr_pure_staff.svg",
+      "png_bytes": 204350,
+      "svg_bytes": 149113,
+      "png_sha256": "f19300264955728e051a78a8c21d2a6ade9b19f3d5e07d8bbe3e9dd669393238",
+      "svg_sha256": "493a7f7029960bc93d46fe45a3e3529f986879c832e368be0520f2756490efd1",
+      "png_size_px": [
+        1672,
+        1166
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        7.6,
+        5.3
+      ],
+      "layout_check": {
+        "texts_checked": 34,
+        "issues": []
+      }
+    },
+    "fig3_runtime_accuracy": {
+      "title": "Strict F1 vs wall time (as-shipped, log x)",
+      "inputs": [
+        "five_system.*.metrics.{wall_s,strict_f1}"
+      ],
+      "caveat": "as-shipped wall time on heterogeneous hardware/runtime paths; not a controlled efficiency comparison; AIAOMR 4.0 s is the 22c5bcc5 TAB-assisted assessment wall, not re-timed on f04b8589",
+      "png": "build/tmp/omr_benchmark/charts/fig3_runtime_accuracy.png",
+      "svg": "build/tmp/omr_benchmark/charts/fig3_runtime_accuracy.svg",
+      "png_bytes": 163951,
+      "svg_bytes": 135705,
+      "png_sha256": "fc11f104f5cd9e48f00ede5d5194beb1601393b9acc34527f9a9ef1b355dada0",
+      "svg_sha256": "621955f3b86f0b919aa963d4f1d8522374efaebf6263d8c110ec4758ce0a43dc",
+      "png_size_px": [
+        1518,
+        1045
+      ],
+      "dpi": 220,
+      "figsize_in": [
+        6.9,
+        4.75
+      ],
+      "layout_check": {
+        "texts_checked": 21,
+        "issues": []
+      }
+    }
+  }
+}

@@ -209,6 +209,7 @@ V 类语料来自视频截图，只在本地保留；仓库不发布相关图片
 | 构建、测试与排错 | [docs/build.md](docs/build.md) |
 | 架构与模块契约 | [docs/architecture/outline.md](docs/architecture/outline.md) |
 | 评估单元与评分口径 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
+| OMR 五方基准对比（科研） | [docs/research/omr_benchmark/report.md](docs/research/omr_benchmark/report.md) |
 | CLI 事件与退出码 | [docs/spec/event_schema_spec.md](docs/spec/event_schema_spec.md) |
 | 人工审核产物 | [docs/spec/manual_review_spec.md](docs/spec/manual_review_spec.md) |
 | Guitar Pro 写出说明 | [docs/spec/gp7_format_notes.md](docs/spec/gp7_format_notes.md) |

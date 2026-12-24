@@ -1,0 +1,1440 @@
+{
+  "schema": "aiaomr-omr-benchmark-final-metrics/v1",
+  "generated_at": "2026-12-23T16:47:31+00:00",
+  "generated_by": "build/tmp/bench_final/extract_metrics.py",
+  "dataset": {
+    "name": "staff_gallery",
+    "pages": {
+      "value": 3,
+      "file": "build/tmp/omr_benchmark/report.md",
+      "where": "§0 header: '3 页、88 小节、648 个 truth notes、78 个 truth rests'",
+      "note": "PAGE_RANGES = 22/35/31 bars in measure_events.py / oemer_events.json truth_bars_per_page"
+    },
+    "bars": {
+      "value": 88,
+      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "pointer": "/bars",
+      "note": "len(truth['bars'])"
+    },
+    "truth_notes": {
+      "value": 648,
+      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "pointer": "/bars/*/beats/*/notes",
+      "derivation": "sum len(notes) over all bars/beats"
+    },
+    "truth_rests": {
+      "value": 78,
+      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "pointer": "/bars/*/beats/*/rest",
+      "derivation": "count beats with rest truthy"
+    },
+    "truth_path": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+    "truth_provenance": "GP8 (Guitar Pro 8) source-derived staff_symbols_truth.json; NOT independent manual annotation",
+    "truth_generated_by": "tools/corpus/make_staff_gallery.mjs",
+    "truth_bars_per_page": {
+      "value": [
+        22,
+        35,
+        31
+      ],
+      "file": "build/tmp/omr_benchmark/oemer_events.json",
+      "pointer": "/truth_bars_per_page",
+      "where": "also derivable from truth bars 1-22,23-57,58-88 / PAGE_RANGES"
+    }
+  },
+  "protocol": {
+    "strict_note_event": "multiset of (bar, onset_ticks, duration_ticks, written_midi_pitch); 960 ticks = quarter note",
+    "pitch_match": "multiset of (bar, written_midi_pitch); ignores onset/duration",
+    "rest_event": "multiset of (bar, onset_ticks, duration_ticks); 960 ticks = quarter note",
+    "exact_bar": "all note events (onset,ticks,pitch) and bar total ticks equal truth; rest events included? see measure_events.evaluate: note multiset + bar total ticks",
+    "bar_mapping": {
+      "AIAOMR": "GP5 measure i -> truth bar i (measure_events.py aiaomr_model)",
+      "homr": "page-sequential: page p measure i -> truth bar lo+i; extra measures -> bars 89..94 (94 vs 88)",
+      "Audiveris": "MusicXML measure i -> truth bar i",
+      "SMT-fp": "barline-trusting page-sequential: model measure i -> page_start+i; overflow measures become synthetic FP bars; staff2 only, union diagnostic",
+      "oemer": "page-local sequential: page p measure i -> truth bar lo+i (PAGE_RANGES 22/35/31); extra trim/overflow counted FP; missing bars FN",
+      "pure_staff": "23 single-system strips cover truth bars 1-88; each strip's cells -> its truth bars (pure_ai10_by_system.py)"
+    },
+    "excluded_diagnostics": {
+      "SMT-fp oracle pitch-DP alignment": {
+        "strict_f1": 0.4161,
+        "note": "truth-assisted; smt_fix.md §2.3; NOT main table"
+      },
+      "oemer truth-assisted DP alignment": {
+        "strict_f1": 0.3501,
+        "note": "oemer_fix.md §5.3; NOT main table"
+      },
+      "oemer content-only pitch-only / pitch+duration": {
+        "pitch_only_f1": 0.8558,
+        "pitch_duration_f1": 0.7029,
+        "note": "ignores bar; oemer_fix.md §5.2; NOT main table"
+      },
+      "homr pitch+duration (ignores bar)": {
+        "f1": 0.9301,
+        "note": "diagnostic only"
+      }
+    }
+  },
+  "five_system": {
+    "AIAOMR": {
+      "label": "AIAOMR",
+      "short": "AIAOMR",
+      "version": "22c5bcc5 (events.json, five-way); f04b8589 gallery re-eval identical",
+      "input": "TAB-assisted (staff + TAB)",
+      "source_file": "build/tmp/omr_benchmark/events.json",
+      "metrics": {
+        "strict_f1": {
+          "value": 0.829,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_event_strict/f1"
+        },
+        "pitch_f1": {
+          "value": 0.9985,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_pitch_bar/f1"
+        },
+        "rest_f1": {
+          "value": 0.9487,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/rest_event/f1"
+        },
+        "strict_tp": {
+          "value": 538,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_event_strict/tp"
+        },
+        "strict_fp": {
+          "value": 112,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_event_strict/fp"
+        },
+        "strict_fn": {
+          "value": 110,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_event_strict/fn"
+        },
+        "pitch_tp": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_pitch_bar/tp"
+        },
+        "pitch_fp": {
+          "value": 2,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_pitch_bar/fp"
+        },
+        "pitch_fn": {
+          "value": 0,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/note_pitch_bar/fn"
+        },
+        "rest_tp": {
+          "value": 74,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/rest_event/tp"
+        },
+        "rest_fp": {
+          "value": 4,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/rest_event/fp"
+        },
+        "rest_fn": {
+          "value": 4,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/rest_event/fn"
+        },
+        "bars_exact": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/bars_exact_event"
+        },
+        "bars_total": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/bars_count"
+        },
+        "bars_same_note_count": {
+          "value": 86,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/bars_same_note_count"
+        },
+        "pred_notes": {
+          "value": 650,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/pred_notes"
+        },
+        "pred_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/pred_rests"
+        },
+        "truth_notes": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/truth_notes"
+        },
+        "truth_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/truth_rests"
+        },
+        "measures": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/bars",
+          "note": "number of predicted/decoded measures"
+        },
+        "wall_s": {
+          "value": 4.0,
+          "file": "build/tmp/omr_benchmark/report.md",
+          "where": "§4 'total wall 4.0 s（assessment）' (line 92); report_five.md table line 15",
+          "note": "3-page assessment wall, single run, TAB-assisted, version 22c5bcc5; per-page CLI 1.27/0.96/1.03 s; NOT re-timed on f04b8589; CPU path"
+        },
+        "pages_strict_f1": {
+          "value": [
+            0.9694,
+            1.0,
+            0.5882
+          ],
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/aiaomr/pages/page{1,2,3}/f1",
+          "note": "page1/page2/page3 strict Note Event F1"
+        }
+      },
+      "diagnostics": {},
+      "notes": []
+    },
+    "homr": {
+      "label": "homr 0.7.0",
+      "short": "homr",
+      "version": "homr 0.7.0 (CLI headless)",
+      "input": "staff-only",
+      "source_file": "build/tmp/omr_benchmark/homr_events.json",
+      "metrics": {
+        "strict_f1": {
+          "value": 0.6441,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_event_strict/f1"
+        },
+        "pitch_f1": {
+          "value": 0.7225,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_pitch_bar/f1"
+        },
+        "rest_f1": {
+          "value": 0.9231,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/rest_event/f1"
+        },
+        "strict_tp": {
+          "value": 419,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_event_strict/tp"
+        },
+        "strict_fp": {
+          "value": 234,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_event_strict/fp"
+        },
+        "strict_fn": {
+          "value": 229,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_event_strict/fn"
+        },
+        "pitch_tp": {
+          "value": 470,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_pitch_bar/tp"
+        },
+        "pitch_fp": {
+          "value": 183,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_pitch_bar/fp"
+        },
+        "pitch_fn": {
+          "value": 178,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_pitch_bar/fn"
+        },
+        "rest_tp": {
+          "value": 72,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/rest_event/tp"
+        },
+        "rest_fp": {
+          "value": 6,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/rest_event/fp"
+        },
+        "rest_fn": {
+          "value": 6,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/rest_event/fn"
+        },
+        "bars_exact": {
+          "value": 60,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/bars_exact_event"
+        },
+        "bars_total": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/bars_count"
+        },
+        "bars_same_note_count": {
+          "value": 63,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/bars_same_note_count"
+        },
+        "pred_notes": {
+          "value": 653,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/pred_notes"
+        },
+        "pred_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/pred_rests"
+        },
+        "truth_notes": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/truth_notes"
+        },
+        "truth_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/truth_rests"
+        },
+        "measures": {
+          "value": 94,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/bars",
+          "note": "number of predicted/decoded measures"
+        },
+        "wall_s": {
+          "value": 71.5,
+          "file": "build/tmp/omr_benchmark/report.md",
+          "where": "§8 line 139: wall 21.92 / 23.69 / 25.86 s = 71.47 s; report_five.md line 16 '71.5 s'",
+          "note": "total 71.47 s rounded to 71.5 s; single run, homr's own environment"
+        },
+        "pages_strict_f1": {
+          "value": [
+            0.9949,
+            0.9949,
+            0.1118
+          ],
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/pages/page{1,2,3}/f1",
+          "note": "page1/page2/page3 strict Note Event F1"
+        },
+        "measure_counts": {
+          "value": [
+            22,
+            35,
+            37
+          ],
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/measure_counts",
+          "note": "page 1/2/3 measures = 22/35/37; truth 22/35/31"
+        }
+      },
+      "diagnostics": {
+        "pitch_duration_f1": {
+          "value": 0.9301,
+          "file": "build/tmp/omr_benchmark/homr_events.json",
+          "pointer": "/overall/note_pitch_duration/f1",
+          "note": "ignores bar; diagnostic only"
+        }
+      },
+      "notes": []
+    },
+    "SMT-fp": {
+      "label": "SMT-fp",
+      "short": "SMT-fp",
+      "version": "PRAIG/smt-fp-grandstaff (full-page SMT++, 41.7 MB)",
+      "input": "staff-only (OOD: piano grandstaff model on single bass staff + TAB)",
+      "source_file": "build/tmp/omr_benchmark/smt_events.json",
+      "metrics": {
+        "strict_f1": {
+          "value": 0.257,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_event_strict/f1"
+        },
+        "pitch_f1": {
+          "value": 0.5269,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_pitch_bar/f1"
+        },
+        "rest_f1": {
+          "value": 0.1299,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/rest_event/f1"
+        },
+        "strict_tp": {
+          "value": 160,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_event_strict/tp"
+        },
+        "strict_fp": {
+          "value": 437,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_event_strict/fp"
+        },
+        "strict_fn": {
+          "value": 488,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_event_strict/fn"
+        },
+        "pitch_tp": {
+          "value": 328,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_pitch_bar/tp"
+        },
+        "pitch_fp": {
+          "value": 269,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_pitch_bar/fp"
+        },
+        "pitch_fn": {
+          "value": 320,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_pitch_bar/fn"
+        },
+        "rest_tp": {
+          "value": 10,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/rest_event/tp"
+        },
+        "rest_fp": {
+          "value": 66,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/rest_event/fp"
+        },
+        "rest_fn": {
+          "value": 68,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/rest_event/fn"
+        },
+        "bars_exact": {
+          "value": 15,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/bars_exact_event"
+        },
+        "bars_total": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/bars_count"
+        },
+        "bars_same_note_count": {
+          "value": 31,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/bars_same_note_count"
+        },
+        "pred_notes": {
+          "value": 597,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/pred_notes"
+        },
+        "pred_rests": {
+          "value": 76,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/pred_rests"
+        },
+        "truth_notes": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/truth_notes"
+        },
+        "truth_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/truth_rests"
+        },
+        "measures": {
+          "value": 74,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/bars",
+          "note": "number of predicted/decoded measures"
+        },
+        "wall_s": {
+          "value": 409.4,
+          "file": "build/tmp/omr_benchmark/smt_fix.md",
+          "where": "§2.1 lines 53-58: page1 161.5 + page2 105.7 + page3 142.2 = 409.4 s inference (GPU, RTX 3060)",
+          "note": "sum of 3 page inference times; GPU; single run; load 0.49 s excluded; staff2 primary, overflow measures counted FP"
+        },
+        "pages_strict_f1": {
+          "value": [
+            0.1294,
+            0.129,
+            0.4671
+          ],
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/pages/page{1,2,3}/f1",
+          "note": "page1/page2/page3 strict Note Event F1"
+        },
+        "measure_counts": {
+          "value": [
+            23,
+            26,
+            25
+          ],
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/inputs/original_gallery_pages/model_measures",
+          "note": "page 1/2/3 measures = 23/26/25; truth 22/35/31; overflow counted as FP"
+        }
+      },
+      "diagnostics": {
+        "pitch_duration_f1": {
+          "value": 0.641,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/note_pitch_duration/f1",
+          "note": "ignores bar; diagnostic only"
+        },
+        "oracle_dp_strict_f1": {
+          "value": 0.3839,
+          "file": "build/tmp/omr_benchmark/smt_events.json",
+          "pointer": "/inputs/original_gallery_pages/staff2_dp_aligned_strict/note_event_strict/f1",
+          "note": "truth-assisted oracle alignment, EXCLUDED from main table; 0.4161 per smt_fix.md §2.3"
+        }
+      },
+      "notes": []
+    },
+    "Audiveris": {
+      "label": "Audiveris 5.11.0",
+      "short": "Audiveris",
+      "version": "Audiveris 5.11.0 (maxPixelCount raised)",
+      "input": "staff-only",
+      "source_file": "build/tmp/omr_benchmark/events.json",
+      "metrics": {
+        "strict_f1": {
+          "value": 0.2469,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_event_strict/f1"
+        },
+        "pitch_f1": {
+          "value": 0.7738,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_pitch_bar/f1"
+        },
+        "rest_f1": {
+          "value": 0.5315,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/rest_event/f1"
+        },
+        "strict_tp": {
+          "value": 149,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_event_strict/tp"
+        },
+        "strict_fp": {
+          "value": 410,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_event_strict/fp"
+        },
+        "strict_fn": {
+          "value": 499,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_event_strict/fn"
+        },
+        "pitch_tp": {
+          "value": 467,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_pitch_bar/tp"
+        },
+        "pitch_fp": {
+          "value": 92,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_pitch_bar/fp"
+        },
+        "pitch_fn": {
+          "value": 181,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/note_pitch_bar/fn"
+        },
+        "rest_tp": {
+          "value": 38,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/rest_event/tp"
+        },
+        "rest_fp": {
+          "value": 27,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/rest_event/fp"
+        },
+        "rest_fn": {
+          "value": 40,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/rest_event/fn"
+        },
+        "bars_exact": {
+          "value": 40,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/bars_exact_event"
+        },
+        "bars_total": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/bars_count"
+        },
+        "bars_same_note_count": {
+          "value": 44,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/bars_same_note_count"
+        },
+        "pred_notes": {
+          "value": 559,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/pred_notes"
+        },
+        "pred_rests": {
+          "value": 65,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/pred_rests"
+        },
+        "truth_notes": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/truth_notes"
+        },
+        "truth_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/truth_rests"
+        },
+        "measures": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/bars",
+          "note": "number of predicted/decoded measures"
+        },
+        "wall_s": {
+          "value": 313.0,
+          "file": "build/tmp/omr_benchmark/report.md",
+          "where": "§4 line 92: total wall 313 s (5 m 13 s), per page 138/86/88 s; report_five.md line 17",
+          "note": "single run, Java; default 20 MP cap raised via maxPixelCount=200000000; staff-only"
+        },
+        "pages_strict_f1": {
+          "value": [
+            0.1505,
+            0.161,
+            0.3573
+          ],
+          "file": "build/tmp/omr_benchmark/events.json",
+          "pointer": "/audiveris/pages/page{1,2,3}/f1",
+          "note": "page1/page2/page3 strict Note Event F1"
+        }
+      },
+      "diagnostics": {},
+      "notes": []
+    },
+    "oemer": {
+      "label": "oemer 0.1.8",
+      "short": "oemer",
+      "version": "oemer 0.1.8 (ONNX Runtime CUDA), 300 dpi staff-only inputs (TAB whited out)",
+      "input": "staff-only (OOD: bass-only 300 dpi; TAB removed)",
+      "source_file": "build/tmp/omr_benchmark/oemer_events.json",
+      "metrics": {
+        "strict_f1": {
+          "value": 0.0693,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_event_strict/f1"
+        },
+        "pitch_f1": {
+          "value": 0.3672,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_pitch_bar/f1"
+        },
+        "rest_f1": {
+          "value": 0.0,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/rest_event/f1"
+        },
+        "strict_tp": {
+          "value": 44,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_event_strict/tp"
+        },
+        "strict_fp": {
+          "value": 577,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_event_strict/fp"
+        },
+        "strict_fn": {
+          "value": 604,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_event_strict/fn"
+        },
+        "pitch_tp": {
+          "value": 233,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_pitch_bar/tp"
+        },
+        "pitch_fp": {
+          "value": 388,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_pitch_bar/fp"
+        },
+        "pitch_fn": {
+          "value": 415,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/note_pitch_bar/fn"
+        },
+        "rest_tp": {
+          "value": 0,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/rest_event/tp"
+        },
+        "rest_fp": {
+          "value": 60,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/rest_event/fp"
+        },
+        "rest_fn": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/rest_event/fn"
+        },
+        "bars_exact": {
+          "value": 0,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/bars_exact_event"
+        },
+        "bars_total": {
+          "value": 88,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/bars_count"
+        },
+        "bars_same_note_count": {
+          "value": 14,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/bars_same_note_count"
+        },
+        "pred_notes": {
+          "value": 621,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/pred_notes"
+        },
+        "pred_rests": {
+          "value": 60,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/pred_rests"
+        },
+        "truth_notes": {
+          "value": 648,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/truth_notes"
+        },
+        "truth_rests": {
+          "value": 78,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/truth_rests"
+        },
+        "measures": {
+          "value": 66,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/bars",
+          "note": "number of predicted/decoded measures"
+        },
+        "wall_s": {
+          "value": 218.6,
+          "file": "build/tmp/omr_benchmark/oemer_fix.md",
+          "where": "§4 lines 89-96: 73.6 + 71.2 + 73.8 = 218.6 s cold-run estimate",
+          "note": "cold-run estimate; page1 cold run crashed at get_key after inference (73.6 s, pkl written) then completed from cache at 21.5-21.7 s; page2/3 cold 71.2/73.8 s; ~3.6 min total; GPU (CUDA)"
+        },
+        "pages_strict_f1": {
+          "value": [
+            0.0051,
+            0.0981,
+            0.0986
+          ],
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/overall/pages/page{1,2,3}/f1",
+          "note": "page1/page2/page3 strict Note Event F1"
+        },
+        "measure_counts": {
+          "value": [
+            20,
+            20,
+            26
+          ],
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/oemer_measure_counts",
+          "note": "page 1/2/3 measures = 20/20/26; truth 22/35/31"
+        }
+      },
+      "diagnostics": {
+        "content_pitch_only_f1": {
+          "value": 0.8558,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/diagnostics/overall_notes_pitch_only/f1",
+          "note": "content-only, ignores bar; diagnostic only"
+        },
+        "content_pitch_duration_f1": {
+          "value": 0.7029,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/diagnostics/overall_notes_pitch_duration_no_bar/f1",
+          "note": "content-only, ignores bar; diagnostic only"
+        },
+        "dp_aligned_strict_f1": {
+          "value": 0.3501,
+          "file": "build/tmp/omr_benchmark/oemer_events.json",
+          "pointer": "/dp_aligned_diagnostic/overall/note_event_strict/f1",
+          "note": "truth-assisted DP alignment, EXCLUDED from main table"
+        }
+      },
+      "notes": []
+    }
+  },
+  "pure_staff": {
+    "label": "AIAOMR pure staff (no TAB)",
+    "commit": "f04b8589 (bench/pure-staff)",
+    "input": "23 pre-cropped single-system staff strips (systems_clean4); no TAB",
+    "source_file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+    "metrics": {
+      "strict_f1": {
+        "value": 0.5077,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_event_strict/f1"
+      },
+      "pitch_f1": {
+        "value": 0.9492,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_bar/f1"
+      },
+      "rest_f1": {
+        "value": 0.8025,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/rest_event/f1"
+      },
+      "pitch_duration_f1": {
+        "value": 0.6898,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_duration/f1"
+      },
+      "strict_tp": {
+        "value": 315,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_event_strict/tp"
+      },
+      "strict_fp": {
+        "value": 278,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_event_strict/fp"
+      },
+      "strict_fn": {
+        "value": 333,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_event_strict/fn"
+      },
+      "pitch_tp": {
+        "value": 589,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_bar/tp"
+      },
+      "pitch_fp": {
+        "value": 4,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_bar/fp"
+      },
+      "pitch_fn": {
+        "value": 59,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_bar/fn"
+      },
+      "rest_tp": {
+        "value": 65,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/rest_event/tp"
+      },
+      "rest_fp": {
+        "value": 19,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/rest_event/fp"
+      },
+      "rest_fn": {
+        "value": 13,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/rest_event/fn"
+      },
+      "bars_exact": {
+        "value": 49,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/bars_exact_event"
+      },
+      "bars_total": {
+        "value": 88,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/bars_count"
+      },
+      "bars_same_note_count": {
+        "value": 82,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/bars_same_note_count"
+      },
+      "pred_notes": {
+        "value": 593,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/pred_notes"
+      },
+      "pred_rests": {
+        "value": 84,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/pred_rests"
+      },
+      "truth_notes": {
+        "value": 648,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/truth_notes"
+      },
+      "truth_rests": {
+        "value": 78,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/truth_rests"
+      },
+      "pages_strict_f1": {
+        "value": [
+          0.6122,
+          0.4945,
+          0.433
+        ],
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/pages/page{1,2,3}/f1"
+      },
+      "heads_detected": {
+        "value": 648,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/staff_heads"
+      },
+      "heads_expected": {
+        "value": 648,
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/staff_expected"
+      },
+      "cells_detected": {
+        "value": 88,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10",
+        "where": "sum len(dump/staff/staff.json cells) over sys_01..sys_23",
+        "note": "88 bar cells across 23 systems"
+      },
+      "cells_expected": {
+        "value": 88,
+        "file": "build/tmp/staff_gallery_pure/systems_clean4/systems.json",
+        "where": "sum bars over 23 systems",
+        "note": "88 truth bars"
+      },
+      "systems_cells_ok": {
+        "value": 23,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10",
+        "where": "count systems where len(staff.cells) == systems.json bars",
+        "note": "the reported 'cells 23/23' = all 23 systems have the correct cell count (88/88 bar cells)"
+      },
+      "systems_heads_ok": {
+        "value": 23,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10",
+        "where": "count systems where sum(staff.cells[].noteheads) == truth notes in mapped bars",
+        "note": "23/23 systems reach 648/648"
+      },
+      "gp5_written": {
+        "value": 23,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10",
+        "where": "count sys_*/sys_*.gp5",
+        "note": "23/23 GP5 files written"
+      },
+      "systems_total": {
+        "value": 23,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10",
+        "where": "count sys_* dirs"
+      },
+      "exits_zero": {
+        "value": 23,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10/times.csv",
+        "where": "column exit over 23 rows"
+      },
+      "sum_strip_wall_s": {
+        "value": 5.249,
+        "file": "build/tmp/staff_gallery_pure/ai_systems10/times.csv",
+        "where": "sum column wall_ms / 1000; 23 single-system strips, NOT comparable to 3-page full run",
+        "note": "single-system strips, not full pages"
+      }
+    },
+    "gallery_regression": {
+      "label": "gallery (TAB-assisted) regression with same exe f04b8589",
+      "note": "gallery.gp5 written (8710 B), 88 bars, 648 heads, exit 0; run command in pure_staff_fix2.md §6.2",
+      "noteheads": {
+        "value": 648,
+        "file": "build/tmp/staff_gallery_pure/regress_fix2/dump/staff/staff.json",
+        "pointer": "/summary/noteheads"
+      },
+      "cells": {
+        "value": 88,
+        "file": "build/tmp/staff_gallery_pure/regress_fix2/dump/staff/staff.json",
+        "pointer": "/summary/cells",
+        "note": "88 bars"
+      },
+      "measures": {
+        "value": 88,
+        "file": "build/tmp/staff_gallery_pure/regress_fix2/dump/skeleton/skeleton.json",
+        "pointer": "/measures",
+        "note": "88 bars"
+      },
+      "gp5_bytes": {
+        "value": 8710,
+        "file": "build/tmp/staff_gallery_pure/regress_fix2/gallery.gp5",
+        "where": "file size"
+      },
+      "gp5_sha256": "b003568fa3f727ca46a930866464af72f92566293216fdd28a078f7342a89a1f"
+    }
+  },
+  "gallery_latest": {
+    "gp5": {
+      "path": "build/tmp/staff_gallery_pure/regress_fix2/gallery.gp5",
+      "bytes": {
+        "value": 8710,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/gp5/gallery_gp5_f04b8589/bytes"
+      },
+      "sha256": "b003568fa3f727ca46a930866464af72f92566293216fdd28a078f7342a89a1f"
+    },
+    "protocol": "strict Note Event = (bar, onset_ticks, duration_ticks, written_midi_pitch) multiset; Pitch-match = (bar, written pitch); Rest Event = (bar, onset, ticks); 960 ticks = quarter",
+    "evaluator": "build/tmp/omr_benchmark/measure_events.py::truth_model+aiaomr_model+evaluate",
+    "metrics": {
+      "strict_f1": {
+        "value": 0.829,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/note_event_strict/f1"
+      },
+      "pitch_f1": {
+        "value": 0.9985,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/note_pitch_bar/f1"
+      },
+      "rest_f1": {
+        "value": 0.9487,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/rest_event/f1"
+      },
+      "bars_exact": {
+        "value": 78,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/bars_exact_event"
+      },
+      "pred_notes": {
+        "value": 650,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/pred_notes"
+      },
+      "pred_rests": {
+        "value": 78,
+        "file": "build/tmp/bench_final/gallery_latest_eval.json",
+        "pointer": "/results/gallery_gp5_f04b8589/pred_rests"
+      }
+    },
+    "equals_events_json_aiaomr": true
+  },
+  "wall_time": {
+    "values_seconds": [
+      {
+        "value": 4.0,
+        "file": "build/tmp/omr_benchmark/report.md",
+        "where": "§4 line 92 / report_five.md line 15",
+        "note": "AIAOMR 3-page assessment wall, 22c5bcc5, TAB-assisted; single run; not re-timed on f04b8589"
+      },
+      {
+        "value": 71.47,
+        "file": "build/tmp/omr_benchmark/report.md",
+        "where": "§8 line 139 (21.92+23.69+25.86)",
+        "note": "homr 3-page wall; display 71.5 s"
+      },
+      {
+        "value": 313.0,
+        "file": "build/tmp/omr_benchmark/report.md",
+        "where": "§4 line 92 (138+86+88)",
+        "note": "Audiveris 3-page wall (5 m 13 s)"
+      },
+      {
+        "value": 409.4,
+        "file": "build/tmp/omr_benchmark/smt_fix.md",
+        "where": "§2.1 lines 55-58 (161.5+105.7+142.2)",
+        "note": "SMT-fp 3-page GPU inference"
+      },
+      {
+        "value": 218.6,
+        "file": "build/tmp/omr_benchmark/oemer_fix.md",
+        "where": "§4 lines 89-96 (73.6+71.2+73.8)",
+        "note": "oemer cold-run estimate; page1 estimated/cache-completed; GPU"
+      }
+    ],
+    "note": "as-shipped, heterogeneous hardware; not a controlled efficiency comparison"
+  },
+  "verification": {
+    "truth": {
+      "notes": 648,
+      "rests": 78,
+      "bars": 88,
+      "matches_recorded_648_78_88": true,
+      "source": "assessment/P/staff_gallery/truth/staff_symbols_truth.json"
+    },
+    "f1_recompute": [
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/aiaomr/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.8277,
+          "recall": 0.8302,
+          "f1": 0.829
+        },
+        "recorded": {
+          "precision": 0.8277,
+          "recall": 0.8302,
+          "f1": 0.829
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/aiaomr/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.9969,
+          "recall": 1.0,
+          "f1": 0.9985
+        },
+        "recorded": {
+          "precision": 0.9969,
+          "recall": 1.0,
+          "f1": 0.9985
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/aiaomr/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.9487,
+          "recall": 0.9487,
+          "f1": 0.9487
+        },
+        "recorded": {
+          "precision": 0.9487,
+          "recall": 0.9487,
+          "f1": 0.9487
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/homr_events.json",
+        "pointer": "/overall/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.6417,
+          "recall": 0.6466,
+          "f1": 0.6441
+        },
+        "recorded": {
+          "precision": 0.6417,
+          "recall": 0.6466,
+          "f1": 0.6441
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/homr_events.json",
+        "pointer": "/overall/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.7198,
+          "recall": 0.7253,
+          "f1": 0.7225
+        },
+        "recorded": {
+          "precision": 0.7198,
+          "recall": 0.7253,
+          "f1": 0.7225
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/homr_events.json",
+        "pointer": "/overall/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.9231,
+          "recall": 0.9231,
+          "f1": 0.9231
+        },
+        "recorded": {
+          "precision": 0.9231,
+          "recall": 0.9231,
+          "f1": 0.9231
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/audiveris/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.2665,
+          "recall": 0.2299,
+          "f1": 0.2469
+        },
+        "recorded": {
+          "precision": 0.2665,
+          "recall": 0.2299,
+          "f1": 0.2469
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/audiveris/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.8354,
+          "recall": 0.7207,
+          "f1": 0.7738
+        },
+        "recorded": {
+          "precision": 0.8354,
+          "recall": 0.7207,
+          "f1": 0.7738
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/events.json",
+        "pointer": "/audiveris/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.5846,
+          "recall": 0.4872,
+          "f1": 0.5315
+        },
+        "recorded": {
+          "precision": 0.5846,
+          "recall": 0.4872,
+          "f1": 0.5315
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/smt_events.json",
+        "pointer": "/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.268,
+          "recall": 0.2469,
+          "f1": 0.257
+        },
+        "recorded": {
+          "precision": 0.268,
+          "recall": 0.2469,
+          "f1": 0.257
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/smt_events.json",
+        "pointer": "/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.5494,
+          "recall": 0.5062,
+          "f1": 0.5269
+        },
+        "recorded": {
+          "precision": 0.5494,
+          "recall": 0.5062,
+          "f1": 0.5269
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/smt_events.json",
+        "pointer": "/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.1316,
+          "recall": 0.1282,
+          "f1": 0.1299
+        },
+        "recorded": {
+          "precision": 0.1316,
+          "recall": 0.1282,
+          "f1": 0.1299
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/oemer_events.json",
+        "pointer": "/overall/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.0709,
+          "recall": 0.0679,
+          "f1": 0.0693
+        },
+        "recorded": {
+          "precision": 0.0709,
+          "recall": 0.0679,
+          "f1": 0.0693
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/oemer_events.json",
+        "pointer": "/overall/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.3752,
+          "recall": 0.3596,
+          "f1": 0.3672
+        },
+        "recorded": {
+          "precision": 0.3752,
+          "recall": 0.3596,
+          "f1": 0.3672
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/oemer_events.json",
+        "pointer": "/overall/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "recorded": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_event_strict",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.5312,
+          "recall": 0.4861,
+          "f1": 0.5077
+        },
+        "recorded": {
+          "precision": 0.5312,
+          "recall": 0.4861,
+          "f1": 0.5077
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/note_pitch_bar",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.9933,
+          "recall": 0.909,
+          "f1": 0.9492
+        },
+        "recorded": {
+          "precision": 0.9933,
+          "recall": 0.909,
+          "f1": 0.9492
+        }
+      },
+      {
+        "file": "build/tmp/omr_benchmark/pure_ai_events10.json",
+        "pointer": "/evaluation/rest_event",
+        "ok": true,
+        "recomputed": {
+          "precision": 0.7738,
+          "recall": 0.8333,
+          "f1": 0.8025
+        },
+        "recorded": {
+          "precision": 0.7738,
+          "recall": 0.8333,
+          "f1": 0.8025
+        }
+      }
+    ],
+    "structure": {
+      "pure_staff": {
+        "system_dirs": 23,
+        "noteheads_sum": 648,
+        "cells_sum": 88,
+        "truth_bars_sum": 88,
+        "systems_with_cells_equal_truth": 23,
+        "systems_with_heads_equal_truth": 23,
+        "systems_sum": 23,
+        "gp5_files": 23,
+        "times_rows": 23,
+        "exits_zero": 23,
+        "sum_cli_wall_s": 5.249
+      },
+      "gallery_regression": {
+        "noteheads": 648,
+        "cells": 88,
+        "measures": 88,
+        "systems": 23,
+        "gp5_bytes": 8710,
+        "gp5_sha256": "b003568fa3f727ca46a930866464af72f92566293216fdd28a078f7342a89a1f",
+        "log_has_exit0": true
+      }
+    },
+    "gallery_latest": {
+      "old_gp5_22c5bcc5": 0.829,
+      "new_gp5_f04b8589": 0.829,
+      "matches_events_json": {
+        "note_event_strict.f1": true,
+        "note_event_strict.tp": true,
+        "note_event_strict.fp": true,
+        "note_event_strict.fn": true,
+        "note_pitch_bar.f1": true,
+        "rest_event.f1": true,
+        "bars_exact_event": true,
+        "pred_notes": true,
+        "pred_rests": true,
+        "bars": true
+      },
+      "old_matches_events_json": {
+        "note_event_strict_f1": true,
+        "note_pitch_bar_f1": true,
+        "rest_event_f1": true,
+        "bars_exact_event": true
+      },
+      "all_equal": true
+    },
+    "count_checks": {
+      "five_system_truth_matches_648_78_88": true,
+      "all_f1_recompute_ok": true,
+      "pure_structure": {
+        "system_dirs": 23,
+        "noteheads_sum": 648,
+        "cells_sum": 88,
+        "truth_bars_sum": 88,
+        "systems_with_cells_equal_truth": 23,
+        "systems_with_heads_equal_truth": 23,
+        "systems_sum": 23,
+        "gp5_files": 23,
+        "times_rows": 23,
+        "exits_zero": 23,
+        "sum_cli_wall_s": 5.249
+      },
+      "gallery_regression": {
+        "noteheads": 648,
+        "cells": 88,
+        "measures": 88,
+        "systems": 23,
+        "gp5_bytes": 8710,
+        "gp5_sha256": "b003568fa3f727ca46a930866464af72f92566293216fdd28a078f7342a89a1f",
+        "log_has_exit0": true
+      },
+      "gallery_latest_equal_to_events_json": true,
+      "measure_counts_sum": {
+        "homr": 94,
+        "SMT-fp": 74,
+        "oemer": 66,
+        "AIAOMR": 88,
+        "Audiveris": 88
+      }
+    }
+  },
+  "source_reports": {
+    "five_way": "build/tmp/omr_benchmark/report_five.md",
+    "aiaomr_vs_audiveris": "build/tmp/omr_benchmark/report.md",
+    "homr_section": "build/tmp/omr_benchmark/report.md#section-8",
+    "smt": "build/tmp/omr_benchmark/smt_fix.md",
+    "oemer": "build/tmp/omr_benchmark/oemer_fix.md",
+    "pure_staff": "build/tmp/omr_benchmark/pure_staff_fix2.md"
+  }
+}

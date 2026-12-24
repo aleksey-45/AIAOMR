@@ -20,6 +20,9 @@
   仅作 dev oracle/旧 truth 转换；评估 expected 支持 `.gp`/`.json` 两种 truth。
 - **品牌资产**：`assets/brand/` 正式版 SVG / 透明 PNG / 预览 / 用户定稿源文件与重建脚本；
   README 顶部展示横版 logo。
+- **科研归档**：OMR 五方基准（AIAOMR / homr / Audiveris / oemer / SMT-fp）最终报告与
+  6 张对比图从 `build/tmp` 转正至 `docs/research/omr_benchmark/`，含 canonical 指标、
+  manifest 与扣分审计。
 - GP7 格式说明 `docs/spec/gp7_format_notes.md`；新增多条 GP7 writer 单测与 truth reader 回归测试。
 
 ### 变更

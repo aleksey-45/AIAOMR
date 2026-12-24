@@ -1,0 +1,14 @@
+{
+  "fig1_five_system": {
+    "texts_checked": 50,
+    "issues": []
+  },
+  "fig2_aiaomr_pure_staff": {
+    "texts_checked": 34,
+    "issues": []
+  },
+  "fig3_runtime_accuracy": {
+    "texts_checked": 21,
+    "issues": []
+  }
+}
