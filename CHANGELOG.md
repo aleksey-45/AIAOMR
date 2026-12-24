@@ -1,0 +1,267 @@
+# Changelog
+
+本文件记录 AIAOMR 的版本变化，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+`v0.2.1`–`v0.4.3` 为 2026-12-24 根据历史里程碑回填的版本标记；日期为对应提交的日期。
+未发布内容见文末 `[Unreleased]`（计划作为 `v0.5.0` 发布）。
+
+## [Unreleased] - 计划 v0.5.0（开发中）
+
+对应 `v0.4.3` 之后的提交（GP7/MusicXML 迁移，品牌资产，treble-8 修复与重构）。
+
+### 新增
+
+- **Guitar Pro 7/8 `.gp` 输出**：纯 C++ writer（`write_gp7`；ZIP + `Content/score.gpif`），
+  TAB 轨用 String/Fret、非 TAB 轨用 pitched-only（Octave/Tone/Midi，实测 MIDI 0..127），
+  支持多轨/多谱表/voice、Note 级 tie 链、Beat 级 `<Legato>` slur 链；无需 Python 或 GPU。
+- **MusicXML 4.0 成为并列主输出**：`run --until write --musicxml` 同次另写 `<out>/<song>.musicxml`；
+  支持双谱表、repeat/ending/barline、navigations、tempo、逐 staff key/clef；`--write-tracks`
+  对两种格式同语义。
+- **truth 迁移为 `.gp`**：新增纯 Python GP7 reader（zipfile + GPIF XML）；alphaTab 1.9.0
+  仅作 dev oracle/旧 truth 转换；评估 expected 支持 `.gp`/`.json` 两种 truth。
+- **品牌资产**：`assets/brand/` 正式版 SVG / 透明 PNG / 预览 / 用户定稿源文件与重建脚本。
+- GP7 格式说明 `docs/spec/gp7_format_notes.md`；新增多条 GP7 writer 单测与 truth reader 回归测试。
+
+### 变更
+
+- `write_score`、`run --until write`、开发 `aiaomr write` 全部默认写出 `<out>/<song>.gp`；
+  review 副本同步为 `.gp`。
+- 评估报告字段去掉旧格式前缀：`truth_measures`、`truth_marks`、`final_gp`、
+  `review_final_gp`。
+- README/AGENTS/架构与规格文档、WebUI、校准 registry 同步 GP7 与 MusicXML 现状。
+- 版本号改为 `0.5.0`（开发中，尚未打 tag/发布）。
+
+### 修复
+
+- MusicXML 静默降级修复：缺 `written_pitch` 不再写 unpitched 占位；空拍不伪装休止；
+  非法 slur 记 lossy 跳过；补 warnings/lossy/strict 诊断；整小节休止按拍号配平。
+- 写谱 key 冲突按 `key_conflict` lossy 降级（MasterBar 取首个已知 key，不再拒绝写出）。
+- `Dancing Line`：purify 把贴谱线的多横梁行裁出 5 线 staff 块，修复第 2 系统漏检/band 合并。
+- treble-8 谱号门放宽、去掉候选高度上限；读 slur 跨越的 2/4 拍号与宽空心符头。
+- 清理既有 `guard`/死分支、`write_stage` 重复装配路径、MusicXML 重复遍历与 Python 重复解析；
+  MusicXML 拆出 `musicxml_plan.cpp`。
+
+### 移除
+
+- 删除旧二进制 Guitar Pro writer/API/测试与旧 `Gp5*` 类型。
+- 退役旧二进制 truth Python reader 与 `tools/assessment/truth_to_score_doc.py`；
+  转换工具仅保留 `legacy_binary_to_gp7.mjs`（dev-only）。
+- 活跃代码/文档/assessment 中旧二进制引用清零；旧格式说明归档至 `docs/archive/spec/`。
+
+### 安全
+
+- 无已知安全修复。
+
+## [0.4.3] - 2026-12-24
+
+对应提交 `d864ebd1`（纯 staff 与乐器→谱表层级）。
+
+### 新增
+
+- **纯 staff 谱面通路**：无 TAB 时跳过 TAB 读数并传递弦数；单 staff 孤立小节线拒符干；
+  页线组测距保留系统间大间距；全页页底短系统与印刷小节号旁小节线；无 TAB 和弦弦分配、
+  空心/高音符头补漏；新增 `gallery_without_tab` 整页纯 staff P 单元。
+- **双谱表记谱轨**（当时仍写 Guitar Pro 5 格式）；非 TAB target 按 staff-only 路由并允许
+  pitched target。
+- **乐器→谱表层级**：扩展 rock/orchestra 乐器注册表；`--instruments` / JSON `instruments`
+  显式有序谱表计划、默认值（guitar/bass=staff+tab、piano/keys=staff+staff 等）；未知 target
+  优先唯一 bass，再 guitar，最后单 pitched staff。
+- 真实调号/符头阈值研究与 CP1–CP4 验收记录。
+
+### 修复
+
+- 首次可读调号不覆盖开头 C 调，并记录回 C 的变化；调号以实测符头/间距门守护；时间与调号解耦。
+- treble false-bass；纯 staff 页底短系统、调号/拍号 header、页线组间距等回归。
+
+### 移除
+
+- 无。
+
+## [0.4.2] - 2026-12-23
+
+对应提交 `2ce17faa`（多谱表/目标低音基线）。
+
+### 新增
+
+- **多谱表/多轨**：target-bass 链；逐轨双谱表记谱轨；BLSME 字形接入 assemble/writers。
+
+### 修复
+
+- 未读出的拍号字形不再切掉首音。
+
+## [0.4.1] - 2026-12-23
+
+对应提交 `e348297d`（性能/内存优化波次收尾）。
+
+### 变更
+
+- 构建升级 OpenCV 4.14.0；decode 直接读 RGB、单缓冲与 P 页预取。
+- purify：P 消费式净化、V 占用式入口、页图原地追加、页收口/裁剪切为移动语义、V 拼接页
+  生命周期释放；skeleton：tile 直方图 32 位、纸底归一化融合、行主序小节线与轻量反复计数；
+  staff：共享墨迹预处理、CC 裁剪与 rest 合并复用；measure：休止模板按 coverage 上界裁剪。
+- T5/T6 性能与内存 A/B、内存峰值评估记录。
+
+### 修复
+
+- 重复系统带优先低白边墨干净帧/非帧末来源；调号后的 6/8 拍号 header 读取；
+  assessment 协议 runner 缩进。
+
+## [0.4.0] - 2026-12-22
+
+对应提交 `36e45e1c`（BLSME 收尾）。
+
+### 新增
+
+- **BLSME 统计模板 B1**：head 3 proposal + 6 verifier；rest 4 proposal + 11 原型（16/32 不再由
+  eighth+hooks 派生）；字体模板导出与内存资产；取代合成椭圆/rest hook。
+- 长休止共享 verify 门 `.85/.775/.873`，删除 eighth 专属门及 2 个常量；16/32 short verify
+  `.90/.66/.80`；head 4 条阈值改值/proposal floor；C3 回归与 truth 冲突审计。
+- staff 弧/滑线检测改为整格候选优先；多小节休止长横条改按格宽/去谱号调号后宽度比例判定。
+- `bass谱.zip` 归档为 11 个 ready P + 3 个 dev-only 单元；CLI 新增 `--dump-level eval`。
+
+### 修复
+
+- 低 DPI/低尺度 eighth 召回恢复；16/32 rest 复核覆盖率误判修复。
+- 评估 rest kind 使用 nominal duration（修正 tuplet/grace 映射）；`moujiki_natsu` 转 PASS。
+- 低尺度旋转 quarter 误判、真休止 glyph 冲突与 P0 评估遗漏。
+
+## [0.3.3] - 2026-12-21
+
+对应提交 `9f200e1f`（assemble 层抽出）。
+
+### 新增
+
+- **六层架构**：`recognition → purify → skeleton → measure → assemble → writers`；
+  `assemble` 从 writers 抽出，拥有 canonical `ScoreDocument`/`LayoutResult`、装配入口、
+  模型校验与证据/alignment dump。
+- 模型校验与格式范围校验分离；`SlideKind` 改语义枚举（格式位映射回 writer）；每小节
+  clef、导航记号、强类型 slur span 入模型；文件行数 tiers 与 line-driven split 合并。
+
+### 移除
+
+- writers 内旧的模型/锁实现与 `relation_only` 开发路径。
+
+## [0.3.2] - 2026-12-21
+
+对应提交 `fcf7b4f7`（滑线/slur/tie 与检测/阈值治理波次）。
+
+### 新增
+
+- **staff 滑线/slur/tie**：整格候选优先的弧/滑线检测；`slide_pairs` 与长弧 tie/slur；
+  staff truth 硬门；writer 写出 `SlideTo`（legato/shift）与 slur connectors；
+  新增 slur/tie/slide stress 评估夹具。
+- 横梁判定重写为 stem-anchored bands；glyph 模板 16×24 记录/解码统一；Otsu 原语统一。
+- C4 阈值治理：constexpr 去重、px/photometric 阈值分类、integral/derived 阈值迁移与证据预算；
+  health gate 清理与测试压缩/去重。
+
+### 修复
+
+- 横梁扫描遵循 `max_layers`；悬空符干救援改滞回重试；休止判定 type slots 改 rect/template 门；
+  16/32 阈值与低 DPI 8th 修复；非线性验证/评分残留。
+
+## [0.3.1] - 2026-12-17
+
+对应提交 `02efcf6b`（校准/C4 加固与多尺度残差清零）。
+
+### 新增
+
+- 校准证据准入：`status/unit/owner/selection_method` 与证据预算（只减不增）；
+  px/photometric 阈值 manifest；rescue 链消融（RESCUE-1/DE-RESCUE）；C3 多尺度 grid 与
+  C1 审计；多尺度测试压缩/去重。
+- raw V deskew 先于清理；V 旋转边界暗楔清理；截断符头候选补救；TAB-only root 警告；
+  P/V 类画像下沉 purify；barline evidence 共享；head/rest 单证据表与边界契约。
+
+### 修复
+
+- 多尺度残差（含 `kletka` ±2°@0.70 与 sigma15@1.40）；6/8 glyph 消歧；slide Hough 墨迹
+  连续性；哑/重复 helper 与死字段清理。
+
+## [0.3.0] - 2026-12-16
+
+对应提交 `a88d9b81`（默认启用系统检测）。
+
+### 变更
+
+- `PurifyOptions.detect_systems` 与运行默认值改为 **true**；skeleton 只消费 purify systems；
+  `--detect-systems` 保留为默认/兼容 no-op，`--restack` 仍隐含启用。
+- 删除 legacy 整页 `find_systems`/`lines` 回退路径（-1 百行级）；回滚方式为 revert 本系列。
+
+### 修复
+
+- 无独立修复。
+
+## [0.2.2] - 2026-12-15
+
+对应提交 `ae90285d`（P1 契约加固波次）。
+
+### 新增
+
+- CLI 事件信封/事件契约 v1（`--json` 事件字段、版本化 envelope）；C6 指标合同与分组报告；
+  fail-closed health checks 接入 ctest；review 发布合同加固。
+
+### 变更
+
+- writers `assemble_layout`/`build_cell_rhythm` 与 validate 分阶段拆分；写出 tick 单源；
+  去 treble 枚举、去上层 staff connector 限制、去 writer 重复点阵计算；清理零值 audit 指标、
+  失效评估工具/兼容壳与重复 helper。
+
+### 修复
+
+- 纯 staff 模式下页底短系统恢复；高空心符尾误判为符头；V 浅色印刷号计数门；
+  评估 A1 blocker 修复。
+
+## [0.2.1] - 2026-12-14
+
+对应提交 `80865722`（P0 正确性/安全/识别缺口关闭）。
+
+### 修复
+
+- **writers**：相邻格 tie 状态延续、逐弦 tie 链；休止/空拍/dead 断链；和弦内局部 tie 起点；
+  validate 更严格；重复 ×2 记 `repeat_count_defaulted` lossy。
+- **skeleton**：基于证据的尾格过滤（`staff_gallery` 回到 88/88 且拍号正确）；TAB-only root
+  警告；`clip_header` 重映射。
+- **measure**：接受/拒绝证据审计、滑音 mask/count、显式坐标框架、多行 `local_box`、
+  单 TAB 线报错、score-gated mute、滑音 margin、真实墨迹点填充。
+- **purify**：S 类 source 映射输入 frame 并去重。
+- **CLI/recognition**：review 清理的 group/root 安全；坏参数 exit 3；lossy 数组；
+  `--review` 才渲染；stub-path 校验；默认 provider deepseek；cache 后缀 hash/Unknown/原子写；
+  assessment auto+stub 类别检查。
+
+## [0.2.0] - 2026-12-05
+
+对应提交 `bc93777f`（v0.2.0 发布提交）；当时产品输出仍为 Guitar Pro 5 格式，后续版本已迁移至
+Guitar Pro 7/8 `.gp`（见 `[Unreleased]`）。
+
+### 新增
+
+- 五线谱符号收尾：休止（四/八/十六/三十二分）、厚空心半音符头、符干、横梁（同列重复符干、
+  双梁合并、V 厚梁）、符尾钩、临时记号 ♯/♭/♮、附点、tie/slur 弧、staff 斜线滑音。
+- writers 兜底：TAB 或 staff 任一侧有证据即写音，缺时值按四分音符、缺音高由 staff 谱面换算
+  弦/品；缺数字按拍号网格补拍、整小节休止配平；`--strict` 有损即失败。
+- V 视频稳健性：系统带按完整行+线距留白裁切；行拼接首次出现分组定页；页顶跨帧重复谱线修复；
+  top partial 的 covered 槽位补 bottom 偏移。
+- 参数/目录/性能收敛：阈值去 px 化（deg/线距/带高比例）、P/V 统一尺度策略、purify 参数合为
+  13 键、删除 `configs/default.toml`；C++ 按子域重组；`internal.hpp` 拆 6 子头；
+  review 图只写末端环节、按原生像素渲染、V 审核页按行重分页。
+
+### 修复
+
+- 视频八分休止漏检、V 厚梁漏检、梁端实心墨误认符头、同列重复符干致横梁配对错/双梁不合并、
+  deg30 符尾 2/3 钩退化、P 归一化后整系统丢失、品数字 `1`/视频两位数丢失、连音弧串折线、
+  首格印刷号错位、页顶跨帧重复谱线、显示格↔小节错位、recognition prompt CRLF 致 sha 失败。
+
+### 移除
+
+- 失效的 V 模板标定脚本、未接入的 manifest schema 校验脚本、旧 `configs/default.toml` 等。
+
+[Unreleased]: https://github.com/aleksey-45/AIAOMR/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.3
+[0.4.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.2
+[0.4.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.1
+[0.4.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.0
+[0.3.3]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.3.3
+[0.3.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.3.2
+[0.3.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.3.1
+[0.3.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.3.0
+[0.2.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.2
+[0.2.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.1
+[0.2.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.2.0

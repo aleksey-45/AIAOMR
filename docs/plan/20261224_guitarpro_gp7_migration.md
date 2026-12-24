@@ -84,13 +84,26 @@
   `check_px_thresholds --strict` 仍有既有 `src/skeleton/system/marks/marks.cpp:40`
   未登记阈值失败；`check_calibration_registry --strict-evidence` 仍有既有 dirty-worktree
   的 rest_template/measure_split 阈值缺证据与预算超出失败（迁移前既有，未处理）。
+- **提交/发布准备**：迁移与品牌资产已提交（`d385cd44`、`c4b2a10f`，含此前
+  `eaebe400` 等已有提交）；开发版本号置为 `0.5.0`（未打 tag/未发布）；新增
+  `CHANGELOG.md` 并回溯补齐 `v0.2.1`–`v0.4.3` 的发布说明与真实里程碑 tag
+  （`v0.2.1` P0、`v0.2.2` P1 契约、`v0.3.0` 默认系统检测、`v0.3.1` 校准/C4、
+  `v0.3.2` 滑线/slur/tie、`v0.3.3` assemble 抽层、`v0.4.0` BLSME 收尾、
+  `v0.4.1` 性能/内存、`v0.4.2` 多谱表、`v0.4.3` 纯 staff/乐器层级）；`v0.5.0`
+  release 待发布（届时附黑色 logo PNG 资产并内嵌 release 说明）。
+- **迁移后审计/精简**：3 个独立只读审计（GP7 writer/CLI、MusicXML/测试、Python
+  truth/工具）+ lead 复核，报告与结论见 `docs/reports/20261224_gp7_migration_audit.md`。
+  已实施：MusicXML 拆出 `musicxml_plan.{hpp,cpp}`（主文件 1000→602 行）、
+  合并 tie/时值重复遍历、删 GP7 不可达预校验（−37 行）、`write_stage` 两路径合并、
+  Python `ticks_per_beat` 960→480 修正、GP7 truth 文件缓存、死字段/未用 helper 清理。
+  未改的语义分叉/长函数/4 声部契约/CLI 诊断可见性等列入审计报告 §3。
 - **未验证/残余风险**：Guitar Pro 本体未安装，`.gp` 只经 alphaTab 1.9.0 与
   MuseScore 4.7.8 读回验证；真实 GP7/8 文件未见 pitched-only 钢琴写法（oracle 级通过）；
   完整 Hebrides 因源 6 个超满小节被 MuseScore 崩溃（alphaTab 读回 451 音/13 tie/31 slur
   正常，裁超满小节后 MuseScore 正常）；GP7 写层 repeat/ending/barline/navigation/
   ghost/slide/dead 仍记 lossy（MusicXML 已覆盖结构）；`--write-tracks target` 默认只读
-  target staff0（既有 CLI 语义，全谱表需 `--write-tracks all`）；workspace 未提交
-  （大量已暂存），历史豁免目录与二进制图片/PDF 的偶然字节匹配保留。
+  target staff0（既有 CLI 语义，全谱表需 `--write-tracks all`）；历史豁免目录与
+  二进制图片/PDF 的偶然字节匹配保留（`git grep -I` 文本口径为 0）。
 
 ## 1. 目标与边界
 

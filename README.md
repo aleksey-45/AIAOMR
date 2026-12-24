@@ -18,7 +18,7 @@ MusicXML 4.0：图片先分类、净化、切成小节，再由 TAB 读出弦号
 
 | 项目 | 说明 |
 |---|---|
-| 版本 | v0.2.0（`aiaomr --version`） |
+| 版本 | v0.5.0（`aiaomr --version`；开发中，尚未打 tag/发布） |
 | 实现 | C++20，六层单向依赖流水线 |
 | 平台 | Windows 10/11 + MSVC 2022（主力）；Linux GCC/Clang 可构建 |
 | 输出 | Guitar Pro 7/8 `.gp`（ZIP + GPIF XML）+ 可选 MusicXML 4.0；native C++ writer，运行时无 Python |
@@ -451,6 +451,7 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 
 | 目的 | 文档 |
 |---|---|
+| 版本历史与发布说明 | [CHANGELOG.md](CHANGELOG.md) |
 | 架构与 API 的唯一权威 | [docs/architecture/outline.md](docs/architecture/outline.md) |
 | 构建、测试与排错 | [docs/build.md](docs/build.md) |
 | 评估单元与评分设计 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
