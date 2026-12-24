@@ -422,6 +422,39 @@ struct SkeletonThresholds {
         // 真实页调号 ♭ 实测 0.92–0.97deg（p12/tenshi/night_dancer）。仅作用于模板门，不缩
         // key 几何候选（key_run_min_width_deg 仍 0.2，供告警/切线）。
         double key_match_min_width_deg{0.45};
+        // CP5-B（T21 follow-up）：调号判定改用「标准调号线位 + 紧贴同 y 符头」两道实测门，
+        // 取代旧 4deg 宽窗 accidental_has_following_notehead（真调号→首符头实测 2.37–6.27deg，
+        // 4deg 窗误伤真调号）。真实页测量见 docs/reports/20261224_key_signature_data.md（CP5-C）：
+        // - 线位：真调号 bbox 中心 vs 标准音位偏差 ≤0.13deg；bass ♯中心=音位（F 首位1.0deg），
+        //   ♭中心=音位−0.52deg（B♭首位2.48deg），♮中心=音位；假 key 多为非首位（2.0/2.5/3.43）。
+        double key_slot_tolerance_deg{0.35};
+        // - 紧贴符头：60 个假 key 中 58 个单字形右侧跟 head-like 组件（gap 0.20–0.57deg、
+        //   gap/glyph_width 0.20–0.61）；真调号→同 y 符头 gap≥2.37deg。head-like 组件实测：
+        //   宽 1.07–1.23、高 0.40–0.90、dy −0.03..+0.50、fill .33–.84（实心 .68–.84/空心
+        //   .33–.49）。 0.9deg gap 门在假 max .57 与真 min 2.37
+        //   之间；时间数字上半片（宽≥1.7deg）不致误伤。
+        double key_head_gap_max_deg{0.9};
+        double key_head_min_width_deg{0.75};
+        double key_head_max_width_deg{1.40};
+        // 0.30：落在谱线上的实心符头被擦线切成半片，半片 h≈0.33（go_go m30/m149 的
+        // 4♭+首音♮ 后带符尾实心符头下段 w1.0×h0.33 fill.73）；0.40 会漏判。dy 门仍把
+        // 上方带符干/符尾的合并块排除，故只认下半片。
+        double key_head_min_height_deg{0.30};
+        double key_head_max_height_deg{1.10};
+        double key_head_min_dy_deg{-0.15};
+        double key_head_max_dy_deg{0.60};
+        double key_head_min_fill_ratio{0.25};
+        // - 粘连调号簇（2♯/5♯ 被排成紧邻列）：parade 2♯ 宽 2.03deg、hanabi 5♯ 宽 5.06deg；
+        //   单字形 ≤1.3deg，barline-like 宽 <1.0deg → ≥1.5deg 的 split 宽块按 key 簇处理（也
+        //   不再终止 header 链）。簇内 sharp 双竖笔：竖向墨程 2.29–2.65deg vs 横杠 ≤1.82deg →
+        //   stem_min_span 1.9deg；双竖笔宽 0.14–0.18deg（stroke 宽带内）；成对中心匹配标准
+        //   ♯ 音位（parade 0.97/2.50；hanabi 1.06/2.50/0.50/1.97/3.50）→ 每对 +1♯。
+        double key_cluster_min_width_deg{1.5};
+        double key_cluster_stem_min_span_deg{1.9};
+        // ♯ 簇竖笔最小宽（deg）：真竖笔 0.13–0.21（parade .14 / hanabi .18 / go_go 2♯ ~.13）；
+        // parade sys12 两 ♯ 相邻横杠在 x221–222 叠成 2px 宽、span2.9–3.2 的假竖笔 → .068deg；
+        // 0.10 排除假竖笔同时保留真竖笔（原 stroke_min_width_deg .06 太宽）。
+        double key_cluster_stem_min_width_deg{0.10};
         double barline_like_width_deg{0.5}; // 小节线形字形：宽/高（deg），终止 header 链
         double barline_like_height_deg{4.2};
         double item_staff_tol_deg{0.35};        // header 字形必须落在谱表带内的容差（deg）
@@ -429,6 +462,15 @@ struct SkeletonThresholds {
         double timesig_run_max_width_deg{2.0};
         double timesig_min_height_deg{3.2}; // 拍号数字对高度带（deg）
         double timesig_max_height_deg{4.2};
+        // CP5-B：系统内拍号事件扫描 band 的上下余量（deg）。m108 的 2/4 字形上缘高过顶线
+        // 1.09deg（y4226 vs 顶线4258，deg29，glyph 高 3.93deg），旧 band_pad .7 切掉数字
+        // 顶部 12px → 数字读不过/几何失败；事件扫描按拍号字形给足 1.25 顶 / 1.0 底。
+        double timesig_event_top_pad_deg{1.25};
+        double timesig_event_bottom_pad_deg{1.0};
+        // CP5-B：拍号上下半片各自的最小墨宽（deg）。真 4/4/2/4 数字半片墨宽约 0.8–1.1deg；
+        // go_go m43 首音（符干+符头列 run）被误读 1/4 时上半片仅符干 ~0.13deg → 拒。0.45
+        // 取二者之间；窄数字 "1" 可能低于此门（已知限制，1/4 拍号样本未测）。
+        double timesig_half_min_width_deg{0.45};
         double change_digit_accept{0.80}; // 系统内拍号变更事件：数字模板分下限（0..1）
         bool operator==(const Header&) const = default;
     } header;

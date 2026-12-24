@@ -86,11 +86,40 @@ struct KeySequenceResult {
 KeySequenceResult resolve_key_sequence(std::span<const KeyGlyphKind> kinds,
                                        const SkeletonThresholds& thresholds);
 
+// CP5-B：真实页标准调号线位（bbox 中心相对谱表顶线的 deg；bass ♯中心≈音位、♭中心=音位−0.52、
+// ♮中心=音位；treble 同理）。ordinal 0..6 为升降号序位。
+double key_bbox_slot_deg(Clef clef, KeyGlyphKind kind, int ordinal);
+double key_natural_slot_deg(Clef clef, bool cancel_flat, int ordinal);
+bool key_glyph_position_ok(Clef clef, const std::vector<float>& lines, double deg,
+                           int band_origin_y, KeyGlyphKind kind, int ordinal,
+                           const HeaderItem& item, const SkeletonThresholds& thresholds);
+// CP5-B：字形右侧紧贴同 y 符头（实心/空心/连符干梁经谱线擦除后 head 组件仍独立）；命中→
+// 该字形是音符临时号，不是调号。gap≤key_head_gap_max_deg，head-like 范围见 Header 注释。
+// 直接在页面上另取右向 ROI（header band 右缘可能在临时号后/符头前截断：go_go m149 band
+// 到 x436 而符头在 x450..485 → band 内看不到符头）。item_center_y 为字形中心的页面 y。
+bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<float>& lines,
+                               const HeaderItem& item, double item_center_y, double deg,
+                               const SkeletonThresholds& thresholds);
+// CP5-B：粘连 ♯ 簇（宽≥key_cluster_min_width_deg 的宽块）按竖向墨程≥stem_min_span 的列
+// 找双竖笔，成对中心匹配标准 ♯ 音位；成功返回 pairs（= +fifths）与簇框，否则 nullopt。
+struct KeyClusterMatch {
+    int pairs{0};
+    common::Rect box;
+};
+std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
+                                                       const std::vector<float>& lines,
+                                                       const HeaderItem& item, Clef clef,
+                                                       double deg,
+                                                       const SkeletonThresholds& thresholds);
+
 // 谱号右侧 header 字形链：调号字形类别（已过模板门）、调号右缘与拍号项下标。
 struct BandKeyChain {
     std::vector<KeyGlyphKind> kinds;
     int key_right{-1};
     int timesig_index{-1};
+    // CP5-B：key 区出现无法判定的候选（模板未过但似竖笔 / 宽 key 簇分解失败）→ 不适用
+    // 「无 key 候选即已知 C」；被位置/紧贴门剔除的临时号/休止等正文不算候选。
+    bool uncertain_candidate{false};
 };
 
 // 系统 header 检测的分阶段 helper（meta_shared.cpp / signature_helpers.cpp）。
@@ -126,10 +155,10 @@ bool clef_match_is_treble(const ClefCandidate& candidate, const SkeletonThreshol
 int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
                      int clef_right, double staff_top, double staff_bottom, double deg,
                      const SkeletonThresholds& thresholds);
-BandKeyChain scan_band_key_chain(const InkBand& band, const std::vector<HeaderItem>& items,
-                                 int clef_index, int chain_end, const std::vector<float>& lines,
-                                 double deg, const SkeletonThresholds& thresholds,
-                                 BandHeader& result);
+BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& band,
+                                 const std::vector<HeaderItem>& items, int clef_index,
+                                 int chain_end, const std::vector<float>& lines, double deg,
+                                 const SkeletonThresholds& thresholds, BandHeader& result);
 int resolve_band_time_right(const Gray& gray, double cut, const std::vector<float>& lines,
                             double staff_top, double staff_bottom, double deg,
                             const SkeletonThresholds& thresholds, const InkBand& band,

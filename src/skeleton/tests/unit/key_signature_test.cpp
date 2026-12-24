@@ -87,11 +87,17 @@ struct DrawnKey {
 };
 
 // 用 T01 原型画调号字形：flat 0.865×2.484 / natural 0.668×2.871 / sharp 0.984×2.772 deg，
-// 纵向居中于谱表；返回实际占用的 x 范围（[x0, x1)）。
-DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0) {
+// 纵向按真实页标准调号 bbox 中心位置（CP5-C 实测）：bass ♯中心=音位[1.0,2.5,...]、
+// ♭中心=音位−0.52（首位 2.48、次位 0.98）、♮中心=被取消音位（♭ 取消串首位 3.0、次位 1.5）。
+DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0, int ordinal) {
     const std::vector<float> lines = bass_lines();
     const double deg = 19.0;
-    const double mid = (lines.front() + lines.back()) / 2.0;
+    static const double kFlatSlots[4] = {2.48, 0.98, 2.98, 1.48};
+    static const double kSharpSlots[4] = {1.0, 2.5, 0.5, 2.0};
+    static const double kNaturalSlots[4] = {3.0, 1.5, 3.5, 2.0};
+    const double slot = kind == KeyDraw::kFlat    ? kFlatSlots[ordinal]
+                        : kind == KeyDraw::kSharp ? kSharpSlots[ordinal]
+                                                  : kNaturalSlots[ordinal];
     struct Dims {
         const common::glyph_match::BinaryTemplate* tmpl;
         double width_deg;
@@ -108,7 +114,7 @@ DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0) {
     }
     const int width = static_cast<int>(std::lround(dims.width_deg * deg));
     const int height = static_cast<int>(std::lround(dims.height_deg * deg));
-    const int y0 = static_cast<int>(std::lround(mid - height / 2.0));
+    const int y0 = static_cast<int>(std::lround(lines.front() + slot * deg - height / 2.0));
     draw_binary(gray, *dims.tmpl, x0, y0, width, height);
     return DrawnKey{x0, x0 + width};
 }
@@ -134,8 +140,14 @@ bool has_warning(const detail::SystemHeader& header, const char* code) {
 template <typename... Kinds>
 int draw_keys(detail::Gray& gray, std::vector<DrawnKey>& drawn, int gap_px, Kinds... kinds) {
     int x = 135;
+    int flat_ord = 0;
+    int sharp_ord = 0;
+    int natural_ord = 0;
     for (const KeyDraw kind : {kinds...}) {
-        drawn.push_back(draw_key(gray, kind, x));
+        const int ordinal = kind == KeyDraw::kFlat    ? flat_ord++
+                            : kind == KeyDraw::kSharp ? sharp_ord++
+                                                      : natural_ord++;
+        drawn.push_back(draw_key(gray, kind, x, ordinal));
         x = drawn.back().x1 + gap_px;
     }
     return drawn.empty() ? 135 : drawn.back().x1;
@@ -162,6 +174,17 @@ void draw_thin_stem(detail::Gray& gray, int x0) {
     for (int y = 207; y <= 255; ++y) {
         for (int x = x0; x < x0 + 4; ++x) {
             aiaomr::skeleton::test_support::plot(gray, x, y, kInk);
+        }
+    }
+}
+
+// 实心符头椭圆（宽 ~1.2deg、高 ~0.9deg，fill≈0.78），用于 CP5-B 紧贴符头门回归。
+void draw_notehead(detail::Gray& gray, int center_x, int center_y) {
+    for (int dy = -8; dy <= 8; ++dy) {
+        for (int dx = -11; dx <= 11; ++dx) {
+            if ((dx * dx) / 121.0 + (dy * dy) / 64.0 <= 1.0) {
+                aiaomr::skeleton::test_support::plot(gray, center_x + dx, center_y + dy, kInk);
+            }
         }
     }
 }
@@ -370,4 +393,46 @@ TEST_CASE("T21: apply_signature_meta_changes 保留已知 fifths=0 change、忽�
     CHECK(result.meta.key_changes[0].fifths == 0);
     CHECK(result.meta.key_changes[1].measure == 5);
     CHECK(result.meta.key_changes[1].fifths == -2);
+}
+
+TEST_CASE("CP5-B: 紧贴同 y 符头门——线位合法的临时号也不进调号", "[skeleton][meta][key]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    draw_staff(gray, bass_lines());
+    draw_bass(gray, 68);
+    // 已有 2♭；紧随其后的 ♭ 临时号故意放在第 3 枚 ♭ 的合法 bbox 槽（center rel 2.98），
+    // 但右侧 gap 0.21deg 紧跟同 y 实心符头 → 是音符临时号，不得计为第 3 枚 ♭。
+    std::vector<DrawnKey> drawn;
+    draw_keys(gray, drawn, 6, KeyDraw::kFlat, KeyDraw::kFlat);
+    const int accidental_x = drawn.back().x1 + 6;
+    const DrawnKey accidental = draw_key(gray, KeyDraw::kFlat, accidental_x, /*ordinal=*/2);
+    draw_notehead(gray, accidental.x1 + 14, 257);
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, make_core(), kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(header.rows.size() == 1);
+    const detail::RowHeader& row = header.rows.front();
+    CHECK(row.clef == skeleton::Clef::kBass);
+    CHECK(row.key_explicit);
+    CHECK(row.key_fifths == -2); // 不因合法线位的临时号变成 -3
+    CHECK_FALSE(row.key_box.empty());
+    CHECK(row.key_box.x1() <= drawn.back().x1 + 1); // 临时号不并入 key_box
+}
+
+TEST_CASE("CP5-B: 粘连 ♯ 簇按双竖笔成对 + 标准 ♯ 序位读出（parade 2♯ / hanabi 5♯）",
+          "[skeleton][meta][key]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    draw_staff(gray, bass_lines());
+    draw_bass(gray, 68);
+    // 两枚 ♯ 紧邻（列段无间隙 → 一个宽 2.0deg、高 4.37deg 的 split 块）：单字形几何失败，
+    // 走 ♯ 双竖笔簇分解：两对竖笔中心 rel 1.03/2.50 ≈ F#/C# 标准位 → +2。
+    const DrawnKey sharp1 = draw_key(gray, KeyDraw::kSharp, 135, /*ordinal=*/0);
+    draw_key(gray, KeyDraw::kSharp, sharp1.x1, /*ordinal=*/1);
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, make_core(), kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(header.rows.size() == 1);
+    CHECK(header.rows.front().clef == skeleton::Clef::kBass);
+    CHECK(header.rows.front().key_explicit);
+    CHECK(header.rows.front().key_fifths == 2);
+    CHECK_FALSE(header.rows.front().key_box.empty());
+    CHECK_FALSE(has_warning(header, "key_uncertain"));
+    CHECK_FALSE(has_warning(header, "key_region_uncertain"));
 }

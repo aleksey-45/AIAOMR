@@ -511,9 +511,11 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
             }
             if (width_deg >= thresholds.header.barline_like_width_deg &&
                 height_deg >= thresholds.header.barline_like_height_deg &&
-                width_deg <= thresholds.header.key_run_max_width_deg) {
+                width_deg < thresholds.header.key_cluster_min_width_deg) {
                 chain_end = static_cast<int>(index);
-                break; // |: 的粗线；调号粘连簇更宽，不能当小节线结束 header 链
+                // CP5-B：|: 粗线宽 < key_cluster_min_width_deg（1.5deg）；更宽的 split 块可能是
+                // 粘连调号簇（parade 2♯ 2.03 / go_go 2♯ 2.03 / hanabi 5♯ 5.06），不能终止链。
+                break;
             }
             cursor = item.abs_x1;
         }

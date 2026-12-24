@@ -147,8 +147,8 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         override_chain_start && !result.clef_box.empty() ? result.clef_box.x1() : 0;
     const int chain_end = header_chain_end(items, band, effective_clef_index, clef_chain_right,
                                            staff_top, staff_bottom, deg, thresholds);
-    const BandKeyChain chain = scan_band_key_chain(band, items, effective_clef_index, chain_end,
-                                                   lines, deg, thresholds, result);
+    const BandKeyChain chain = scan_band_key_chain(gray, cut, band, items, effective_clef_index,
+                                                   chain_end, lines, deg, thresholds, result);
 
     // 3) 拍号：链内第一个“上下 split 的宽字形”；数字模板识别拍数/拍值。
     const int timesig_right = resolve_band_time_right(
@@ -157,6 +157,14 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     result.time_right = std::max(0, timesig_right);
 
     resolve_band_key(chain.kinds, thresholds, result);
+    // CP5-B：C 大调无调号页——仅当 clef 明确读出、拍号也明确读出、且 key 区没有任何候选
+    // （被线位/紧贴符头/临时号门剔除的正文不算候选；模板未过/宽簇分解失败才算）时返回已知
+    // fifths=0。有候选但未过门保持 unknown，不猜 0；模糊调号不会被当 C 大调。
+    if (chain.kinds.empty() && !chain.uncertain_candidate && result.clef_explicit &&
+        result.time_explicit) {
+        result.key_fifths = 0;
+        result.key_explicit = true;
+    }
 
     resolve_band_header_right(gray, deg, thresholds, items, effective_clef_index, chain.key_right,
                               timesig_right, extend_with_fallback, fallback_right, result);
@@ -207,9 +215,21 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
     for (std::size_t index = 0; index < staff_rows.size(); ++index) {
         // T20：首 staff 行 deg = purify system deg（单 staff 系统与旧行为逐位一致）；其余行用
         // 自身谱线间距（多 staff 系统里行距可不同，统一 deg 会把后续行的谱号几何判错）。
-        const double row_deg = index == 0 ? deg : row_median_deg(*staff_rows[index].lines, deg);
-        const BandHeader band_header = detect_band_header(
-            gray, cut, *staff_rows[index].lines, row_deg, thresholds, extend_with_fallback, x_left);
+        // CP5-B：行组里若混入多块谱线（aitsura 首系统：5 线谱 + 4 线附属块合成 9 行行），
+        // header 只取最上面的连续 5 线谱块；否则 band 跨两块、列 run 把谱号/拍号粘成巨块
+        // （4/4 读不出、clef_box 伸到 time 区）。>5 行的行用该谱块线距作 row_deg。
+        const std::vector<float>& row_lines = *staff_rows[index].lines;
+        const bool multi_block = row_lines.size() > 5;
+        std::vector<float> staff_block;
+        const std::vector<float>* header_lines = &row_lines;
+        double row_deg = index == 0 ? deg : row_median_deg(row_lines, deg);
+        if (multi_block) {
+            staff_block.assign(row_lines.begin(), row_lines.begin() + 5);
+            header_lines = &staff_block;
+            row_deg = row_median_deg(staff_block, deg);
+        }
+        const BandHeader band_header = detect_band_header(gray, cut, *header_lines, row_deg,
+                                                          thresholds, extend_with_fallback, x_left);
         RowHeader row_header;
         row_header.kind = RowKind::kStaff;
         row_header.row_index = staff_rows[index].row_index;

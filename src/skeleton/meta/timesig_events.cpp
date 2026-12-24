@@ -18,8 +18,8 @@ namespace {
 
 // 上下半区内可能是多位数（如 12/8）：按列间隙拆成 1–2 个数字再拼成整数。
 std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, int x0, int x1,
-                                                          int y0, int y1, double deg,
-                                                          const SkeletonThresholds& thresholds) {
+                                                           int y0, int y1, double deg,
+                                                           const SkeletonThresholds& thresholds) {
     std::vector<std::pair<int, int>> runs;
     int start = -1;
     int last = -1;
@@ -97,35 +97,53 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, 
     return std::make_pair(value, confidence);
 }
 
-}  // namespace
+} // namespace
 
-bool is_timesig_geometry(const HeaderItem& item, double deg,
-                         const SkeletonThresholds& thresholds, bool allow_wide) {
+bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
+                         bool allow_wide) {
     const double width_deg = static_cast<double>(item.run.width()) / deg;
-    const double height_deg =
-        static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+    const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
     // allow_wide：多位数拍号（12/8、16/8…）宽出普通单数拍号，中转变更检测放宽上限；
     // header 链仍用严格上限，避免把宽内容字形当成拍号。
     const double max_width = allow_wide ? 3.5 : thresholds.header.timesig_run_max_width_deg;
     const double max_height = allow_wide ? 5.5 : thresholds.header.timesig_max_height_deg;
     return item.split && width_deg >= thresholds.header.timesig_run_min_width_deg &&
-           width_deg <= max_width &&
-           height_deg >= thresholds.header.timesig_min_height_deg &&
+           width_deg <= max_width && height_deg >= thresholds.header.timesig_min_height_deg &&
            height_deg <= max_height;
 }
 
-TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item,
-                                int staff_middle_y, double deg,
-                                const SkeletonThresholds& thresholds) {
+TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int staff_middle_y,
+                                double deg, const SkeletonThresholds& thresholds) {
     TimesigGlyph glyph;
     const int middle = staff_middle_y - band.origin_y;
     const int top_y1 = std::min(item.run.bottom + 1, middle);
     const int bottom_y0 = std::max(item.run.top, middle + 1);
-    const auto top_digit = match_number_in_band(band, item.run.x0, item.run.x1,
-                                                item.run.top, top_y1, deg, thresholds);
-    const auto bottom_digit = match_number_in_band(band, item.run.x0, item.run.x1,
-                                                   bottom_y0, item.run.bottom + 1, deg,
-                                                   thresholds);
+    // CP5-B：拍号上下半片各自须是“数字级”宽块。go_go m43 首音（符干+符头列 run）被数字
+    // 模板读成 1/4：上半片只有符干（墨宽 ~0.13deg）；真 4/4/2/4 数字半片约 0.8–1.1deg。
+    const auto half_width_ok = [&](int ya, int yb) {
+        int min_x = item.run.x1 + 1;
+        int max_x = item.run.x0 - 1;
+        for (int row = std::max(0, ya); row < std::min(yb, band.height); ++row) {
+            for (int col = item.run.x0; col <= item.run.x1; ++col) {
+                if (band.at(col, row) != 0) {
+                    min_x = std::min(min_x, col);
+                    max_x = std::max(max_x, col);
+                }
+            }
+        }
+        if (max_x < min_x) {
+            return false;
+        }
+        return static_cast<double>(max_x - min_x + 1) / deg >=
+               thresholds.header.timesig_half_min_width_deg;
+    };
+    if (!half_width_ok(item.run.top, top_y1) || !half_width_ok(bottom_y0, item.run.bottom + 1)) {
+        return glyph;
+    }
+    const auto top_digit =
+        match_number_in_band(band, item.run.x0, item.run.x1, item.run.top, top_y1, deg, thresholds);
+    const auto bottom_digit = match_number_in_band(band, item.run.x0, item.run.x1, bottom_y0,
+                                                   item.run.bottom + 1, deg, thresholds);
     if (top_digit.has_value() && bottom_digit.has_value()) {
         glyph.digits_ok = true;
         glyph.beats = top_digit->first;
@@ -147,10 +165,12 @@ TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item,
 
 // 系统内拍号变更检测：每个 staff 行，在每个小节起点窗口找“split 字形 + 上下数字都过阈值”；
 // 另在系统末窗口找 courtesy 拍号（换行提示，不改本系统）。只产出事件，不改 meta.time_signatures。
-std::vector<TimeSigEvent> detect_time_signature_events(
-    const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
-    int first_measure, double cut, const SkeletonThresholds& thresholds,
-    std::vector<SkeletonWarning>* warnings, const SystemHeader* header) {
+std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const SystemCore& system,
+                                                       const std::vector<common::Rect>& boxes,
+                                                       int first_measure, double cut,
+                                                       const SkeletonThresholds& thresholds,
+                                                       std::vector<SkeletonWarning>* warnings,
+                                                       const SystemHeader* header) {
     std::vector<TimeSigEvent> events;
     if (gray.empty() || boxes.empty() || system.deg <= 0.0f) {
         return events;
@@ -196,19 +216,22 @@ std::vector<TimeSigEvent> detect_time_signature_events(
             if (lines.size() < 2) {
                 continue;
             }
-            const int y0 =
-                static_cast<int>(std::lround(lines.front() - thresholds.header.band_pad_deg * deg));
-            const int y1 = static_cast<int>(
-                               std::lround(lines.back() + thresholds.header.band_pad_deg * deg)) +
-                           1;
+            // 系统内拍号（m108 2/4）可高出顶线 1.09deg；用拍号事件专用余量（1.25/1.0deg），
+            // 否则 band 切掉数字顶部导致 geometry/读数失败（header 的 .7 余量不适用于事件）。
+            const int y0 = static_cast<int>(
+                std::lround(lines.front() - thresholds.header.timesig_event_top_pad_deg * deg));
+            const int y1 =
+                static_cast<int>(std::lround(
+                    lines.back() + thresholds.header.timesig_event_bottom_pad_deg * deg)) +
+                1;
             const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines, pad_px, true);
             if (band.empty()) {
                 continue;
             }
-            const int middle = lines.size() >= 3
-                                   ? static_cast<int>(std::lround(lines[lines.size() / 2]))
-                                   : static_cast<int>(
-                                         std::lround((lines.front() + lines.back()) / 2.0));
+            const int middle =
+                lines.size() >= 3
+                    ? static_cast<int>(std::lround(lines[lines.size() / 2]))
+                    : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
             const std::vector<HeaderItem> items = header_items(band, middle);
             for (const HeaderItem& item : items) {
                 if (!is_timesig_geometry(item, deg, thresholds, true)) {
@@ -219,20 +242,19 @@ std::vector<TimeSigEvent> detect_time_signature_events(
                 event.measure = measure;
                 event.row_index = row.row_index;
                 event.box = common::Rect{item.abs_x0, band.origin_y + item.run.top,
-                                         item.run.width(),
-                                         item.run.bottom - item.run.top + 1};
+                                         item.run.width(), item.run.bottom - item.run.top + 1};
                 event.beats = glyph.beats;
                 event.beat_type = glyph.beat_type;
                 event.source = source;
                 if (!glyph.digits_ok) {
-                    continue;   // 判不准只丢事件（evidence 通道后续再加），不硬判
+                    continue; // 判不准只丢事件（evidence 通道后续再加），不硬判
                 }
                 if (glyph.confidence < thresholds.header.change_digit_accept) {
-                    continue;   // 模板分过低：多为噪声字形误配，宁缺勿滥
+                    continue; // 模板分过低：多为噪声字形误配，宁缺勿滥
                 }
                 event.confidence = glyph.confidence;
                 events.push_back(event);
-                break;   // 每个窗口/行只取第一个拍号字形
+                break; // 每个窗口/行只取第一个拍号字形
             }
         }
     };
@@ -251,8 +273,8 @@ std::vector<TimeSigEvent> detect_time_signature_events(
             x0 = std::max(0, box.x - wide_window_px);
             x1 = std::min(box.x1() - 1, box.x + window_px);
         }
-        scan_window(first_measure + static_cast<int>(box_index), x0, x1,
-                    TimeSigSource::kChange, box_index == 0);
+        scan_window(first_measure + static_cast<int>(box_index), x0, x1, TimeSigSource::kChange,
+                    box_index == 0);
     }
     // 系统末 courtesy：最后一个 box 的右端窗口；measure 记“下一系统首小节”的占位值。
     if (boxes.size() >= 2) {
@@ -288,16 +310,15 @@ std::vector<TimeSigEvent> detect_time_signature_events(
             }
         }
         if (values.size() > 1 && warnings != nullptr) {
-            warnings->push_back(
-                {"time_signature_row_conflict",
-                 "staff rows disagree on time signature at the same measure", std::nullopt});
+            warnings->push_back({"time_signature_row_conflict",
+                                 "staff rows disagree on time signature at the same measure",
+                                 std::nullopt});
         }
         std::vector<TimeSigEvent> kept;
         for (const TimeSigEvent& event : group) {
             bool duplicate = false;
             for (const TimeSigEvent& kept_event : kept) {
-                if (kept_event.beats == event.beats &&
-                    kept_event.beat_type == event.beat_type &&
+                if (kept_event.beats == event.beats && kept_event.beat_type == event.beat_type &&
                     std::abs(kept_event.box.x - event.box.x) <=
                         static_cast<int>(std::lround(0.4 * deg))) {
                     duplicate = true;
@@ -320,8 +341,4 @@ std::vector<TimeSigEvent> detect_time_signature_events(
     return deduped;
 }
 
-}  // namespace aiaomr::skeleton::detail
-
-
-
-
+} // namespace aiaomr::skeleton::detail

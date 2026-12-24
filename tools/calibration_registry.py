@@ -2289,6 +2289,147 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "start at 49px (1.66deg); 1.5deg sits between the observed maxima with margin"
         ),
     },
+    # CP5-B (2026-12-24): CP5-C real-page key/head/time gates (eval-metrics measurements).
+    "cal.th.header.key_slot_tolerance_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_real_key_position_distribution",
+        "derivation": (
+            "CP5-C measured real pages: true sharp bbox centers track staff slots "
+            "(go_go F# 1.02 / C# 2.52; bass sharp offsets 1.0,2.5,0.5,2.0,3.5,1.5,3.0), "
+            "flat bbox center = slot - 0.52 (go_go 2.47/0.98/2.98/1.47); 48/58 false "
+            "head-attached candidates sit outside the standard first slot; tolerance 0.35deg "
+            "around slots accepts measured true positions with rounding margin and leaves "
+            "the 10 legal-slot false candidates to the gap gate"
+        ),
+    },
+    "cal.th.header.key_head_gap_max_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5b_cp5c_gap_distribution",
+        "derivation": (
+            "CP5-C: 58 false attached key-candidate to head gaps 0.200-0.567deg "
+            "(gap/width 0.20-0.608); true key cluster to first head minimum 2.367deg "
+            "(night) / 2.432deg (tenshi); 0.90deg lies 0.333deg above the false maximum "
+            "and 1.467deg below the true minimum (margin both sides)"
+        ),
+    },
+    "cal.th.header.key_head_min_width_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_shape_distribution",
+        "derivation": (
+            "CP5-C real false attached heads: width 1.07-1.23deg (58 samples, hollow+solid+"
+            "beamed); lower bound 0.75deg leaves margin below observed min; rejects stems/"
+            "dots; time digits are excluded first by next-time lookahead"
+        ),
+    },
+    "cal.th.header.key_head_max_width_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_shape_distribution",
+        "derivation": (
+            "CP5-C real false attached heads width 1.07-1.23deg; upper bound 1.40deg leaves "
+            "0.17deg margin and excludes time-signature half digits (~1.7deg) which can look "
+            "head-like"
+        ),
+    },
+    "cal.th.header.key_head_min_height_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_shape_distribution",
+        "derivation": (
+            "CP5-C real false attached heads height 0.40-0.90deg (hollow 31 / solid 27); "
+            "lower bound 0.40deg at observed minimum includes hollow heads"
+        ),
+    },
+    "cal.th.header.key_head_max_height_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_shape_distribution",
+        "derivation": (
+            "CP5-C real false attached heads height 0.40-0.90deg; upper bound 1.10deg leaves "
+            "0.20deg margin above observed max"
+        ),
+    },
+    "cal.th.header.key_head_min_dy_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_center_offset",
+        "derivation": (
+            "CP5-C false attached head center offset dy -0.03..+0.50deg; lower bound -0.15deg "
+            "allows slight above-center; dy alone is not discriminative (true min -0.24, false "
+            "+0.53 overlap) and is only used inside the gap+shape gate"
+        ),
+    },
+    "cal.th.header.key_head_max_dy_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_center_offset",
+        "derivation": (
+            "CP5-C false attached head dy -0.03..+0.50deg; upper bound 0.60deg leaves 0.10deg "
+            "margin; true key->head dy is not used for position decision"
+        ),
+    },
+    "cal.th.header.key_head_min_fill_ratio": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_false_head_fill_distribution",
+        "derivation": (
+            "CP5-C false attached head fill ratio 0.33-0.84 (hollow/solid/beamed); lower "
+            "bound 0.25 leaves 0.08 margin; thin stems/dots below"
+        ),
+    },
+    "cal.th.header.key_cluster_min_width_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_true_sharp_cluster_widths",
+        "derivation": (
+            "CP5-C measured true sharp key clusters: go_go 2# w2.03, parade 2# w2.03, "
+            "hanabi 5# w5.06, go_go 4b w3.57; 1.5deg triggers wide-cluster decomposition with "
+            "0.53deg margin below observed minimum; also now the header chain barline upper "
+            "bound (<1.5)"
+        ),
+    },
+    "cal.th.header.key_cluster_stem_min_span_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5c_cluster_stem_span",
+        "derivation": (
+            "CP5-C sharp cluster two-stem pairs: true sharp glyph height ~2.772deg (T01 "
+            "prototype; flat 2.484); require per-column vertical ink span >=1.9deg to call a "
+            "stem (dots/short halves below); false seiza m98 cluster has odd stems and is "
+            "rejected as uncertain"
+        ),
+    },
+    "cal.th.header.timesig_half_min_width_deg": {
+        "owner": "skeleton.meta.timesig",
+        "selection_method": "cp5c_time_half_width_distribution",
+        "derivation": (
+            "CP5-C: true 4/4 and 2/4 digit halves ink width 0.8-1.1deg (aitsura 4/4 run "
+            "w1.73,h3.80 at deg30); false note+stem half width 0.13deg (go_go m43 / seiza "
+            "m61 content); 0.45deg sits between with margin"
+        ),
+    },
+    "cal.th.header.key_cluster_stem_min_width_deg": {
+        "owner": "skeleton.meta.key",
+        "selection_method": "cp5b_real_cluster_stem_widths",
+        "derivation": (
+            "CP5-B real sharp clusters: true vertical stems 0.13-0.21deg (parade .14, "
+            "hanabi .18, go_go 2# ~.13); parade sys12 adjacent crossbars join into a 2px "
+            "false stem at .068deg (2/29.5); 0.10deg sits between .068 and true .13 "
+            "with ~0.03deg margin each side"
+        ),
+    },
+    "cal.th.header.timesig_event_top_pad_deg": {
+        "owner": "skeleton.meta.timesig",
+        "selection_method": "cp5b_seiza_mid_system_2_4_extent",
+        "derivation": (
+            "CP5-B seiza m108 mid-system 2/4: digit top y4226 vs staff top line y4258 at "
+            "deg29 => extends 1.09deg above the top line; old event band pad .7deg clipped "
+            "the top 12px and lost the event. 1.25deg leaves .16deg margin above measured "
+            "top extent"
+        ),
+    },
+    "cal.th.header.timesig_event_bottom_pad_deg": {
+        "owner": "skeleton.meta.timesig",
+        "selection_method": "cp5b_mid_system_timesig_band_extent",
+        "derivation": (
+            "CP5-B mid-system time-event band must not clip the lower digit/anti-aliasing: "
+            "seiza m108 2/4 lower stroke reaches y4341 (inside staff bottom y4376); real "
+            "4/4/2/4 halves are ~0.8-1.1deg wide and ~2-4deg tall (CP5-C); bottom pad "
+            "1.0deg >= previous header pad .7deg and covers descender strokes with margin"
+        ),
+    },
 }
 
 

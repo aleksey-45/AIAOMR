@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "aiaomr/common/glyph_match/clef_acc_match.hpp"
@@ -199,6 +200,306 @@ KeySequenceResult resolve_key_sequence(std::span<const KeyGlyphKind> kinds,
     out.explicit_ok = true;
     out.fifths = fifths;
     return out;
+}
+
+// 标准调号 bbox 中心位置表（相对谱表顶线，deg）。bass ♯/treble ♯ 中心≈音位；♭ 字形 bbox
+// 中心在音位上方约 0.52deg（CP5-C 实测 go_go 真 4♭：2.47/0.98/2.98/1.47 ↔ 音位
+// 3.0/1.5/3.5/2.0）；♮ 中心≈音位。
+double key_bbox_slot_deg(Clef clef, KeyGlyphKind kind, int ordinal) {
+    if (ordinal < 0 || ordinal > 6) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    static const double kBassSharp[7] = {1.0, 2.5, 0.5, 2.0, 3.5, 1.5, 3.0};
+    static const double kBassFlat[7] = {2.48, 0.98, 2.98, 1.48, -0.02, 1.98, 0.48};
+    static const double kTrebleSharp[7] = {0.0, 1.5, -0.5, 1.0, 2.5, 0.5, 2.0};
+    static const double kTrebleFlat[7] = {1.48, -0.02, 1.98, 0.48, 2.48, 0.98, 2.98};
+    if (kind == KeyGlyphKind::kSharp) {
+        return clef == Clef::kTreble ? kTrebleSharp[ordinal] : kBassSharp[ordinal];
+    }
+    return clef == Clef::kTreble ? kTrebleFlat[ordinal] : kBassFlat[ordinal];
+}
+
+double key_natural_slot_deg(Clef clef, bool cancel_flat, int ordinal) {
+    if (ordinal < 0 || ordinal > 6) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    // ♮ 的字形中心≈被取消升降号的音位：♭ 音位 = ♭ bbox 槽 + 0.52；♯ 音位 = ♯ bbox 槽。
+    static const double kBassFlatPos[7] = {3.0, 1.5, 3.5, 2.0, 4.0, 2.5, 1.0};
+    static const double kBassSharpPos[7] = {1.0, 2.5, 0.5, 2.0, 3.5, 1.5, 3.0};
+    static const double kTrebleFlatPos[7] = {2.0, 0.5, 2.5, 1.0, 3.0, 1.5, 3.5};
+    static const double kTrebleSharpPos[7] = {0.0, 1.5, -0.5, 1.0, 2.5, 0.5, 2.0};
+    if (cancel_flat) {
+        return clef == Clef::kTreble ? kTrebleFlatPos[ordinal] : kBassFlatPos[ordinal];
+    }
+    return clef == Clef::kTreble ? kTrebleSharpPos[ordinal] : kBassSharpPos[ordinal];
+}
+
+bool key_glyph_position_ok(Clef clef, const std::vector<float>& lines, double deg,
+                           int band_origin_y, KeyGlyphKind kind, int ordinal,
+                           const HeaderItem& item, const SkeletonThresholds& thresholds) {
+    if (deg <= 0.0 || lines.size() < 2 || kind == KeyGlyphKind::kNatural) {
+        return false;
+    }
+    const double slot = key_bbox_slot_deg(clef, kind, ordinal);
+    if (std::isnan(slot)) {
+        return false;
+    }
+    const double cy = static_cast<double>(band_origin_y) +
+                      static_cast<double>(item.run.top + item.run.bottom) / 2.0;
+    const double rel = (cy - lines.front()) / deg;
+    return std::abs(rel - slot) <= thresholds.header.key_slot_tolerance_deg;
+}
+
+bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<float>& lines,
+                               const HeaderItem& item, double item_center_y, double deg,
+                               const SkeletonThresholds& thresholds) {
+    if (gray.empty() || deg <= 0.0 || item.run.width() <= 0 || lines.size() < 2) {
+        return false;
+    }
+    // 页面上另取右向 ROI：header band 右缘可能截在临时号之后（go_go m149 band x1≈436，
+    // 符头 x450..485 不在 band 内 → 只看 band 会把临时号当调号）。
+    const int rx0 = std::min(gray.width - 1, item.abs_x1 + 1);
+    const int rx1 = std::min(
+        gray.width, item.abs_x1 +
+                        static_cast<int>(std::lround((thresholds.header.key_head_gap_max_deg +
+                                                      thresholds.header.key_head_max_width_deg) *
+                                                     deg)) +
+                        1);
+    const int ry0 = std::max(
+        0, static_cast<int>(std::lround(lines.front() - thresholds.header.band_pad_deg * deg)));
+    const int ry1 = std::min(
+        gray.height,
+        static_cast<int>(std::lround(lines.back() + thresholds.header.band_pad_deg * deg)) + 1);
+    if (rx1 - rx0 < 3 || ry1 - ry0 < 3) {
+        return false;
+    }
+    const InkBand roi = ink_band(gray, cut, rx0, ry0, rx1, ry1, lines, common::kLineRowPadPx, true);
+    if (roi.empty()) {
+        return false;
+    }
+    const int rw = roi.width;
+    const int rh = roi.height;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh),
+                                     0);
+    for (int row = 0; row < rh; ++row) {
+        for (int col = 0; col < rw; ++col) {
+            pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(rw) +
+                   static_cast<std::size_t>(col)] = roi.at(col, row) != 0 ? 1 : 0;
+        }
+    }
+    std::vector<std::uint8_t> visited(pixels.size(), 0);
+    std::vector<int> stack;
+    struct Comp {
+        int min_x{0};
+        int max_x{0};
+        int min_y{0};
+        int max_y{0};
+        int area{0};
+    };
+    std::vector<Comp> comps;
+    for (int row = 0; row < rh; ++row) {
+        for (int col = 0; col < rw; ++col) {
+            const std::size_t start = static_cast<std::size_t>(row) * static_cast<std::size_t>(rw) +
+                                      static_cast<std::size_t>(col);
+            if (pixels[start] == 0 || visited[start] != 0) {
+                continue;
+            }
+            Comp comp;
+            comp.min_x = col;
+            comp.max_x = col;
+            comp.min_y = row;
+            comp.max_y = row;
+            stack.clear();
+            stack.push_back(static_cast<int>(start));
+            visited[start] = 1;
+            while (!stack.empty()) {
+                const int current = stack.back();
+                stack.pop_back();
+                const int cy = current / rw;
+                const int cx = current % rw;
+                ++comp.area;
+                comp.min_x = std::min(comp.min_x, cx);
+                comp.max_x = std::max(comp.max_x, cx);
+                comp.min_y = std::min(comp.min_y, cy);
+                comp.max_y = std::max(comp.max_y, cy);
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int ny = cy + dy;
+                        const int nx = cx + dx;
+                        if (ny < 0 || ny >= rh || nx < 0 || nx >= rw) {
+                            continue;
+                        }
+                        const std::size_t next =
+                            static_cast<std::size_t>(ny) * static_cast<std::size_t>(rw) +
+                            static_cast<std::size_t>(nx);
+                        if (pixels[next] != 0 && visited[next] == 0) {
+                            visited[next] = 1;
+                            stack.push_back(static_cast<int>(next));
+                        }
+                    }
+                }
+            }
+            comps.push_back(comp);
+        }
+    }
+    // 谱线擦除把落在谱线上的实心/空心符头切成上下两半（h~0.37 各半）；同一 head 的上下
+    // 半在 x 上高度重叠、纵向只隔擦除行（2*kLineRowPadPx+1 px）。先逐个组件判 head-like
+    // （tenkyuu/seiza 的 hollow 符头落在间上，本身完整；若先合并会把下方符干/符尾残段并进来把
+    // h 撑过 1.10 而漏判），单组件都不中再合并上下半（go_go 4♭+首音♭ 符头在 B2 线上）。
+    const auto head_like = [&](int min_x, int max_x, int min_y, int max_y, int area) {
+        const double gap = (static_cast<double>(roi.origin_x + min_x) - item.abs_x1) / deg;
+        const double width = static_cast<double>(max_x - min_x + 1) / deg;
+        const double height = static_cast<double>(max_y - min_y + 1) / deg;
+        const double comp_cy =
+            static_cast<double>(roi.origin_y) + static_cast<double>(min_y + max_y) / 2.0;
+        const double dy = (comp_cy - item_center_y) / deg;
+        const double fill = static_cast<double>(area) / (static_cast<double>(max_x - min_x + 1) *
+                                                         static_cast<double>(max_y - min_y + 1));
+        return gap >= 0.0 && gap <= thresholds.header.key_head_gap_max_deg &&
+               width >= thresholds.header.key_head_min_width_deg &&
+               width <= thresholds.header.key_head_max_width_deg &&
+               height >= thresholds.header.key_head_min_height_deg &&
+               height <= thresholds.header.key_head_max_height_deg &&
+               dy >= thresholds.header.key_head_min_dy_deg &&
+               dy <= thresholds.header.key_head_max_dy_deg &&
+               fill >= thresholds.header.key_head_min_fill_ratio;
+    };
+    for (const Comp& comp : comps) {
+        if (head_like(comp.min_x, comp.max_x, comp.min_y, comp.max_y, comp.area)) {
+            return true;
+        }
+    }
+    const int merge_gap = 2 * common::kLineRowPadPx + 1;
+    std::vector<std::uint8_t> merged(comps.size(), 0);
+    for (std::size_t i = 0; i < comps.size(); ++i) {
+        if (merged[i] != 0) {
+            continue;
+        }
+        Comp head = comps[i];
+        merged[i] = 1;
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (std::size_t j = 0; j < comps.size(); ++j) {
+                if (merged[j] != 0) {
+                    continue;
+                }
+                const Comp& other = comps[j];
+                const int overlap =
+                    std::min(head.max_x, other.max_x) - std::max(head.min_x, other.min_x) + 1;
+                const int head_width = head.max_x - head.min_x + 1;
+                const int other_width = other.max_x - other.min_x + 1;
+                const int vertical_gap =
+                    std::max(head.min_y, other.min_y) - std::min(head.max_y, other.max_y) - 1;
+                // 只合并宽度相近的上下半（≥60% of both widths）；细符干/符尾（4px）不与
+                // 符头（20px+）合并。
+                if (overlap * 10 >= head_width * 6 && overlap * 10 >= other_width * 6 &&
+                    vertical_gap >= 0 && vertical_gap <= merge_gap) {
+                    head.min_x = std::min(head.min_x, other.min_x);
+                    head.max_x = std::max(head.max_x, other.max_x);
+                    head.min_y = std::min(head.min_y, other.min_y);
+                    head.max_y = std::max(head.max_y, other.max_y);
+                    head.area += other.area;
+                    merged[j] = 1;
+                    changed = true;
+                }
+            }
+        }
+        if (head_like(head.min_x, head.max_x, head.min_y, head.max_y, head.area)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
+                                                       const std::vector<float>& lines,
+                                                       const HeaderItem& item, Clef clef,
+                                                       double deg,
+                                                       const SkeletonThresholds& thresholds) {
+    KeyClusterMatch result;
+    if (band.empty() || deg <= 0.0 || lines.size() < 2 || clef == Clef::kUnknown) {
+        return std::nullopt;
+    }
+    const int x0 = item.run.x0;
+    const int x1 = item.run.x1 + 1;
+    const int y0 = item.run.top;
+    const int y1 = item.run.bottom + 1;
+    if (x0 < 0 || y0 < 0 || x1 > band.width || y1 > band.height || x1 <= x0 || y1 <= y0) {
+        return std::nullopt;
+    }
+    const double min_span = thresholds.header.key_cluster_stem_min_span_deg * deg;
+    struct Stem {
+        double center_x{0.0};
+        double center_y{0.0};
+        double width{0.0};
+    };
+    std::vector<Stem> stems;
+    // 两遍：先按列收集竖向墨程≥stem_min_span 的列 (x, top, bottom)，再按相邻列分组为竖笔。
+    std::vector<int> cols;
+    std::vector<int> tops;
+    std::vector<int> bottoms;
+    for (int col = x0; col < x1; ++col) {
+        int top = -1;
+        int bottom = -1;
+        for (int row = y0; row < y1; ++row) {
+            if (band.at(col, row) != 0) {
+                if (top < 0) {
+                    top = row;
+                }
+                bottom = row;
+            }
+        }
+        if (top >= 0 && static_cast<double>(bottom - top + 1) >= min_span) {
+            cols.push_back(col);
+            tops.push_back(top);
+            bottoms.push_back(bottom);
+        }
+    }
+    std::size_t index = 0;
+    while (index < cols.size()) {
+        std::size_t end = index;
+        int group_top = tops[index];
+        int group_bottom = bottoms[index];
+        while (end + 1 < cols.size() && cols[end + 1] == cols[end] + 1) {
+            ++end;
+            group_top = std::min(group_top, tops[end]);
+            group_bottom = std::max(group_bottom, bottoms[end]);
+        }
+        const double width = static_cast<double>(end - index + 1) / deg;
+        if (width >= thresholds.header.key_cluster_stem_min_width_deg &&
+            width <= thresholds.marks.stroke_max_width_deg) {
+            Stem stem;
+            stem.center_x = (static_cast<double>(cols[index]) + cols[end]) / 2.0;
+            stem.center_y = static_cast<double>(group_top + group_bottom) / 2.0;
+            stem.width = width;
+            stems.push_back(stem);
+        }
+        index = end + 1;
+    }
+    const int pairs = static_cast<int>(stems.size()) / 2;
+    if (stems.size() < 4 || stems.size() % 2 != 0 || pairs > 7) {
+        return std::nullopt;
+    }
+    for (int pair = 0; pair < pairs; ++pair) {
+        const Stem& left = stems[static_cast<std::size_t>(2 * pair)];
+        const Stem& right = stems[static_cast<std::size_t>(2 * pair + 1)];
+        const double dx = (right.center_x - left.center_x) / deg;
+        if (dx < 0.25 || dx > 0.80) {
+            return std::nullopt;
+        }
+        const double mid_y =
+            static_cast<double>(band.origin_y) + (left.center_y + right.center_y) / 2.0;
+        const double rel = (mid_y - lines.front()) / deg;
+        const double slot = key_bbox_slot_deg(clef, KeyGlyphKind::kSharp, pair);
+        if (std::isnan(slot) || std::abs(rel - slot) > thresholds.header.key_slot_tolerance_deg) {
+            return std::nullopt;
+        }
+    }
+    result.pairs = pairs;
+    result.box = common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
+                              item.run.bottom - item.run.top + 1};
+    return result;
 }
 
 } // namespace aiaomr::skeleton::detail

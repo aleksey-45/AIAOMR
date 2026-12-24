@@ -114,7 +114,9 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # T23 (2026-12-23): meta.tracks（TrackMeta/StaffMeta + ScoreMeta.tracks)+逐行生效口径注释；
     # 498 非空行，+约 2% 余量取 510。纯 staff 无 TAB 弦数提示 string_count_hint 运行期字段
     # 为 T25 后多轨写出所需（1 字段 + 2 行 why 注释），512 非空行，+约 3% 余量取 525。
-    "include/aiaomr/skeleton/api.hpp": 525,
+    # CP5-B (2026-12-24): 调号/拍号真实测量门 12 个 Header 字段（线位/紧贴符头/♯簇/拍号半片
+    # 宽；每项带实测依据注释）+ T21 key_match 3 字段；542 非空行，+约 3% 余量取 560。
+    "include/aiaomr/skeleton/api.hpp": 560,
     "include/aiaomr/writers/api.hpp": 80,
 }
 

@@ -84,8 +84,11 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
         if (!first_measure || key_seen || width_deg <= thresholds.header.key_run_max_width_deg) {
             return false;
         }
-        if (accidental_has_following_notehead(gray, cut, item, lines, deg)) {
-            return false; // 音符临时号，不是调号
+        if (accidental_has_tight_head(gray, cut, lines, item,
+                                      static_cast<double>(band.origin_y) +
+                                          static_cast<double>(item.run.top + item.run.bottom) / 2.0,
+                                      deg, thresholds)) {
+            return false; // 音符临时号（紧贴同 y 符头），不是调号
         }
         if (const auto cluster =
                 key_cluster_glyph(band, item, lines, deg, thresholds, row.row_index);
@@ -103,7 +106,8 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
         return false;
     };
     int cursor = x0 - 1;
-    for (const HeaderItem& item : items) {
+    for (std::size_t item_index = 0; item_index < items.size(); ++item_index) {
+        const HeaderItem& item = items[item_index];
         const double gap = static_cast<double>(item.abs_x0 - cursor);
         if (cursor >= x0 && gap > thresholds.header.join_gap_deg * deg) {
             break;
@@ -137,8 +141,17 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
                 continue;
             }
         }
-        if (page_top < lines.front() - thresholds.header.item_staff_tol_deg * deg ||
-            page_bottom > lines.back() + thresholds.header.item_staff_tol_deg * deg) {
+        // 调号字形（尤其 ♮/♭ 首位 B）可伸出谱表下缘 >item_staff_tol_deg；header band 本来
+        // 就给 band_pad_deg 余量。key 几何的格首字形用 band_pad 判，别的仍是 item_staff_tol。
+        const bool key_geometry = first_measure &&
+                                  width_deg >= thresholds.header.key_run_min_width_deg &&
+                                  width_deg <= thresholds.header.key_run_max_width_deg &&
+                                  height_deg > thresholds.header.key_min_height_deg &&
+                                  height_deg <= thresholds.header.key_max_height_deg;
+        const double staff_pad_deg =
+            key_geometry ? thresholds.header.band_pad_deg : thresholds.header.item_staff_tol_deg;
+        if (page_top < lines.front() - staff_pad_deg * deg ||
+            page_bottom > lines.back() + staff_pad_deg * deg) {
             // 调号簇可能整体略高出谱表带（各升号纵向错开），先按簇兜底，再判内容。
             if (try_key_cluster(item, width_deg)) {
                 continue;
@@ -212,7 +225,34 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
             width_deg <= thresholds.header.key_run_max_width_deg &&
             height_deg > thresholds.header.key_min_height_deg &&
             height_deg <= thresholds.header.key_max_height_deg) {
-            if (accidental_has_following_notehead(gray, cut, item, lines, deg)) {
+            // 下一项是可接受的调号/拍号字形时，右邻是下一枚调号/拍号而非符头 → 不跑紧贴门；
+            // 否则（临时号后紧跟音头/休止/正文）按紧贴同 y 符头门判为临时号，不进 key。
+            bool next_key_or_time = false;
+            if (item_index + 1 < items.size()) {
+                const HeaderItem& next = items[item_index + 1];
+                const double next_w = static_cast<double>(next.run.width()) / deg;
+                const double next_h = static_cast<double>(next.run.bottom - next.run.top + 1) / deg;
+                if (is_timesig_geometry(next, deg, thresholds, true)) {
+                    // 同 header：只认真读出的拍号（band 截断的首音块也可能过拍号几何）。
+                    const TimesigGlyph next_glyph =
+                        read_timesig_glyph(band, next, middle, deg, thresholds);
+                    next_key_or_time =
+                        next_glyph.digits_ok &&
+                        next_glyph.confidence >= thresholds.header.change_digit_accept;
+                } else if (next_w >= thresholds.header.key_run_min_width_deg &&
+                           next_w <= thresholds.header.key_run_max_width_deg &&
+                           next_h > thresholds.header.key_min_height_deg &&
+                           next_h <= thresholds.header.key_max_height_deg &&
+                           classify_key_glyph(band, lines, next, deg, thresholds).accepted) {
+                    next_key_or_time = true;
+                }
+            }
+            if (!next_key_or_time &&
+                accidental_has_tight_head(gray, cut, lines, item,
+                                          static_cast<double>(band.origin_y) +
+                                              static_cast<double>(item.run.top + item.run.bottom) /
+                                                  2.0,
+                                          deg, thresholds)) {
                 break; // 音符临时号，不是调号
             }
             // T21：与 header 同一 T01/T02 模板门（♯/♭/♮）；旧单笔启发会把符干/♮ 误计。
