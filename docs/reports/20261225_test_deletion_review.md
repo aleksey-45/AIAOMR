@@ -166,3 +166,32 @@
 - **Assemble**：M1 `staff_pitch_test` 合并需先迁同-cx 保序断言（中置信）；M2/M3 为成对 case 合并（仅减重复 setup，不删行为）；未做。
 - **Python**：M1（保留真实回归）、M4 常量引用（不减行）、M6（唯一 beat 归一化断言）、M11 报告固定列（版式契约）、M12 单元素 parametrize 清理（无行为变化）；未做。
 - 以上剩余项多为“合并/改写/需口径确认”，不再有值得无条件裸删的独立测试。
+
+## 7. 第四批（“继续”）已执行
+
+第四批清掉最后一批不需要 WIP 文件、且有明确等价覆盖/回归替代证据的项；**7 个 tracked 测试文件，109 insertions / 131 deletions（净 −22 行）；TEST_CASE 净 −3（经 SECTION 迁移全保留断言），Python test 净 −1。**
+
+| 区域 | 第四批动作 | 依据 / 保留面 |
+|---|---|---|
+| CLI（1 文件） | M7 `paths_test` 删 `--rows` 负表中 3 条与公共语法校验重复的条目（`~staff*`、`staff*,staff*`、同列 `@1.2` 重复），保留其余非法语法/绑定/乐器表；H1 时 `--instruments` 默认 kinds/`staff_only` 已在上批删，本轮不动 M5 16/17 错误消息与 M8 T11 字段细节。 | 负表主体/错误码仍在；删除项与 `common::parse_row_system` 语法分支覆盖等价。 |
+| Skeleton（1 文件） | M5 `effective_meta_test` 删 `meta` 四个键的 `contains(...)` 存在性自检（`clef/key/key_changes` 在后续 legacy 值断言已访问，`clef_changes` 由前批迁移的 treble 值断言覆盖）。 | 仅键存在性；值/状态/空数组契约仍断言。M4 在 WIP `barline_evidence` 文件，未碰；M6 保留。 |
+| Assemble（3 文件） | M1 `staff_pitch_test` 把“同位置/同 cx 临时记号延续”用例整体迁为“按时间序延续”用例内的 `SECTION`（6 断言原样保留，含 stable 同 cx 退化分支），删重复 TEST_CASE；M2 `rhythm_test` 合并“dot_count 直接消费/过期 DotMark 不覆盖”为两个 SECTION（全部原断言保留）；M3 `rhythm_slide_pair_test` 合并 legato/shift pair slide 为两个 SECTION（全部原断言保留，pair 语义分别保留）。 | 行为/断言零删除；仅去重 TEST_CASE/setup 噪音；assemble cases 71→68、assertions 1212 不变。 |
+| Python（2 文件） | M1 删除 `test_staff_truth.py::test_legato_slide_truth_does_not_count_as_independent_slur`：同一 `expected_slur_arcs` kind 过滤分支已被 `test_staff_slide_pairs.py::test_slur_expected_only_counts_independent_slurs` 更全覆盖（含 legato_slide，若误计独立 slur 则 expected 由 2 变 3 立红）；night_dancer bar51 形状锚点不再单独保留（行为覆盖零损失，仅少一个回归名）；M12 `test_cli.py` 去掉单值 `@pytest.mark.parametrize("kind", ["root"])` 残留，改为普通函数，保留根目录清理拒绝与 keep 文件断言。 | M1 按 delta coverage 删；M12 无行为变化。 |
+
+### 7.1 第四批删后验证
+
+- `cmake --build build/ninja --parallel 8`：exit 0。
+- 8 套件带 fixture env 全部 exit 0：common 20/3、recognition 356/28、purify 1112/50、**skeleton 901/62**、measure 12245/108、**assemble 1212/68**、writers 399/25、**cli 799/41**（cases/assertions）。相对第三批：skeleton −4 断言、cli −9 断言、assemble −3 cases（断言不变）；其它不变。
+- pytest：**108 passed**（−1 删除 test；单值 parametrize 收敛不减 item 数）。
+- health 7/7 全绿；`git diff --check` clean。
+- 未改 `AGENTS.md` 计数（并行 WIP 未落地）；未碰 WIP 文件/新测试。
+
+### 7.2 四批后状态与剩余
+
+四批累计改动：首批 27 文件（−383/+11，净 −372）、第二批 16 文件（−128/+8，净 −120）、第三批 8 文件（−78/+19，净 −59）、第四批 7 文件（−131/+109，净 −22）；去重文件数后 **48 个不同测试文件**，四批净 **−573 行**，TEST_CASE 数净 −9（首批整删 5 + 第二批整删 1 + 第四批 3 个迁移到 SECTION 后合并；第四批行为断言全部保留）与 Python test 净 −2（首批 1 + 第四批 1），另精简约百处重复/默认值/镜像/自检断言。精确提交范围以各 commit 为准。
+
+**剩余未做只剩两类：**
+1. **并行 WIP 文件**（不可碰）：`review_publish_test` 的 eval dump-level case（待 WIP 落地后改写为落盘产物断言或保留）；skeleton `barline_evidence_test` warning 整句（WIP 修改）；measure `test_multi_staff_target` 字段镜像（WIP 修改）；WIP 新测试 `header_cut_first_note` 的 fixture 自检（已恢复原样）。
+2. **需要 owner 口径/刻意保留**：measure `test_head_decision` 非 trace gate 的 debug rule_id/reason（`M5`，仅 stderr 诊断字符串，改造成本/口径未定）；`staff_dump` 字段值镜像（M6）、`staff_fixture` 默认 sweep（M8）、`glyph_match` 模板自匹配原型防线（M9）；CLI `--rows` 16/17 错误消息与 T11 字段细节（沟通/接线价值）；Python M4 常量引用（不减行）、M6 唯一 beat 归一化（保留）、M11 报告固定列（版式契约，保留）。
+
+除上述项外，审阅报告中的高/中置信候选均已被审阅并处理；没有剩余可无条件删除的独立测试。
