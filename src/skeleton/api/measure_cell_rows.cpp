@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "../system/common.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -44,12 +45,12 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
     }
     // 抹掉 TAB 弦线行，避免五线/弦线把竖排字母在列投影上连成一整条。
     std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
-    for (const float line_y : tab_lines) {
-        const int center = static_cast<int>(std::lround(line_y));
-        for (int y = center - 2; y <= center + 2; ++y) {
-            if (y >= 0 && y < gray.height) {
-                line_rows[static_cast<std::size_t>(y)] = 1;
-            }
+    for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, tab_lines)) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int y = span.top; y <= span.bottom; ++y) {
+            line_rows[static_cast<std::size_t>(y)] = 1;
         }
     }
     const int columns = x1 - x0;

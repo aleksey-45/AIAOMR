@@ -13,9 +13,174 @@
 
 namespace aiaomr::skeleton::detail {
 
+namespace {
+
+// 浅灰线回退：binary cut 下不可见的谱线（V 低清线实测中位灰度 158 > cut128）仍按实际灰度
+// 对比求上下沿：行中位变暗 + 相对峰暗的像素阈值覆盖；从离中心最近显著行向上下扩展到覆盖
+// 相近（0.75–1.3×）的连续行。需用整页 x 范围，窄 header 带内的字形密度会把中位噪声抬高。
+LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
+                           const std::vector<float>& lines, std::size_t index) {
+    const int left = std::clamp(x0, 0, gray.width);
+    const int right = std::clamp(x1, 0, gray.width);
+    const int width = right - left;
+    if (width < 2) {
+        return {};
+    }
+    const int prev = index > 0 ? static_cast<int>(std::lround(lines[index - 1])) : center;
+    const int next =
+        index + 1 < lines.size() ? static_cast<int>(std::lround(lines[index + 1])) : center;
+    const int gap_up = index > 0 ? center - prev : (index + 1 < lines.size() ? next - center : 4);
+    const int gap_down = index + 1 < lines.size() ? next - center : (index > 0 ? center - prev : 4);
+    const int hi = std::clamp(center - std::max(2, gap_up / 2), 0, gray.height - 1);
+    const int lo = std::clamp(center + std::max(2, gap_down / 2), 0, gray.height - 1);
+    if (lo < hi) {
+        return {};
+    }
+    const std::size_t rows = static_cast<std::size_t>(lo - hi + 1);
+    std::vector<int> values(static_cast<std::size_t>(width), 0);
+    int peak = 0;
+    for (int y = hi; y <= lo; ++y) {
+        for (int x = left; x < right; ++x) {
+            values[static_cast<std::size_t>(x - left)] = static_cast<int>(gray.at(x, y));
+        }
+        const std::size_t mid = static_cast<std::size_t>(width / 2);
+        std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(mid),
+                         values.end());
+        peak = std::max(peak, 255 - values[mid]);
+    }
+    if (peak <= 0) {
+        return {};
+    }
+    const int pixel_cut = 255 - std::max(1, (peak * 2) / 5);
+    std::vector<double> coverage(rows, 0.0);
+    for (int y = hi; y <= lo; ++y) {
+        int dark = 0;
+        for (int x = left; x < right; ++x) {
+            dark += static_cast<int>(gray.at(x, y)) <= pixel_cut ? 1 : 0;
+        }
+        coverage[static_cast<std::size_t>(y - hi)] =
+            static_cast<double>(dark) / static_cast<double>(width);
+    }
+    int seed = -1;
+    for (const int delta : {0, -1, 1, -2, 2}) {
+        const int y = center + delta;
+        if (y >= hi && y <= lo && coverage[static_cast<std::size_t>(y - hi)] >= 0.1) {
+            seed = y;
+            break;
+        }
+    }
+    if (seed < 0) {
+        return {};
+    }
+    const double seed_cov = coverage[static_cast<std::size_t>(seed - hi)];
+    const auto extendable = [&](int y) {
+        const double cov = coverage[static_cast<std::size_t>(y - hi)];
+        return cov >= seed_cov * 0.75 && cov <= seed_cov * 1.3;
+    };
+    int top = seed;
+    while (top - 1 >= hi && extendable(top - 1)) {
+        --top;
+    }
+    int bottom = seed;
+    while (bottom + 1 <= lo && extendable(bottom + 1)) {
+        ++bottom;
+    }
+    return LineInkSpan{top, bottom};
+}
+
+} // namespace
+
+std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, int x1,
+                                        const std::vector<float>& lines) {
+    std::vector<LineInkSpan> spans(lines.size());
+    const int left = std::clamp(x0, 0, gray.width);
+    const int right = std::clamp(x1, 0, gray.width);
+    const int width = right - left;
+    if (lines.empty() || width < 2 || gray.empty()) {
+        return spans;
+    }
+    // 真实谱线行的判据：行实际墨迹总量（gray<cut 的像素数）占峰值的 ≥50%，且触带边或覆盖
+    // ≥80% 带宽（宽带里被 TAB 数字打断的线仍算整行；glyph 横笔/符头边在窄 ROI 内不触边且
+    // 覆盖不足）。线中心只限定邻线间搜索窗；不再用固定 ±pad、erase_wide_rows 或最长单 run。
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+        const int center = static_cast<int>(std::lround(lines[index]));
+        const int prev = index > 0 ? static_cast<int>(std::lround(lines[index - 1])) : center;
+        const int next =
+            index + 1 < lines.size() ? static_cast<int>(std::lround(lines[index + 1])) : center;
+        const int gap_up =
+            index > 0 ? center - prev : (index + 1 < lines.size() ? next - center : 4);
+        const int gap_down =
+            index + 1 < lines.size() ? next - center : (index > 0 ? center - prev : 4);
+        const int hi = std::clamp(center - std::max(2, gap_up / 2), 0, gray.height - 1);
+        const int lo = std::clamp(center + std::max(2, gap_down / 2), 0, gray.height - 1);
+        if (lo < hi) {
+            continue;
+        }
+        const int rows = lo - hi + 1;
+        std::vector<int> total(static_cast<std::size_t>(rows), 0);
+        std::vector<uint8_t> edge(static_cast<std::size_t>(rows), 0);
+        int peak = 0;
+        for (int y = hi; y <= lo; ++y) {
+            int count = 0;
+            int first = -1;
+            int last = -1;
+            for (int x = left; x < right; ++x) {
+                if (gray.at(x, y) < cut) {
+                    if (first < 0) {
+                        first = x;
+                    }
+                    last = x;
+                    ++count;
+                }
+            }
+            total[static_cast<std::size_t>(y - hi)] = count;
+            edge[static_cast<std::size_t>(y - hi)] = (first == left || last == right - 1) ? 1 : 0;
+            peak = std::max(peak, count);
+        }
+        if (peak <= 0) {
+            continue;
+        }
+        int top = -1;
+        int bottom = -1;
+        for (int y = hi; y <= lo; ++y) {
+            const int count = total[static_cast<std::size_t>(y - hi)];
+            if (count <= 0 || count * 2 < peak) {
+                continue;
+            }
+            if (edge[static_cast<std::size_t>(y - hi)] == 0 && count * 10 < width * 8) {
+                continue;
+            }
+            top = top < 0 ? y : top;
+            bottom = y;
+        }
+        if (top >= 0) {
+            spans[index] = LineInkSpan{top, bottom};
+        }
+    }
+    bool all_valid = true;
+    for (const LineInkSpan& span : spans) {
+        all_valid = all_valid && span.valid();
+    }
+    double gap_sum = 0.0;
+    for (std::size_t index = 1; index < lines.size(); ++index) {
+        gap_sum += static_cast<double>(lines[index] - lines[index - 1]);
+    }
+    const double mean_gap =
+        lines.size() > 1 ? gap_sum / static_cast<double>(lines.size() - 1) : 0.0;
+    // 低线距（<20px，V 低清 17–19）的灰度抗锯齿 halo 跨多行且常 >cut（实测 V 浅线 158），
+    // binary 覆盖会漏掉真实上下沿；或 binary 下已有线不可见时，整组改用实际灰度局部上下沿。
+    // P/A4 页 deg>=20、深线核心 1px 时 binary 实际墨迹更稳。
+    if (!all_valid || (mean_gap > 0.0 && mean_gap < 20.0)) {
+        for (std::size_t index = 0; index < lines.size(); ++index) {
+            spans[index] = gray_line_span(
+                gray, left, right, static_cast<int>(std::lround(lines[index])), lines, index);
+        }
+    }
+    return spans;
+}
+
 InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
-                 const std::vector<float>& erase_rows, int erase_pad,
-                 bool erase_wide_rows) {
+                 const std::vector<float>& erase_rows) {
     InkBand band;
     if (gray.empty()) {
         return band;
@@ -38,40 +203,30 @@ InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
                 gray.at(left + column, top + row) < cut ? 1 : 0;
         }
     }
-    for (const float line_y : erase_rows) {
-        const int center = static_cast<int>(std::lround(line_y)) - top;
-        for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-            const int row = center + delta;
-            if (row < 0 || row >= band.height) {
+    if (!erase_rows.empty()) {
+        const std::vector<LineInkSpan> spans = line_ink_spans(gray, cut, left, right, erase_rows);
+        std::vector<uint8_t> erased(static_cast<std::size_t>(band.height), 0);
+        for (const LineInkSpan& span : spans) {
+            if (!span.valid()) {
                 continue;
             }
-            std::fill(band.bits.begin() + static_cast<std::size_t>(row) * band.width,
-                      band.bits.begin() + static_cast<std::size_t>(row + 1) * band.width,
-                      static_cast<uint8_t>(0));
-        }
-    }
-    if (erase_wide_rows) {
-        // 谱线中心是从横线 run 估的，真实线位可能差 1–2px（deg 大时更明显）；残线会让所有
-        // 列都带墨，列 run 把整个 header 并成一块。这里按"行墨迹 >= 80% 带宽"兜底抹掉。
-        std::vector<int> wide_rows;
-        for (int row = 0; row < band.height; ++row) {
-            int count = 0;
-            for (int column = 0; column < band.width; ++column) {
-                count += band.at(column, row) != 0 ? 1 : 0;
-            }
-            if (count >= band.width * 0.8) {
-                wide_rows.push_back(row);
-            }
-        }
-        for (const int row : wide_rows) {
-            for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-                const int target = row + delta;
-                if (target < 0 || target >= band.height) {
+            for (int y = span.top; y <= span.bottom; ++y) {
+                if (y < top || y >= bottom) {
                     continue;
                 }
-                std::fill(band.bits.begin() + static_cast<std::size_t>(target) * band.width,
-                          band.bits.begin() + static_cast<std::size_t>(target + 1) * band.width,
+                const int row = y - top;
+                if (erased[static_cast<std::size_t>(row)] != 0) {
+                    continue;
+                }
+                erased[static_cast<std::size_t>(row)] = 1;
+                std::fill(band.bits.begin() + static_cast<std::size_t>(row) * band.width,
+                          band.bits.begin() + static_cast<std::size_t>(row + 1) * band.width,
                           static_cast<uint8_t>(0));
+            }
+        }
+        for (int row = 0; row < band.height; ++row) {
+            if (erased[static_cast<std::size_t>(row)] != 0) {
+                band.erased_rows.push_back(row);
             }
         }
     }
@@ -190,8 +345,8 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
             group_start = offset;
             group_end = offset;
         } else if (offset - group_end <=
-                   std::max(1, static_cast<int>(std::lround(
-                                   thresholds.marks.stroke_merge_deg * deg)))) {
+                   std::max(
+                       1, static_cast<int>(std::lround(thresholds.marks.stroke_merge_deg * deg)))) {
             group_end = offset;
         } else {
             groups.emplace_back(group_start, group_end);
@@ -246,8 +401,7 @@ std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, dou
         const Stroke* second = index + 1 < strokes.size() ? &strokes[index + 1] : nullptr;
         if (second != nullptr &&
             (second->center_x - first.center_x) / deg <= thresholds.marks.stroke_pair_gap_deg) {
-            const double top_offset =
-                std::abs(static_cast<double>(first.top - second->top)) / deg;
+            const double top_offset = std::abs(static_cast<double>(first.top - second->top)) / deg;
             const double bottom_offset =
                 std::abs(static_cast<double>(first.bottom - second->bottom)) / deg;
             if (top_offset <= thresholds.marks.stroke_align_tol_deg &&
@@ -319,4 +473,4 @@ int box_containing(const std::vector<common::Rect>& boxes, int x) {
     return -1;
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

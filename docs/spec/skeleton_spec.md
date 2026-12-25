@@ -258,10 +258,32 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
   与 T30 truth 一致；`go_go_maniac` 的“首音临时号不进调号”守门实测反而使初始调号 -4→+2、
   key_changes 27→18 并破坏 3 个合成测试，**已回退**；当前 go_go 初始 -4、仍残留 27 条
   `key_changes`（含 -5/-3/+3 假读，且与 truth 8 条真实换调之间有显示格索引偏移），记为
-  已知 residual，不隐藏/不当作通过。`p12` system4（4♭深擦线 pad2）读数可能只到 -1，
+  已知 residual，不隐藏/不当作通过。`p12` system4（旧深擦线回退已删，本轮未重跑）读数可能只到 -1，
   非 truth 硬门（p12 e2e 正常）；无调号印刷保持 unknown、不推断 C/Am；仅取消部分旧号的
   ♮ 记法会读成 0 而非保留调（限制见 `20261223_t21_key.md` §6）。最终 skeleton **45 cases /
   711 assertions**、assemble **65 cases / 1127 assertions**、truth **5/5**。
+
+**擦线改为实际墨迹上下沿（2026-12-25 CP8 收尾）**：删除旧固定 pad 方案
+（`kLineRowPadPx`、`ink_band(..., erase_pad/erase_wide_rows)`、`kClefLineEraseRadiusDeg`、
+`kHeaderClefFallbackEraseDeg`/`kFallbackClefMinHeightDeg` 深擦线回退、rest 的
+`kLineRowPadPx` 循环与宽行 fallback、crop/api 的 `center±2` 硬编码）。`InkBand` 记录实际
+擦除行 `erased_rows`，key/clef/T02 的谱线 mask 直接复用这些行；tight-head merge gap 取
+ROI 实际擦除行最大连续段，不再用固定 `2·kLineRowPadPx+1`。
+- `common::line_ink_spans(gray,cut,x0,x1,lines)`：普通深线页（A4/P，线距≥20px）按每行
+  `gray<cut` 实际墨迹总量求峰，选 ≥50% 峰且触带边或覆盖≥80% 带宽的连续上下沿；不取最长单
+  run，因此 gallery TAB 线被品数字打断仍整行识别。
+- 低线距页（<20px，V 低清 17–19）灰度抗锯齿 halo 跨多行且常 >cut（实测 V hanabi 浅灰线
+  灰度 158 > cut128，binary 下整条线不可见）；任一线 binary 无有效行或线距<20px 时，整组
+  改用 `gray_line_span`：行中位灰度相对峰暗度、相对像素阈值(2/5)覆盖、离中心最近显著行
+  (≥10% 带宽)向上下扩展到覆盖 0.75–1.3× seed 的连续行，得到真实抗锯齿上下沿。该模式
+  不按样本 id，只按测得线距/灰度；P/A4 深线仍用 binary 实际墨迹。
+- 浅线完整擦除后，V hanabi 5♯ 簇个别列露出 2px(.12deg)碎片；`decompose_sharp_cluster`
+  在簇内按中位笔宽相对过滤 <0.75× 中位的碎片（真竖笔 .13–.21deg 同簇粗细相近），未提高
+  旧绝对 `key_cluster_stem_min_width_deg`（保住 go_go/parade 真 2px 笔）。
+- `rest_candidates.cpp` 的 `actual_line_rows` 同步按二进制行实际墨迹总量/触边/80% 带宽求
+  擦除行；`score_clef_candidate` 与 printed glyph/crop/header_cut/measure_cell(_rows) 的
+  线行 mask 全部改用 `line_ink_spans` 结果。阈值/证据见
+  `docs/reports/20261225_line_ink_erasure.md`；旧常量/回退的删除见同报告 §3。
 
 ### 3.3 消费 purify systems[]（唯一系统来源）
 

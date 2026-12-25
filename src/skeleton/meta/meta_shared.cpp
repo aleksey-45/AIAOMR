@@ -16,19 +16,11 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-// 高谱号带/谱线 mask 的擦线半径：谱线半厚约 0.09deg + 行位精修最大偏移 ±2px（deg16 时
-// 0.125deg）≈ 0.2deg；按 0.2*deg 取整（deg16→3px、deg20→4px）。只用于候选列投影与 ZNCC
-// mask（把谱线及抗锯齿边排除在谱号字形之外），不是分类/接受判定阈值。
-constexpr double kClefLineEraseRadiusDeg = 0.2;
-
-int clef_line_erase_pad_px(double deg) {
-    return std::max(1, static_cast<int>(std::lround(kClefLineEraseRadiusDeg * deg)));
-}
-
 // T02 soft 银行给一个候选框打分：观测 ink = 1 - gray/255（与 T01 alpha 同极性：0=纸 1=墨），
-// 谱线行 ±3px 用 mask 从加权 ZNCC 中排除（T01 原型无谱线；T02 建议 clef 用 soft NCC）。
-void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
-                          const std::vector<float>& lines, double deg) {
+// 候选框局部按实际墨迹贯通横 run 求出的谱线行用 mask 从加权 ZNCC 中排除（T01 原型无谱线；
+// T02 建议 clef 用 soft NCC）；线行不是固定半径，也不假设线位已精确居中。
+void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut,
+                          const std::vector<float>& lines, double /*deg*/) {
     using common::glyph_match::BinaryImageView;
     using common::glyph_match::FloatImageView;
     using common::glyph_match::SoftTemplate;
@@ -48,11 +40,12 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
         }
     }
     std::vector<std::uint8_t> line_mask(pixels, 0);
-    const int erase_pad = clef_line_erase_pad_px(deg);
-    for (const float line_y : lines) {
-        const int center = static_cast<int>(std::lround(line_y)) - y;
-        for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-            const int row = center + delta;
+    for (const LineInkSpan& span : line_ink_spans(gray, cut, x, x + w, lines)) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
+            const int row = abs_y - y;
             if (row < 0 || row >= h) {
                 continue;
             }
@@ -207,8 +200,7 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
         (thresholds.header.clef_max_height_deg / 2.0 + thresholds.header.band_pad_deg) * deg;
     const int y0 = static_cast<int>(std::lround(staff_mid - half));
     const int y1 = static_cast<int>(std::lround(staff_mid + half)) + 1;
-    const InkBand band =
-        ink_band(gray, cut, x0, y0, x1, y1, lines, clef_line_erase_pad_px(deg), true);
+    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines);
     if (band.empty()) {
         return std::nullopt;
     }
@@ -238,7 +230,7 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
         ClefCandidate candidate;
         candidate.box =
             common::Rect{band.origin_x + cluster.x0, band.origin_y + cluster.y0, width, height};
-        score_clef_candidate(candidate, gray, lines, deg);
+        score_clef_candidate(candidate, gray, cut, lines, deg);
         if (!best.has_value() || candidate.score > best->score ||
             (candidate.score == best->score && clef_match_is_treble(candidate, thresholds) &&
              !clef_match_is_treble(*best, thresholds))) {
@@ -312,8 +304,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     const int y0 = static_cast<int>(std::lround(staff_top - band_pad_deg * deg));
     const int y1 = static_cast<int>(std::lround(staff_bottom + band_pad_deg * deg)) + 1;
     const int x1 = std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
-    const InkBand band =
-        ink_band(gray, cut, x_left, y0, x1, y1, staff_lines, common::kLineRowPadPx, true);
+    const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines);
     if (band.empty()) {
         return -1;
     }
@@ -503,9 +494,9 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
         const int dot_x1 = std::min(
             gray.width,
             clef_right + static_cast<int>(std::lround(thresholds.header.clef_dot_reach_deg * deg)));
-        const InkBand dots_band = ink_band(
-            gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
-            static_cast<int>(std::lround(staff_bottom)) + 1, lines, common::kLineRowPadPx, true);
+        const InkBand dots_band =
+            ink_band(gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
+                     static_cast<int>(std::lround(staff_bottom)) + 1, lines);
         int dots = 0;
         // 点对属于谱号字形：clef_box 要包住冒号，否则 header 切线会落在谱号和点之间，
         // 裁片把谱号切掉、冒号留在第一格（实测 gallery/yuai 每系统首格）。

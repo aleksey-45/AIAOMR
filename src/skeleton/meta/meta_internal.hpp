@@ -57,7 +57,7 @@ struct BandHeader {
 
 // T21：调号/换调字形类别（♯/♭/♮）与分类结果。T01 原型（sharp 1 / flat 2 / natural 2）+
 // T02 binary F1（1px 容差）；观测取擦线后的 InkBand 紧框，模板在谱线行上的墨迹清零
-// （谱线 mask 的等价做法；不新增常量，复用 common::kLineRowPadPx）。accepted 由调用方按
+// （谱线 mask 由 band.erased_rows 复用实际擦除行）。accepted 由调用方按
 // thresholds.header.key_match_accept / key_match_min_margin 判定。
 enum class KeyGlyphKind { kSharp, kFlat, kNatural };
 

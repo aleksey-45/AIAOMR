@@ -177,7 +177,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kNumberStripRows", "kMaxRows", "kMaxTokens", "kSuffixMaxChars",
         "kLowResolutionPixels", "kMaxBackfilledCount", "kPageLabelWidth",
         "kFlattenTilePx", "kFlattenMinSpread", "kFlattenTargetPaper", "kFlattenMinPaper",
-        "kSamples", "kReviewPageHeightRatio", "kMinPageSidePx", "kLineRowPadPx",
+        "kSamples", "kReviewPageHeightRatio", "kMinPageSidePx",
         "kAabbPad", "kShift",
         "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
         "kMinLineThicknessPx", "kMinStaffSpacingPx",
@@ -274,7 +274,6 @@ EXEMPT_DETAILS = {
     "kSamples": "粗条测厚均匀采样数（测量协议，不是判定阈值）",
     "kReviewPageHeightRatio": "review 输出页高比例（输出布局，不参与判定）",
     "kMinPageSidePx": "输入页边长合法性下限（流程保护，不是检测阈值）",
-    "kLineRowPadPx": "review 行线 padding 像素（输出布局）",
     "kAabbPad": "review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定）",
     "kShift": "WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗）",
     "kTemplateBlurSigma": "字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定）",
@@ -1490,33 +1489,6 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "Hello page01 real: true treble margin .934-.946, treble-8 .350, geometry-valid "
             "non-clef candidates <=.166. Margin 0.30 = .350-.050 and remains above false "
             "max .166; relaxed from .45 on 2026-12-24 CP8 follow-up (clefs only two kinds)."
-        ),
-    },
-    "cal.ce.skeleton.meta.meta_shared.kClefLineEraseRadiusDeg": {
-        "owner": "skeleton.meta",
-        "selection_method": "geometric_line_halfwidth_plus_row_polish",
-        "derivation": (
-            "Geometric line erase radius 0.2deg: staff line half-thickness ~0.09deg + "
-            "row-position polish +-2px (~0.1deg@deg20); used only for candidate column "
-            "projection/mask, not classification. T20 report §6."
-        ),
-    },
-    "cal.ce.skeleton.meta.meta.kHeaderClefFallbackEraseDeg": {
-        "owner": "skeleton.meta",
-        "selection_method": "geometric_line_halfwidth_plus_row_polish",
-        "derivation": (
-            "Deep-erase fallback radius 0.12deg: line half-thickness + polish residue "
-            "(deg20 -> 2px); only used for unknown fallback clef confirmation. T20 report §6."
-        ),
-    },
-    "cal.ce.skeleton.meta.meta.kFallbackClefMinHeightDeg": {
-        "owner": "skeleton.meta",
-        "selection_method": "t01_bass_extent_minus_erase_margin",
-        "derivation": (
-            "T01 bass prototype height 3.402-3.471deg minus +-2px erase (~0.2deg) -> 3.0deg "
-            "lower bound for the F-clef fallback candidate; still requires >=2 F dots; "
-            "regular clef_min_height 3.3 unchanged; p12 sys4 dev observation 3.15-3.2 is "
-            "not used as calibration. T20 report §6."
         ),
     },
     # T21 key BLSME/T02 binary F1 新门（T01 clef_acc_validation acc 组 900 样本；非 measured）

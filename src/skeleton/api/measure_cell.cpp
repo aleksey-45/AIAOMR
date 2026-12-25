@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "../system/common.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -66,12 +67,12 @@ int next_blank_column(const Gray& gray, int start, int y0, int y1, double cut,
     const int top = std::clamp(y0, 0, gray.height - 1);
     const int bottom = std::clamp(y1, top + 1, gray.height);
     std::vector<uint8_t> line_row(static_cast<std::size_t>(gray.height), 0);
-    for (const float line_y : line_ys) {
-        const int center = static_cast<int>(std::lround(line_y));
-        for (int y = center - 2; y <= center + 2; ++y) {
-            if (y >= 0 && y < gray.height) {
-                line_row[static_cast<std::size_t>(y)] = 1;
-            }
+    for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, line_ys)) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int y = span.top; y <= span.bottom; ++y) {
+            line_row[static_cast<std::size_t>(y)] = 1;
         }
     }
     const auto column_has_ink = [&](int column) {

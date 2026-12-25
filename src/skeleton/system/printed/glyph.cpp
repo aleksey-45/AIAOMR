@@ -1,5 +1,8 @@
 #include "chain.hpp"
 
+#include "../common.hpp"
+#include "../../internal/image.hpp"
+
 #include "glyph_templates.hpp"
 
 #include <algorithm>
@@ -25,7 +28,7 @@ float l2_norm(const Canvas& values) {
 
 namespace {
 
-constexpr double kTemplateBlurSigma = 0.8;    // 旧 tab/glyphs.py::_BLUR_SIGMA
+constexpr double kTemplateBlurSigma = 0.8; // 旧 tab/glyphs.py::_BLUR_SIGMA
 
 // 旧模板 16x24 掩码按行打包的 hex（skeleton_const.py::_TEXT_DIGITS_HEX）。
 Canvas dilate_once(const Canvas& values) {
@@ -64,7 +67,7 @@ std::array<uint8_t, kCanvasPixels> decode_bits(const common::GlyphTemplate& glyp
     return bits;
 }
 
-}  // namespace
+} // namespace
 
 const DigitSet& digit_templates() {
     static const DigitSet set = [] {
@@ -112,8 +115,8 @@ Canvas normalize_glyph(const cv::Mat& mask) {
     cv::Mat resized;
     cv::resize(source, resized, cv::Size(new_width, new_height), 0.0, 0.0, cv::INTER_AREA);
     cv::Mat canvas = cv::Mat::zeros(kCanvasHeight, kCanvasWidth, CV_32F);
-    resized.copyTo(canvas(cv::Rect((kCanvasWidth - new_width) / 2,
-                                   (kCanvasHeight - new_height) / 2, new_width, new_height)));
+    resized.copyTo(canvas(cv::Rect((kCanvasWidth - new_width) / 2, (kCanvasHeight - new_height) / 2,
+                                   new_width, new_height)));
     cv::Mat blurred;
     cv::GaussianBlur(canvas, blurred, cv::Size(0, 0), kTemplateBlurSigma);
     for (int y = 0; y < kCanvasHeight; ++y) {
@@ -140,8 +143,8 @@ Canvas normalize_soft(const cv::Mat& gray_patch) {
     cv::Mat resized;
     cv::resize(ink, resized, cv::Size(new_width, new_height), 0.0, 0.0, cv::INTER_AREA);
     cv::Mat canvas = cv::Mat::zeros(kCanvasHeight, kCanvasWidth, CV_32F);
-    resized.copyTo(canvas(cv::Rect((kCanvasWidth - new_width) / 2,
-                                   (kCanvasHeight - new_height) / 2, new_width, new_height)));
+    resized.copyTo(canvas(cv::Rect((kCanvasWidth - new_width) / 2, (kCanvasHeight - new_height) / 2,
+                                   new_width, new_height)));
     for (int y = 0; y < kCanvasHeight; ++y) {
         for (int x = 0; x < kCanvasWidth; ++x) {
             out[static_cast<std::size_t>(y) * kCanvasWidth + x] = canvas.at<float>(y, x);
@@ -162,7 +165,7 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm) {
     return dot / (values_norm * tmpl_norm);
 }
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±common::kLineRowPadPx。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；谱线行按本地实际墨迹上下沿（line_ink_spans）抹掉。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines) {
     std::vector<Glyph> glyphs;
@@ -179,11 +182,12 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
             mask.at<uchar>(y, x) = static_cast<double>(gray.at(x0 + x, y0 + y)) < cut ? 255 : 0;
         }
     }
-    for (const float line : staff_lines) {
-        const int row = static_cast<int>(std::lround(line)) - y0;
-        for (int delta = -common::kLineRowPadPx;
-             delta <= common::kLineRowPadPx; ++delta) {
-            const int target = row + delta;
+    for (const LineInkSpan& span : line_ink_spans(gray, cut, x0, x1, staff_lines)) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
+            const int target = abs_y - y0;
             if (target >= 0 && target < mask.rows) {
                 mask.row(target).setTo(0);
             }
@@ -216,10 +220,9 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
         }
         glyphs.push_back(std::move(glyph));
     }
-    std::sort(glyphs.begin(), glyphs.end(), [](const Glyph& first, const Glyph& second) {
-        return first.rect.x < second.rect.x;
-    });
+    std::sort(glyphs.begin(), glyphs.end(),
+              [](const Glyph& first, const Glyph& second) { return first.rect.x < second.rect.x; });
     return glyphs;
 }
 
-}  // namespace aiaomr::skeleton::detail::printed
+} // namespace aiaomr::skeleton::detail::printed

@@ -15,13 +15,6 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-// T20：旧 F 路径失败时重建 header 带的擦线半径。谱线半厚约 0.09deg（deg20 时 ~2px）+
-// 行位精修残边，0.12*deg（deg20→2px）；只在原路径 unknown 时启用，不改正常 bass 路径。
-constexpr double kHeaderClefFallbackEraseDeg = 0.12;
-// 回退 F 谱号候选高度下限：T01 bass 原型高 3.402–3.471deg；深擦线 ±2px 在 deg≈20 时可裁掉
-// 约 0.2deg（p12 system4 bass body 实测 3.15–3.2deg，低于常规 3.3 门）。回退仍必须 F 圆点
-// ≥2 才认，故放宽到 3.0deg；常规路径仍用 clef_min_height_deg=3.3。
-constexpr double kFallbackClefMinHeightDeg = 3.0;
 // treble 5♯ 的最高调号字形（G♯ 槽 −0.5deg，bbox 半高约 1.0deg）会伸到顶线上方
 // ~1.5deg；header band_pad_deg=0.7 会把它裁成 h≈1.57deg 的矮块（key geometry 门
 // 1.8 拒掉），调号只读到前两个。1.7deg：覆盖实测的 1.5deg，同时仍在谱号上方印刷
@@ -69,7 +62,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         gray.width,
         std::max(fallback_right, x_left + header_window_px(gray, x_left, deg, thresholds)) +
             static_cast<int>(std::lround(thresholds.header.timesig_run_max_width_deg * deg)) + 3);
-    InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, lines, common::kLineRowPadPx, true);
+    InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, lines);
     if (band.empty()) {
         result.warnings.push_back(
             {"header_invalid", "header band is empty after clipping", std::nullopt});
@@ -110,43 +103,6 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             override_chain_start = true;
         }
     }
-    // T20：F 路径在低分辨率/多 staff 页可能失败：谱线残边把“左括号 + 谱号 + 调号”粘成
-    // 超宽 item（p12 system2 bass 实测 5.25deg），find_clef_index 找不到谱号、圆点扫描的
-    // 起点也不对。此时按 deg 推导的擦线半径重建 header 带再试一次 F 路径（只在旧路径
-    // unknown 时走，已有 bass 页行为不变；treble 已由高谱号带覆盖）。
-    if (result.clef == Clef::kUnknown) {
-        const int fallback_pad =
-            std::max(common::kLineRowPadPx,
-                     static_cast<int>(std::lround(kHeaderClefFallbackEraseDeg * deg)));
-        if (fallback_pad > common::kLineRowPadPx) {
-            const InkBand deep_band =
-                ink_band(gray, cut, x_left, y0, item_x1, y1, lines, fallback_pad, true);
-            if (!deep_band.empty()) {
-                const std::vector<HeaderItem> deep_items = header_items(deep_band, staff_middle_y);
-                common::Rect deep_component_box;
-                SkeletonThresholds fallback_thresholds = thresholds;
-                fallback_thresholds.header.clef_min_height_deg =
-                    std::min(thresholds.header.clef_min_height_deg, kFallbackClefMinHeightDeg);
-                const int deep_index = find_clef_index(deep_band, deep_items, deg,
-                                                       fallback_thresholds, deep_component_box);
-                BandHeader deep_result;
-                resolve_band_clef(gray, cut, lines, staff_top, staff_bottom, deg, thresholds,
-                                  deep_band, deep_items, deep_index, deep_component_box,
-                                  deep_result);
-                if (deep_result.clef == Clef::kBass) {
-                    result.clef = Clef::kBass;
-                    result.clef_explicit = true;
-                    result.clef_box = deep_result.clef_box;
-                    result.warnings = std::move(deep_result.warnings);
-                    band = deep_band;
-                    items = deep_items;
-                    effective_clef_index = deep_index;
-                    override_chain_start = true;
-                }
-            }
-        }
-    }
-
     // 2) header 字形链：谱号右侧连续字形；遇到大间隙/小节线形/内容字形就停。
     //    调号、拍号都在这个链内，但各自独立识别（拍号不依赖调号是否成功）。
     const int clef_chain_right =

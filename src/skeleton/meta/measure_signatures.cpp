@@ -59,7 +59,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
     if (x1 - x0 < 3) {
         return glyphs;
     }
-    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines, common::kLineRowPadPx, true);
+    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines);
     if (band.empty()) {
         return glyphs;
     }

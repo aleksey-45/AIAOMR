@@ -1011,7 +1011,8 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
 ## 休止候选：谱线残留不参与碎片合并（H1，2026-12-16；PX-1 相对化）
 
 - `find_components` → `merge_fragments`：高度 ≤ `max(1 行, 0.05·deg)` 的横条（厚谱线在
-  `center±kLineRowPadPx` 擦除带外的残留/抗锯齿边；PX-1 前写死 1px）**不并入扁平小字形**
+  实际擦线行外的残留/抗锯齿边；`rest_candidates.cpp` 的 `actual_line_rows` 按行实际墨迹
+  总量/触边/覆盖从谱线上下沿求擦除行，不再有固定 `center±pad`；PX-1 前写死 1px）**不并入扁平小字形**
   （另一碎片高度 ≤deg，即整/半休止）；并入高块（符头/符干/梁残片）仍按原规则，既有 evidence
   不变。实测 staff deg 20–30.5 → 0.05·deg=1.0–1.5px（原生只认 1px 残条）；1.4× 缩放到 deg≈28–43
   时门槛 1.4–2.1px，可覆盖 2px 残条。`count_hook_bands` 的 1px 守卫同步删除（单行在 protrude
@@ -1024,8 +1025,8 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
   并回后 bbox 14→18px、fill 0.99→0.817（<whole `fill_min=0.82`）而失配；跳过残条合并后
   字形 35×14px（fill 0.99）正常命中。无残条的整/半休止路径不变；deg=20/40 的合成单测锁
   2px 残条在 deg=20 仍合并、deg=40 不并入扁平字形且高块（>deg）仍合并。
-- 证据（kletka P `rotate ±2°×scale 0.70`，2026-12-17）：整页 0.70 归一化后 deg=19.5；第 3 根
-  谱线跨 3 行（裁剪坐标 125–127），`center±1` 只擦 124–126，row 127 的 1px 残条（~42% 宽，
+- 证据（kletka P `rotate ±2°×scale 0.70`，2026-12-17；历史旧固定 pad 口径）：整页 0.70
+  归一化后 deg=19.5；第 3 根谱线跨 3 行（裁剪坐标 125–127），旧 `center±1` 只擦 124–126，row 127 的 1px 残条（~42% 宽，
   <50% 整行清理门）被 `merge_gap_deg·deg=11.7px` 并进下方 9px 的整休止候选（23×10→23×20，
   高 1.03deg > whole `height_max_deg=0.60`）→ `rest_shape_unknown`，真值 64/65 漏检；取
   `max(1 行,0.05·deg)=1px` 后残条保持独立、整休止 23×10 正常命中（identity 0.70 该谱线仅

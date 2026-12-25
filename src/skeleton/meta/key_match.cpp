@@ -31,7 +31,7 @@ bool better_score(double score, double coverage, double precision, double best_s
 
 } // namespace
 
-KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& lines,
+KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& /*lines*/,
                                  const HeaderItem& item, double deg,
                                  const SkeletonThresholds& thresholds) {
     KeyGlyphMatch result;
@@ -59,15 +59,11 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
     }
     const common::glyph_match::BinaryImageView target_view =
         common::glyph_match::binary_view(target, w, h);
-    const int page_top = band.origin_y + y;
     std::vector<bool> mask(static_cast<std::size_t>(h), false);
-    for (const float line_y : lines) {
-        const int center = static_cast<int>(std::lround(line_y)) - page_top;
-        for (int delta = -common::kLineRowPadPx; delta <= common::kLineRowPadPx; ++delta) {
-            const int row = center + delta;
-            if (row >= 0 && row < h) {
-                mask[static_cast<std::size_t>(row)] = true;
-            }
+    for (const int band_row : band.erased_rows) {
+        const int row = band_row - y;
+        if (row >= 0 && row < h) {
+            mask[static_cast<std::size_t>(row)] = true;
         }
     }
     const std::span<const common::glyph_match::BinaryTemplate> bank =
@@ -273,7 +269,7 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
     if (rx1 - rx0 < 3 || ry1 - ry0 < 3) {
         return false;
     }
-    const InkBand roi = ink_band(gray, cut, rx0, ry0, rx1, ry1, lines, common::kLineRowPadPx, true);
+    const InkBand roi = ink_band(gray, cut, rx0, ry0, rx1, ry1, lines);
     if (roi.empty()) {
         return false;
     }
@@ -343,7 +339,7 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
         }
     }
     // 谱线擦除把落在谱线上的实心/空心符头切成上下两半（h~0.37 各半）；同一 head 的上下
-    // 半在 x 上高度重叠、纵向只隔擦除行（2*kLineRowPadPx+1 px）。先逐个组件判 head-like
+    // 半在 x 上高度重叠、纵向只隔被擦掉的实际谱线行。先逐个组件判 head-like
     // （tenkyuu/seiza 的 hollow 符头落在间上，本身完整；若先合并会把下方符干/符尾残段并进来把
     // h 撑过 1.10 而漏判），单组件都不中再合并上下半（go_go 4♭+首音♭ 符头在 B2 线上）。
     const auto head_like = [&](int min_x, int max_x, int min_y, int max_y, int area,
@@ -372,7 +368,15 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
             return true;
         }
     }
-    const int merge_gap = 2 * common::kLineRowPadPx + 1;
+    int merge_gap = -1;
+    for (std::size_t i = 0; i < roi.erased_rows.size();) {
+        std::size_t j = i + 1;
+        while (j < roi.erased_rows.size() && roi.erased_rows[j] == roi.erased_rows[j - 1] + 1) {
+            ++j;
+        }
+        merge_gap = std::max(merge_gap, static_cast<int>(j - i));
+        i = j;
+    }
     std::vector<std::uint8_t> merged(comps.size(), 0);
     for (std::size_t i = 0; i < comps.size(); ++i) {
         if (merged[i] != 0) {
@@ -480,6 +484,26 @@ std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
             stems.push_back(stem);
         }
         index = end + 1;
+    }
+
+    // 实际擦线去掉浅灰线 halo 后，个别列会露出 2px（.12deg）碎片；真 sharp 竖笔同簇内
+    // 粗细相近（hanabi .18 vs 碎片 .12）。按簇内中位笔宽相对过滤 <0.75× 中位的碎片，
+    // 不提高绝对 min width（go_go/parade 的真 2px 笔在各自簇内仍是中位粗细）。
+    if (stems.size() >= 4) {
+        std::vector<double> widths;
+        widths.reserve(stems.size());
+        for (const Stem& stem : stems) {
+            widths.push_back(stem.width);
+        }
+        const std::size_t mid = widths.size() / 2;
+        std::nth_element(widths.begin(), widths.begin() + static_cast<std::ptrdiff_t>(mid),
+                         widths.end());
+        const double median_width = widths[mid];
+        stems.erase(std::remove_if(stems.begin(), stems.end(),
+                                   [median_width](const Stem& stem) {
+                                       return stem.width < median_width * 0.75;
+                                   }),
+                    stems.end());
     }
     const int pairs = static_cast<int>(stems.size()) / 2;
     if (stems.size() < 4 || stems.size() % 2 != 0 || pairs > 7) {

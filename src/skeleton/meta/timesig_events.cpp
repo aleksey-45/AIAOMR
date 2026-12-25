@@ -202,7 +202,6 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
         }
         return false;
     };
-    const int pad_px = std::max(1, common::kLineRowPadPx);
     const auto scan_window = [&](int measure, int x0, int x1, TimeSigSource source,
                                  bool first_box) {
         if (x1 <= x0) {
@@ -224,7 +223,7 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                 static_cast<int>(std::lround(
                     lines.back() + thresholds.header.timesig_event_bottom_pad_deg * deg)) +
                 1;
-            const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines, pad_px, true);
+            const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines);
             if (band.empty()) {
                 continue;
             }
