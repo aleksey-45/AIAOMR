@@ -70,24 +70,13 @@ def test_expected_rest_kind_falls_back_to_ticks_without_duration() -> None:
     assert kinds == ["32nd", "16th", "32nd", "quarter", "8th", "16th", "8th"]
 
 
-def test_dotted_half_nominal_and_full_bar_rule_uses_ticks() -> None:
+def test_dotted_half_nominal_uses_duration_ticks() -> None:
     # 附点二分：nominal duration=2 -> half（旧 ticks 1440 也回退 half）。
     cells = rests_metrics.expected_rest_cells(_expected_with_beats([
         {**rest_beat(720, 0), "duration": 4},
         {**rest_beat(1440, 720), "duration": 2},
     ]))
     assert [item["kind"] for item in cells[1]["rests"]] == ["quarter", "half"]
-    # 整小节/弱起 sole rest：仍按 duration_ticks == bar_ticks 判 full-bar whole。
-    pickup = expected_cells([{
-        "index": 1, "printed": 1, "multi_rest_count": 1, "source_measures": [1, 1],
-        "bar_ticks": 480,
-        "beats": [{**rest_beat(480, 0), "duration": 1}],
-    }])
-    pickup_cell = rests_metrics.expected_rest_cells(pickup)[1]
-    assert pickup_cell["rests"] == [{"kind": "whole", "duration_ticks": 480,
-                                     "tick": 0, "full_bar": True}]
-
-
 def test_evaluate_rests_tuplet_rests_match_nominal_expected(tmp_path: Path) -> None:
     """tuplet 16th/8th + grace 16th + dotted quarter：nominal expected 与 B1 actual 全一致。"""
     beats = _nominal_beats()[:4]

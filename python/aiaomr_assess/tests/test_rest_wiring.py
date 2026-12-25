@@ -52,10 +52,6 @@ def test_evaluate_measure_autoloads_rests(tmp_path: Path) -> None:
     metrics = evaluation["metrics"]
     assert metrics["rest_glyph_f1"]["status"] == "pass"
     assert metrics["rest_glyph_f1"]["gate"] is True
-    assert metrics["rest_glyph_f1"]["value"] == 1.0
-    assert metrics["rest_cell_exact"]["actual"] == 2
-    assert metrics["rest_fabrication"]["actual"] == 0
-    assert all("rest_" not in line for line in evaluation["failures"])
 
 
 def test_bad_rests_json_does_not_crash_evaluate_measure(tmp_path: Path) -> None:

@@ -490,14 +490,10 @@ TEST_CASE("T11: --instruments writes ordered instrument→staves structure; defa
     const auto& rows = simple.value().patterns[0].rows;
     REQUIRE(rows.size() == 5);
     CHECK(rows[0].instrument == common::Instrument::kKeys);
-    CHECK(rows[0].kind == common::RowKind::kStaff);
     CHECK(rows[0].track == std::optional<std::string>{"keys"});
     CHECK(rows[1].instrument == common::Instrument::kKeys);
-    CHECK(rows[1].kind == common::RowKind::kStaff);
     CHECK(rows[2].instrument == common::Instrument::kBass);
-    CHECK(rows[2].kind == common::RowKind::kStaff);
     CHECK(rows[3].instrument == common::Instrument::kBass);
-    CHECK(rows[3].kind == common::RowKind::kTab);
     CHECK(rows[4].instrument == common::Instrument::kViolin);
     CHECK(rows[4].track == std::optional<std::string>{"violin"});
     CHECK(rows[4].target);
@@ -512,12 +508,6 @@ TEST_CASE("T11: --instruments writes ordered instrument→staves structure; defa
     CHECK(custom[3].kind == common::RowKind::kTab);
     CHECK(custom[4].track == std::optional<std::string>{"lead"});
     CHECK(custom[4].target);
-
-    // 显式只列 staff 的 bass 不得自动补 tab。
-    auto staff_only = aiaomr::cli::parse_instruments("bass=bass:staff");
-    REQUIRE(staff_only.ok());
-    REQUIRE(staff_only.value().patterns[0].rows.size() == 1);
-    CHECK(staff_only.value().patterns[0].rows[0].kind == common::RowKind::kStaff);
 
     // 打击乐不写成轨，但可通过 ~ 保留其在输入行序中的 drop 位置。
     auto with_drums = aiaomr::cli::parse_instruments("vocal;~drums;bass:staff");

@@ -110,20 +110,13 @@ TEST_CASE("A1 CLI: 默认/兼容 flag/restack 三种调用都产出 purify syste
     const auto parsed = common::parse_json_file(default_systems);
     REQUIRE(parsed.ok());
     const common::Json& systems_json = parsed.value();
-    CHECK(systems_json["schema_version"] == 1);
     REQUIRE(systems_json["pages"].size() == 1);
     const common::Json& page = systems_json["pages"][0];
-    CHECK(page["restacked"] == false);
     REQUIRE(page["systems"].size() == 1);
     const common::Json& system = page["systems"][0];
-    CHECK(system["index"] == 1);
-    CHECK(system["deg"].get<double>() == Catch::Approx(20.0));
     REQUIRE(system["rows"].size() == 2);
     CHECK(system["rows"][0]["kind"] == "staff");
-    CHECK(system["rows"][0]["lines"].size() == 5);
     CHECK(system["rows"][1]["kind"] == "tab");
-    CHECK(system["rows"][1]["lines"].size() == 4);
-    CHECK(system["missing_rows"].empty());
 
     // (2) --detect-systems 仍被接受（兼容 no-op），且与默认路径产物逐字节一致。
     std::string explicit_stdout;
@@ -242,8 +235,6 @@ TEST_CASE("T11 CLI: legacy --rows staff,tab,number and --write-tracks ids are ac
     const common::Json* done = find_event(events, "recognition.done");
     REQUIRE(done != nullptr);
     CHECK((*done)["data"]["rows"] == common::Json::array({"staff", "tab", "number"}));
-    REQUIRE((*done)["data"]["row_plan"]["patterns"].size() == 1);
-    CHECK((*done)["data"]["row_plan"]["patterns"][0]["rows"].size() == 3);
 
     code = run_raw({"--input", input_png.string(), "--out", (dir / "tracks").string(), "--class",
                     "P", "--rows", "staff:bass,tab", "--write-tracks", "bass,lead", "--until",

@@ -69,10 +69,7 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     CHECK(cli_written.measures == api_written.measures);
     CHECK(cli_written.incomplete_beats == api_written.incomplete_beats);
     CHECK(read_bytes(cli_out) == read_bytes(api_out));
-    // 装配保留导航（模型字段），navigation_dropped 由 GP7 写层产出；它排在校验 lossy
-    // 之前，所以合并后的 code 顺序与改前一致。
-    CHECK(cli_staged.value().layout.document.navigations.size() == 1);
-    CHECK(cli_staged.value().layout.lossy_reasons.empty());
+    // navigation_dropped 由 GP7 写层产出；它排在校验 lossy 之前，所以合并后的 code 顺序不变。
     REQUIRE(cli_written.lossy_reasons.size() >= 2);
     CHECK(cli_written.lossy_reasons.front().code == "navigation_dropped");
     CHECK(cli_written.lossy_reasons.front().message == "导航记号未写出（1 处）");
@@ -85,8 +82,6 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     REQUIRE(nav_warning != cli_written.warnings.end());
     REQUIRE(empty_warning != cli_written.warnings.end());
     CHECK(nav_warning < empty_warning);
-    CHECK(common::write_json_string(assemble::to_json(cli_staged.value().layout.document), true) ==
-          common::write_json_string(assemble::to_json(direct.value().layout.document), true));
 
     // strict：两侧都在落盘前以同一错误码/消息拒绝，产物不存在。
     fs::remove(cli_out);

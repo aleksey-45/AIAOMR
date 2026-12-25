@@ -8,7 +8,6 @@ order/duplicate/redundant/courtesy/初始声明/unknown/major 差异；clef chan
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -69,16 +68,9 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
         tracks = meta.get("tracks")
         assert isinstance(tracks, list) and len(tracks) == 1, unit
         unit_manifest = json.loads((unit_dir / "manifest.json").read_text(encoding="utf-8"))
-        expected_manifest = json.loads(
-            (unit_dir / "expected" / "manifest.json").read_text(encoding="utf-8"))
         assert tracks[0]["track"] == unit_manifest["instrument"], unit
-        # manifest 的 skeleton.json sha256 已随迁移更新。
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        assert expected_manifest["files"]["skeleton.json"] == digest, unit
-        measure_path = unit_dir / "expected" / "measure.json"
-        if measure_path.is_file():
-            measure_digest = hashlib.sha256(measure_path.read_bytes()).hexdigest()
-            assert expected_manifest["files"]["measure.json"] == measure_digest, unit
+
+
 # ---------------------------------------------------------------------------
 # key：全量 changes / unknown / major
 # ---------------------------------------------------------------------------

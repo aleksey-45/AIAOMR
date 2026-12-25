@@ -84,32 +84,21 @@ bool has_warning(const skeleton::SkeletonResult& result, const char* code) {
 
 } // namespace
 
-TEST_CASE("T15: 旧单 kept staff + clef unknown 选目标并 warning（有/无 TAB）",
-          "[skeleton][target]") {
-    for (const bool with_tab : {true, false}) {
-        detail::TargetState state;
-        skeleton::SkeletonResult result;
-        detail::SystemCore core =
-            core_of(with_tab ? std::vector<skeleton::SystemRow>{staff_row(), tab_row()}
-                             : std::vector<skeleton::SystemRow>{staff_row()});
-        const auto assigned = assign(core, {skeleton::Clef::kUnknown}, state, result);
-        INFO("with_tab=" << with_tab);
-        REQUIRE(assigned.ok());
-        CHECK(core.rows[0].target);
-        CHECK(core.rows[0].track == "bass");
-        CHECK(core.rows[0].staff == 0);
-        CHECK(core.rows[0].instrument == common::Instrument::kBass);
-        CHECK(core.rows[0].transpose_semitones == -12);
-        CHECK(result.meta.target_track == std::optional<std::string>{"bass"});
-        CHECK(result.meta.target_staff == 0);
-        CHECK(has_warning(result, "target_clef_unknown_legacy"));
-        if (with_tab) {
-            CHECK_FALSE(core.rows[1].target);
-            CHECK(core.rows[1].track == "bass");
-            CHECK(core.rows[1].staff == 0);
-            CHECK(core.rows[1].instrument == common::Instrument::kBass);
-        }
-    }
+TEST_CASE("T15: 旧单 kept staff + clef unknown 选目标并 warning（无 TAB）", "[skeleton][target]") {
+    // 有 TAB 的同一 legacy 分支由 systems_from_purify_test 经公开 build_skeleton 覆盖。
+    detail::TargetState state;
+    skeleton::SkeletonResult result;
+    detail::SystemCore core = core_of({staff_row()});
+    const auto assigned = assign(core, {skeleton::Clef::kUnknown}, state, result);
+    REQUIRE(assigned.ok());
+    CHECK(core.rows[0].target);
+    CHECK(core.rows[0].track == "bass");
+    CHECK(core.rows[0].staff == 0);
+    CHECK(core.rows[0].instrument == common::Instrument::kBass);
+    CHECK(core.rows[0].transpose_semitones == -12);
+    CHECK(result.meta.target_track == std::optional<std::string>{"bass"});
+    CHECK(result.meta.target_staff == 0);
+    CHECK(has_warning(result, "target_clef_unknown_legacy"));
 }
 
 TEST_CASE("T15: TAB 目标 = TAB 上方最近 kept staff（bass/省略），其他 staff 独立轨",

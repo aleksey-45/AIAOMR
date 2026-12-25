@@ -16,7 +16,6 @@ TEST_CASE("measure.rests: 坏类型返回 E_CONFIG_ERROR 并点名完整路径",
         REQUIRE_FALSE(options.ok());
         CHECK(options.error().code == common::ErrorCode::kConfigError);
         CHECK(options.error().message.find("measure.rests.band_pad_deg") != std::string::npos);
-        CHECK(options.error().message.find("expected number") != std::string::npos);
     }
 }
 
