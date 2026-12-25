@@ -228,3 +228,13 @@ v4 truth 目标：tie 60 个 origin（56 intra-bar + 4 跨小节；`staff_tie_ar
 - **行为不变证据**：v4 的 `staff.json`/`measure.json`/`score_doc.json`/`alignment.json` 瘦身前→后**逐字节相同**（sha256 前缀 475a058aa9840e10 / 42d3e643b267818c / bc66e53c6624159c / 0b8a92f4d5935b4d），GP5 读回计数相同；night/tenshi 的 `staff.json` 与 final2 **逐字节相同**（6973cf496d3eac4c / 532c6bd09240e2b5）；标准 `build/ninja` 重建 exe（sha256 `016A8126…763C`）v4 对拍相同、night 仍 PASS、tenshi 仍仅结构门 fail。
 - **结果**：生产净增 **1494→1297（−197）**；C++ 测试不变 238 cases / 14,119 assertions 全过；pytest **77 passed**（删 1 个 relation_only 测试）；7 个 health 检查器逐项 exit 0。注：本会话中基础 Python 3.10 安装被外部清理，`.venv\Scripts\python.exe` 与 `ctest` 入口失效，pytest 与 7 个 health 检查改用 bundled Python 3.12 + venv site-packages 执行（同一组命令、结果如图）；`build/ninja` 已重建全部 7 个测试 exe 并跑通。
 - **清理**：删除 `build/tmp/slide_slur_tie` 全部中间 dump/旧 exe bundle/备份/一次性 inspect×summarize 脚本与 `build_slide.bat`、`build/slide_ninja` 重复构建目录（3.3 GB）；保留标准 `build/ninja`（已更新）与 `build/tmp/staff_fixtures`（16 MB，measure fixture 单测用）。
+
+## 10. 速度与内存分析（2026-12-25，v0.5.1 当前代码）
+
+完整报告：[20261225_perf_memory_analysis.md](../reports/20261225_perf_memory_analysis.md)。本轮只分析，未改生产代码。
+
+- 11 单元、1 warmup + 3 reps、`--until write --no-review`：total 中位合计 **37.0 s**；skeleton **40.4%**、purify **25.4%**、staff **13.9%**、measure **10.1%**；峰值最大 983 MiB。all 27 单次最大峰值 **1,946 MiB / 1.90 GiB（plan_b）**、中位 649 MiB（25/27 exit 0；`parade` target_ambiguous、`seiza` E_WRITE 既有失败）。
+- `staff.done.timings_ms.connectors`（worker 求和）只占 staff worker 的 **15–17%**；其内部 **slide 49.4%、connector 44.0%、clean 4.2%、prep 2.1%、fuse 0.2–0.7%**。真正大的是**串行 cross-measure**：占 staff 墙钟 **39.7–42.1%**；按 `marks/8 + cross` 粗估，slide/tie/slur 路径占 staff 墙钟约一半、端到端 **8–11%**。`moujiki_natsu` 即使 0 slide/0 arc 也付 marks 457 ms + cross 462 ms。
+- cross 细分：`concat` 10.4%、`gray+Otsu+ink` 42.0%、connector scan 25.1%、clean 7.0%、其它 15.5%；仅 25–65% 的相邻对被接受但全部付费。优先建议：去掉 `temp=left_crop` 等拷贝、并行独立相邻对、复用 per-cell binary 替代 RGB 拼接后重新 Otsu；融合本身不是优化目标。
+- 内存：P 大页在 **staff 阶段建立高水位**，`staff−skeleton` 最多 **+768 MiB（plan_b 1191→1959）**；measure/write 不再抬升；V `stay`/`tenshi`/`yuai` 在 skeleton 已见顶。按代码量级，slide/connector 的 clone+`CV_32S labels` 瞬态约 18–19 B/px/活跃 worker，但更大的可避免项是全 cell `MeasureInput` 投影拷贝与 cross 的 `temp`/重复 combined；后者未做单分配 A/B。全 27 峰值均远低于 32 GiB，无 OOM 余量问题。
+- 未验证：pre-feature 同机 A/B、分配级归属、线程数扫描、长时泄漏、TAB 滑线单独计时、C3/C4/holdout。
