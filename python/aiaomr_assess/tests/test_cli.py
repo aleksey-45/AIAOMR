@@ -72,11 +72,8 @@ def test_clean_review_root_only_removes_known_artifacts(tmp_path: Path) -> None:
     assert corpus_keep.is_file()
 
 
-@pytest.mark.parametrize("kind", ["root"])
-def test_clean_review_root_rejects_uncontrolled(tmp_path: Path, kind: str) -> None:
-    bad_root = {
-        "root": tmp_path,
-    }[kind]
+def test_clean_review_root_rejects_uncontrolled(tmp_path: Path) -> None:
+    bad_root = tmp_path
     keep = bad_root / "keep.txt"
     keep.parent.mkdir(parents=True, exist_ok=True)
     keep.write_text("keep", encoding="utf-8")

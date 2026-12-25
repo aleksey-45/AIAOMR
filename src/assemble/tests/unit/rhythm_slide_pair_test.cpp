@@ -157,52 +157,55 @@ bool has_slide(const assemble::Note& note, assemble::SlideKind kind) {
 
 } // namespace
 
-TEST_CASE("writers rhythm: legato pair slide 只写起点 legatoSlideTo，不写 slur/hammer",
+TEST_CASE("writers rhythm: pair slide 只写起点（legatoSlideTo/shiftSlideTo），不写 slur/hammer",
           "[writers][rhythm][slide]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    // 起点 head0 线4=31（TAB s1 f3）；目标 head1 线3=35（TAB s1 f7）。
-    measure::StaffSymbols symbols =
-        make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 3)},
-                     {make_stem_of({0}), make_stem_of({1})}, {}, {pair_slide(0, 1, true)});
-    measure::MeasureResult measures;
-    measures.cells = {
-        make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
+    SECTION("legato pair slide 只写起点 legatoSlideTo，不写 slur/hammer") {
+        skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+        // 起点 head0 线4=31（TAB s1 f3）；目标 head1 线3=35（TAB s1 f7）。
+        measure::StaffSymbols symbols =
+            make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 3)},
+                         {make_stem_of({0}), make_stem_of({1})}, {}, {pair_slide(0, 1, true)});
+        measure::MeasureResult measures;
+        measures.cells = {make_cell(
+            1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
 
-    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
-    REQUIRE(layout.ok());
-    const auto& out = layout.value().document.measures;
-    REQUIRE(out.size() == 1);
-    REQUIRE(out[0].beats.size() == 2);
-    const assemble::Note* origin = find_note(out[0].beats[0], 1);
-    REQUIRE(origin != nullptr);
-    CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
-    CHECK(origin->slides.size() == 1);
-    CHECK(out[0].slurs.empty()); // pair slide 不产出 slur span（写层也不标 hammer 位）
-    const assemble::Note* dest = find_note(out[0].beats[1], 1);
-    REQUIRE(dest != nullptr);
-    CHECK(dest->slides.empty()); // destination 不加 in/out 位
-    CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
-}
+        const auto layout =
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+        REQUIRE(layout.ok());
+        const auto& out = layout.value().document.measures;
+        REQUIRE(out.size() == 1);
+        REQUIRE(out[0].beats.size() == 2);
+        const assemble::Note* origin = find_note(out[0].beats[0], 1);
+        REQUIRE(origin != nullptr);
+        CHECK(has_slide(*origin, assemble::SlideKind::kLegatoSlideTo));
+        CHECK(origin->slides.size() == 1);
+        CHECK(out[0].slurs.empty()); // pair slide 不产出 slur span（写层也不标 hammer 位）
+        const assemble::Note* dest = find_note(out[0].beats[1], 1);
+        REQUIRE(dest != nullptr);
+        CHECK(dest->slides.empty()); // destination 不加 in/out 位
+        CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
+    }
+    SECTION("shift pair slide 只写起点 shiftSlideTo") {
+        skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+        measure::StaffSymbols symbols =
+            make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 3)},
+                         {make_stem_of({0}), make_stem_of({1})}, {}, {pair_slide(0, 1, false)});
+        measure::MeasureResult measures;
+        measures.cells = {make_cell(
+            1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
 
-TEST_CASE("writers rhythm: shift pair slide 只写起点 shiftSlideTo", "[writers][rhythm][slide]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    measure::StaffSymbols symbols =
-        make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 3)},
-                     {make_stem_of({0}), make_stem_of({1})}, {}, {pair_slide(0, 1, false)});
-    measure::MeasureResult measures;
-    measures.cells = {
-        make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 7)})})};
-
-    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
-    REQUIRE(layout.ok());
-    const auto& beats = layout.value().document.measures[0].beats;
-    REQUIRE(beats.size() == 2);
-    const assemble::Note* origin = find_note(beats[0], 1);
-    REQUIRE(origin != nullptr);
-    CHECK(has_slide(*origin, assemble::SlideKind::kShiftSlideTo));
-    CHECK(origin->slides.size() == 1);
-    CHECK(layout.value().document.measures[0].slurs.empty());
-    CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
+        const auto layout =
+            assemble::assemble_layout(skeleton, measures, make_metadata(), {symbols});
+        REQUIRE(layout.ok());
+        const auto& beats = layout.value().document.measures[0].beats;
+        REQUIRE(beats.size() == 2);
+        const assemble::Note* origin = find_note(beats[0], 1);
+        REQUIRE(origin != nullptr);
+        CHECK(has_slide(*origin, assemble::SlideKind::kShiftSlideTo));
+        CHECK(origin->slides.size() == 1);
+        CHECK(layout.value().document.measures[0].slurs.empty());
+        CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
+    }
 }
 
 TEST_CASE("writers rhythm: 单侧 in/out slide 保持原路径（不经 pair 起点）",

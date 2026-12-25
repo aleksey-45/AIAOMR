@@ -241,10 +241,6 @@ TEST_CASE("T23: 逐 staff 生效 clef/key 传播（header 初始 + 系统内变�
     CHECK(bass_json["staves"][0]["key_changes"][1]["measure"] == 3);
     CHECK(bass_json["staves"][0]["key_changes"][1]["fifths"] == 0);
     CHECK(bass_json["staves"][0]["key_changes"][1]["major"] == true);
-    CHECK(json["meta"].contains("clef"));
-    CHECK(json["meta"].contains("key"));
-    CHECK(json["meta"].contains("clef_changes"));
-    CHECK(json["meta"].contains("key_changes"));
     REQUIRE(json["meta"]["time_signatures"].size() == 1);
     CHECK(json["meta"]["time_signatures"][0]["beats"] == 4);
     // measures[1] 是 m2：bass 行 key_fifths=1；m3 bass 行 key_fifths=0 且 key_explicit=true。

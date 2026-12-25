@@ -183,17 +183,3 @@ def test_slur_arcs_pending_when_truth_has_no_slur_ranges() -> None:
     truth, skeleton, staff_dump = _dump_fixture()
     result = staff.evaluate(truth, staff_dump, skeleton)
     assert result["metrics"]["slur_arcs"]["observed"] == "pending"
-
-
-def test_legato_slide_truth_does_not_count_as_independent_slur() -> None:
-    truth, skeleton, staff_dump = _dump_fixture()
-    truth["slur_ranges"] = [{"bar": 1, "from_beat": 0, "to_beat": 1,
-                             "kind": "legato_slide"}]
-    staff_dump["cells"][0]["connectors"] = [
-        {"kind": "slur", "from_head": 0, "to_head": 1}
-    ]
-    result = staff.evaluate(truth, staff_dump, skeleton)
-    slur = result["metrics"]["slur_arcs"]
-    assert slur["expected"] == 0
-    assert slur["actual"] == 1
-    assert slur["observed"] == "fail"

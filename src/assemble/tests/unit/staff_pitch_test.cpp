@@ -122,34 +122,33 @@ TEST_CASE("staff pitch: locate_fret 取最低把位并拒绝无位置", "[writer
     CHECK_FALSE(detail::locate_fret(34, tuning, 0).has_value());
 }
 
-TEST_CASE("staff pitch: 临时记号在小节内延续到同位置后续符头", "[writers][staff_pitch]") {
-    // 同一谱面位置（A4 间）连续三个符头：第一个带 ♯，第二个沿用，第三个显式 ♮ 还原。
-    measure::StaffSymbols symbols =
-        make_symbols({make_head(measure::NoteHeadPosition::kInSpace, -1, -4),
-                      make_head(measure::NoteHeadPosition::kInSpace, -1, -4),
-                      make_head(measure::NoteHeadPosition::kInSpace, -1, -4)});
-    measure::Accidental sharp;
-    sharp.kind = measure::AccidentalKind::kSharp;
-    sharp.notehead_index = 0;
-    symbols.accidentals.push_back(sharp);
-    measure::Accidental natural;
-    natural.kind = measure::AccidentalKind::kNatural;
-    natural.notehead_index = 2;
-    symbols.accidentals.push_back(natural);
-    const auto context = make_context(skeleton::Clef::kBass);
-    const auto first = detail::staff_head_pitch(0, symbols, context);
-    const auto carried = detail::staff_head_pitch(1, symbols, context);
-    const auto restored = detail::staff_head_pitch(2, symbols, context);
-    REQUIRE(first.has_value());
-    REQUIRE(carried.has_value());
-    REQUIRE(restored.has_value());
-    CHECK(*first == 58);   // 写谱 A♯4 - 12
-    CHECK(*carried == 58); // 同小节同位置沿用 ♯，原谱不再重画
-    CHECK(*restored == 57);
-}
-
 TEST_CASE("staff pitch: 临时号按时间序延续/♮取消/再♯覆盖/小节线回 key",
           "[writers][staff_pitch][accidental]") {
+    SECTION("同位置（同 cx）临时记号延续到后续符头") {
+        // 同一谱面位置（A4 间）连续三个符头：第一个带 ♯，第二个沿用，第三个显式 ♮ 还原。
+        measure::StaffSymbols symbols =
+            make_symbols({make_head(measure::NoteHeadPosition::kInSpace, -1, -4),
+                          make_head(measure::NoteHeadPosition::kInSpace, -1, -4),
+                          make_head(measure::NoteHeadPosition::kInSpace, -1, -4)});
+        measure::Accidental sharp;
+        sharp.kind = measure::AccidentalKind::kSharp;
+        sharp.notehead_index = 0;
+        symbols.accidentals.push_back(sharp);
+        measure::Accidental natural;
+        natural.kind = measure::AccidentalKind::kNatural;
+        natural.notehead_index = 2;
+        symbols.accidentals.push_back(natural);
+        const auto context = make_context(skeleton::Clef::kBass);
+        const auto first = detail::staff_head_pitch(0, symbols, context);
+        const auto carried = detail::staff_head_pitch(1, symbols, context);
+        const auto restored = detail::staff_head_pitch(2, symbols, context);
+        REQUIRE(first.has_value());
+        REQUIRE(carried.has_value());
+        REQUIRE(restored.has_value());
+        CHECK(*first == 58);   // 写谱 A♯4 - 12
+        CHECK(*carried == 58); // 同小节同位置沿用 ♯，原谱不再重画
+        CHECK(*restored == 57);
+    }
     const auto context = make_written_context(skeleton::Clef::kBass, 0);
     const auto a4 = [](float cx) {
         return timed_head(measure::NoteHeadPosition::kInSpace, -1, -4, cx);

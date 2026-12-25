@@ -265,43 +265,43 @@ TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[write
     CHECK(measure.beats[0].dotted);
 }
 
-TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几何重算", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
-    // measure 已确认一个附点但 DotMark 留空：writers 不得再按几何补判或否决。
-    symbols[0].noteheads[0].dot_count = 1;
-    symbols[0].noteheads[0].dotted = true;
-    const measure::MeasureResult measures = make_measures(1, {0.10f});
+TEST_CASE("writers rhythm: 附点以 measure dot_count 为准（无/过期 DotMark）", "[writers][rhythm]") {
+    SECTION("measure 确认 dot_count=1 但 DotMark 留空") {
+        skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+        std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+        // measure 已确认一个附点但 DotMark 留空：writers 不得再按几何补判或否决。
+        symbols[0].noteheads[0].dot_count = 1;
+        symbols[0].noteheads[0].dotted = true;
+        const measure::MeasureResult measures = make_measures(1, {0.10f});
 
-    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
-    REQUIRE(layout.ok());
-    const assemble::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
-    CHECK(measure.beats[0].dotted);
-}
+        const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
+        REQUIRE(layout.ok());
+        const assemble::Measure& measure = layout.value().document.measures.front();
+        REQUIRE(measure.beats.size() == 1);
+        CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
+        CHECK(measure.beats[0].dotted);
+    }
+    SECTION("过期 DotMark 几何不得覆盖 measure dot_count=0") {
+        skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
+        std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+        // 旧 writers 几何会接受这个紧贴符头右侧的 8x8 点；measure 已判 dot_count=0，必须以它为准。
+        symbols[0].noteheads[0].dot_count = 0;
+        symbols[0].noteheads[0].dotted = false;
+        measure::DotMark stale;
+        stale.box = common::Rect{54, 82, 8, 8};
+        stale.notehead_index = 0;
+        stale.center_x = 58.0f;
+        stale.center_y = 86.0f;
+        symbols[0].dots.push_back(stale);
+        const measure::MeasureResult measures = make_measures(1, {0.10f});
 
-TEST_CASE("writers rhythm: DotMark 几何不再让 writers 覆盖 measure 的 dot_count",
-          "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
-    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
-    // 旧 writers 几何会接受这个紧贴符头右侧的 8x8 点；measure 已判 dot_count=0，必须以它为准。
-    symbols[0].noteheads[0].dot_count = 0;
-    symbols[0].noteheads[0].dotted = false;
-    measure::DotMark stale;
-    stale.box = common::Rect{54, 82, 8, 8};
-    stale.notehead_index = 0;
-    stale.center_x = 58.0f;
-    stale.center_y = 86.0f;
-    symbols[0].dots.push_back(stale);
-    const measure::MeasureResult measures = make_measures(1, {0.10f});
-
-    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
-    REQUIRE(layout.ok());
-    const assemble::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
-    CHECK_FALSE(measure.beats[0].dotted);
+        const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(), symbols);
+        REQUIRE(layout.ok());
+        const assemble::Measure& measure = layout.value().document.measures.front();
+        REQUIRE(measure.beats.size() == 1);
+        CHECK(measure.beats[0].duration == assemble::DurationValue::kEighth);
+        CHECK_FALSE(measure.beats[0].dotted);
+    }
 }
 
 TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成单附点", "[writers][rhythm]") {
