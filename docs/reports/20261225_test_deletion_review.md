@@ -138,3 +138,31 @@
 - Measure M3（WIP 文件）、M5–M9（诊断字段/公共 API 重复防御，需 owner 口径）未做。
 - Assemble M1 `staff_pitch_test` 合并前需迁移 1 条同-cx 保序断言（中置信）；M2/M3 只是 case 合并（不删行为）未做。
 - Python M1（night_dancer bar51 真实回归）、M2/M3 fixture 内部形状/hash 审计、M4 常量引用、M5/M6/M11/M12 未做（报告列为中置信或建议保留）。
+
+## 6. 第三批（再次“继续”）已执行
+
+第三批只做中置信清单里仍能清楚证明“等价覆盖/纯 schema 键/纯措辞/fixture 自检”的项；**8 个 tracked 测试文件，8 insertions / 78 deletions（净 −59 行）；0 整 case 删除（仅字段/断言/subiteration 精简 + 1 个测试改名）。** WIP 文件仍不碰。
+
+| 区域 | 第三批动作 | 依据 / 保留面 |
+|---|---|---|
+| CLI（3 文件） | M2 `detect_systems_default_test` 删 systems.json 中已被 `purify restack_test`/`purify_systems_api_test` 强覆盖的 `schema_version`/`restacked/index/deg/rows lines/missing_rows` 细节（保留 pages/systems 数、rows kind、文件存在、显式 flag 字节一致、`--restack` 原页）；M3 轻量删 legacy T11 的 `patterns.size==1`/`rows.size==3`（保留 `rows` 投影、parser 单测与 `--write-tracks` 接受性）；M4 `a5_write_score_contract_test` 删 assemble 已覆盖的 `navigations.size`/`layout.lossy_reasons.empty` 与重复文档 JSON 比较（保留 `navigation_dropped` 首因/顺序、`empty_measure`、strict、字节/退出）；M6 `paths_test` 删 `--instruments` 的逐行 kind 默认镜像及“bass:staff 不补 tab”重复块（保留隐式 id/target、行数、显式 stave 表、文本语法与错误表）。 | 高置信来自 CLI 报告 H1–H5/中置信 M2–M4/M6 的保守子集；`review_publish` M1/M5/M7/M8 未动，WIP 文件不动。 |
+| Skeleton（1 文件） | M1 `multi_staff_target_test` 的 legacy staff+unknown clef 用例删 `with_tab=true` 子迭代，只保留无 TAB 独有分支；有 TAB 分支由 `systems_from_purify_test` 经公开 `build_skeleton` 覆盖（用例标题/注释同步）。 | 来自 skeleton 报告 M1；无新测试改动；`systems_from_purify` 的 legacy 分支断言保留。 |
+| Measure（1 文件） | M7 `rest_config_test` 只删 `"expected number"` 纯措辞断言；保留 `E_CONFIG_ERROR` + 完整字段路径 + 未知 rests/顶层键公共 API 行为。 | 来自 measure 报告 M7；不删未知顶层键公共 API 测试（涉及公共 API 重复防御口径，保守保留）。M5/M6/M8/M9 未动。 |
+| Python（3 文件） | M2 `test_rest_nominal_duration` 删 full-bar 精确字典块（`full_bar` 无评分/报告消费者；`whole` 判定由 rest metrics/evaluate 测覆盖），用例改名 `test_dotted_half_nominal_uses_duration_ticks`；M3 `test_expected_tracks` 删 skeleton/measure manifest sha256 自检与 `hashlib` import（fixture 数据自检，manifest 非运行时消费者；保留 validate/manifest-instrument 的 per-track 对比）；M5 `test_rest_wiring` 删 4 条被 `evaluate_rests` 层覆盖的具体计数/重复门槛（保留 `status/gate/rests.dump_present/gated/variant` 接线）。 | 来自 Python 报告 M2/M3/M5；M1（night_dancer 真实回归）保留，M4/M6/M11/M12 未动。 |
+
+### 6.1 第三批删后验证
+
+- `cmake --build build/ninja --parallel 8`：exit 0。
+- 8 套件带 fixture env 全部 exit 0：common 20/3、recognition 356/28、purify 1112/50、**skeleton 905/62**、**measure 12245/108**、assemble 1212/71、writers 399/25、**cli 808/41**（cases/assertions）。相对第二批：skeleton −13 断言、measure −1 断言、cli −19 断言；其它不变。
+- pytest：**109 passed**。
+- health 7/7 全绿：format、layers、config_defaults、spec_counts、units、px_thresholds、calibration_registry；`git diff --check` clean。
+- 未改 `AGENTS.md` 测试总数行（并行 WIP 未落地）；`header_cut_first_note_test.cpp` 等新增 WIP 测试未纳入；`test_multi_staff_target.cpp`/`review_publish_test.cpp` 等 WIP 文件未改。
+
+### 6.2 剩余（本轮未做，建议留给对应 owner / WIP 落地后）
+
+- **CLI**：`review_publish_test` dump-level eval 应改写为产物断言或保留（WIP 文件、assessment 常用路径唯一保护）；`paths_test` 的 `--rows` 负例重复条目、`--instruments` 其它默认映射、T11 字段细节、`--rows` 16/17 文案边界等未再删；`config_schema`/`write_stage`/`config_merge` 已做高置信项。
+- **Skeleton**：M4 `barline_evidence` warning 整句字面（WIP 修改文件，新测试保守）；M5 effective_meta 键存在性（低收益）；M6（报告建议保留）；`header_cut_first_note` fixture 自检（WIP 新测试，撤销）。
+- **Measure**：M3（WIP `test_multi_staff_target` 字段镜像）；M5 `head_decision` 非 trace 诊断 rule_id/reason（仅 debug stderr，需 owner 口径）；M6 staff_dump 字段值镜像、M8 staff_fixture 默认 sweep、M9 glyph 模板自匹配循环（需保留原型防线判断）。
+- **Assemble**：M1 `staff_pitch_test` 合并需先迁同-cx 保序断言（中置信）；M2/M3 为成对 case 合并（仅减重复 setup，不删行为）；未做。
+- **Python**：M1（保留真实回归）、M4 常量引用（不减行）、M6（唯一 beat 归一化断言）、M11 报告固定列（版式契约）、M12 单元素 parametrize 清理（无行为变化）；未做。
+- 以上剩余项多为“合并/改写/需口径确认”，不再有值得无条件裸删的独立测试。
