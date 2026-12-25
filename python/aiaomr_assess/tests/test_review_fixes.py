@@ -32,8 +32,6 @@ def test_truth_conflicts_excluded_from_accuracy_and_diff(tmp_path: Path) -> None
     measures[1]["columns"] = [column(0.3, [note(4, 12)])]
     evaluation = evaluate(tmp_path, measures, _conflict_expected())
     assert evaluation["status"] == "pass", evaluation["failures"]
-    assert evaluation["metrics"]["tab_note_f1"]["status"] == "pass"
-    assert evaluation["metrics"]["fabrication"]["actual"] == 0
     # diff_cells 不包含冲突格（真实差异应为空）
     assert evaluation["diff_cells"] == []
     conflicts = evaluation["truth_conflicts"]

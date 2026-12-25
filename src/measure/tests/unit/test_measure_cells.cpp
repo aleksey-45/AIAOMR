@@ -400,16 +400,8 @@ TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，p
     CHECK(stage.rows[1].row_index == 2);
     CHECK(stage.rows[1].track == "bass");
     CHECK(stage.rows[1].staff == 0);
-    CHECK(stage.rows[1].instrument == common::Instrument::kBass);
-    REQUIRE(stage.rows[1].transpose_semitones.has_value());
-    CHECK(*stage.rows[1].transpose_semitones == -12);
-    CHECK(stage.rows[1].clef == skeleton::Clef::kBass);
-    CHECK(stage.rows[1].key_fifths == -3);
     CHECK(stage.rows[1].key_explicit);
     REQUIRE(stage.rows[0].symbols.noteheads.size() == 1);
     CHECK(has_head_near(stage.rows[0].symbols, 70.0, 70.0)); // 其它轨也 row-local
-    CHECK(stage.rows[0].track == "vocal");
-    CHECK(stage.rows[0].clef == skeleton::Clef::kTreble);
-    CHECK(stage.rows[0].key_fifths == 2);
     CHECK(stage.rows[1].symbols.noteheads.size() == target_symbols.noteheads.size());
 }

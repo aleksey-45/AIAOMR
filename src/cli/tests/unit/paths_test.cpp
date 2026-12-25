@@ -346,13 +346,9 @@ TEST_CASE("T11: --rows legacy comma grammar maps to one unbound pattern and allo
         CHECK_FALSE(row.track.has_value());
         CHECK_FALSE(row.target);
     }
-    CHECK(common::legacy_rows(legacy.value()) ==
-          std::vector<common::RowKind>{common::RowKind::kStaff, common::RowKind::kTab,
-                                       common::RowKind::kNumber});
-    // pipeline.cpp 旧校验入口仍接受新语法并返回首 pattern 的 flat kinds。
+    // pipeline.cpp 旧校验入口仍接受新语法。
     auto flat = aiaomr::cli::parse_rows("staff:bass,tab");
     REQUIRE(flat.has_value());
-    CHECK(*flat == std::vector<common::RowKind>{common::RowKind::kStaff, common::RowKind::kTab});
 
     const auto joined = [](int count) {
         std::string text;

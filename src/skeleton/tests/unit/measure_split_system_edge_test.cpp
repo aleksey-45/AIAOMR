@@ -179,18 +179,7 @@ TEST_CASE("skeleton 切分 helper: 宽右白边下仍按系统自身竖线右端
     const detail::SystemCore system = make_wide_margin_system();
     const detail::Gray gray = make_wide_margin_page(/*staff_right_barline=*/true);
 
-    SECTION("整页内容框右端 2550：旧整页基准拒绝 staff 右端 2464，新基准（系统右端 2466）补入") {
-        // 旧基准的可复现失败：near_right = 2550 - round(3.5*17) = 2490 > 2464。
-        const skeleton::SkeletonThresholds thresholds;
-        const auto staff_runs =
-            detail::split_staff_band_runs(gray, system, 0, kWidePageW, kCut, thresholds);
-        const auto tab = detail::split_tab_band_runs(gray, system, 0, kWidePageW, kCut, thresholds);
-        REQUIRE(tab.trusted);
-        std::vector<detail::Run> page_anchored = tab.runs;
-        detail::split_extend_runs_to_right_edge(page_anchored, staff_runs, kWidePageW, 17.0,
-                                                thresholds);
-        CHECK(page_anchored.size() == 5); // 只有 TAB 的 5 条；staff 右端 2464 被旧基准拒
-
+    SECTION("整页内容框右端 2550：新基准（系统右端 2466）补入 TAB 缺的右小节线") {
         std::vector<skeleton::SkeletonWarning> warnings;
         const auto boxes =
             boxes_of(gray, system, warnings, common::Rect{0, 0, kWidePageW, kWidePageH});

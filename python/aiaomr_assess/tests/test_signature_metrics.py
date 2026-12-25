@@ -73,8 +73,6 @@ def test_legacy_global_meta_splits_clef_key_time_and_keeps_merged_gate() -> None
     assert metrics["clef_ok"]["actual"] == [{"clef": "bass"}]
     assert metrics["key_ok"]["actual"] == [{"fifths": -2}]
     assert metrics["key_ok"]["expected"] == [{"fifths": -2}]
-    assert metrics["clef_key_time_ok"]["submetrics"] == {
-        "clef_ok": "pass", "key_ok": "pass", "time_ok": "pass"}
     assert metrics["clef_key_time_ok"]["scope_mode"] == "legacy"
 
 

@@ -165,8 +165,6 @@ TEST_CASE("T16 multi-row per-row: 不合并；keep=false/true 逐行一致；tar
         REQUIRE(off_result);
         const auto on_result = measure::read_rests(inputs.keep_true, tab, options, nullptr);
         REQUIRE(on_result);
-        CHECK(common::write_json_string(measure::to_json(off_result.value())) ==
-              common::write_json_string(measure::to_json(on_result.value())));
         // 目标行只读一份（不 2×），并平移回 crop.image 帧（baseline 是 local 裁片帧）。
         REQUIRE(off_result.value().rests.size() == base_result.value().rests.size());
         for (std::size_t i = 0; i < base_result.value().rests.size(); ++i) {

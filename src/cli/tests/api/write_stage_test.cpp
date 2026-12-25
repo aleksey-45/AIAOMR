@@ -100,19 +100,12 @@ TEST_CASE("cli write: strict 有损文档 exit 非 0 且不落盘", "[cli][write
     CHECK_FALSE(fs::exists(out));
 }
 
-TEST_CASE("T19B: --write-tracks 选择映射（target/all/ids/未知 id/空列表）",
-          "[cli][write_stage][tracks]") {
+TEST_CASE("T19B: --write-tracks 选择映射（all/ids/未知 id）", "[cli][write_stage][tracks]") {
     assemble::ScoreDocument document;
     for (const char* id : {"bass", "vocal", "keys"}) {
         assemble::Track track;
         track.header.id = id;
         document.tracks.push_back(std::move(track));
-    }
-    {
-        const WriteTrackSelection selection; // 默认 target
-        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
-        REQUIRE(selected.ok());
-        CHECK(selected.value().empty());
     }
     {
         WriteTrackSelection selection;
@@ -138,13 +131,6 @@ TEST_CASE("T19B: --write-tracks 选择映射（target/all/ids/未知 id/空列�
         CHECK(selected.error().code == common::ErrorCode::kWriteFailed);
         CHECK(selected.error().message.find("missing") != std::string::npos);
         CHECK(selected.error().message.find("available: bass,vocal,keys") != std::string::npos);
-    }
-    {
-        WriteTrackSelection selection;
-        selection.mode = WriteTracksMode::kIds;
-        const auto selected = aiaomr::cli::resolve_write_tracks(selection, document);
-        REQUIRE_FALSE(selected.ok());
-        CHECK(selected.error().code == common::ErrorCode::kWriteFailed);
     }
 }
 

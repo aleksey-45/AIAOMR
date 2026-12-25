@@ -270,26 +270,6 @@ TEST_CASE("T20: 谱号变化用同一高谱号带分类器（格首 treble）", 
     CHECK(found);
 }
 
-TEST_CASE("T20: skeleton.json 输出 treble 名称（meta/行/clef_changes）", "[skeleton][meta][clef]") {
-    skeleton::SkeletonResult result;
-    result.meta.clef = skeleton::Clef::kTreble;
-    result.meta.clef_changes.push_back(skeleton::ClefChange{3, skeleton::Clef::kTreble});
-    skeleton::SystemLayout layout;
-    layout.index = 1;
-    skeleton::SystemRow row;
-    row.kind = common::RowKind::kStaff;
-    row.clef = skeleton::Clef::kTreble;
-    row.clef_explicit = true;
-    layout.rows.push_back(row);
-    result.meta.systems.push_back(layout);
-
-    const common::Json json = skeleton::to_json(result);
-    CHECK(json["meta"]["clef"] == "treble");
-    CHECK(json["meta"]["clef_changes"][0]["clef"] == "treble");
-    CHECK(json["systems"][0]["rows"][0]["clef"] == "treble");
-    CHECK(json["systems"][0]["rows"][0]["clef_explicit"] == true);
-}
-
 TEST_CASE("T20/T25: treble 后的点状墨迹不让 F 圆点路径抢判成 bass", "[skeleton][meta][clef]") {
     detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
     const std::vector<float> lines = treble_lines();

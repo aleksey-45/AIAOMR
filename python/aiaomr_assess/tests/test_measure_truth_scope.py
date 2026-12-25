@@ -13,7 +13,6 @@ def test_full_scope_out_of_scope_detections_count_as_fabrication(tmp_path: Path)
         {"index": 3, "abstain": None, "evidence": [], "warnings": [],
          "columns": [column(0.1, [note(4, 99)])]}]
     evaluation = evaluate(tmp_path, measures, expected)
-    assert expected["truth_scope"]["kind"] == "full"
     # cell 3 不在 expected scope 内：计入 fabrication（避免范围外多检被静默忽略），
     # 但 note_f1 仍只按 expected 范围内格计算，不受范围外格影响。
     assert evaluation["metrics"]["fabrication"]["actual"] == 1

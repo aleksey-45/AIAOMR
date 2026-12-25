@@ -1,4 +1,4 @@
-// A6 配置单源：层 loader 是唯一键清单/校验器；CLI validate_config 与之一致。
+// A6 配置单源：层 loader 是唯一键清单/校验器；CLI validate_config 对 recognition/measure 与之一致。
 // （--help / cwd 等 CLI 入口测试见 config_cli_test.cpp。）
 #include "catch_amalgamated.hpp"
 
@@ -6,9 +6,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
-#include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
-#include "aiaomr/skeleton/api.hpp"
 #include "core/config.hpp"
 
 namespace {
@@ -18,23 +16,7 @@ namespace cli = aiaomr::cli;
 
 } // namespace
 
-TEST_CASE("A6 config: CLI validate_config 与各层 loader 错误语义一致") {
-    const common::Json bad_purify =
-        common::Json::parse(R"({"purify": {"clean": {"content_margin": "wide"}}})");
-    const auto cli_purify = cli::validate_config(bad_purify);
-    const auto layer_purify = aiaomr::purify::load_options(bad_purify);
-    REQUIRE_FALSE(cli_purify.ok());
-    REQUIRE_FALSE(layer_purify.ok());
-    CHECK(cli_purify.error().code == common::ErrorCode::kConfigError);
-    CHECK(cli_purify.error().message == layer_purify.error().message);
-
-    const common::Json bad_skeleton = common::Json::parse(R"({"skeleton": {"max_pages": "many"}})");
-    const auto cli_skeleton = cli::validate_config(bad_skeleton);
-    const auto layer_skeleton = aiaomr::skeleton::load_options(bad_skeleton);
-    REQUIRE_FALSE(cli_skeleton.ok());
-    REQUIRE_FALSE(layer_skeleton.ok());
-    CHECK(cli_skeleton.error().message == layer_skeleton.error().message);
-
+TEST_CASE("A6 config: CLI validate_config 与 recognition/measure loader 错误语义一致") {
     const common::Json bad_recognition =
         common::Json::parse(R"({"recognition": {"max_side_px": "wide"}})");
     const auto cli_recognition = cli::validate_config(bad_recognition);

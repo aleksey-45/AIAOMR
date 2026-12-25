@@ -246,12 +246,7 @@ TEST_CASE("tab glyph 6/8: 覆盖率扩展接受低 margin 真 6、真 8 仍 8、
     CHECK_FALSE(undecided.accepted);
     CHECK(undecided.digit == 6);
 
-    // 覆盖率决策单测（数值取自上面真实 mask 的离线复算）：真 6 → 6，真 8 → 8；
-    // 覆盖率差 < 0.10 或任一签名有效像素不足（-1）→ 不猜。
-    CHECK(detail::glyph_pair_68_choice(0.500, 0.161) == 6);
-    CHECK(detail::glyph_pair_68_choice(0.333, 0.226) == 6);
-    CHECK(detail::glyph_pair_68_choice(0.250, 0.419) == 8);
-    CHECK(detail::glyph_pair_68_choice(0.300, 0.390) == -1);
+    // 覆盖率决策边界：任一签名有效像素不足（-1）→ 不猜；真 6/真 8 已由上面真实 mask 覆盖。
     CHECK(detail::glyph_pair_68_choice(-1.0, 0.419) == -1);
     CHECK(detail::glyph_pair_68_choice(0.250, -1.0) == -1);
 

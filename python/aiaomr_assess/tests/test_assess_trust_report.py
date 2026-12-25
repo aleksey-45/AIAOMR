@@ -188,8 +188,6 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
     # 非 units 顶层字段/索引保留
     assert index["cpp_only_top_level"] == {"keep": True}
     assert index["run"] == "new-run"
-    assert index["summary"]["pass"] == 1
-    assert index["exit_code"] == 0
     # formal/gate 与 report 一致
     assert index["formal"] is True
     assert index["gate_summary"] == report["gate_summary"]

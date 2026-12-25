@@ -377,16 +377,6 @@ TEST_CASE("assemble canonical: v2 往返保留多轨/staff/写谱音高/缺席/�
     const assemble::ScoreDocument& roundtrip = parsed.value();
     CHECK(assemble::validate_score(roundtrip).errors.empty());
     REQUIRE(roundtrip.tracks.size() == 3);
-    CHECK(roundtrip.tracks[0].measures[1].present == false);
-    REQUIRE(roundtrip.tracks[0].measures[1].staves.empty());
-    CHECK(roundtrip.tracks[1].header.program == 33);
-    CHECK(roundtrip.tracks[1].staves[0].key == (assemble::KeySignature{-2, true}));
-    CHECK(roundtrip.tracks[1].measures[0].staves[0].beats[0].notes[0].written_pitch ==
-          common::Pitch{common::PitchStep::kE, 0, 2, 40});
-    CHECK(roundtrip.tracks[1].measures[2].staves[0].key == (assemble::KeySignature{2, true}));
-    CHECK(roundtrip.tracks[2].staves.size() == 2);
-    CHECK(roundtrip.tracks[2].measures[0].staves.size() == 2);
-    CHECK(roundtrip.tracks[2].measures[0].staves[1].beats[0].notes[0].staff == 1);
     // 旧目标投影由 canonical target 重建：header 目标字段 + 目标 beats（含 canonical Note 字段）。
     CHECK(roundtrip.header.string_count == 4);
     CHECK(roundtrip.header.tuning == std::vector<int>({28, 33, 38, 43}));

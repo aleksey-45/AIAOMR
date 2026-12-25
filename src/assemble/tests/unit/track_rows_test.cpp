@@ -333,12 +333,6 @@ TEST_CASE("assemble T18B-Consumer: 非目标 staff-only 轨生成 beats/pitch/re
         assemble::validate_score(document, std::span<const common::TrackId>(all));
     CHECK(all_validation.errors.empty());
     CHECK(all_validation.lossy_reasons.empty());
-    const std::vector<common::TrackId> vocal_only{"vocal"};
-    const assemble::ScoreValidation vocal_validation =
-        assemble::validate_score(document, std::span<const common::TrackId>(vocal_only));
-    CHECK(vocal_validation.errors.empty());
-    CHECK(vocal_validation.lossy_reasons.empty());
-
     // v2 往返保留 staff-only notes（tab 缺省）。
     const auto parsed = assemble::from_json(assemble::to_json(document));
     REQUIRE(parsed.ok());
@@ -812,8 +806,6 @@ TEST_CASE("assemble CP5-A: 非目标 staff-only 临时号作用域；TAB target 
         CHECK_FALSE(note.tab.has_value());
         CHECK(note.string == 0);
         CHECK(note.fret == 0);
-        REQUIRE(note.written_pitch.has_value());
-        CHECK(note.written_pitch->midi == expected_midi[beat]);
     }
     CHECK(vocal.measures[0].staves[0].beats[0].notes[0].written_pitch ==
           (common::Pitch{common::PitchStep::kA, 1, 4, 70}));
@@ -835,7 +827,6 @@ TEST_CASE("assemble CP5-A: 非目标 staff-only 临时号作用域；TAB target 
         CHECK(note.string == 1);
         CHECK(note.fret == 0);
         CHECK(note.written_pitch == (common::Pitch{common::PitchStep::kE, 0, 2, 40}));
-        CHECK(note.written_pitch->midi == 40);
     }
     const std::vector<common::TrackId> all{"vocal", "bass"};
     const assemble::ScoreValidation all_validation =

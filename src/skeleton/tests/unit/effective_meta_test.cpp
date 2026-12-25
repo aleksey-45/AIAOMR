@@ -456,6 +456,8 @@ TEST_CASE("T23: legacy 单 staff+TAB（rows 空）由全局 meta 合成 meta.tra
     CHECK(json["meta"]["clef"] == "bass");
     CHECK(json["meta"]["key"]["fifths"] == -2);
     CHECK(json["meta"]["key_changes"][0]["fifths"] == 1);
+    CHECK(json["meta"]["clef_changes"][0]["clef"] == "treble");
     CHECK(json["measures"][0]["rows"].empty());
     CHECK(json["systems"][2]["rows"][0]["clef"] == "treble");
+    CHECK(json["systems"][2]["rows"][0]["clef_explicit"] == true);
 }
