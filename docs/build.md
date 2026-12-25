@@ -240,23 +240,16 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-25，迁移/归档后；并行产品 WIP 期间实测）：`ctest --test-dir build/ninja -L health`
-> = **5 passed / 2 failed**。`health_layers`：`src/measure/staff/marks/accidental_scan.cpp:13` 跨模块
-> include `staff.rest`、`src/measure/staff/rest/rest_template.cpp` 361 行 > 已登记 S 档 300、
-> `src/measure/tests/unit/test_staff_fixture.cpp` 526 行 > M 档 500（WIP 变动中）；`health_format`：
-> `src/common/glyph_match/{binary_f1,soft_zncc}.cpp`、`src/measure/staff/marks/accidental_scan.cpp`、
-> `src/measure/staff/rest/rest_template.cpp`、`src/measure/tests/unit/test_staff_fixture.cpp`、
-> `src/skeleton/meta/{key_match,meta_shared}.cpp` 的改动行 clang-format 未净。以上均为并行产品 WIP，不是 assessment 迁移或本次 docs 归档造成。
-`health_calibration_registry --strict-evidence` 已按当前工作树 `python tools/calibration_registry.py --build`
-重建后通过（C4 493 条：skeleton 136 + measure 136 + constexpr 221；calibrated 2 / comment_only 35 /
-uncalibrated 456）。迁移前/无外部 WIP 时 health **7/7** 通过（layers / format / config_defaults /
-spec_counts / units / calibration_registry / px_thresholds）。当前单独可复跑通过：`check_units --strict`
-ready=19/dev-only=8、`check_spec_counts` PASS、pytest 114 passed、`git diff --check` clean；C++ 测试
-396 cases / 17,205 assertions。评估语料为 `assessment/<class>/<instrument>/<unit>/`（P 21 = 19 bass +
-`P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地），详细计数见
-[assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。若后续改动阈值/源码行号，先
-`python tools/calibration_registry.py --build` 重建 registry 与 md，否则 `health_calibration_registry` 会报漂移。
-
+> 当前状态（2026-12-25，v0.5.1 发布）：`ctest --test-dir build/ninja` **15/15** 通过（含 health 7/7：
+> layers / format / config_defaults / spec_counts / units / calibration_registry / px_thresholds）。
+> C4 registry 490 条（2026-12-25 merge 后 `--build` 重建：measured 2 / derived 109 / legacy 379 /
+> new_or_changed 0；px 规则 0，px legacy 58；证据准入预算只减不增）。C++ 397 cases / 17,332 assertions；
+> pytest 114 passed；`check_units --strict` ready=19/dev-only=8；`make_expected --check`
+> skeleton=16 / measure=16 / failed=0；`git diff --check` 仅 LF/CRLF 提示。评估语料为
+> `assessment/<class>/<instrument>/<unit>/`（P 21 = 19 bass + `P/piano/parade` + `P/guitar/plan_b`；
+> V 6 全在 `V/bass`，本地），详细计数见 [assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。
+> 若后续改动阈值/源码行号，先 `python tools/calibration_registry.py --build` 重建 registry 与 md，
+> 否则 `health_calibration_registry` 会报漂移。
 ### 9.2 提交前最小检查
 
 ```powershell

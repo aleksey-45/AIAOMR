@@ -159,3 +159,16 @@
   顺序 292 s）：**14 pass / 13 fail / 0 error**；P 9 pass/12 fail 恢复 baseline 逐 id 一致，
   V 5 pass/1 fail（相对 baseline 仅 `hanabi` fail→pass；`tenshi_ni_fureta_yo` 仍既有 fail），
   `parade` 仍 harness `target_ambiguous` fail（非回归）。
+
+**合并进 master 后（v0.5.1）**：v0.5.1 同时落地 WIP 的等比 glyph/clef/rest 模板缩放；
+纯线擦除与 header 切线修复合并保留，4 个回归单元仍 pass、15 单元 truth 仍 14/15。
+探索样本 Hello page-01 在合并前纯线分支为 8 cells / 10 行全对；合并等比模板后
+**guitar treble-8 行（row8）被高谱号带 soft NCC 以 .306（旧缩放模板口径 .427）拒为 bass，
+key/time 未读出 → 本页变 7 cells、9/10 行**。属 WIP 等比 clef 模板对 treble-8 的已知局限
+（非 27 评估单元正式门；guitar 目标仍 `P/guitar/plan_b` 评估中）。本报告纯线分支的 Hello
+10/10 记录保留为合并前纯线验证；v0.5.1 不宣称 Hello 全页通过。
+
+v0.5.1 最终 27 单元 review（`build/tmp/review_all_v051_final`，顺序 442.4 s / 7 分 22 秒）：
+**14 pass / 13 fail / 0 error**；P 9 pass/12 fail 与迁移后基线逐 id 一致（4 个回归全部恢复），
+V 5 pass/1 fail（相对基线仅 `hanabi` fail→pass；`tenshi_ni_fureta_yo` 既有 fail）；
+`parade` 仍 harness `target_ambiguous` fail（无 PNG，既有非回归）。

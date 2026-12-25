@@ -4,6 +4,51 @@
 `v0.1.0`–`v0.4.3` 为 2026-12-25 根据历史里程碑回填的版本标记；日期为对应提交的日期。
 `v0.1.0` 指向 v0.2.0 之前最后一次推送（HUST 托管库 2026-11-30 23:20:30）时的最新提交。
 
+## [0.5.1] - 2026-12-25
+
+对应 `v0.5.0` 之后的提交：类先行评估迁移与并行 WIP 落地、纯谱线逐像素擦除和评审/符号改进。
+
+### 新增
+
+- **纯谱线逐像素擦除**：实际墨迹上下沿（`line_ink_spans`/`gray_line_span`）只清零纯线像素；
+  线带内越过线带邻接行或厚度大于实测中位线厚的列保留字形笔画，clef/key/time 不再被整行
+  切断。新增 `src/skeleton/system/line_ink.cpp` 与 `LineInkMask`/`InkBand.erased`；
+  `at_without_line_rows` 为拍号/连通域/key 簇/切线提供 line-free 几何口径。
+- **header 切线行几何兜底**：`line_geometry_rows` 取实际上下沿 ∪ 线中心 0.1 线距容差行；
+  修复全页局部纸底起伏导致 `safe_header_cut` 找不到空白列、首格把 clef 当 hollow 符头
+  的 4 个回归（`staff_gallery`/`night_dancer`/`kletka`/`gallery_without_tab`）。
+- **glyph 模板等比缩放**：clef/accidental/rest 模板按 `deg` 锁定尺寸并缓存，不再自由拉伸到
+  候选框；rest 假阳性与窄竖条误识别下降（见 `docs/reports/20261225_uniform_template_scaling.md`）。
+- **和弦/符头/rest/评审 WIP**：chord 分组与附点规则（`docs/spec/chord_rules.md`）、紧贴和弦
+  恢复、hollow/head trace、rest 候选/模板、row ownership/ledger、全行 review、首音 header
+  切线、treble key cluster、多 staff 目标校验等测试与实现落地。
+- **评估类先行迁移**：语料迁至 `assessment/<class>/<instrument>/<unit>/`（P 21 = `P/bass` 19 +
+  `P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地不入库）；harness 支持
+  `--set assessment/P[/<instrument>]` 与 `--instrument`，report 每 unit 带 `instrument`、
+  `summary/gate_summary.by_instrument`，review index key 含 instrument；out/review 仍为 `<class>/<unit>`。
+- **审计与文档**：`20261225_module_audit.md`（52 条发现）、`module_audit_fix_plan.md`、
+  `uniform_template_scaling.md`、`chord_rules.md`；新增 CLI/measure/skeleton/purify 回归测试。
+
+### 变更
+
+- 版本号改为 `0.5.1`，2026-12-25 发布。
+- 删除旧固定 pad/擦线半径/深擦线回退常量与小体积旧逻辑；C4 registry 重建为 490 条
+  （measured 2 / derived 109 / legacy 379 / new_or_changed 0；px 规则 0；证据预算只减不增）。
+- 评估夹具路径更新为类先行布局；`check_units --strict` ready=19 / dev-only=8。
+
+### 修复
+
+- 修复纯线擦除合并后 `staff_gallery`、`night_dancer`、`kletka`、`gallery_without_tab`
+  首格 header 未切导致的多余 hollow 符头回归；四单元恢复 pass。
+- 修复 P 临时号误入调号：`accidental_has_tight_head` 形状门用 line-free 视图，merge gap 取
+  ROI 实际线带连续行数。
+- 修复 `parade`/`tenshi_ni_fureta_yo` 仅为既有 fail，不在本次回归范围；15 单元 skeleton
+  truth 仍 14/15（`go_go_maniac` 既有显示格 key_changes residual）。
+- 全量门禁：C++ 397 cases / 17,332 assertions、pytest 114 passed、health 7/7、C4/px strict PASS。
+- 27 单元 review 复跑：14 pass / 13 fail / 0 error（P 9 pass/12 fail 与迁移后基线一致，V 5 pass/1 fail；
+  `hanabi` fail→pass；`staff_gallery`/`night_dancer`/`kletka`/`gallery_without_tab` 回归恢复）；
+  `parade` 仍既有 harness `target_ambiguous` fail，`tenshi_ni_fureta_yo` 仍既有 fail。
+
 ## [0.5.0] - 2026-12-25
 
 对应 `v0.4.3` 之后的提交与本日发布准备（GP7/MusicXML 迁移，品牌/科研归档，treble-8 修复与重构）。
@@ -36,10 +81,6 @@
 - 对外定位改为“贝斯谱和其他乐谱图片”，并明确能力边界：只处理有音高 TAB/五线谱，
   **不含打击乐/鼓谱**（README/AGENTS/outline/WebUI/GitHub 简介）。
 - 版本号改为 `0.5.0`，2026-12-25 发布。
-- assessment 语料按“类先行”迁至 `assessment/<class>/<instrument>/<unit>/`（P 21 = `P/bass` 19 +
-  `P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地不入库）；harness 支持
-  `--set assessment/P[/<instrument>]` 与 `--instrument`，report 每 unit 带 `instrument`、
-  `summary/gate_summary.by_instrument`，review index key 含 instrument；out/review 仍为 `<class>/<unit>`。
 
 ### 修复
 
@@ -289,6 +330,7 @@ Guitar Pro 7/8 `.gp`（见 `[0.5.0]`）。
 
 - 旧版 Python v0 与本地参赛材料移出版本库（历史 oracle 仅本地保留）。
 
+[0.5.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.1
 [0.5.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.0
 [0.4.3]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.3
 [0.4.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.2
