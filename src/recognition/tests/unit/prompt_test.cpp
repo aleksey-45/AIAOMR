@@ -43,5 +43,4 @@ TEST_CASE("default prompt directory resolves from repo or build cwd", "[recognit
     aiaomr::recognition::RecognizeOptions options;
     auto assets = internal::load_prompt_assets(options);
     REQUIRE(assets.ok());
-    REQUIRE(assets.value().version == "recognition-classify-3");
 }

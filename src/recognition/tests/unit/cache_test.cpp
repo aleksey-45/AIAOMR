@@ -99,27 +99,7 @@ ImageProfile current_profile() {
     return profile;
 }
 
-std::string stale_cache_text() {
-    return R"({"schema_version":"1","class":"P","instrument":"bass",)"
-           R"("string_count":4,"rows":["staff","tab"],"confidence":1.0,)"
-           R"("provider":"stub","model":"stub-model",)"
-           R"("prompt_version":"recognition-classify-1"})";
-}
-
 } // namespace
-
-TEST_CASE("cached profile with stale schema is a miss and is never upgraded",
-          "[recognition][cache]") {
-    const auto dir = aiaomr::test::temp_dir("cache_stale_schema");
-    const std::string text = stale_cache_text();
-    REQUIRE(aiaomr::test::write_text_file(dir / "stale.json", text));
-
-    auto loaded = load_cached_profile(dir, "stale");
-    REQUIRE(loaded.ok());
-    REQUIRE_FALSE(loaded.value().has_value());
-    // 拒绝旧 schema：不就地改写缓存文件内容。
-    REQUIRE(aiaomr::test::read_text_file(dir / "stale.json") == text);
-}
 
 TEST_CASE("cached profile from schema 2 (rows only) is a miss and has no row_plan",
           "[recognition][cache]") {

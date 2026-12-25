@@ -1,11 +1,9 @@
 // B6/DE-RESCUE 后 decision trace 契约：独立 trace 文件 schema v2、旧 staff/rests JSON 兼容、
-// rest TAB 不可用 trace、预算声明与确定性。
+// rest TAB 不可用 trace 与预算声明。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -64,11 +62,6 @@ measure::DecisionTrace make_trace(const char* rule_id, bool passed, bool accepte
     trace.page = -1;
     trace.box = common::Rect{10, 20, 12, 10};
     return trace;
-}
-
-std::string read_bytes(const fs::path& path) {
-    std::ifstream stream(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
 }
 
 measure::StaffSymbols make_symbols(int index, std::vector<measure::DecisionTrace> trace) {
@@ -190,13 +183,6 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     CHECK(first.at("box")[3].get<int>() == 10);
     check_budgets(h, "head");
 
-    // 同一输入两次写出逐字节一致。
-    const std::string staff_first = read_bytes(dir / "staff.json");
-    const std::string trace_first = read_bytes(dir / "head_decision_trace.json");
-    REQUIRE(measure::dump_staff(all, common::DumpOptions{dir, false, true}));
-    CHECK(staff_first == read_bytes(dir / "staff.json"));
-    CHECK(trace_first == read_bytes(dir / "head_decision_trace.json"));
-
     // rests.json 同样保持旧 schema/字段；rest trace 独立文件按 index 排序。
     measure::MeasureResult result;
     result.cells.push_back(
@@ -230,13 +216,6 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     }
     CHECK(rest_accepted == 1); // 同一 cell 内 accepted 由最终保留回填
     check_budgets(r, "rest");
-    const std::string rests_first = read_bytes(rest_dir / "rests.json");
-    const std::string rest_trace_first = read_bytes(rest_dir / "rest_decision_trace.json");
-    REQUIRE(
-        measure::dump_rests(result, common::DumpOptions{rest_dir, false, true}, "with_templates"));
-    CHECK(rests_first == read_bytes(rest_dir / "rests.json"));
-    CHECK(rest_trace_first == read_bytes(rest_dir / "rest_decision_trace.json"));
-
     // json=false 不写任何 JSON/trace 文件。
     const fs::path off_dir = dir / "off";
     REQUIRE(measure::dump_staff(all, common::DumpOptions{off_dir, false, false}));

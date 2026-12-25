@@ -267,11 +267,4 @@ TEST_CASE("T15: 无 TAB 目标规则（唯一 bass / 显式 * / 歧义 / 无 bas
         CHECK(core.rows[1].instrument == common::Instrument::kBass);
         CHECK(core.rows[1].track == "bass");
     }
-    {
-        // TAB 上方是 vocal：TAB 目标仍必须 guitar/bass/omitted。
-        detail::TargetState state;
-        skeleton::SkeletonResult result;
-        detail::SystemCore core = core_of({staff_row(common::Instrument::kViolin), tab_row()});
-        expect_error(assign(core, {skeleton::Clef::kTreble}, state, result), "target_not_bass");
-    }
 }

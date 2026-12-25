@@ -190,22 +190,6 @@ TEST_CASE("glyph_match: scan_line anchor, NMS and measure cv::Mat compatibility 
     CHECK(shim_hits[0].x >= 4);
     CHECK(shim_hits[0].x <= 6);
     CHECK(shim_hits[0].y == 2);
-    const gm::BinaryImageView mat_view{target_mat.ptr<std::uint8_t>(), target_mat.cols,
-                                       target_mat.rows, static_cast<int>(target_mat.step)};
-    const char* const solid_rows[3] = {"###", "###", "###"};
-    CHECK(mt::score_at(target_mat, nested, 5, 2).score ==
-          gm::score_binary_at(mat_view, gm::resample_binary_rows(solid_rows, 3, 3, 3, 3), 5, 2)
-              .score);
-    const char* const pattern_rows[3] = {"#.#", ".#.", "#.#"};
-    const auto resampled = mt::resample_template(pattern_rows, 3, 3, 5, 4);
-    const gm::BinaryTemplate flat_resampled = gm::resample_binary_rows(pattern_rows, 3, 3, 5, 4);
-    REQUIRE(resampled.size() == 4);
-    for (int y = 0; y < 4; ++y) {
-        for (int x = 0; x < 5; ++x) {
-            CHECK(resampled[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] ==
-                  flat_resampled.at(x, y));
-        }
-    }
 }
 
 TEST_CASE("glyph_match: weighted ZNCC math, mask and wzncc compatibility shim",

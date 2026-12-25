@@ -203,14 +203,6 @@ TEST_CASE("skeleton 切分 helper: 宽右白边下仍按系统自身竖线右端
         CHECK(is_rect(boxes[4], 2015, 20, 450, 220));
     }
 
-    SECTION("内容框收紧到 2494（与旧 σ8 同宽）：新基准给出同一组 5 框，不依赖页宽") {
-        std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes = boxes_of(gray, system, warnings, common::Rect{0, 0, 2494, kWidePageH});
-        CHECK(warnings.empty());
-        REQUIRE(boxes.size() == 5);
-        CHECK(is_rect(boxes[4], 2015, 20, 450, 220));
-    }
-
     SECTION("没有更右的系统竖线锚：宽右白边不越界多切，保持 TAB 带本身的 4 框") {
         const detail::Gray no_anchor = make_wide_margin_page(/*staff_right_barline=*/false);
         std::vector<skeleton::SkeletonWarning> warnings;

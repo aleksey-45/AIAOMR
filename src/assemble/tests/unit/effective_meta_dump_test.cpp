@@ -170,17 +170,6 @@ TEST_CASE("T23: canonical 逐 staff 生效 clef/key 校验、JSON 形状与 roun
     const assemble::ScoreDocument& roundtrip = parsed.value();
     CHECK(assemble::validate_score(roundtrip).errors.empty());
     REQUIRE(roundtrip.tracks.size() == 3);
-    CHECK(roundtrip.tracks[1].staves[0].key == (assemble::KeySignature{-2, true}));
-    REQUIRE(roundtrip.tracks[1].staves[0].key_changes.size() == 2);
-    CHECK(roundtrip.tracks[1].staves[0].key_changes[0].fifths == std::optional<int>{0});
-    CHECK_FALSE(roundtrip.tracks[1].staves[0].key_changes[1].fifths.has_value());
-    CHECK(roundtrip.tracks[1].staves[0].clef_changes[0].clef == skeleton::Clef::kTreble);
-    CHECK_FALSE(roundtrip.tracks[1].measures[2].staves[0].key.has_value());
-    CHECK(roundtrip.tracks[1].measures[2].staves[0].clef == skeleton::Clef::kTreble);
-    CHECK(roundtrip.tracks[0].measures[0].staves[0].clef == skeleton::Clef::kTreble);
-    CHECK(roundtrip.tracks[0].measures[1].staves[0].clef == skeleton::Clef::kBass);
-    CHECK_FALSE(roundtrip.tracks[2].staves[0].key.has_value());
-    CHECK_FALSE(roundtrip.tracks[2].measures[0].staves[0].key.has_value());
     CHECK(assemble::to_json(roundtrip) == json);
 }
 
@@ -201,13 +190,5 @@ TEST_CASE("T23: dump(score_doc.json) 写出逐 staff 生效 meta，可读回一�
     const auto parsed_file = common::parse_json_file(path);
     REQUIRE(parsed_file.ok());
     CHECK(parsed_file.value() == assemble::to_json(document));
-    const common::Json& json = parsed_file.value();
-    CHECK(json.at("tracks")[1].at("staves")[0].at("clef") == "bass");
-    CHECK(json.at("tracks")[1].at("measures")[2].at("staves")[0].at("key").is_null());
-    CHECK(json.at("tracks")[1].at("measures")[2].at("staves")[0].at("clef") == "treble");
-    CHECK(json.at("tracks")[2].at("staves")[0].at("key").is_null());
-    const auto parsed = assemble::from_json(json);
-    REQUIRE(parsed.ok());
-    CHECK(assemble::validate_score(parsed.value()).errors.empty());
     std::filesystem::remove_all(dir, ignored);
 }

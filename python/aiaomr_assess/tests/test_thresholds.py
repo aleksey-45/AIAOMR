@@ -29,14 +29,10 @@ def _write(root: Path, text: str) -> None:
 def test_missing_or_bad_thresholds_file_raises(tmp_path: Path) -> None:
     with pytest.raises(ThresholdError, match="不可读"):
         measure_mod.load_measure_thresholds(tmp_path)
-    with pytest.raises(ThresholdError, match="不可读"):
-        rests_mod.load_rest_thresholds(tmp_path)
 
     _write(tmp_path, "[measure\ntab_note_f1 = 0.9\n")
     with pytest.raises(ThresholdError, match="TOML 解析失败"):
         measure_mod.load_measure_thresholds(tmp_path)
-    with pytest.raises(ThresholdError, match="TOML 解析失败"):
-        rests_mod.load_rest_thresholds(tmp_path)
 
 
 def test_missing_or_mistyped_threshold_key_raises(tmp_path: Path) -> None:

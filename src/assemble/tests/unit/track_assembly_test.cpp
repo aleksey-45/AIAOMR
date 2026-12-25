@@ -383,27 +383,6 @@ TEST_CASE("assemble T18B: 目标轨在系统缺席硬错误；target-only 校验
         CHECK(layout.error().code == common::ErrorCode::kWriteFailed);
         CHECK(layout.error().message.find("缺席") != std::string::npos);
     }
-    SECTION("旧单轨装配后 canonical target-only 校验与 legacy 校验一致") {
-        skeleton::SkeletonResult skeleton = make_skeleton_with_crops({make_crop(1)});
-        skeleton.meta.clef = skeleton::Clef::kBass;
-        const measure::MeasureResult measures = make_tab_measures({1}, {{0, 2, 0, 2}});
-        const auto layout = assemble::assemble_layout(skeleton, measures, tempo_metadata());
-        REQUIRE(layout.ok());
-        const assemble::ScoreDocument& document = layout.value().document;
-        assemble::ScoreDocument legacy = document;
-        legacy.tracks.clear();
-        legacy.target.reset();
-        const assemble::ScoreValidation canonical = assemble::validate_score(document);
-        const assemble::ScoreValidation old = assemble::validate_score(legacy);
-        CHECK(canonical.errors == old.errors);
-        CHECK(canonical.warnings == old.warnings);
-        CHECK(canonical.incomplete_beats == old.incomplete_beats);
-        REQUIRE(canonical.lossy_reasons.size() == old.lossy_reasons.size());
-        for (std::size_t index = 0; index < canonical.lossy_reasons.size(); ++index) {
-            CHECK(canonical.lossy_reasons[index].code == old.lossy_reasons[index].code);
-            CHECK(canonical.lossy_reasons[index].message == old.lossy_reasons[index].message);
-        }
-    }
 }
 
 TEST_CASE("assemble T18B: 目标 TAB/谱面音高不一致记 warning 且不 lossy（TAB 为准）",

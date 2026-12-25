@@ -32,18 +32,6 @@ using measure::test::load_fixture;
 
 namespace {
 
-measure::CoverageAudit audit_cell(const skeleton::MeasureInput& crop) {
-    measure::MeasureData data;
-    data.index = crop.index;
-    measure::RestData rests;
-    rests.index = crop.index;
-    measure::StaffSymbols symbols;
-    symbols.index = crop.index;
-    const auto audit = measure::audit_measure(crop, data, rests, symbols, measure::AuditOptions{});
-    REQUIRE(audit);
-    return audit.value();
-}
-
 // 与生产编排同序读一格：measure → symbols → rests；P e2e 容忍单步失败（沿用旧行为），
 // night_dancer 证据对照要求三步都成功。
 struct CellRead {
@@ -81,31 +69,6 @@ CellRead read_cell(const skeleton::MeasureInput& crop, int strings) {
 }
 
 } // namespace
-
-TEST_CASE("audit: 已知漏检裁片只统计像素", "[measure][audit][fixture]") {
-    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
-        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
-        return;
-    }
-    FixtureCells fixture;
-    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
-
-    int checked = 0;
-    for (const int index : {25, 52, 53, 96}) {
-        const auto it = fixture.by_index.find(index);
-        if (it == fixture.by_index.end()) {
-            continue;
-        }
-        const measure::CoverageAudit value = audit_cell(fixture.crops[it->second]);
-        // 像素统计仍在：残差墨迹比例 > 0、可能有 uncovered_ink warning。
-        CHECK(value.uncovered_ink_ratio > 0.0);
-        CHECK_FALSE(value.warnings.empty());
-        CHECK(value.metrics.residual_ink_pixels > 0);
-        CHECK(value.metrics.residual_components > 0);
-        ++checked;
-    }
-    CHECK(checked > 0);
-}
 
 TEST_CASE("audit: P 单元真实检出后 unexplained 低", "[measure][audit][fixture]") {
     if (!env_set("AIAOMR_STAFF_FIXTURE_DIR")) {

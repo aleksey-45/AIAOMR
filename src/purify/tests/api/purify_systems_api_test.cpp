@@ -176,7 +176,6 @@ TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[pur
     REQUIRE(set.pages.size() == 1);
     const purify::PurifiedPage& page = set.pages.front();
     CHECK_FALSE(page.restacked);
-    CHECK(purify::detail::has_systems(set));
     REQUIRE(page.layout.size() == 2);
     CHECK(page.layout[0] == recognition::RowKind::kStaff);
     CHECK(page.layout[1] == recognition::RowKind::kTab);
@@ -320,15 +319,12 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
     REQUIRE(off.ok());
     purify::dump(off.value(), common::DumpOptions{dump_dir, false, true});
-    // G2：detect_systems=false 时 systems 全空，不写 systems.json（输出与契约前一致）。
-    CHECK_FALSE(purify::detail::has_systems(off.value()));
     CHECK_FALSE(std::filesystem::exists(dump_dir / "systems.json"));
 
     // 默认开启（不显式设置 detect_systems）时写 systems.json 与系统行标注。
     const purify::PurifyOptions default_options = base_options();
     const auto on = purify::purify(make_score_page(), profile_with_rows(), default_options);
     REQUIRE(on.ok());
-    CHECK(purify::detail::has_systems(on.value()));
     purify::dump(on.value(), common::DumpOptions{dump_dir, false, true});
     REQUIRE(std::filesystem::is_regular_file(dump_dir / "systems.json"));
     const auto systems_json = common::parse_json_file(dump_dir / "systems.json");

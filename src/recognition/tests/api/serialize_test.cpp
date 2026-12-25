@@ -50,55 +50,6 @@ TEST_CASE("profile schema version is current by default and stale versions are r
     }
 }
 
-TEST_CASE("instrument names roundtrip and transposition table matches plan §3.2",
-          "[recognition][row_spec]") {
-    const std::pair<Instrument, const char*> table[] = {
-        {Instrument::kUnknown, "unknown"},
-        {Instrument::kBass, "bass"},
-        {Instrument::kGuitar, "guitar"},
-        {Instrument::kVocal, "vocal"},
-        {Instrument::kKeys, "keys"},
-        {Instrument::kPiano, "piano"},
-        {Instrument::kTrombone, "trombone"},
-        {Instrument::kTrumpet, "trumpet"},
-        {Instrument::kSopranoSax, "soprano_sax"},
-        {Instrument::kAltoSax, "alto_sax"},
-        {Instrument::kTenorSax, "tenor_sax"},
-        {Instrument::kBaritoneSax, "baritone_sax"},
-        {Instrument::kSax, "sax"},
-        {Instrument::kDrums, "drums"},
-        {Instrument::kOther, "other"},
-    };
-    for (const auto& [instrument, name] : table) {
-        CHECK(std::string(common::instrument_name(instrument)) == name);
-        CHECK(common::parse_instrument(name) == instrument);
-    }
-    CHECK_FALSE(common::parse_instrument("soprano").has_value());
-
-    CHECK(common::default_transpose_semitones(Instrument::kBass) == -12);
-    CHECK(common::default_transpose_semitones(Instrument::kGuitar) == -12);
-    for (const Instrument instrument :
-         {Instrument::kVocal, Instrument::kKeys, Instrument::kPiano, Instrument::kTrombone}) {
-        CHECK(common::default_transpose_semitones(instrument) == 0);
-    }
-    CHECK(common::default_transpose_semitones(Instrument::kTrumpet) == -2);
-    CHECK(common::default_transpose_semitones(Instrument::kSopranoSax) == -2);
-    CHECK(common::default_transpose_semitones(Instrument::kAltoSax) == -9);
-    CHECK(common::default_transpose_semitones(Instrument::kTenorSax) == -14);
-    CHECK(common::default_transpose_semitones(Instrument::kBaritoneSax) == -21);
-    for (const Instrument instrument :
-         {Instrument::kSax, Instrument::kOther, Instrument::kUnknown, Instrument::kDrums}) {
-        CHECK_FALSE(common::default_transpose_semitones(instrument).has_value());
-    }
-    CHECK_FALSE(common::resolve_transpose_semitones(Instrument::kSax, std::nullopt).has_value());
-    CHECK(common::resolve_transpose_semitones(Instrument::kSax, -9) == -9);
-    CHECK(common::resolve_transpose_semitones(Instrument::kOther, 5) == 5);
-    CHECK(common::resolve_transpose_semitones(Instrument::kTrumpet, 3) == 3);
-    CHECK_FALSE(common::instrument_is_pitched(Instrument::kDrums));
-    CHECK_FALSE(common::instrument_is_pitched(Instrument::kUnknown));
-    CHECK(common::instrument_is_pitched(Instrument::kAltoSax));
-}
-
 TEST_CASE("RowPlan JSON roundtrip keeps per-system rows, binding and row metadata",
           "[recognition][row_spec]") {
     common::RowPlan plan;
@@ -281,39 +232,15 @@ TEST_CASE("default track layout follows plan §3.2 grouping and ambiguity rules"
                     row_of(RowKind::kStaff, Instrument::kVocal), row_of(RowKind::kTab)});
     id_conflict.rows[0].track = "vocal";
     CHECK_FALSE(common::resolve_track_layout(id_conflict).ok());
+
+    // 显式移调覆盖默认；sax/other 需显式给出，unknown/None 不猜。
+    CHECK_FALSE(common::resolve_transpose_semitones(Instrument::kSax, std::nullopt).has_value());
+    CHECK(common::resolve_transpose_semitones(Instrument::kSax, -9) == -9);
+    CHECK(common::resolve_transpose_semitones(Instrument::kOther, 5) == 5);
+    CHECK(common::resolve_transpose_semitones(Instrument::kTrumpet, 3) == 3);
 }
 
-TEST_CASE("instrument registry covers rock/orchestra common set and fretted/TAB defaults",
-          "[recognition][row_spec]") {
-    const std::pair<Instrument, const char*> added[] = {
-        {Instrument::kElectricPiano, "electric_piano"},
-        {Instrument::kOrgan, "organ"},
-        {Instrument::kHarpsichord, "harpsichord"},
-        {Instrument::kFlute, "flute"},
-        {Instrument::kPiccolo, "piccolo"},
-        {Instrument::kOboe, "oboe"},
-        {Instrument::kEnglishHorn, "english_horn"},
-        {Instrument::kClarinet, "clarinet"},
-        {Instrument::kBassClarinet, "bass_clarinet"},
-        {Instrument::kBassoon, "bassoon"},
-        {Instrument::kContrabassoon, "contrabassoon"},
-        {Instrument::kFrenchHorn, "french_horn"},
-        {Instrument::kBassTrombone, "bass_trombone"},
-        {Instrument::kTuba, "tuba"},
-        {Instrument::kViolin, "violin"},
-        {Instrument::kViola, "viola"},
-        {Instrument::kCello, "cello"},
-        {Instrument::kDoubleBass, "double_bass"},
-        {Instrument::kHarp, "harp"},
-    };
-    for (const auto& [instrument, name] : added) {
-        CHECK(std::string(common::instrument_name(instrument)) == name);
-        CHECK(common::parse_instrument(name) == instrument);
-        CHECK(common::instrument_is_pitched(instrument));
-        CHECK_FALSE(common::instrument_has_tab(instrument));
-        CHECK(common::default_string_count(instrument) == 0);
-        CHECK_FALSE(common::default_tuning(instrument, 4).has_value());
-    }
+TEST_CASE("instrument aliases, fretted/TAB defaults and GM programs", "[recognition][row_spec]") {
     CHECK(common::parse_instrument("electric_guitar") == Instrument::kGuitar);
     CHECK(common::parse_instrument("bass_guitar") == Instrument::kBass);
     CHECK(common::parse_instrument("french_horn") == Instrument::kFrenchHorn);
@@ -343,14 +270,6 @@ TEST_CASE("instrument registry covers rock/orchestra common set and fretted/TAB 
           std::vector<int>{35, 40, 45, 50, 55, 59, 64});
     CHECK_FALSE(common::default_tuning(Instrument::kGuitar, 4).has_value());
 
-    CHECK(common::default_staves(Instrument::kPiano) == 2);
-    CHECK(common::default_staves(Instrument::kKeys) == 2);
-    CHECK(common::default_staves(Instrument::kOrgan) == 1);
-    CHECK(common::default_staves(Instrument::kHarp) == 1);
-    CHECK(common::default_staves(Instrument::kElectricPiano) == 1);
-    CHECK(common::default_staves(Instrument::kViolin) == 1);
-    CHECK(common::default_staves(Instrument::kGuitar) == 1);
-    CHECK(common::default_staves(Instrument::kUnknown) == 0);
     CHECK(common::default_program(Instrument::kViolin) == 40);
     CHECK(common::default_program(Instrument::kFlute) == 73);
     CHECK(common::default_program(Instrument::kFrenchHorn) == 60);

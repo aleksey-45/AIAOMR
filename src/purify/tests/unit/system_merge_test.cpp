@@ -41,7 +41,6 @@ TEST_CASE("system merge: 帧缝切在同一条系统中间时合并并保留号�
     CHECK(origin.merged_from[0].y1 > origin.merged_from[0].y0);
     CHECK(origin.merged_from[1].y1 > origin.merged_from[1].y0);
     CHECK(origin.merge_confidence > 0.0);
-    CHECK(origin.merge_confidence <= 1.0);
     CHECK(origin.merge_confidence < 1.0);
 
     // 合并后 band 是页坐标矩形，包含“号行 + 完整 staff 五线 + TAB 四弦”。

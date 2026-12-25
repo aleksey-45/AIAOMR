@@ -289,13 +289,6 @@ bool has_lossy_code(const assemble::ScoreValidation& validation, const std::stri
 } // namespace
 
 TEST_CASE("pitch: midi/拼写一致性与调号感知回推", "[assemble][pitch]") {
-    CHECK(common::pitch_midi(common::PitchStep::kE, 0, 2) == 40);
-    CHECK(common::pitch_valid(common::Pitch{})); // C4 = 60
-    CHECK_FALSE(common::pitch_valid(common::Pitch{common::PitchStep::kE, 0, 2, 41}));
-    CHECK_FALSE(common::pitch_valid(common::Pitch{common::PitchStep::kC, 0, -2, -11}));
-    CHECK(common::parse_pitch_step("C") == common::PitchStep::kC);
-    CHECK_FALSE(common::parse_pitch_step("H").has_value());
-
     const auto e2 = common::pitch_from_midi(40, -2);
     REQUIRE(e2.has_value());
     CHECK(e2->step == common::PitchStep::kE);

@@ -358,7 +358,6 @@ TEST_CASE("writers rhythm: 和弦里只给起点那个音加 pair slide", "[writ
     CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
     CHECK(layout.value().document.measures[0].slurs.empty());
     CHECK(origin_high->slides.empty());
-    CHECK(has_slide(*origin_low, assemble::SlideKind::kLegatoSlideTo));
     CHECK_FALSE(has_lossy_code(layout.value(), "slide_dropped"));
 }
 

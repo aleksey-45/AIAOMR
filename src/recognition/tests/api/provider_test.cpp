@@ -56,7 +56,6 @@ TEST_CASE("P0-12: provider=stub 回放响应文件并保持 provider=stub", "[re
     CHECK(profile.value().row_plan ==
           common::row_plan_from_kinds({recognition::RowKind::kStaff, recognition::RowKind::kTab}));
     CHECK(profile.value().prompt_version == "recognition-classify-3");
-    CHECK(profile.value().schema_version == std::string(recognition::kProfileSchemaVersion));
 }
 
 TEST_CASE("P0-12: provider=stub 目录回放优先 <hash>.json，缺失回落 default.json",

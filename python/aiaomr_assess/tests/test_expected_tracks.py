@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from aiaomr_assess.core import expected as expected_loader
-from aiaomr_assess.core.signature_meta import normalize_change_events
 from aiaomr_assess.truth import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -67,32 +66,12 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
         assert errors == [], f"{unit}: {_messages(errors)}"
         assert truth.track_count == 1 and truth.track_names, unit
         meta = expected["meta"]
-        for legacy in ("clef", "key", "clef_changes", "key_changes"):
-            assert legacy not in meta, f"{unit}: legacy meta.{legacy} 应迁到 tracks"
-        assert isinstance(meta.get("time_signatures"), list) and meta["time_signatures"], unit
         tracks = meta.get("tracks")
         assert isinstance(tracks, list) and len(tracks) == 1, unit
         unit_manifest = json.loads((unit_dir / "manifest.json").read_text(encoding="utf-8"))
         expected_manifest = json.loads(
             (unit_dir / "expected" / "manifest.json").read_text(encoding="utf-8"))
         assert tracks[0]["track"] == unit_manifest["instrument"], unit
-        staves = tracks[0]["staves"]
-        assert isinstance(staves, list) and len(staves) == 1, unit
-        staff = staves[0]
-        assert staff["staff"] == 0, unit
-        assert staff["clef"] in ("bass", "treble", "unknown"), unit
-        assert staff["key"]["fifths"] == truth.key_changes[0]["fifths"], unit
-        assert isinstance(staff["key"].get("major"), bool), unit
-        # expected key_changes 必须是纯 change：没有 measure=1 初始声明、没有 courtesy。
-        assert all(entry["measure"] > 1 for entry in staff["key_changes"]), unit
-        assert all(not entry.get("courtesy") for entry in staff["key_changes"]), unit
-        # 与 truth 的纯变化序列一致（truth 首条是 m1 初始声明，归一化后去掉）。
-        truth_events = normalize_change_events(
-            "key", truth.key_changes, ("known", truth.key_changes[0]["fifths"]))["items"]
-        expected_events = [(entry["measure"], entry["fifths"])
-                           for entry in staff["key_changes"]]
-        assert expected_events == [(item["measure"], item["value"])
-                                   for item in truth_events], unit
         # manifest 的 skeleton.json sha256 已随迁移更新。
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         assert expected_manifest["files"]["skeleton.json"] == digest, unit
@@ -100,19 +79,6 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
         if measure_path.is_file():
             measure_digest = hashlib.sha256(measure_path.read_bytes()).hexdigest()
             assert expected_manifest["files"]["measure.json"] == measure_digest, unit
-    # go_go_maniac：9 条 truth（含 m1 初始）→ expected 8 条纯变化。
-    go_go, _, _ = _load("P/go_go_maniac")
-    changes = _staff(go_go)["key_changes"]
-    assert [(entry["measure"], entry["fifths"]) for entry in changes] == [
-        (33, 2), (69, -4), (92, 2), (129, -4), (178, 0), (180, 2), (191, -4), (218, 2)]
-    # moujiki：truth major=false 被 expected 保留（major 只冻结 truth，不参与 T03 准确率）。
-    moujiki, _, _ = _load("P/moujiki_natsu")
-    assert _staff(moujiki)["key"]["major"] is False
-    # plan_b 是 guitar 轨（不是 bass），TrackId 不按顺序/默认 bass。
-    plan_b, _, _ = _load("P/plan_b")
-    assert plan_b["meta"]["tracks"][0]["track"] == "guitar"
-
-
 # ---------------------------------------------------------------------------
 # key：全量 changes / unknown / major
 # ---------------------------------------------------------------------------

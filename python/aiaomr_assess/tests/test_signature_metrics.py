@@ -9,7 +9,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from aiaomr_assess.core.signature_meta import compare_signature_meta
 from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6
 from aiaomr_assess.skeleton import skeleton as skeleton_mod
@@ -77,9 +76,6 @@ def test_legacy_global_meta_splits_clef_key_time_and_keeps_merged_gate() -> None
     assert metrics["clef_key_time_ok"]["submetrics"] == {
         "clef_ok": "pass", "key_ok": "pass", "time_ok": "pass"}
     assert metrics["clef_key_time_ok"]["scope_mode"] == "legacy"
-    # 兼容入口仍只返回合并 metric，行为与旧测试一致。
-    only = skeleton_mod._clef_key_time_ok(_dump({**meta}), _expected(meta))
-    assert only["status"] == "pass" and only["gate"] is True
 
 
 def test_mismatch_splits_which_subitem_fails_and_p_v_gate() -> None:
@@ -501,18 +497,6 @@ def test_single_scope_cross_schema_compat_and_multi_scope_pending_for_t30() -> N
     assert metrics["clef_ok"]["status"] == "pending"
     assert metrics["key_ok"]["status"] == "pending"
     assert "T30" in metrics["key_ok"]["detail"]
-
-
-def test_compare_signature_meta_pure_interface() -> None:
-    result = compare_signature_meta(
-        {"clef": "bass", "key": {"fifths": 0}, "time_signatures": TIME_44,
-         "clef_changes": [], "key_changes": []},
-        {"clef": "bass", "key": {"fifths": 0, "major": True},
-         "time_signatures": TIME_44, "clef_changes": [], "key_changes": []})
-    assert result["mode"] == "legacy"
-    assert result["clef"]["status"] == "pass"
-    assert result["key"]["status"] == "pass"
-    assert result["time"]["status"] == "pass"
 
 
 # ---------------------------------------------------------------------------

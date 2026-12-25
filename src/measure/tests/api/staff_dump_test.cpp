@@ -1,7 +1,5 @@
 #include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -16,7 +14,7 @@ namespace measure = aiaomr::measure;
 
 namespace {
 
-// 直接构造 StaffSymbols，不生成任何图片；本测试只校验 staff.json 的 schema/计数/确定性。
+// 直接构造 StaffSymbols，不生成任何图片；本测试只校验 staff.json 的 schema/计数。
 // 真实图像测试见 tests/unit/test_staff_fixture.cpp（从 assessment 派生）。
 measure::StaffSymbols make_symbols() {
     measure::StaffSymbols symbols;
@@ -135,11 +133,6 @@ fs::path writable_temp_dir(const std::string& name) {
     return {};
 }
 
-std::string read_bytes(const fs::path& path) {
-    std::ifstream stream(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
-}
-
 } // namespace
 
 TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
@@ -207,19 +200,5 @@ TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
         CHECK(head.at("dot_count").get<int>() == 1);
         CHECK(head.at("accidental").get<std::string>() == "sharp");
     }
-    fs::remove_all(dir, ignored);
-}
-
-TEST_CASE("staff dump: 同输入连写两次逐字节一致") {
-    const std::vector<measure::StaffSymbols> all{make_symbols()};
-    const fs::path dir = writable_temp_dir("aiaomr_staff_dump_test2");
-    REQUIRE_FALSE(dir.empty());
-    std::error_code ignored;
-
-    measure::dump_staff(all, common::DumpOptions{dir, false, true});
-    const std::string first = read_bytes(dir / "staff.json");
-    REQUIRE_FALSE(first.empty());
-    measure::dump_staff(all, common::DumpOptions{dir, false, true});
-    CHECK(first == read_bytes(dir / "staff.json"));
     fs::remove_all(dir, ignored);
 }

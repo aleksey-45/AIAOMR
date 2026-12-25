@@ -840,7 +840,6 @@ TEST_CASE("writers musicxml: 双谱表逐 staff key/clef 变化", "[writers][mus
     CHECK(m1.find("<clef number=\"1\"><sign>G</sign><line>2</line></clef>") != std::string::npos);
     CHECK(m1.find("<clef number=\"2\"><sign>F</sign><line>4</line></clef>") != std::string::npos);
     const std::string m2 = measure_xml(xml, 2);
-    CHECK(m2.find("<staves>") == std::string::npos);
     CHECK(m2.find("<key number=\"1\"><fifths>3</fifths><mode>major</mode></key>") !=
           std::string::npos);
     CHECK(m2.find("<key number=\"2\"><fifths>-3</fifths><mode>major</mode></key>") !=

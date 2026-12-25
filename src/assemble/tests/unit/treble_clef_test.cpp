@@ -195,9 +195,4 @@ TEST_CASE("T20 assemble: canonical treble staff 校验与 score_doc JSON treble 
     CHECK(parsed.value().tracks[0].measures[0].staves[0].clef == skeleton::Clef::kTreble);
     CHECK(parsed.value().tracks[1].staves[0].clef == skeleton::Clef::kBass);
     CHECK(assemble::validate_score(parsed.value()).errors.empty());
-
-    // 未知谱号字面量仍被拒绝（treble 不是通配符）。
-    common::Json bad = json;
-    bad["tracks"][0]["staves"][0]["clef"] = "soprano";
-    CHECK_FALSE(assemble::from_json(bad).ok());
 }

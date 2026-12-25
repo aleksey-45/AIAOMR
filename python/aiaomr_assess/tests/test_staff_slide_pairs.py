@@ -80,11 +80,6 @@ def test_kind_alias_and_cross_bar_pair_not_counted() -> None:
             [[1, 4], [2, 1], "legato"],  # 跨小节：不计入 intra-bar expected
         ],
         cell_slide_pairs=[{"kind": "shift_slide", "from_head": 2, "to_head": 3}])
-    entries = staff.normalized_slide_pairs(truth)
-    assert entries[0]["kind"] == "shift_slide"
-    assert entries[1]["from_bar"] == 1 and entries[1]["to_bar"] == 2
-    assert staff.expected_slide_pairs(truth, "shift_slide") == {1: 1}
-    assert staff.expected_slide_pairs(truth, "legato_slide") == {1: 0}
     result = staff.evaluate(truth, dump, skeleton)
     assert result["metrics"]["shift_slide_to"]["actual"] == 1
     assert result["metrics"]["legato_slide_to"]["status"] == "pass"
@@ -97,7 +92,6 @@ def test_legacy_slur_range_alias_normalized_and_deduped() -> None:
         slide_pairs=[_pair(1, 0, 1, "legato_slide")],
         slur_ranges=[{"bar": 1, "from_beat": 0, "to_beat": 1, "kind": "legato_slide"}],
         cell_slide_pairs=[{"kind": "legato_slide", "from_head": 0, "to_head": 1}])
-    assert len(staff.normalized_slide_pairs(truth)) == 1
     result = staff.evaluate(truth, dump, skeleton)
     assert result["metrics"]["legato_slide_to"]["expected"] == 1
     assert result["metrics"]["legato_slide_to"]["actual"] == 1

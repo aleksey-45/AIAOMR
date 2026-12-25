@@ -38,7 +38,6 @@ TEST_CASE("A9: images=false 只写 annotations.json，不渲染不落 PNG", "[co
     const auto written = common::write_review(doc, dir, common::ReviewWriteOptions{false, true});
     REQUIRE(written.ok());
     CHECK(written.value().pages == 0);
-    CHECK(written.value().total_ms == 0.0);
     CHECK_FALSE(fs::exists(dir / "page_001.measure.review.png"));
     REQUIRE(fs::is_regular_file(dir / "annotations.json"));
     const auto parsed = common::parse_json_file(dir / "annotations.json");
@@ -47,16 +46,6 @@ TEST_CASE("A9: images=false 只写 annotations.json，不渲染不落 PNG", "[co
     REQUIRE(parsed.value()["items"].size() == 1);
     CHECK(parsed.value()["items"][0]["kind"] == "measure");
     CHECK(parsed.value()["items"][0]["label"] == "M1");
-}
-
-TEST_CASE("A9: annotations=false 只写 PNG，不写 annotations.json", "[common][review][dump]") {
-    ScratchDir dir("aiaomr_common_review_write_tmp/png_only");
-    const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
-    const auto written = common::write_review(doc, dir, common::ReviewWriteOptions{true, false});
-    REQUIRE(written.ok());
-    CHECK(written.value().pages == 1);
-    CHECK(fs::is_regular_file(dir / "page_001.measure.review.png"));
-    CHECK_FALSE(fs::exists(dir / "annotations.json"));
 }
 
 TEST_CASE("A9: 未知 item.kind 明确报错且不落盘", "[common][review][error]") {

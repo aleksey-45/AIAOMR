@@ -68,7 +68,6 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     CHECK(has_lossy_code(merged.layout.lossy_reasons, "column_no_head"));
     CHECK(merged.write.lossy);
     CHECK(same_lossy_reasons(merged.write.lossy_reasons, merged.layout.lossy_reasons));
-    CHECK(has_lossy_code(merged.write.lossy_reasons, "column_no_head"));
     CHECK_FALSE(has_lossy_code(merged.write.lossy_reasons, "empty_measure"));
     CHECK(fs::exists(out));
 

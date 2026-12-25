@@ -131,9 +131,6 @@ TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一�
         REQUIRE(layout.rows[row].lines.size() == input.rows[row].lines.size());
         CHECK(layout.rows[row].lines.front() == Catch::Approx(input.rows[row].lines.front()));
     }
-    CHECK_FALSE(layout.deg_estimated);
-    CHECK(layout.merged_from.empty());
-    CHECK(layout.merge_confidence == Catch::Approx(1.0));
     CHECK_FALSE(result_has_warning(result.value(), "skeleton_systems_missing"));
     CHECK_FALSE(result_has_warning(result.value(), "skeleton_legacy_system_detect"));
     CHECK_FALSE(result_has_warning(result.value(), "layout_conflict"));

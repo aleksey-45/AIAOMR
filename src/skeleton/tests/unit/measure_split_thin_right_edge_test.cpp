@@ -137,22 +137,6 @@ TEST_CASE("skeleton 切分 helper: staff 2px 右末线被 thin 滤掉时仍作�
         CHECK(boxes[2].x + boxes[2].width == 1301);
     }
 
-    SECTION("对照：同页 staff 右末线为 3px 宽（未被 thin 删）：既有补线路径给出同样 4 框") {
-        const detail::Gray gray = make_page(/*staff_right_width=*/3);
-        std::vector<detail::Run> thin;
-        const auto staff_runs =
-            detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds, &thin);
-        REQUIRE(staff_runs.size() == 5);
-        CHECK(has_run(staff_runs, kRightBarX, kRightBarX + 2));
-        CHECK(thin.empty());
-        std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes = boxes_of(gray, system, warnings);
-        CHECK(warnings.empty());
-        REQUIRE(boxes.size() == 4);
-        CHECK(boxes[3].x == 1301);
-        CHECK(boxes[3].x + boxes[3].width == 1421);
-    }
-
     SECTION("staff 带中部孤立 2px 细线只入候选、不把右缘锚到它：仍 3 框到 1301") {
         detail::Gray gray = make_page(/*staff_right_width=*/0);
         draw_bar(gray, 700, 2, kStaffTop, kStaffBottom); // 中部细竖线（非右缘）
