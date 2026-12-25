@@ -743,7 +743,7 @@
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
 | `cal.ce.skeleton.api.finalize.kKnownGlyphMinConfidence` | 0.5 | score | src/skeleton/api/finalize.cpp:82 | none |
-| `cal.ce.skeleton.api.measure_cell.kMaxInkExtendDeg` | 12.0 | deg | src/skeleton/api/measure_cell.cpp:272 | none |
+| `cal.ce.skeleton.api.measure_cell.kMaxInkExtendDeg` | 12.0 | deg | src/skeleton/api/measure_cell.cpp:273 | none |
 | `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` | 3.0 | deg | src/skeleton/api/ui_barline.cpp:22 | comment_only: da_shi |
 | `cal.ce.skeleton.api.ui_barline.kUiBarlineColoredRatio` | 0.5 | ratio | src/skeleton/api/ui_barline.cpp:23 | none |
 | `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxGlyphRatio` | 0.01 | ratio | src/skeleton/api/ui_barline.cpp:24 | none |
@@ -754,11 +754,11 @@
 | `cal.ce.skeleton.api.ui_barline.kUiMaskPageCoverageMin` | 0.0002 | ratio | src/skeleton/api/ui_barline.cpp:110 | none |
 | `cal.ce.skeleton.api.ui_barline.kUiMaskBoundaryMin` | 0.2 | ratio | src/skeleton/api/ui_barline.cpp:111 | none |
 | `cal.ce.skeleton.api.ui_barline.kUiMaskBoxCoverageMin` | 0.01 | ratio | src/skeleton/api/ui_barline.cpp:112 | none |
-| `cal.ce.skeleton.crop.kLedgerMaxGapDeg` | 6.0 | deg | src/skeleton/crop.cpp:157 | none |
-| `cal.ce.skeleton.crop.kLedgerPadDeg` | 1.0 | deg | src/skeleton/crop.cpp:158 | none |
-| `cal.ce.skeleton.crop.kLedgerMinWidthDeg` | 1.15 | deg | src/skeleton/crop.cpp:159 | none |
-| `cal.ce.skeleton.crop.kLedgerMaxWidthDeg` | 3.0 | deg | src/skeleton/crop.cpp:160 | none |
-| `cal.ce.skeleton.crop.kLedgerMaxThicknessDeg` | 0.2 | deg | src/skeleton/crop.cpp:161 | none |
+| `cal.ce.skeleton.crop.kLedgerMaxGapDeg` | 6.0 | deg | src/skeleton/crop.cpp:158 | none |
+| `cal.ce.skeleton.crop.kLedgerPadDeg` | 1.0 | deg | src/skeleton/crop.cpp:159 | none |
+| `cal.ce.skeleton.crop.kLedgerMinWidthDeg` | 1.15 | deg | src/skeleton/crop.cpp:160 | none |
+| `cal.ce.skeleton.crop.kLedgerMaxWidthDeg` | 3.0 | deg | src/skeleton/crop.cpp:161 | none |
+| `cal.ce.skeleton.crop.kLedgerMaxThicknessDeg` | 0.2 | deg | src/skeleton/crop.cpp:162 | none |
 | `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` | 0.15 | deg | src/skeleton/measure_split.cpp:21 | comment_only |
 | `cal.ce.skeleton.measure_split.kBarlineStrokeMaxWidthDeg` | 0.21 | deg | src/skeleton/measure_split.cpp:22 | none |
 | `cal.ce.skeleton.measure_split.kMaxArmDeg` | 0.6 | deg | src/skeleton/measure_split.cpp:167 | none |
@@ -813,8 +813,8 @@
 | `cal.ex.purify.system.layout.kTabLineGapToDeg` | `1.5` | src/purify/system/layout.cpp:19 | TAB 弦距→staff 线距的固定换算系数 1.5（格式关系，非校准阈值） |
 | `cal.ex.purify.system.layout.kDegRoundScale` | `10.0` | src/purify/system/layout.cpp:20 | deg 保留 1 位小数的量化尺度 10（输出精度，非判定阈值） |
 | `cal.ex.skeleton.internal.barline_evidence.kRepeatDotRows` | `{1.5, 2.5}` | src/skeleton/internal/barline_evidence.cpp:12 | 反复圆点所在行位 {1.5, 2.5}deg（记谱格式） |
-| `cal.ex.skeleton.system.common.kWidth` | `16` | src/skeleton/system/common.hpp:121 | 16×24 字形画布宽（表示格式） |
-| `cal.ex.skeleton.system.common.kHeight` | `24` | src/skeleton/system/common.hpp:122 | 16×24 字形画布高（表示格式） |
+| `cal.ex.skeleton.system.common.kWidth` | `16` | src/skeleton/system/common.hpp:126 | 16×24 字形画布宽（表示格式） |
+| `cal.ex.skeleton.system.common.kHeight` | `24` | src/skeleton/system/common.hpp:127 | 16×24 字形画布高（表示格式） |
 | `cal.ex.skeleton.system.printed.chain.kCanvasWidth` | `16` | src/skeleton/system/printed/chain.hpp:34 | 印刷号画布 16×24（表示格式） |
 | `cal.ex.skeleton.system.printed.chain.kCanvasHeight` | `24` | src/skeleton/system/printed/chain.hpp:35 | 印刷号画布 16×24（表示格式） |
 | `cal.ex.skeleton.system.printed.chain.kCanvasPixels` | `kCanvasWidth * kCanvasHeight` | src/skeleton/system/printed/chain.hpp:36 | 字形画布像素数 = 宽×高（表示格式） |
@@ -892,7 +892,7 @@
 | `cal.ex.measure.tab.tab_slides.kEdgeTouchPx` | `2` | src/measure/tab/tab_slides.cpp:346 | TAB 滑线 Hough 端点贴边容差 ±2px（端点取整） |
 | `cal.ex.purify.stitch.system.seam_dedupe.kRowDupClippedPhasePx` | `3` | src/purify/stitch/system/seam_dedupe.cpp:24 | 行去重裁剪相位搜索 3px（拼接相位对齐机械量） |
 | `cal.ex.purify.stitch.system.seam_dedupe.kRowNoiseSmoothHalfSpanPx` | `2` | src/purify/stitch/system/seam_dedupe.cpp:27 | 行样本 5×5 平滑核半宽（噪声降方差；legacy_fixed_kernel） |
-| `cal.ex.skeleton.api.header_cut.kEdgeIgnorePx` | `5` | src/skeleton/api/header_cut.cpp:25 | 页边小节线宽度机械余量 5px（避免把小节线当行内容） |
+| `cal.ex.skeleton.api.header_cut.kEdgeIgnorePx` | `5` | src/skeleton/api/header_cut.cpp:48 | 页边小节线宽度机械余量 5px（避免把小节线当行内容） |
 
 #### 6.2.4 sentinel_or_guard（5 条）
 
@@ -1047,7 +1047,7 @@
 | sr-128 | src/skeleton/api/measure_cell_rows.cpp:11 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-129 | src/skeleton/api/measure_cell_rows.cpp:465 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-130 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
-| sr-131 | src/skeleton/crop.cpp:111 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-131 | src/skeleton/crop.cpp:112 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-132 | src/skeleton/measure_split.cpp:18 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
 | sr-133 | src/skeleton/measure_split.cpp:20 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
 | sr-134 | src/skeleton/measure_split.cpp:160 | staff_gallery | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
@@ -1071,11 +1071,11 @@
 | sr-152 | src/skeleton/meta/signature_helpers.cpp:409 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-153 | src/skeleton/meta/signature_helpers.cpp:417 | night_dancer | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-154 | src/skeleton/meta/signature_helpers.cpp:458 | parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-155 | src/skeleton/system/common.hpp:85 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-156 | src/skeleton/system/common.hpp:132 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-157 | src/skeleton/system/line_ink.cpp:27 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-158 | src/skeleton/system/line_ink.cpp:71 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-159 | src/skeleton/system/line_ink.cpp:302 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-155 | src/skeleton/system/common.hpp:90 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-156 | src/skeleton/system/common.hpp:137 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-157 | src/skeleton/system/line_ink.cpp:28 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-158 | src/skeleton/system/line_ink.cpp:43 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-159 | src/skeleton/system/line_ink.cpp:343 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-160 | src/skeleton/system/marks/barlines.cpp:54 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-161 | src/skeleton/system/marks/marks.cpp:107 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-162 | src/skeleton/system/preprocess.cpp:287 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
