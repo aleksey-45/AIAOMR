@@ -1,6 +1,7 @@
 #include "common.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -39,35 +40,6 @@ int line_center_tolerance_rows(const std::vector<float>& lines) {
     return std::max(1, static_cast<int>(std::lround(gap * 0.1)));
 }
 
-// 页面整行灰度中位：若局部窗口内存在一行中位灰度 < cut，说明线本身有 binary 深墨核心；
-// V 浅灰线（158>cut）与 Hello 浅线没有深墨核心，只能靠灰度上下沿判线。
-bool line_has_dark_core(const Gray& gray, double cut, int x0, int x1,
-                        const std::vector<float>& lines, std::size_t index) {
-    const int left = std::clamp(x0, 0, gray.width);
-    const int right = std::clamp(x1, 0, gray.width);
-    const int width = right - left;
-    if (width < 2) {
-        return false;
-    }
-    const int center = static_cast<int>(std::lround(lines[index]));
-    int hi = 0;
-    int lo = 0;
-    line_search_window(lines, index, center, gray.height, hi, lo);
-    std::vector<int> values(static_cast<std::size_t>(width), 0);
-    for (int y = hi; y <= lo; ++y) {
-        for (int x = left; x < right; ++x) {
-            values[static_cast<std::size_t>(x - left)] = static_cast<int>(gray.at(x, y));
-        }
-        const std::size_t mid = static_cast<std::size_t>(width / 2);
-        std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(mid),
-                         values.end());
-        if (values[mid] < cut) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // 浅灰线回退：binary cut 下不可见的谱线（V 低清线实测中位灰度 158 > cut128）仍按实际灰度
 // 对比求上下沿：行中位变暗 + 相对峰暗的像素阈值覆盖；从离中心最近显著行向上下扩展到覆盖
 // 相近（0.75–1.3×）的连续行。seed 搜索半径用 0.1deg（线距比例），不是固定 px。
@@ -86,16 +58,26 @@ LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
         return {};
     }
     const std::size_t rows = static_cast<std::size_t>(lo - hi + 1);
-    std::vector<int> values(static_cast<std::size_t>(width), 0);
+    std::array<int, 256> histogram{};
     int peak = 0;
     for (int y = hi; y <= lo; ++y) {
+        histogram.fill(0);
         for (int x = left; x < right; ++x) {
-            values[static_cast<std::size_t>(x - left)] = static_cast<int>(gray.at(x, y));
+            ++histogram[static_cast<std::size_t>(gray.at(x, y))];
         }
+        // 行中位（排序后下标 width/2）用 256 桶直方图的 k 阶统计量精确求出，与 nth_element
+        // 同值；行宽可达数千 px，直方图避免逐行排序/选择开销。
         const std::size_t mid = static_cast<std::size_t>(width / 2);
-        std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(mid),
-                         values.end());
-        peak = std::max(peak, 255 - values[mid]);
+        std::size_t accumulated = 0;
+        int median = 255;
+        for (int value = 0; value < 256; ++value) {
+            accumulated += static_cast<std::size_t>(histogram[static_cast<std::size_t>(value)]);
+            if (accumulated > mid) {
+                median = value;
+                break;
+            }
+        }
+        peak = std::max(peak, 255 - median);
     }
     if (peak <= 0) {
         return {};
@@ -142,14 +124,24 @@ LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
 
 } // namespace
 
-std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, int x1,
-                                        const std::vector<float>& lines) {
-    std::vector<LineInkSpan> spans(lines.size());
-    const int left = std::clamp(x0, 0, gray.width);
-    const int right = std::clamp(x1, 0, gray.width);
+namespace {
+
+// 线墨分析：线带实际上下沿 + 每线“是否有深墨核心”。行中位灰度 < cut 当且仅当该行 gray<cut
+// 的像素数 > 宽/2；span 首遍扫描已逐行统计该计数，直接复用，不再逐行 nth_element 求中位。
+// 深墨核心含义：本带内存在 binary 可见的线芯行（V 浅灰线/Hello 浅线没有，只能走灰度上下沿）。
+struct LineInkAnalysis {
+    std::vector<LineInkSpan> spans;
+    std::vector<uint8_t> dark_core;
+};
+
+LineInkAnalysis analyze_line_ink(const Gray& gray, double cut, int left, int right,
+                                 const std::vector<float>& lines) {
+    LineInkAnalysis out;
+    out.spans.assign(lines.size(), LineInkSpan{});
+    out.dark_core.assign(lines.size(), 0);
     const int width = right - left;
     if (lines.empty() || width < 2 || gray.empty()) {
-        return spans;
+        return out;
     }
     // 真实谱线行的判据：行实际墨迹总量（gray<cut 的像素数）占峰值的 ≥50%，且触带边或覆盖
     // ≥80% 带宽（宽带里被 TAB 数字打断的线仍算整行；glyph 横笔/符头边在窄 ROI 内不触边且
@@ -166,6 +158,7 @@ std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, in
         std::vector<int> total(static_cast<std::size_t>(rows), 0);
         std::vector<uint8_t> edge(static_cast<std::size_t>(rows), 0);
         int peak = 0;
+        bool dark_core = false;
         for (int y = hi; y <= lo; ++y) {
             int count = 0;
             int first = -1;
@@ -182,7 +175,9 @@ std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, in
             total[static_cast<std::size_t>(y - hi)] = count;
             edge[static_cast<std::size_t>(y - hi)] = (first == left || last == right - 1) ? 1 : 0;
             peak = std::max(peak, count);
+            dark_core = dark_core || count > width / 2;
         }
+        out.dark_core[index] = dark_core ? 1 : 0;
         if (peak <= 0) {
             continue;
         }
@@ -200,19 +195,18 @@ std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, in
             bottom = y;
         }
         if (top >= 0) {
-            spans[index] = LineInkSpan{top, bottom};
+            out.spans[index] = LineInkSpan{top, bottom};
         }
     }
     bool all_valid = true;
     bool any_light_line = false;
     bool any_dark_halo = false;
     for (std::size_t index = 0; index < lines.size(); ++index) {
-        all_valid = all_valid && spans[index].valid();
-        any_light_line =
-            any_light_line || !line_has_dark_core(gray, cut, left, right, lines, index);
-        if (spans[index].valid()) {
-            const int above = spans[index].top - 1;
-            const int below = spans[index].bottom + 1;
+        all_valid = all_valid && out.spans[index].valid();
+        any_light_line = any_light_line || out.dark_core[index] == 0;
+        if (out.spans[index].valid()) {
+            const int above = out.spans[index].top - 1;
+            const int below = out.spans[index].bottom + 1;
             int above_dark = 0;
             int below_dark = 0;
             for (int x = left; x < right; ++x) {
@@ -229,11 +223,58 @@ std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, in
     // 上下沿。深线单行使仍用 binary 实际墨迹；无固定线距 px 分界。
     if (!all_valid || any_light_line || any_dark_halo) {
         for (std::size_t index = 0; index < lines.size(); ++index) {
-            spans[index] = gray_line_span(
+            out.spans[index] = gray_line_span(
                 gray, left, right, static_cast<int>(std::lround(lines[index])), lines, index);
         }
     }
-    return spans;
+    return out;
+}
+
+} // namespace
+
+std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, int x1,
+                                        const std::vector<float>& lines) {
+    const int left = std::clamp(x0, 0, gray.width);
+    const int right = std::clamp(x1, 0, gray.width);
+    return analyze_line_ink(gray, cut, left, right, lines).spans;
+}
+
+std::vector<LineInkSpan> line_ink_geometry_spans(const Gray& gray, double cut, int x0, int x1,
+                                                 const std::vector<float>& lines) {
+    const int left = std::clamp(x0, 0, gray.width);
+    const int right = std::clamp(x1, 0, gray.width);
+    const int width = right - left;
+    LineInkAnalysis analysis = analyze_line_ink(gray, cut, left, right, lines);
+    if (width < 2 || gray.empty()) {
+        return analysis.spans;
+    }
+    // 与 line_ink_mask().spans 同口径：实际线带上下沿 + 横向覆盖 ≥80% 带宽的相邻深墨行。
+    // 只取几何 spans 的消费者（切线/空白列/TAB 谱号/soft 模板）不必构建逐像素 erased mask。
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+        LineInkSpan span = analysis.spans[index];
+        if (!span.valid() || analysis.dark_core[index] == 0) {
+            continue;
+        }
+        int hi = 0;
+        int lo = 0;
+        line_search_window(lines, index, static_cast<int>(std::lround(lines[index])), gray.height,
+                           hi, lo);
+        const auto row_covers = [&](int y) {
+            int dark = 0;
+            for (int x = left; x < right; ++x) {
+                dark += static_cast<int>(gray.at(x, y)) < cut ? 1 : 0;
+            }
+            return dark * 10 >= width * 8;
+        };
+        while (span.top - 1 >= hi && row_covers(span.top - 1)) {
+            --span.top;
+        }
+        while (span.bottom + 1 <= lo && row_covers(span.bottom + 1)) {
+            ++span.bottom;
+        }
+        analysis.spans[index] = span;
+    }
+    return analysis.spans;
 }
 
 LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
@@ -254,12 +295,12 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
     mask.width = right - left;
     mask.height = bottom - top;
     mask.erased.assign(static_cast<std::size_t>(mask.width) * mask.height, 0);
-    mask.spans = line_ink_spans(gray, cut, left, right, lines);
     const int width = mask.width;
+    LineInkAnalysis analysis = analyze_line_ink(gray, cut, left, right, lines);
     std::vector<int> counts(static_cast<std::size_t>(width), 0);
     for (std::size_t index = 0; index < lines.size(); ++index) {
-        LineInkSpan span = mask.spans[index];
-        if (!span.valid() || !line_has_dark_core(gray, cut, left, right, lines, index)) {
+        LineInkSpan span = analysis.spans[index];
+        if (!span.valid() || analysis.dark_core[index] == 0) {
             continue; // 浅灰线在 binary 中无线墨可擦；擦掉深色像素只会伤字形
         }
         // 实际线带横向覆盖≥80%带宽的相邻深墨行也属于线带（截断/抗锯齿边）；把它们并入
@@ -281,7 +322,7 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         while (span.bottom + 1 <= lo && row_covers(span.bottom + 1)) {
             ++span.bottom;
         }
-        mask.spans[index] = span;
+        analysis.spans[index] = span;
         for (int x = left; x < right; ++x) {
             int count = 0;
             for (int y = span.top; y <= span.bottom; ++y) {
@@ -306,10 +347,6 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         std::nth_element(positive.begin(), positive.begin() + static_cast<std::ptrdiff_t>(median),
                          positive.end());
         const int line_thickness = positive[median];
-        if (left <= 140 && 140 < right) {
-            for (int yy = span.top - 1; yy <= span.bottom + 1; ++yy) {
-            }
-        }
         for (int x = left; x < right; ++x) {
             const int count = counts[static_cast<std::size_t>(x - left)];
             if (count <= 0) {
@@ -330,6 +367,7 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
             }
         }
     }
+    mask.spans = std::move(analysis.spans);
     return mask;
 }
 

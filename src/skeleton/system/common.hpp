@@ -64,6 +64,11 @@ struct InkBand {
 std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, int x1,
                                         const std::vector<float>& lines);
 
+// 仅需线带几何的消费者（header 切线/空白列/TAB 谱号/soft 模板）：结果与 line_ink_mask(...).spans
+// 相同（实际上下沿 + 相邻深墨行扩展），但不构建逐像素 erased mask。
+std::vector<LineInkSpan> line_ink_geometry_spans(const Gray& gray, double cut, int x0, int x1,
+                                                 const std::vector<float>& lines);
+
 // 逐像素实际擦线 mask（页面坐标原点到页面坐标矩形）。erased[p]=1 仅表示该像素属于纯线且
 // 被清零；字形与线交叠/越出线带的列整列不擦。spans 是各线带几何上下沿（页面绝对行）。
 struct LineInkMask {

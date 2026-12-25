@@ -64,9 +64,10 @@ int next_blank_column(const Gray& gray, int start, int y0, int y1, double cut,
     const int top = std::clamp(y0, 0, gray.height - 1);
     const int bottom = std::clamp(y1, top + 1, gray.height);
     // header 切线/空白列沿用“线带几何行不算墨”：线行几何由实际上下沿求出，不写死 pad；
-    // 字形模板本身仍用逐像素 pure-line band（保留线带内的字形笔画）。
-    const LineInkMask line_mask = line_ink_mask(gray, cut, 0, top, gray.width, bottom, line_ys);
-    const std::vector<uint8_t> line_row = line_geometry_rows(gray.height, line_ys, line_mask.spans);
+    // 只消费几何 spans（与 line_ink_mask().spans 同口径），不构建逐像素 erased mask。
+    const std::vector<LineInkSpan> spans =
+        line_ink_geometry_spans(gray, cut, 0, gray.width, line_ys);
+    const std::vector<uint8_t> line_row = line_geometry_rows(gray.height, line_ys, spans);
     const auto column_has_ink = [&](int column) {
         for (int y = top; y < bottom; ++y) {
             if (line_row[static_cast<std::size_t>(y)] == 0 && gray.at(column, y) < cut) {

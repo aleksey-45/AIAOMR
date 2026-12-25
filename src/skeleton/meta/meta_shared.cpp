@@ -60,8 +60,8 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut
                         1.0f - static_cast<float>(gray.at(tx + column, ty + row)) / 255.0f;
                 }
             }
-            const LineInkMask line_mask =
-                line_ink_mask(gray, cut, tx, ty, tx + templ.width, ty + templ.height, lines);
+            const std::vector<LineInkSpan> line_spans =
+                line_ink_geometry_spans(gray, cut, tx, tx + templ.width, lines);
             // 谱线行整行排除：实际上下沿 + 线中心两侧 0.2 线距（T02 打分 mask 只需排除
             // 线带抗锯齿边；不是擦除半径/判定阈值）。与纯线像素擦除的 after 图像配合时，
             // 若 mask 过窄，残留线墨会压低碳模板分数（Hello guitar treble-8 被误拒）。
@@ -74,7 +74,7 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut
                 std::fill(row_mask.begin() + static_cast<std::size_t>(row) * templ.width,
                           row_mask.begin() + static_cast<std::size_t>(row + 1) * templ.width, 1);
             };
-            for (const LineInkSpan& span : line_mask.spans) {
+            for (const LineInkSpan& span : line_spans) {
                 if (!span.valid()) {
                     continue;
                 }
