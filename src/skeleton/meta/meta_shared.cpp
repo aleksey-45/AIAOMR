@@ -62,10 +62,38 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut
             }
             const LineInkMask line_mask =
                 line_ink_mask(gray, cut, tx, ty, tx + templ.width, ty + templ.height, lines);
+            // 谱线行整行排除：实际上下沿 + 线中心两侧 0.2 线距（T02 打分 mask 只需排除
+            // 线带抗锯齿边；不是擦除半径/判定阈值）。与纯线像素擦除的 after 图像配合时，
+            // 若 mask 过窄，残留线墨会压低碳模板分数（Hello guitar treble-8 被误拒）。
+            std::vector<std::uint8_t> row_mask(pixels, 0);
+            const auto mark_row = [&](int abs_y) {
+                const int row = abs_y - ty;
+                if (row < 0 || row >= templ.height) {
+                    return;
+                }
+                std::fill(row_mask.begin() + static_cast<std::size_t>(row) * templ.width,
+                          row_mask.begin() + static_cast<std::size_t>(row + 1) * templ.width, 1);
+            };
+            for (const LineInkSpan& span : line_mask.spans) {
+                if (!span.valid()) {
+                    continue;
+                }
+                for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
+                    mark_row(abs_y);
+                }
+            }
+            const double line_gap = row_median_deg(lines, deg);
+            const int line_radius = std::max(1, static_cast<int>(std::lround(line_gap * 0.2)));
+            for (const float line_y : lines) {
+                const int center = static_cast<int>(std::lround(line_y));
+                for (int abs_y = center - line_radius; abs_y <= center + line_radius; ++abs_y) {
+                    mark_row(abs_y);
+                }
+            }
             const FloatImageView ink_view =
                 common::glyph_match::float_view(ink, templ.width, templ.height);
             const BinaryImageView mask_view =
-                common::glyph_match::binary_view(line_mask.erased, templ.width, templ.height);
+                common::glyph_match::binary_view(row_mask, templ.width, templ.height);
             const FloatImageView templ_view{templ.alpha.data(), templ.width, templ.height,
                                             templ.width};
             const double ncc =

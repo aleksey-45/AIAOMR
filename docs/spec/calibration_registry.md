@@ -1061,11 +1061,11 @@
 | sr-142 | src/skeleton/meta/meta.cpp:70 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-143 | src/skeleton/meta/meta.cpp:80 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-144 | src/skeleton/meta/meta.cpp:107 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-145 | src/skeleton/meta/meta_shared.cpp:136 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-146 | src/skeleton/meta/meta_shared.cpp:169 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-147 | src/skeleton/meta/meta_shared.cpp:206 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-148 | src/skeleton/meta/meta_shared.cpp:502 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-149 | src/skeleton/meta/meta_shared.cpp:620 | hanabi, parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-145 | src/skeleton/meta/meta_shared.cpp:164 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-146 | src/skeleton/meta/meta_shared.cpp:197 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-147 | src/skeleton/meta/meta_shared.cpp:234 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-148 | src/skeleton/meta/meta_shared.cpp:530 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-149 | src/skeleton/meta/meta_shared.cpp:648 | hanabi, parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-150 | src/skeleton/meta/signature_helpers.cpp:263 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-151 | src/skeleton/meta/signature_helpers.cpp:376 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-152 | src/skeleton/meta/signature_helpers.cpp:409 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
