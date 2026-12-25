@@ -371,4 +371,30 @@ InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
     return band;
 }
 
+std::vector<uint8_t> line_geometry_rows(int height, const std::vector<float>& lines,
+                                        const std::vector<LineInkSpan>& spans) {
+    std::vector<uint8_t> rows(static_cast<std::size_t>(std::max(0, height)), 0);
+    if (height <= 0) {
+        return rows;
+    }
+    for (const LineInkSpan& span : spans) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int y = std::max(0, span.top); y <= std::min(height - 1, span.bottom); ++y) {
+            rows[static_cast<std::size_t>(y)] = 1;
+        }
+    }
+    const int tolerance = lines.empty() ? 1 : line_center_tolerance_rows(lines);
+    for (const float line : lines) {
+        const int center = static_cast<int>(std::lround(line));
+        for (int y = center - tolerance; y <= center + tolerance; ++y) {
+            if (y >= 0 && y < height) {
+                rows[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    return rows;
+}
+
 } // namespace aiaomr::skeleton::detail

@@ -45,15 +45,8 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
     }
     // 抹掉 TAB 弦线行，避免五线/弦线把竖排字母在列投影上连成一整条。
     const LineInkMask line_mask = line_ink_mask(gray, cut, x0, top, x1, bottom, tab_lines);
-    std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
-    for (const LineInkSpan& span : line_mask.spans) {
-        if (!span.valid()) {
-            continue;
-        }
-        for (int y = span.top; y <= span.bottom; ++y) {
-            line_rows[static_cast<std::size_t>(y)] = 1;
-        }
-    }
+    const std::vector<uint8_t> line_rows =
+        line_geometry_rows(gray.height, tab_lines, line_mask.spans);
     const int columns = x1 - x0;
     std::vector<int> column_top(static_cast<std::size_t>(columns), -1);
     std::vector<int> column_bottom(static_cast<std::size_t>(columns), -1);

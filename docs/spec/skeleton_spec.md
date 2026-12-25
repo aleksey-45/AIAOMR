@@ -292,6 +292,11 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
 - **tight-head merge gap**：由 ROI `line_spans` 实际线带连续行数给出；形状门用 line-free
   几何视图（纯线擦除保留字形连通，但 old 口径需要断线 head-like 判别）。实测恢复了
   P 的 `aitsura`/`doukoukai`/`seiza`/`tenkyuu` 临时号误入调号回归。
+- **切线/空白列行几何**：`line_geometry_rows(height, lines, spans)` 取实际线带上下沿与线中心
+  实测容差（0.1 线距）行并集；局部纸底起伏会让整页线只在部分列达到 cut，`line_ink_spans`
+  求不出时仍须把已知线中心附近视为谱线，否则 `safe_header_cut` 找不到空白列、首格会把
+  clef 连同 header 带入 staff 检测（多出 hollow 符头）。仅用于切线/空白列几何，不改擦线
+  或字形 mask；`crop.cpp`/`measure_cell.cpp`/`measure_cell_rows.cpp` 使用该并集。
 - `rest_candidates.cpp` 的 `actual_line_rows` 仍按二进制行实际总量/触边/80% 带宽整行擦；
   skeleton 侧逐像素纯线擦除由 `src/skeleton/system/line_ink.cpp` 承载。阈值/证据见
   `docs/reports/20261225_line_ink_erasure.md`。

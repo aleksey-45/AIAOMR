@@ -118,3 +118,44 @@
 实际墨迹上下沿仍由 `line_ink_spans/gray_line_span` 求出，但擦除改为逐像素：纯线列擦、
 字形覆盖列保留；几何/拍号/模板按需使用 line-free 视图避免残留线墨粘连。固定 pad/半径/
 宽行回退已全部删除；无固定 px 分界；Hello 恢复、15 单元保持 14/15、门禁 15/15 全绿。
+
+## 7. 事后回归检查与修复（2026-12-25 晚）
+
+对全部 27 单元 `--until measure` 的 review 结果与迁移后基线
+`build/tmp/general_eval_current3`（P 21：9 pass/12 fail）、`general_eval_v_current3`
+（V 6：4 pass/2 fail）逐 id 对比：
+
+- **真实回归 4 个 P**：`staff_gallery`、`night_dancer`、`kletka`、`gallery_without_tab`
+  （均 baseline pass → 当前 fail）。共同症状：首格多出 1–2 个 **hollow 符头误检**，head
+  recall 不变、extra 增：
+  - `staff_gallery` bar67/bar85 各多 1 个 hollow（expected=0 actual=1）；
+    `gallery_without_tab` bar85 同；`night_dancer` bar99 同；`kletka` bar63 hollow
+    expected=1 actual=2、heads 2→3。
+  - 逐 bar 对比 skeleton/staff dump：这些 bar 都是**系统首格**；baseline 首格 `box.x`
+    已切到 header 之后（如 kletka bar63 x=208），当前退到页面内容左缘 x=49（kletka）、
+    staff_gallery bar67 x=174→61，且 `header_clipped=false`，新增 warning
+    `header_cut_unsafe: no ink-free column for header clip; header kept in first cell`。
+    未切的 clef 圆弧被 staff head 检测当成 hollow 符头（绝对坐标 x≈box.x+20..26）。
+  - 归因：用前一提交 `a895d8e9` exe 重跑 4 单元仍 fail（同 bar；`staff_gallery` 甚至
+    extra4 含 bar15），说明回归由 **`a895d8e9` 用实际上下沿替换固定±2 行几何** 引入，
+    `98d15525` 纯线擦除未消除（`staff_gallery` extra 4→2，其余同）。根因是
+    `safe_header_cut` 用 `line_ink_spans` 求全页线带行：P 扫描页局部纸底起伏使线灰度
+    在 skeleton flatten 后仅 0.36 带宽为深墨（kletka page3 行550 dark count 1125/3089），
+    binary 覆盖<80%→invalid；`gray_line_span` 也因行中位 paper>cut 得 invalid；于是
+    `line_mask.spans` 为空，空白列扫描把整条线当内容墨，任何列都不空白 → 放弃 header 切线。
+- **非回归**：`parade`（piano）baseline 与当前同 fail（harness `--rows staff,staff`
+  的 `target_ambiguous` / `measure.json` 缺失）；`tenshi_ni_fureta_yo` baseline 与当前同
+  fail，head recall=781/829、extra=34、hollow=7/9 等 staff 指标逐项相同（既有结构 fail）。
+  另 V `hanabi` baseline fail → 当前 pass（纯线擦除收益），P review 总数 5→9 pass 变化
+  除 4 回归修复外无其它终态变化；`go_go_maniac` 仍既有 key_changes residual。
+- **修复**：`common.hpp`/`line_ink.cpp` 新增 `line_geometry_rows(height, lines, spans)`：
+  实际线带上下沿 + 线中心 0.1 线距容差行并集（仅几何，不改 `erased`/字形 mask）；`crop.cpp`
+  `safe_header_cut`、`measure_cell.cpp` `next_blank_column`、`measure_cell_rows.cpp`
+  `tab_clef_cut_x` 改用它。即使整页线未被检测完整，已知线中心附近仍被空白列扫描忽略。
+- 修复后重跑：4 个回归单元全部 **pass**（含 deterministic 门；`kletka`/`night_dancer`
+  staff+measure 均 pass，`staff_gallery`/`gallery_without_tab` pass）；Hello 仍 10/10
+  clef/key=-2/time 4/4、8 cells；15 单元 truth 仍 14/15；`ctest` 15/15；C4 strict/px strict
+  重新通过；修复提交 `fix(skeleton): fall back to measured line-row geometry for header cuts`。全 27 单元 review 复跑（`build/tmp/review_all_line_erase_fix`，
+  顺序 292 s）：**14 pass / 13 fail / 0 error**；P 9 pass/12 fail 恢复 baseline 逐 id 一致，
+  V 5 pass/1 fail（相对 baseline 仅 `hanabi` fail→pass；`tenshi_ni_fureta_yo` 仍既有 fail），
+  `parade` 仍 harness `target_ambiguous` fail（非回归）。

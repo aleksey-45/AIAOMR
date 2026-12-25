@@ -82,6 +82,11 @@ struct LineInkMask {
 };
 LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
                           const std::vector<float>& lines);
+// 切线/空白列用：线带实际上下沿 + 线中心实测容差（0.1 线距）行并集。全页空白列扫描时
+// 局部纸底起伏会让线只在部分列达到 cut，实际上下沿求不出；已知线中心附近仍必须视为谱线，
+// 不能把“没检测出整条线”的行当成内容墨。仅几何用途，不用于擦线/字形掩码。
+std::vector<uint8_t> line_geometry_rows(int height, const std::vector<float>& lines,
+                                        const std::vector<LineInkSpan>& spans);
 
 // 截取页面矩形 [x0,x1)x[y0,y1) 的墨迹掩码；page/坐标越界自动裁剪。
 // erase_rows 给谱线中心（浮点 y）；每线按实际墨迹逐像素擦纯线、保留字形笔画。

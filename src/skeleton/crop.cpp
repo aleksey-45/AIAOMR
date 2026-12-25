@@ -21,15 +21,7 @@ int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double c
     // header 切线/空白列沿用“线带几何行不算墨”：线行几何由实际上下沿求出，不写死 pad；
     // 字形模板本身仍用逐像素 pure-line band（保留线带内的字形笔画）。
     const LineInkMask line_mask = line_ink_mask(gray, cut, 0, top, gray.width, bottom, line_ys);
-    std::vector<uint8_t> line_row(static_cast<std::size_t>(gray.height), 0);
-    for (const LineInkSpan& span : line_mask.spans) {
-        if (!span.valid()) {
-            continue;
-        }
-        for (int y = span.top; y <= span.bottom; ++y) {
-            line_row[static_cast<std::size_t>(y)] = 1;
-        }
-    }
+    const std::vector<uint8_t> line_row = line_geometry_rows(gray.height, line_ys, line_mask.spans);
     const auto column_has_ink = [&](int column) {
         for (int y = top; y < bottom; ++y) {
             if (line_row[static_cast<std::size_t>(y)] == 0 && gray.at(column, y) < cut) {
