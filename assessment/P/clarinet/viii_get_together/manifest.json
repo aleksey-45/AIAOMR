@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "viii_get_together",
+  "display_name": "VIII. Get together of Soldiers and Civilians - Clarinet in B♭",
+  "class": "P",
+  "instrument": "clarinet",
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "VIII. Get together of Soldiers and Civilians - Clarinet in B♭",
+    "license": "internal-only",
+    "notes": "外部 PDF（VIII. Get together of Soldiers and Civilians-Clarinet_in_Bb.pdf，sha256 960a73333e1d16ff58023cbf8119a3fabaf7279af739d9161b98f8622d22ea32）；2 页 Letter 600dpi 渲染（5100×6600）；无 TAB、无 GP truth；仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png"
+  ],
+  "truth": null,
+  "instruments": "clarinet:staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。v0.5.0 前 GP7 迁移中作为外部单簧管样本跑过（80 小节/457 音/3 tie/31 slur）；现纳入 dev-only 评估单元。"
+}

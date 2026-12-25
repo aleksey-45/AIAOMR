@@ -60,6 +60,12 @@ def check_unit(unit: Path) -> Result:
             return Result(name, "invalid", "rows must be a non-empty list (<=8)")
         if any(row not in {"staff", "tab", "number"} for row in rows):
             return Result(name, "invalid", "rows entries must be staff|tab|number")
+    instruments = data.get("instruments")
+    if instruments is not None:
+        if not isinstance(instruments, str) or not instruments.strip():
+            return Result(name, "invalid", "instruments must be a non-empty string")
+        if rows is not None:
+            return Result(name, "invalid", "rows and instruments are mutually exclusive")
     images = data.get("images")
     if not isinstance(images, list) or not images:
         return Result(name, "incomplete", "no images")

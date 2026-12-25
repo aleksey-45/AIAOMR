@@ -4,6 +4,20 @@
 `v0.1.0`–`v0.4.3` 为 2026-12-25 根据历史里程碑回填的版本标记；日期为对应提交的日期。
 `v0.1.0` 指向 v0.2.0 之前最后一次推送（HUST 托管库 2026-11-30 23:20:30）时的最新提交。
 
+## [Unreleased]
+
+### 新增
+
+- **评估语料补录**：`P/piano/tempruyuan`（5 页）、`P/piano/dancing_line`（2 页）、
+  `P/clarinet/viii_get_together`（2 页）纳入 dev-only smoke 单元；源 PDF 600dpi 渲染 PNG，
+  无 truth/expected。三者均以当前 CLI 复跑写出 `.gp` + `.musicxml` 并过 harness measure smoke。
+- **manifest `instruments`**：无 TAB 的钢琴/单簧管单元显式声明 `--instruments` 行计划
+  （如 `piano:staff,staff*`、`clarinet:staff*`），与 `rows` 互斥；harness 原样传 CLI。
+  `parade` 由 `rows: staff,staff` 改为 `instruments`，修复其 harness `target_ambiguous` fail。
+- schema `instrument.enum` 补 `clarinet`（保留 `unknown`），与 `check_units`/harness 的
+  `{bass,piano,guitar,clarinet}` 口径一致；`check_units --strict` ready=19 / dev-only=11，
+  pytest 115 passed。
+
 ## [0.5.1] - 2026-12-25
 
 对应 `v0.5.0` 之后的提交：类先行评估迁移与并行 WIP 落地、纯谱线逐像素擦除和评审/符号改进。

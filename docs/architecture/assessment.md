@@ -22,7 +22,7 @@ assessment/<P|V|S>/<instrument>/<song_ascii>/
 ```
 
 `instrument ∈ {bass,piano,guitar,clarinet}`，必须与 `manifest.instrument` 一致；`class` 同理与第一层目录一致。
-当前语料：P 21 个（`P/bass` 19、`P/piano/parade`、`P/guitar/plan_b`）、V 6 个全在 `V/bass`（本地）、S 暂无。
+当前语料：P 24 个（`P/bass` 19、`P/piano` 3：`parade`/`tempruyuan`/`dancing_line`、`P/guitar/plan_b`、`P/clarinet/viii_get_together`）、V 6 个全在 `V/bass`（本地）、S 暂无。
 unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖）；不再接受把 unit 直接放在 class 目录下的遗留扁平布局。
 
 | 项 | 必需 | 说明 |
@@ -49,7 +49,7 @@ unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖�
 
 - `id`/目录名匹配 `^[a-z][a-z0-9_]*$`；`display_name` 可中文；`source.origin_name` 必填真实标题（UTF-8）。
 - `class ∈ {P,V,S}` 且与 class 父目录大小写一致；`instrument` 与 instrument 父目录一致且属于 `{bass,piano,guitar,clarinet}`；禁止另建小写目录。`strings` 4..12，缺省由 truth tuning 推导。
-- `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。
+- `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。`instruments`（可选）是 CLI `--instruments` 原值（如 piano 双谱表 `piano:staff,staff*`、clarinet 单谱表 `clarinet:staff*`），与 `rows` 互斥，harness 原样传 `--instruments`；无 TAB 的钢琴/单簧管单元用它指定目标谱表。
 - `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频（如 `V/bass/da_shi_sui_xiong_kou`）必须 `video_row`，其余 V 用 `ordered_sequence`，P 可省略。未知值退出 2。
 - `expected_version` 每次重冻 expected 递增。
 
@@ -75,7 +75,7 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数（2026-12-25，类先行迁移后）**：语料 P 21（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`）、V 6（`V/bass`，本地）；C++ 8 套件 **17,205 assertions / 396 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12406/119、assemble 1212/68、writers 399/25、cli 799/41；assertions/cases）；pytest **114 passed**（含新增 discover/`--set`/`--instrument`/report instrument 回归）；`check_units.py --strict` ready=19/dev-only=8；`make_expected.py --check` skeleton=16/measure=16/failed=0；健康门迁移前/无外部 WIP 时 **7/7** 通过（ctest `-L health`：layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds）；当前工作树有并行产品 WIP，实测 **5/7**（`health_format`/`health_layers` 失败；`health_calibration_registry` 已按当前工作树 `--build` 后通过，C4=493 条；见 [build.md §9](../build.md) 状态注；非 assessment 迁移/文档改动）、`git diff --check` clean。E2E `--set assessment/P --until measure` 21 单元 9 pass/12 fail/0 error，与迁移前 `general_eval_current3` 逐 id/status 一致；`--set assessment/V` 6 单元 4 pass/2 fail 与 `general_eval_v_current3` 一致。C4 registry **493 条**（2026-12-25 按当前工作树重建；skeleton 136 + measure 136 + constexpr 221；calibrated 2 / comment_only 35 / uncalibrated 456；px 规则 0 + 豁免 18，px legacy 58）。2026-12-23 T31 快照（354 cases / 16,459 assertions、pytest 104 passed、C4 473 条）、2026-12-24 GP7 快照（365 cases / 16,975 assertions、pytest 110 passed）与更早 TEST-DELETE 数字见 git 历史。
+- **当前计数（2026-12-25，v0.5.1 + 补录三单元）**：语料 P 24（`P/bass` 19 + `P/piano` 3（`parade`/`tempruyuan`/`dancing_line`）+ `P/guitar/plan_b` + `P/clarinet/viii_get_together`）、V 6（`V/bass`，本地）；C++ 8 套件 **17,332 assertions / 397 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12533/120、assemble 1212/68、writers 399/25、cli 799/41）；pytest **115 passed**；`check_units.py --strict` ready=19/dev-only=11；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **490 条**（2026-12-25 合并后重建；measured 2 / derived 109 / legacy 379 / new_or_changed 0，px 规则 0，px legacy 58）。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
 - T31 运行 `make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当前 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 

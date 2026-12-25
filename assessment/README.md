@@ -13,6 +13,9 @@
 assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V 类单元按单元显式声明，P 单元省略
 （保持旧行为）。缺省不传该参数，行为与旧版一致；未知值视为数据错误（退出码 2）。
 
+**显式行计划**：无 TAB 的钢琴/单簧管单元在 `manifest.json` 写 `instruments`（如
+`piano:staff,staff*`、`clarinet:staff*`），harness 原样传 CLI `--instruments`；与 `rows` 互斥。
+
 ## 当前单元（节选）
 
 | class | instrument | id | 图片 | truth | 状态 |
@@ -23,13 +26,18 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V �
 | P | bass | `staff_gallery` | 3 页 | `truth/staff_gallery.gp` | ready（GP8 合成必测；非扫描） |
 | P | bass | `slur_tie_slide_stress` | 2 页 | `truth/truth.json` | ready（measure truth；无 staff truth/expected） |
 | P | piano | `parade` | 1 页 | — | dev-only（钢琴谱、无 TAB；P 类泛化 smoke） |
+| P | piano | `tempruyuan` | 5 页 | — | dev-only（外部 PDF 600dpi；钢琴大谱表、无 TAB） |
+| P | piano | `dancing_line` | 2 页 | — | dev-only（外部 PDF 600dpi；钢琴大谱表、无 TAB） |
+| P | clarinet | `viii_get_together` | 2 页 | — | dev-only（外部 PDF 600dpi；单簧管单谱表、无 TAB） |
 | P | guitar | `plan_b` | 16 页 | `truth/plan_b.json` | ready（6 弦 guitar synthetic；target-bass 缺口见 assessment §7） |
 | V | bass | `hanabi` | 5 页 | `truth/hanabi.gp` | ready（本地） |
 | V | bass | `tenshi_ni_fureta_yo` | 17 页 | `truth/tenshi_ni_fureta_yo.gp` | ready（本地） |
 
-当前 P 共 21 个（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`）；V 共 6 个（`V/bass`，
+当前 P 共 24 个（`P/bass` 19 + `P/piano` 3：`parade`/`tempruyuan`/`dancing_line` +
+`P/guitar/plan_b` + `P/clarinet/viii_get_together`）；V 共 6 个（`V/bass`，
 2 个有 truth + 4 个 dev-only），**只在本机评估、不入库**：视频截图可能涉及著作权，
 `assessment/V/bass/` 已被 `.gitignore` 排除，单元清单以本地目录为准。
+`check_units --strict`：ready=19 / dev-only=11。
 P 类与 V 类的判定口径见 [docs/architecture/assessment.md](../docs/architecture/assessment.md)。
 
 按 instrument 选择单元：`run_assessment.py --set assessment/P/bass`（或

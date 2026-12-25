@@ -34,11 +34,12 @@
       ]
     },
     "instrument": {
-      "description": "曲子乐器；piano 只用于无 TAB 的 dev-only P 单元（仅 smoke），产品识别层只支持 bass/guitar/unknown",
+      "description": "曲子乐器；piano/clarinet 只用于无 TAB 的 dev-only P 单元（仅 smoke），产品识别层以 bass/guitar/TAB 为主并支持显式 --instruments 谱表计划",
       "enum": [
         "bass",
         "guitar",
         "piano",
+        "clarinet",
         "unknown"
       ]
     },
@@ -59,6 +60,11 @@
           "number"
         ]
       }
+    },
+    "instruments": {
+      "description": "显式乐器→谱表计划（CLI --instruments 原值，与 rows 互斥）；piano 双谱表用 'piano:staff,staff*'，clarinet 单谱表用 'clarinet:staff*'",
+      "type": "string",
+      "minLength": 1
     },
     "write_tracks": {
       "description": "写轨选择：target|all|<TrackId,...>（与 CLI --write-tracks 同值；缺省=target，仅写目标轨）",

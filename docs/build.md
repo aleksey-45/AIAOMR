@@ -244,9 +244,9 @@ ctest --test-dir build/ninja -L health --output-on-failure
 > layers / format / config_defaults / spec_counts / units / calibration_registry / px_thresholds）。
 > C4 registry 490 条（2026-12-25 merge 后 `--build` 重建：measured 2 / derived 109 / legacy 379 /
 > new_or_changed 0；px 规则 0，px legacy 58；证据准入预算只减不增）。C++ 397 cases / 17,332 assertions；
-> pytest 114 passed；`check_units --strict` ready=19/dev-only=8；`make_expected --check`
+> pytest 115 passed；`check_units --strict` ready=19/dev-only=11；`make_expected --check`
 > skeleton=16 / measure=16 / failed=0；`git diff --check` 仅 LF/CRLF 提示。评估语料为
-> `assessment/<class>/<instrument>/<unit>/`（P 21 = 19 bass + `P/piano/parade` + `P/guitar/plan_b`；
+> `assessment/<class>/<instrument>/<unit>/`（P 24 = 19 bass + `P/piano` 3 + `P/guitar/plan_b` + `P/clarinet/viii_get_together`；
 > V 6 全在 `V/bass`，本地），详细计数见 [assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。
 > 若后续改动阈值/源码行号，先 `python tools/calibration_registry.py --build` 重建 registry 与 md，
 > 否则 `health_calibration_registry` 会报漂移。

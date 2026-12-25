@@ -180,7 +180,7 @@ $env:PYTHONPATH = "python"
   --exe build\ninja\src\cli\aiaomr.exe
 ```
 
-评估语料按 `assessment/<class>/<instrument>/<unit>/` 组织：当前 P 21 = 19 bass + 1 piano（`parade`）+ 1 guitar（`plan_b`），V 6 全为 bass（本地）。用 `--set assessment/P/bass` 或 `--instrument bass` 可按 instrument 过滤；报告逐单元记录 `instrument`，并在 `summary.by_instrument` 分组。
+评估语料按 `assessment/<class>/<instrument>/<unit>/` 组织：当前 P 24 = 19 bass + 3 piano（`parade`、`tempruyuan`、`dancing_line`）+ 1 guitar（`plan_b`）+ 1 clarinet（`viii_get_together`），V 6 全为 bass（本地）。用 `--set assessment/P/bass` 或 `--instrument bass` 可按 instrument 过滤；报告逐单元记录 `instrument`，并在 `summary.by_instrument` 分组。
 
 评估报告区分最终文件是否生成、内部质量门是否通过、是否发生有损写出以及 strict 是否通过，不能只看一个 `pass`。最新结果、历史基线、指标定义和离线 stub 的用法见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
 

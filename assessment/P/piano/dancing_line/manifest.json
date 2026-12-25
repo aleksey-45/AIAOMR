@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "dancing_line",
+  "display_name": "Dancing Line - The Space",
+  "class": "P",
+  "instrument": "piano",
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "Dancing Line - The Space",
+    "license": "internal-only",
+    "notes": "外部 PDF（dancing-line-the-space.pdf，sha256 c08269f89574dbe87f4a8d6b23626c70c2ca605305f12f84b574a2ca931efbf3）；2 页 A4 600dpi 渲染（4959×7017）；无 TAB、无 GP truth；仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png"
+  ],
+  "truth": null,
+  "instruments": "piano:staff,staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。v0.5.0 前 GP7 迁移中作为外部钢琴样本跑过（13 系统×2 staff、64 小节；`--write-tracks all` 读回 1535 音）；现纳入 dev-only 评估单元。"
+}

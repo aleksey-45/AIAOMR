@@ -207,9 +207,13 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         if fast_path and review_level is not None \
                 and _exe_supports(exe, "--review-level"):
             command += ["--review-level", review_level]
-    # 可选：manifest 声明单个小节的垂直结构（如 dev-only 的 staff+staff），原样传给 CLI。
+    # 可选：manifest 声明显式乐器→谱表计划（piano/clarinet 等无 TAB 单元需要目标行），原样传给 CLI。
+    instruments = unit.manifest.get("instruments")
+    if isinstance(instruments, str) and instruments.strip():
+        command += ["--instruments", instruments.strip()]
+    # 兼容旧字段：manifest 声明单个小节的垂直结构（如 dev-only 的 staff+staff），原样传给 CLI。
     rows = unit.manifest.get("rows")
-    if isinstance(rows, list) and rows:
+    if not (isinstance(instruments, str) and instruments.strip()) and isinstance(rows, list) and rows:
         command += ["--rows", ",".join(str(row) for row in rows)]
     started = time.perf_counter()
     try:

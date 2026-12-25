@@ -81,6 +81,20 @@ def test_run_cli_class_hint_uses_deepseek_without_stub(tmp_path: Path, monkeypat
     assert "auto" not in command
 
 
+def test_run_cli_manifest_instruments_passed_instead_of_rows(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv(STUB_ENV, raising=False)
+    exe = tmp_path / "aiaomr.exe"
+    exe.write_bytes(b"x")
+    captured: dict[str, Any] = {}
+    _install_fake_run(monkeypatch, captured)
+    manifest = {"instruments": "piano:staff,staff*", "rows": ["staff", "staff"]}
+    cli.run_cli(exe, FakeUnit(cls="P", manifest=manifest), tmp_path / "out",
+                tmp_path / "review", 10, "measure")
+    command = captured["command"]
+    assert command[command.index("--instruments") + 1] == "piano:staff,staff*"
+    assert "--rows" not in command
+
+
 # --------------------------- check_purify class_match ---------------------------
 
 
