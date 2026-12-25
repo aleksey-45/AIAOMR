@@ -16,19 +16,10 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-// 高谱号带/谱线 mask 的擦线半径：谱线半厚约 0.09deg + 行位精修最大偏移 ±2px（deg16 时
-// 0.125deg）≈ 0.2deg；按 0.2*deg 取整（deg16→3px、deg20→4px）。只用于候选列投影与 ZNCC
-// mask（把谱线及抗锯齿边排除在谱号字形之外），不是分类/接受判定阈值。
-constexpr double kClefLineEraseRadiusDeg = 0.2;
-
-int clef_line_erase_pad_px(double deg) {
-    return std::max(1, static_cast<int>(std::lround(kClefLineEraseRadiusDeg * deg)));
-}
-
 // T02 soft 银行给一个候选框打分：模板按 deg 锁定物理尺寸，候选框只提供字形中心；
-// 观测 ink = 1 - gray/255（与 T01 alpha 同极性），谱线行 ±erase_pad 用 mask 从
-// 加权 ZNCC 中排除。不再把 soft 原型拉伸到候选框 w×h。
-void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
+// 观测 ink = 1 - gray/255（与 T01 alpha 同极性），谱线按逐像素纯线 mask 从加权 ZNCC 中
+// 排除（只擦被判定为纯线的像素，字形笔画保留）；不再把 soft 原型拉伸到候选框 w×h。
+void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut,
                           const std::vector<float>& lines, double deg) {
     using common::glyph_match::BinaryImageView;
     using common::glyph_match::FloatImageView;
@@ -43,7 +34,6 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
     }
     const double center_x = candidate.box.x + candidate.box.width / 2.0;
     const double center_y = candidate.box.y + candidate.box.height / 2.0;
-    const int erase_pad = clef_line_erase_pad_px(deg);
     for (int slot = 0; slot < 2; ++slot) {
         const auto kind = common::glyph_match::kClefCandidateKinds[static_cast<std::size_t>(slot)];
         const int begin = common::glyph_templates::clef_acc_kind_begin(kind);
@@ -70,23 +60,12 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
                         1.0f - static_cast<float>(gray.at(tx + column, ty + row)) / 255.0f;
                 }
             }
-            std::vector<std::uint8_t> line_mask(pixels, 0);
-            for (const float line_y : lines) {
-                const int center = static_cast<int>(std::lround(line_y)) - ty;
-                for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-                    const int row = center + delta;
-                    if (row < 0 || row >= templ.height) {
-                        continue;
-                    }
-                    std::fill(line_mask.begin() + static_cast<std::size_t>(row) * templ.width,
-                              line_mask.begin() + static_cast<std::size_t>(row + 1) * templ.width,
-                              1);
-                }
-            }
+            const LineInkMask line_mask =
+                line_ink_mask(gray, cut, tx, ty, tx + templ.width, ty + templ.height, lines);
             const FloatImageView ink_view =
                 common::glyph_match::float_view(ink, templ.width, templ.height);
             const BinaryImageView mask_view =
-                common::glyph_match::binary_view(line_mask, templ.width, templ.height);
+                common::glyph_match::binary_view(line_mask.erased, templ.width, templ.height);
             const FloatImageView templ_view{templ.alpha.data(), templ.width, templ.height,
                                             templ.width};
             const double ncc =
@@ -217,8 +196,7 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
         (thresholds.header.clef_max_height_deg / 2.0 + thresholds.header.band_pad_deg) * deg;
     const int y0 = static_cast<int>(std::lround(staff_mid - half));
     const int y1 = static_cast<int>(std::lround(staff_mid + half)) + 1;
-    const InkBand band =
-        ink_band(gray, cut, x0, y0, x1, y1, lines, clef_line_erase_pad_px(deg), true);
+    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines);
     if (band.empty()) {
         return std::nullopt;
     }
@@ -248,7 +226,7 @@ std::optional<ClefCandidate> detect_clef_in_high_band(const Gray& gray, double c
         ClefCandidate candidate;
         candidate.box =
             common::Rect{band.origin_x + cluster.x0, band.origin_y + cluster.y0, width, height};
-        score_clef_candidate(candidate, gray, lines, deg);
+        score_clef_candidate(candidate, gray, cut, lines, deg);
         if (!best.has_value() || candidate.score > best->score ||
             (candidate.score == best->score && clef_match_is_treble(candidate, thresholds) &&
              !clef_match_is_treble(*best, thresholds))) {
@@ -322,8 +300,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     const int y0 = static_cast<int>(std::lround(staff_top - band_pad_deg * deg));
     const int y1 = static_cast<int>(std::lround(staff_bottom + band_pad_deg * deg)) + 1;
     const int x1 = std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
-    const InkBand band =
-        ink_band(gray, cut, x_left, y0, x1, y1, staff_lines, common::kLineRowPadPx, true);
+    const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines);
     if (band.empty()) {
         return -1;
     }
@@ -390,7 +367,7 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
         for (int row = 0; row < band.height; ++row) {
             bool any = false;
             for (int column = run.x0; column <= run.x1; ++column) {
-                if (band.at(column, row) != 0) {
+                if (band.at_without_line_rows(column, row) != 0) {
                     any = true;
                     break;
                 }
@@ -398,6 +375,10 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
             if (!any) {
                 continue;
             }
+            if (item.glyph_top < 0) {
+                item.glyph_top = row;
+            }
+            item.glyph_bottom = row;
             if (row < middle) {
                 above = true;
             } else if (row > middle) {
@@ -427,7 +408,7 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
     int ink_bottom = top;
     for (int row = top; row < bottom; ++row) {
         for (int column = left; column < right; ++column) {
-            if (band.at(column, row) == 0) {
+            if (band.at_without_line_rows(column, row) == 0) {
                 continue;
             }
             ink_left = std::min(ink_left, column);
@@ -445,7 +426,7 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
     bits.reserve(static_cast<std::size_t>(width) * height);
     for (int row = ink_top; row <= ink_bottom; ++row) {
         for (int column = ink_left; column <= ink_right; ++column) {
-            bits.push_back(band.at(column, row));
+            bits.push_back(band.at_without_line_rows(column, row));
         }
     }
     return normalize_mask(bits, width, height);
@@ -513,9 +494,9 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
         const int dot_x1 = std::min(
             gray.width,
             clef_right + static_cast<int>(std::lround(thresholds.header.clef_dot_reach_deg * deg)));
-        const InkBand dots_band = ink_band(
-            gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
-            static_cast<int>(std::lround(staff_bottom)) + 1, lines, common::kLineRowPadPx, true);
+        const InkBand dots_band =
+            ink_band(gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
+                     static_cast<int>(std::lround(staff_bottom)) + 1, lines);
         int dots = 0;
         // 点对属于谱号字形：clef_box 要包住冒号，否则 header 切线会落在谱号和点之间，
         // 裁片把谱号切掉、冒号留在第一格（实测 gallery/yuai 每系统首格）。

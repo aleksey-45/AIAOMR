@@ -1,4 +1,5 @@
 #include "internal/image.hpp"
+#include "system/common.hpp"
 #include "internal/system_detect.hpp"
 
 #include <algorithm>
@@ -39,15 +40,10 @@ int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double c
     }
     const int top = std::clamp(y0, 0, gray.height - 1);
     const int bottom = std::clamp(y1, top + 1, gray.height);
-    std::vector<uint8_t> line_row(static_cast<std::size_t>(gray.height), 0);
-    for (const float line_y : line_ys) {
-        const int center = static_cast<int>(std::lround(line_y));
-        for (int y = center - 2; y <= center + 2; ++y) {
-            if (y >= 0 && y < gray.height) {
-                line_row[static_cast<std::size_t>(y)] = 1;
-            }
-        }
-    }
+    // header 切线/空白列沿用“线带几何行不算墨”：线行几何由实际上下沿求出，不写死 pad；
+    // 字形模板本身仍用逐像素 pure-line band（保留线带内的字形笔画）。
+    const LineInkMask line_mask = line_ink_mask(gray, cut, 0, top, gray.width, bottom, line_ys);
+    const std::vector<uint8_t> line_row = line_geometry_rows(gray.height, line_ys, line_mask.spans);
     const auto column_has_ink = [&](int column) {
         for (int y = top; y < bottom; ++y) {
             if (line_row[static_cast<std::size_t>(y)] == 0 && gray.at(column, y) < cut) {

@@ -198,6 +198,71 @@ Features extract_features(const Component& component, const std::vector<float>& 
     return features;
 }
 
+// 谱线实际墨迹行：只收录在带内具有贯通横 run 的行（触带边或覆盖半带宽；行中心只限定
+// 邻线之间的搜索窗）。谱线在该 cut 下不可见时无候选行 → 不擦（本来也非 binary ink）；
+// 不再用固定 ±pad 或“整行大半贯通”的二次兜底。
+std::vector<int> actual_line_rows(const cv::Mat& binary, const std::vector<float>& lines, int y0) {
+    std::vector<int> rows;
+    if (lines.empty() || binary.cols < 2 || binary.rows <= 0) {
+        return rows;
+    }
+    // 与 skeleton::detail::line_ink_spans 同口径：行实际墨迹总量 + 触带边或 ≥80% 带宽；
+    // 不用最长单 run（TAB/数字打断）或固定 ±pad。线中心只限定邻线搜索窗。
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+        const int center_abs = static_cast<int>(std::lround(lines[index]));
+        const int center = center_abs - y0;
+        const int prev_abs =
+            index > 0 ? static_cast<int>(std::lround(lines[index - 1])) : center_abs;
+        const int next_abs =
+            index + 1 < lines.size() ? static_cast<int>(std::lround(lines[index + 1])) : center_abs;
+        const int gap_up = index > 0 ? center_abs - prev_abs
+                                     : (index + 1 < lines.size() ? next_abs - center_abs : 4);
+        const int gap_down = index + 1 < lines.size() ? next_abs - center_abs
+                                                      : (index > 0 ? center_abs - prev_abs : 4);
+        const int hi = std::clamp(center - std::max(2, gap_up / 2), 0, binary.rows - 1);
+        const int lo = std::clamp(center + std::max(2, gap_down / 2), 0, binary.rows - 1);
+        if (lo < hi) {
+            continue;
+        }
+        std::vector<int> total(static_cast<std::size_t>(lo - hi + 1), 0);
+        std::vector<uint8_t> edge(static_cast<std::size_t>(lo - hi + 1), 0);
+        int peak = 0;
+        for (int y = hi; y <= lo; ++y) {
+            const uchar* row = binary.ptr<uchar>(y);
+            int count = 0;
+            int first = -1;
+            int last = -1;
+            for (int x = 0; x < binary.cols; ++x) {
+                if (row[x] != 0) {
+                    if (first < 0) {
+                        first = x;
+                    }
+                    last = x;
+                    ++count;
+                }
+            }
+            total[static_cast<std::size_t>(y - hi)] = count;
+            edge[static_cast<std::size_t>(y - hi)] =
+                (first == 0 || last == binary.cols - 1) ? 1 : 0;
+            peak = std::max(peak, count);
+        }
+        if (peak <= 0) {
+            continue;
+        }
+        for (int y = hi; y <= lo; ++y) {
+            const int count = total[static_cast<std::size_t>(y - hi)];
+            if (count <= 0 || count * 2 < peak) {
+                continue;
+            }
+            if (edge[static_cast<std::size_t>(y - hi)] == 0 && count * 10 < binary.cols * 8) {
+                continue;
+            }
+            rows.push_back(y);
+        }
+    }
+    return rows;
+}
+
 std::vector<Component> find_components(const cv::Mat& gray, const std::vector<float>& lines,
                                        double deg, const RestThresholds& thresholds) {
     const double band_top = lines.front() - thresholds.global.band_pad_deg * deg;
@@ -212,21 +277,8 @@ std::vector<Component> find_components(const cv::Mat& gray, const std::vector<fl
     const cv::Mat band_gray = gray(cv::Rect(0, y0, gray.cols, y1 - y0));
     // 与旧 band Otsu（返回 best+1 后 INVERSE）相同的包含边界：多包含一个灰度级。
     cv::Mat binary = ink_mask(band_gray, otsu_threshold(band_gray) + 1);
-    for (float line : lines) {
-        const int center = static_cast<int>(std::lround(line)) - y0;
-        for (int row = center - common::kLineRowPadPx; row <= center + common::kLineRowPadPx;
-             ++row) {
-            if (row >= 0 && row < binary.rows) {
-                binary.row(row).setTo(0);
-            }
-        }
-    }
-    // 线中心取整可能偏 1px，3px 厚的谱线会留下一条残线，把整小节连成一个连通域。
-    // 再按“整行贯通”补抹一次：谱线是唯一横贯全宽的墨迹。
-    for (int row = 0; row < binary.rows; ++row) {
-        if (cv::countNonZero(binary.row(row)) * 2 >= binary.cols) {
-            binary.row(row).setTo(0);
-        }
+    for (const int row : actual_line_rows(binary, lines, y0)) {
+        binary.row(row).setTo(0);
     }
 
     cv::Mat labels;

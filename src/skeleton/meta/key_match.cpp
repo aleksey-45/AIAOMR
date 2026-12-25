@@ -32,7 +32,7 @@ bool better_score(double score, double coverage, double precision, double best_s
 
 } // namespace
 
-KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& lines,
+KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& /*lines*/,
                                  const HeaderItem& item, double deg,
                                  const SkeletonThresholds& thresholds) {
     KeyGlyphMatch result;
@@ -89,35 +89,38 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
                                       band.width - tmpl.width);
             const int ty = std::clamp(static_cast<int>(std::lround(center_y - tmpl.height / 2.0)),
                                       0, band.height - tmpl.height);
-            std::vector<std::uint8_t> target(
-                static_cast<std::size_t>(tmpl.width) * static_cast<std::size_t>(tmpl.height), 0);
+            const std::size_t template_pixels =
+                static_cast<std::size_t>(tmpl.width) * static_cast<std::size_t>(tmpl.height);
+            std::vector<std::uint8_t> target(template_pixels, 0);
+            std::vector<std::uint8_t> mask(template_pixels, 0);
             for (int row = 0; row < tmpl.height; ++row) {
                 for (int col = 0; col < tmpl.width; ++col) {
-                    target[static_cast<std::size_t>(row) * static_cast<std::size_t>(tmpl.width) +
-                           static_cast<std::size_t>(col)] =
-                        band.at(tx + col, ty + row) != 0 ? 1 : 0;
+                    const int bx = tx + col;
+                    const int by = ty + row;
+                    const std::size_t pixel =
+                        static_cast<std::size_t>(row) * static_cast<std::size_t>(tmpl.width) +
+                        static_cast<std::size_t>(col);
+                    // 旧口径：谱线几何行视为空；纯线 mask 只清实际被擦的线墨，字形笔画保留。
+                    target[pixel] = band.at_without_line_rows(bx, by) != 0 ? 1 : 0;
+                    const std::size_t band_p =
+                        static_cast<std::size_t>(by) * band.width + static_cast<std::size_t>(bx);
+                    bool line_row = false;
+                    const int abs_y = band.origin_y + by;
+                    for (const LineInkSpan& span : band.line_spans) {
+                        if (span.valid() && abs_y >= span.top && abs_y <= span.bottom) {
+                            line_row = true;
+                            break;
+                        }
+                    }
+                    mask[pixel] = line_row || band.erased[band_p] != 0 ? 1 : 0;
                 }
             }
             const common::glyph_match::BinaryImageView target_view =
                 common::glyph_match::binary_view(target, tmpl.width, tmpl.height);
-            const int page_top = band.origin_y + ty;
-            std::vector<bool> mask(static_cast<std::size_t>(tmpl.height), false);
-            for (const float line_y : lines) {
-                const int center = static_cast<int>(std::lround(line_y)) - page_top;
-                for (int delta = -common::kLineRowPadPx; delta <= common::kLineRowPadPx; ++delta) {
-                    const int row = center + delta;
-                    if (row >= 0 && row < tmpl.height) {
-                        mask[static_cast<std::size_t>(row)] = true;
-                    }
+            for (std::size_t pixel = 0; pixel < template_pixels; ++pixel) {
+                if (mask[pixel] != 0) {
+                    tmpl.pixels[pixel] = 0;
                 }
-            }
-            for (int row = 0; row < tmpl.height; ++row) {
-                if (!mask[static_cast<std::size_t>(row)]) {
-                    continue;
-                }
-                std::fill(tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row) * tmpl.width,
-                          tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row + 1) * tmpl.width,
-                          0);
             }
             const common::glyph_match::TemplateScore score =
                 common::glyph_match::score_binary_at(target_view, tmpl, 0, 0);
@@ -289,7 +292,7 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
     if (rx1 - rx0 < 3 || ry1 - ry0 < 3) {
         return false;
     }
-    const InkBand roi = ink_band(gray, cut, rx0, ry0, rx1, ry1, lines, common::kLineRowPadPx, true);
+    const InkBand roi = ink_band(gray, cut, rx0, ry0, rx1, ry1, lines);
     if (roi.empty()) {
         return false;
     }
@@ -299,8 +302,10 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
                                      0);
     for (int row = 0; row < rh; ++row) {
         for (int col = 0; col < rw; ++col) {
+            // tight-head 形状门沿用旧“线带行清空”几何视图：纯线擦除后符头与符干保留连通，
+            // 不按行切会合成大块而 head_like 失配；这里只切几何，不改 band 字形模板。
             pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(rw) +
-                   static_cast<std::size_t>(col)] = roi.at(col, row) != 0 ? 1 : 0;
+                   static_cast<std::size_t>(col)] = roi.at_without_line_rows(col, row) != 0 ? 1 : 0;
         }
     }
     std::vector<std::uint8_t> visited(pixels.size(), 0);
@@ -359,7 +364,7 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
         }
     }
     // 谱线擦除把落在谱线上的实心/空心符头切成上下两半（h~0.37 各半）；同一 head 的上下
-    // 半在 x 上高度重叠、纵向只隔擦除行（2*kLineRowPadPx+1 px）。先逐个组件判 head-like
+    // 半在 x 上高度重叠、纵向只隔被擦掉的实际谱线行。先逐个组件判 head-like
     // （tenkyuu/seiza 的 hollow 符头落在间上，本身完整；若先合并会把下方符干/符尾残段并进来把
     // h 撑过 1.10 而漏判），单组件都不中再合并上下半（go_go 4♭+首音♭ 符头在 B2 线上）。
     const auto head_like = [&](int min_x, int max_x, int min_y, int max_y, int area,
@@ -388,7 +393,30 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
             return true;
         }
     }
-    const int merge_gap = 2 * common::kLineRowPadPx + 1;
+    // 线带几何行（roi.line_spans）在 tight-head 形状视图里被清空；merge gap 取 ROI 内
+    // 实际线带连续行数（实测上下沿），不再用固定 pad 或整行擦除行表。
+    std::vector<uint8_t> line_row(static_cast<std::size_t>(rh), 0);
+    for (const LineInkSpan& span : roi.line_spans) {
+        if (!span.valid()) {
+            continue;
+        }
+        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
+            const int row = abs_y - roi.origin_y;
+            if (row >= 0 && row < rh) {
+                line_row[static_cast<std::size_t>(row)] = 1;
+            }
+        }
+    }
+    int merge_gap = -1;
+    int run = 0;
+    for (int row = 0; row < rh; ++row) {
+        if (line_row[static_cast<std::size_t>(row)] != 0) {
+            ++run;
+            merge_gap = std::max(merge_gap, run);
+        } else {
+            run = 0;
+        }
+    }
     std::vector<std::uint8_t> merged(comps.size(), 0);
     for (std::size_t i = 0; i < comps.size(); ++i) {
         if (merged[i] != 0) {
@@ -462,7 +490,7 @@ decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
         int top = -1;
         int bottom = -1;
         for (int row = y0; row < y1; ++row) {
-            if (band.at(col, row) != 0) {
+            if (band.at_without_line_rows(col, row) != 0) {
                 if (top < 0) {
                     top = row;
                 }
@@ -495,6 +523,26 @@ decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
             stems.push_back(stem);
         }
         index = end + 1;
+    }
+
+    // 实际擦线去掉浅灰线 halo 后，个别列会露出 2px（.12deg）碎片；真 sharp 竖笔同簇内
+    // 粗细相近（hanabi .18 vs 碎片 .12）。按簇内中位笔宽相对过滤 <0.75× 中位的碎片，
+    // 不提高绝对 min width（go_go/parade 的真 2px 笔在各自簇内仍是中位粗细）。
+    if (stems.size() >= 4) {
+        std::vector<double> widths;
+        widths.reserve(stems.size());
+        for (const Stem& stem : stems) {
+            widths.push_back(stem.width);
+        }
+        const std::size_t mid = widths.size() / 2;
+        std::nth_element(widths.begin(), widths.begin() + static_cast<std::ptrdiff_t>(mid),
+                         widths.end());
+        const double median_width = widths[mid];
+        stems.erase(std::remove_if(stems.begin(), stems.end(),
+                                   [median_width](const Stem& stem) {
+                                       return stem.width < median_width * 0.75;
+                                   }),
+                    stems.end());
     }
     const int pairs = static_cast<int>(stems.size()) / 2;
     if (stems.size() < 4 || stems.size() % 2 != 0 || first_ordinal < 0 ||

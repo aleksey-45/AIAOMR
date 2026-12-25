@@ -114,7 +114,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/staff/marks/geometry.hpp",
         "src/measure/staff/marks/mark_ink.cpp",
         "src/measure/staff/marks/slide_lines.cpp",
-        "src/measure/staff/rest/rest_candidates.cpp",
         "src/measure/staff/rest/rest_config.cpp",
         "src/measure/staff/rest/rest_dots.cpp",
         "src/measure/staff/wzncc.hpp",
@@ -312,6 +311,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp7/zip.cpp",
     ),
     "M": (
+        "src/measure/staff/rest/rest_candidates.cpp",
         "src/writers/tests/unit/gp7_test.cpp",
         "src/writers/musicxml_plan.cpp",
         "src/cli/core/rows.cpp",
@@ -372,6 +372,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/meta/measure_signatures.cpp",
         "src/skeleton/meta/timesig_events.cpp",
         "src/skeleton/system/common.cpp",
+        "src/skeleton/system/line_ink.cpp",
         "src/skeleton/system/preprocess.cpp",
         "src/skeleton/tests/unit/effective_meta_test.cpp",
         "src/skeleton/tests/unit/key_signature_test.cpp",

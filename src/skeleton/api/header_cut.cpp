@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "../system/common.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,18 +40,12 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     // 小节线）不算“行内容”：否则这类格整行永远判不空。只按“贯穿间隙 ≥85% 行”判定，
     // 音符符干/符梁只穿过一段，仍按墨迹处理，避免从符干中间切。
     std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
-    for (std::size_t index = 0; index < upper_lines.size(); ++index) {
-        const int center = static_cast<int>(std::lround(upper_lines[index]));
-        for (int y = center - 2; y <= center + 2; ++y) {
-            if (y >= 0 && y < gray.height) {
-                line_rows[static_cast<std::size_t>(y)] = 1;
+    for (const auto* bands : {&upper_lines, &lower_lines}) {
+        for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, *bands)) {
+            if (!span.valid()) {
+                continue;
             }
-        }
-    }
-    for (std::size_t index = 0; index < lower_lines.size(); ++index) {
-        const int center = static_cast<int>(std::lround(lower_lines[index]));
-        for (int y = center - 2; y <= center + 2; ++y) {
-            if (y >= 0 && y < gray.height) {
+            for (int y = span.top; y <= span.bottom; ++y) {
                 line_rows[static_cast<std::size_t>(y)] = 1;
             }
         }

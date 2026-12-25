@@ -13,71 +13,6 @@
 
 namespace aiaomr::skeleton::detail {
 
-InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
-                 const std::vector<float>& erase_rows, int erase_pad,
-                 bool erase_wide_rows) {
-    InkBand band;
-    if (gray.empty()) {
-        return band;
-    }
-    const int left = std::clamp(x0, 0, gray.width);
-    const int top = std::clamp(y0, 0, gray.height);
-    const int right = std::clamp(x1, 0, gray.width);
-    const int bottom = std::clamp(y1, 0, gray.height);
-    if (right <= left || bottom <= top) {
-        return band;
-    }
-    band.origin_x = left;
-    band.origin_y = top;
-    band.width = right - left;
-    band.height = bottom - top;
-    band.bits.resize(static_cast<std::size_t>(band.width) * band.height);
-    for (int row = 0; row < band.height; ++row) {
-        for (int column = 0; column < band.width; ++column) {
-            band.bits[static_cast<std::size_t>(row) * band.width + column] =
-                gray.at(left + column, top + row) < cut ? 1 : 0;
-        }
-    }
-    for (const float line_y : erase_rows) {
-        const int center = static_cast<int>(std::lround(line_y)) - top;
-        for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-            const int row = center + delta;
-            if (row < 0 || row >= band.height) {
-                continue;
-            }
-            std::fill(band.bits.begin() + static_cast<std::size_t>(row) * band.width,
-                      band.bits.begin() + static_cast<std::size_t>(row + 1) * band.width,
-                      static_cast<uint8_t>(0));
-        }
-    }
-    if (erase_wide_rows) {
-        // 谱线中心是从横线 run 估的，真实线位可能差 1–2px（deg 大时更明显）；残线会让所有
-        // 列都带墨，列 run 把整个 header 并成一块。这里按"行墨迹 >= 80% 带宽"兜底抹掉。
-        std::vector<int> wide_rows;
-        for (int row = 0; row < band.height; ++row) {
-            int count = 0;
-            for (int column = 0; column < band.width; ++column) {
-                count += band.at(column, row) != 0 ? 1 : 0;
-            }
-            if (count >= band.width * 0.8) {
-                wide_rows.push_back(row);
-            }
-        }
-        for (const int row : wide_rows) {
-            for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-                const int target = row + delta;
-                if (target < 0 || target >= band.height) {
-                    continue;
-                }
-                std::fill(band.bits.begin() + static_cast<std::size_t>(target) * band.width,
-                          band.bits.begin() + static_cast<std::size_t>(target + 1) * band.width,
-                          static_cast<uint8_t>(0));
-            }
-        }
-    }
-    return band;
-}
-
 std::vector<GlyphComponent> glyph_components(const InkBand& band) {
     std::vector<GlyphComponent> components;
     if (band.empty()) {
@@ -86,7 +21,7 @@ std::vector<GlyphComponent> glyph_components(const InkBand& band) {
     cv::Mat mask(band.height, band.width, CV_8UC1);
     for (int row = 0; row < band.height; ++row) {
         for (int column = 0; column < band.width; ++column) {
-            mask.at<uchar>(row, column) = band.at(column, row) != 0 ? 1 : 0;
+            mask.at<uchar>(row, column) = band.at_without_line_rows(column, row) != 0 ? 1 : 0;
         }
     }
     cv::Mat labels;
@@ -115,7 +50,7 @@ std::vector<ColumnRun> column_runs(const InkBand& band, int min_width) {
     ink_columns.reserve(static_cast<std::size_t>(band.width));
     for (int column = 0; column < band.width; ++column) {
         for (int row = 0; row < band.height; ++row) {
-            if (band.at(column, row) != 0) {
+            if (band.at_without_line_rows(column, row) != 0) {
                 ink_columns.push_back(column);
                 break;
             }
@@ -140,7 +75,7 @@ std::vector<ColumnRun> column_runs(const InkBand& band, int min_width) {
         run.bottom = -1;
         for (int row = 0; row < band.height; ++row) {
             for (int column = start; column <= end; ++column) {
-                if (band.at(column, row) != 0) {
+                if (band.at_without_line_rows(column, row) != 0) {
                     run.top = std::min(run.top, row);
                     run.bottom = std::max(run.bottom, row);
                     break;
@@ -168,7 +103,7 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
         const int column = run.x0 + offset;
         int count = 0;
         for (int row = 0; row < band.height; ++row) {
-            if (band.at(column, row) != 0) {
+            if (band.at_without_line_rows(column, row) != 0) {
                 ++count;
             }
         }
@@ -190,8 +125,8 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
             group_start = offset;
             group_end = offset;
         } else if (offset - group_end <=
-                   std::max(1, static_cast<int>(std::lround(
-                                   thresholds.marks.stroke_merge_deg * deg)))) {
+                   std::max(
+                       1, static_cast<int>(std::lround(thresholds.marks.stroke_merge_deg * deg)))) {
             group_end = offset;
         } else {
             groups.emplace_back(group_start, group_end);
@@ -212,7 +147,7 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
         int bottom = -1;
         for (int row = 0; row < band.height; ++row) {
             for (int offset = start; offset <= end; ++offset) {
-                if (band.at(run.x0 + offset, row) != 0) {
+                if (band.at_without_line_rows(run.x0 + offset, row) != 0) {
                     top = std::min(top, row);
                     bottom = std::max(bottom, row);
                     break;
@@ -246,8 +181,7 @@ std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, dou
         const Stroke* second = index + 1 < strokes.size() ? &strokes[index + 1] : nullptr;
         if (second != nullptr &&
             (second->center_x - first.center_x) / deg <= thresholds.marks.stroke_pair_gap_deg) {
-            const double top_offset =
-                std::abs(static_cast<double>(first.top - second->top)) / deg;
+            const double top_offset = std::abs(static_cast<double>(first.top - second->top)) / deg;
             const double bottom_offset =
                 std::abs(static_cast<double>(first.bottom - second->bottom)) / deg;
             if (top_offset <= thresholds.marks.stroke_align_tol_deg &&
@@ -319,4 +253,4 @@ int box_containing(const std::vector<common::Rect>& boxes, int x) {
     return -1;
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

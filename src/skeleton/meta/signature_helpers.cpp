@@ -35,7 +35,7 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
     }
     const int y0 = static_cast<int>(std::lround(staff_top));
     const int y1 = static_cast<int>(std::lround(staff_bottom)) + 1;
-    const InkBand dots = ink_band(gray, cut, x0, y0, x1, y1, lines, common::kLineRowPadPx, true);
+    const InkBand dots = ink_band(gray, cut, x0, y0, x1, y1, lines);
     for (const GlyphComponent& component : glyph_components(dots)) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
@@ -69,7 +69,7 @@ bool accidental_has_following_notehead(const Gray& gray, double cut, const Heade
     if (x1 - x0 < 3 || y1 - y0 < 3) {
         return false;
     }
-    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines, 1, true);
+    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines);
     if (band.empty()) {
         return false;
     }
@@ -106,7 +106,9 @@ std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band
                                                              int row_index) {
     const int middle = staff_middle_y - band.origin_y;
     const int gap_rows = std::max(1, static_cast<int>(std::lround(0.3 * deg)));
-    const double item_height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    const double item_height_deg = static_cast<double>(glyph_bottom - glyph_top + 1) / deg;
     if (item_height_deg < 3.0) {
         return std::nullopt;
     }
@@ -118,8 +120,8 @@ std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band
         bool top = false;
         bool bottom = false;
         bool mid = false;
-        for (int y = item.run.top; y <= item.run.bottom; ++y) {
-            if (band.at(x, y) == 0) {
+        for (int y = glyph_top; y <= glyph_bottom; ++y) {
+            if (band.at_without_line_rows(x, y) == 0) {
                 continue;
             }
             if (y < middle - gap_rows) {
@@ -403,6 +405,7 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
         }
         // T21：调号字形必须过 T01/T02 模板门（binary F1 + 谱线 mask）。
         const KeyGlyphMatch match = classify_key_glyph(band, lines, item, deg, thresholds);
+
         // MuseScore Leland 的 sharp 与 T01 原型（其它制谱字体）实测只有 .68–.70 / margin .06–.08：
         // 形状门低于 key_match_accept=.80，但 top kind 仍是 sharp 且 margin 过 min_margin。
         // 这时不直接否决：把它作为候选 # 交给后面的线位门（clef + ordinal 槽位）验证；
