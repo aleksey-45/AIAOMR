@@ -1,9 +1,16 @@
 #include "staff_common.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <system_error>
+#include <thread>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -221,6 +228,46 @@ double rect_overlap_ratio(const common::Rect& left, const common::Rect& right) {
     const int overlap = (x1 - x0) * (y1 - y0);
     const int min_area = std::max(1, std::min(left.area(), right.area()));
     return static_cast<double>(overlap) / min_area;
+}
+
+void parallel_for_pairs(std::size_t pairs, const std::function<void(std::size_t)>& body) {
+    if (pairs == 0) {
+        return;
+    }
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    unsigned threads = std::min(hardware, 8u);
+    if (const char* env = std::getenv("AIAOMR_THREADS")) {
+        const char* end = env + std::strlen(env);
+        int parsed = 0;
+        const auto result = std::from_chars(env, end, parsed);
+        if (result.ec == std::errc{} && result.ptr == end && parsed > 0) {
+            threads = std::min(static_cast<unsigned>(parsed), hardware);
+        } else {
+            std::cerr << "aiaomr: warning: invalid AIAOMR_THREADS=\"" << env
+                      << "\" (expected positive integer); using " << threads << " threads\n";
+        }
+    }
+    threads = std::min<unsigned>(threads, static_cast<unsigned>(std::max<std::size_t>(1, pairs)));
+    if (threads <= 1) {
+        for (std::size_t index = 0; index < pairs; ++index) {
+            body(index);
+        }
+        return;
+    }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (unsigned worker_index = 0; worker_index < threads; ++worker_index) {
+        pool.emplace_back([&]() {
+            for (std::size_t index = next.fetch_add(1, std::memory_order_relaxed); index < pairs;
+                 index = next.fetch_add(1, std::memory_order_relaxed)) {
+                body(index);
+            }
+        });
+    }
+    for (std::thread& thread : pool) {
+        thread.join();
+    }
 }
 
 }  // namespace aiaomr::measure::detail::staff

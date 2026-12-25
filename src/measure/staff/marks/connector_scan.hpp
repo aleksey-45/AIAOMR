@@ -22,9 +22,10 @@ const char* connector_kind(const NoteHead& left, const NoteHead& right, double d
                            bool adjacent = true);
 
 // arc_ink：已去谱线、抹掉 stems/beams/flags 框、跨 stem 桥接、擦掉 pair 滑线与临时记号的
-// 整格墨图（CV_8UC1，非零=墨）。本函数再抹掉符头框，然后一次连通域 + 每候选一次 profile；
-// 端点附近符头用 x 索引局部查询。结果按 (from_head, to_head) 升序，确定性；不做 IO。
-void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<NoteHead>& heads,
+// 整格墨图（CV_8UC1，非零=墨）。按值接收可丢弃的工作副本，并在原地抹掉符头框（调用方不再
+// 需要原图时传 std::move，省一次整帧 clone；需保留请传 clone()）；然后一次连通域 + 每候选
+// 一次 profile；端点附近符头用 x 索引局部查询。结果按 (from_head, to_head) 升序，确定性；不做 IO。
+void detect_connectors(cv::Mat arc_ink, double deg, const std::vector<NoteHead>& heads,
                        const StaffSymbolOptions::Connectors& options,
                        std::vector<ConnectorMark>& out);
 

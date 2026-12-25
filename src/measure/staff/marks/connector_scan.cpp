@@ -212,23 +212,24 @@ const char* connector_kind(const NoteHead& left, const NoteHead& right, double d
     return same_staff_position(left, right, deg) ? "tie" : "slur";
 }
 
-void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<NoteHead>& heads,
+void detect_connectors(cv::Mat arc_ink, double deg, const std::vector<NoteHead>& heads,
                        const StaffSymbolOptions::Connectors& options,
                        std::vector<ConnectorMark>& out) {
     if (arc_ink.empty() || arc_ink.type() != CV_8UC1 || !(deg > 0.0) || heads.size() < 2) {
         return;
     }
-    cv::Mat clean = arc_ink.clone();
+    // arc_ink 是调用方移交的可丢弃工作副本：原地抹符头框，不再 clone 整帧。
     for (const NoteHead& head : heads) {
-        blank_rect(clean, expanded(head.box, clean.cols, clean.rows));
+        blank_rect(arc_ink, expanded(head.box, arc_ink.cols, arc_ink.rows));
     }
-    if (clean.cols <= 2 || clean.rows <= 2) {
+    if (arc_ink.cols <= 2 || arc_ink.rows <= 2) {
         return;
     }
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
-    const int count = cv::connectedComponentsWithStats(clean, labels, stats, centroids, 8, CV_32S);
+    const int count =
+        cv::connectedComponentsWithStats(arc_ink, labels, stats, centroids, 8, CV_32S);
     if (count <= 1) {
         return;
     }
@@ -243,7 +244,7 @@ void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<Not
             continue;
         }
         // 触左右裁片边缘才是可能被裁断的跨格弧；上下边缘只是留白。
-        if (component.box.x <= 0 || component.box.x1() >= clean.cols) {
+        if (component.box.x <= 0 || component.box.x1() >= arc_ink.cols) {
             continue;
         }
         const std::vector<EndpointHead> left_heads =

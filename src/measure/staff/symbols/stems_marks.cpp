@@ -273,7 +273,7 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                         result.accidentals);
     // 只抹滑线中心线窄带（不再整框擦）：弧常与滑线框重叠/穿过，整框擦会把 V/tenshi 的
     // legato 弧一起删掉。窄带厚度按滑线实测墨厚量级取 0.5deg，避免削到邻近的弧。
-    cv::Mat connector_source = mark_clean.clone();
+    cv::Mat connector_source = std::move(mark_clean); // 移交所有权，省一次整帧 clone
     bridge_stem_gaps(connector_source, result.stems, deg);
     for (const StaffSlide& slide : result.slides) {
         if (slide.points.size() < 2) {
@@ -300,7 +300,7 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                    expanded(accidental.box, connector_source.cols, connector_source.rows));
     }
     // tie/slur 连音弧：去纯谱线与符干/梁/尾框后找细弧，两端关联符头；无模型、纯几何。
-    detect_connectors(connector_source, deg, result.noteheads, options.connectors,
+    detect_connectors(std::move(connector_source), deg, result.noteheads, options.connectors,
                       result.connectors);
     // 弧与滑线都检完后融合：tie/slur 弧 → legato_slide；无弧滑线 → shift_slide；
     // 融合消费的弧从 connectors 移除。

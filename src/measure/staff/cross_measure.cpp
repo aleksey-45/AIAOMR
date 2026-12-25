@@ -73,15 +73,14 @@ common::Rect shift_rect(const common::Rect& box, int dx, int dy = 0) {
     return common::Rect{box.x + dx, box.y + dy, box.width, box.height};
 }
 
-void append_shifted_heads(const std::vector<NoteHead>& source, int dx, int dy, bool left,
-                          std::vector<NoteHead>* out, std::vector<std::size_t>* origin) {
+void append_shifted_heads(const std::vector<NoteHead>& source, int dx, int dy,
+                          std::vector<NoteHead>* out) {
     for (const NoteHead& head : source) {
         NoteHead copy = head;
         copy.cx += static_cast<float>(dx);
         copy.cy += static_cast<float>(dy);
         copy.box = shift_rect(head.box, dx, dy);
         out->push_back(std::move(copy));
-        origin->push_back(left ? 0 : 1);
     }
 }
 
@@ -144,6 +143,109 @@ bool crosses_boundary(const ConnectorMark& connector, std::size_t left_heads) {
     return from_left != to_left;
 }
 
+// 单个相邻对补检：返回需追加到右格 connectors 的跨格弧（保持原候选顺序，含串行去重口径）。
+// 只读 symbols；去重基线是右格已有 connectors（并行阶段只读），本对已接受的弧按序追加判断。
+std::vector<ConnectorMark>
+cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput> crops,
+                      std::span<const skeleton::MeasureNeighbor> neighbors,
+                      std::span<const StaffSymbols> symbols,
+                      const StaffSymbolOptions::Connectors& connector_options) {
+    std::vector<ConnectorMark> appended;
+    const skeleton::MeasureInput& left_crop = crops[index];
+    const skeleton::MeasureInput& right_crop = crops[index + 1];
+    if (!adjacent(left_crop, neighbors[index]) || symbols[index].noteheads.empty() ||
+        symbols[index + 1].noteheads.empty()) {
+        return appended;
+    }
+    common::Image left_scratch;
+    common::Image right_scratch;
+    const common::Image& left_image = detail::staff_input(left_crop, left_scratch);
+    const common::Image& right_image = detail::staff_input(right_crop, right_scratch);
+    const int dy = left_crop.staff_lines.empty() || right_crop.staff_lines.empty()
+                       ? 0
+                       : static_cast<int>(std::lround(left_crop.staff_lines.front() -
+                                                      right_crop.staff_lines.front()));
+    // 旧 8px 下限等价于 4deg 在 deg<2 时的退化；用 2deg 下限表达同一阈值，不留 px 决策门。
+    if (std::abs(dy) > static_cast<int>(std::lround(
+                           kMaxLineShiftDeg * std::max(2.0, static_cast<double>(left_crop.deg))))) {
+        return appended;
+    }
+    int right_top = 0;
+    const common::Image combined = concat_staff(left_image, right_image, dy, &right_top);
+    if (combined.empty() || left_crop.staff_lines.size() < 2) {
+        return appended;
+    }
+    const double deg = left_crop.deg;
+    if (!(deg > 0.0)) {
+        return appended;
+    }
+    const int left_top = std::max(0, -dy);
+
+    const std::size_t left_count = symbols[index].noteheads.size();
+    std::vector<NoteHead> heads;
+    heads.reserve(left_count + symbols[index + 1].noteheads.size());
+    append_shifted_heads(symbols[index].noteheads, 0, left_top, &heads);
+    append_shifted_heads(symbols[index + 1].noteheads, left_image.width, right_top, &heads);
+
+    std::vector<Stem> stems;
+    append_shifted_stems(symbols[index].stems, 0, left_top, &stems);
+    append_shifted_stems(symbols[index + 1].stems, left_image.width, right_top, &stems);
+    std::vector<BeamMark> beams;
+    append_shifted_beams(symbols[index].beams, 0, left_top, &beams);
+    append_shifted_beams(symbols[index + 1].beams, left_image.width, right_top, &beams);
+    std::vector<FlagMark> flags;
+    append_shifted_flags(symbols[index].flags, 0, left_top, &flags);
+    append_shifted_flags(symbols[index + 1].flags, left_image.width, right_top, &flags);
+
+    // 跨格补检只消费 Otsu 墨图，不读 float/rich/临时记号/白环；直接造同一张 ink_full，
+    // staff_lines 换到拼接图帧（左格抬到 left_top；不再构造整份 MeasureInput 深拷贝）。
+    std::vector<float> staff_lines = left_crop.staff_lines;
+    for (float& line : staff_lines) {
+        line += static_cast<float>(left_top);
+    }
+    const cv::Mat gray = detail::to_gray(combined);
+    const cv::Mat ink_full = detail::ink_mask(gray, detail::otsu_threshold(gray));
+    cv::Mat clean = detail::staff::clean_staff_marks(ink_full, staff_lines, stems, beams, flags);
+    detail::staff::bridge_stem_gaps(clean, stems, deg);
+    std::vector<ConnectorMark> found;
+    detail::staff::detect_connectors(std::move(clean), deg, heads, connector_options, found);
+    for (ConnectorMark connector : found) {
+        if (!crosses_boundary(connector, left_count) ||
+            !(connector.box.x < left_image.width && connector.box.x1() > left_image.width)) {
+            continue;
+        }
+        // 跨小节 tie 的语义目标是右侧小节（tie_in）；挂到右格后 staff 记号的逐格
+        // expected/actual 才能按同一 cell 对齐。坐标换算回右格 staff 图。
+        connector.box.x -= left_image.width;
+        connector.box.y -= right_top;
+        for (common::PointF& point : connector.points) {
+            point.x -= static_cast<float>(left_image.width);
+            point.y -= static_cast<float>(right_top);
+        }
+        if (connector.from_head >= static_cast<int>(left_count)) {
+            connector.from_head -= static_cast<int>(left_count);
+        } else {
+            connector.from_head = -1;
+        }
+        if (connector.to_head >= static_cast<int>(left_count)) {
+            connector.to_head -= static_cast<int>(left_count);
+        } else {
+            connector.to_head = -1;
+        }
+        const auto duplicate = [&connector](const ConnectorMark& item) {
+            return item.kind == connector.kind && std::abs(item.box.x - connector.box.x) <= 2 &&
+                   std::abs(item.box.y - connector.box.y) <= 2 &&
+                   std::abs(item.box.width - connector.box.width) <= 2;
+        };
+        const auto& existing = symbols[index + 1].connectors;
+        if (std::none_of(existing.begin(), existing.end(), duplicate) &&
+            std::none_of(appended.begin(), appended.end(), duplicate)) {
+            appended.push_back(std::move(connector));
+        }
+    }
+    return appended;
+}
+
 } // namespace
 
 void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> crops,
@@ -157,113 +259,16 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
     StaffSymbolOptions options;
     // 跨小节弧的跨度包含两格首尾音符，常大于单格内的 max_span；只给这条补检按格数放宽。
     options.connectors.max_span_deg *= kCrossSpanFactorRatio;
+    // 各相邻对只写右格 connectors、彼此独立；先并行算各自新增弧，再按 pair 下标合并。
+    std::vector<std::vector<ConnectorMark>> appended(pair_count - 1);
+    detail::staff::parallel_for_pairs(appended.size(), [&](std::size_t index) {
+        appended[index] =
+            cross_pair_connectors(index, crops, neighbors, symbols, options.connectors);
+    });
     for (std::size_t index = 0; index + 1 < pair_count; ++index) {
-        const skeleton::MeasureInput& left_crop = crops[index];
-        const skeleton::MeasureInput& right_crop = crops[index + 1];
-        if (!adjacent(left_crop, neighbors[index]) || symbols[index].noteheads.empty() ||
-            symbols[index + 1].noteheads.empty()) {
-            continue;
-        }
-        common::Image left_scratch;
-        common::Image right_scratch;
-        const common::Image& left_image = detail::staff_input(left_crop, left_scratch);
-        const common::Image& right_image = detail::staff_input(right_crop, right_scratch);
-        const int dy = left_crop.staff_lines.empty() || right_crop.staff_lines.empty()
-                           ? 0
-                           : static_cast<int>(std::lround(left_crop.staff_lines.front() -
-                                                          right_crop.staff_lines.front()));
-        // 旧 8px 下限等价于 4deg 在 deg<2 时的退化；用 2deg 下限表达同一阈值，不留 px 决策门。
-        if (std::abs(dy) >
-            static_cast<int>(std::lround(kMaxLineShiftDeg *
-                                         std::max(2.0, static_cast<double>(left_crop.deg))))) {
-            continue;
-        }
-        int right_top = 0;
-        const common::Image combined = concat_staff(left_image, right_image, dy, &right_top);
-        if (combined.empty() || left_crop.staff_lines.size() < 2) {
-            continue;
-        }
-        const double deg = left_crop.deg;
-        if (!(deg > 0.0)) {
-            continue;
-        }
-        const int left_top = std::max(0, -dy);
-
-        const std::size_t left_count = symbols[index].noteheads.size();
-        std::vector<NoteHead> heads;
-        std::vector<std::size_t> origin;
-        heads.reserve(left_count + symbols[index + 1].noteheads.size());
-        origin.reserve(heads.capacity());
-        append_shifted_heads(symbols[index].noteheads, 0, left_top, true, &heads, &origin);
-        append_shifted_heads(symbols[index + 1].noteheads, left_image.width, right_top, false,
-                             &heads, &origin);
-
-        std::vector<Stem> stems;
-        append_shifted_stems(symbols[index].stems, 0, left_top, &stems);
-        append_shifted_stems(symbols[index + 1].stems, left_image.width, right_top, &stems);
-        std::vector<BeamMark> beams;
-        append_shifted_beams(symbols[index].beams, 0, left_top, &beams);
-        append_shifted_beams(symbols[index + 1].beams, left_image.width, right_top, &beams);
-        std::vector<FlagMark> flags;
-        append_shifted_flags(symbols[index].flags, 0, left_top, &flags);
-        append_shifted_flags(symbols[index + 1].flags, left_image.width, right_top, &flags);
-
-        skeleton::MeasureInput temp = left_crop;
-        temp.image = combined;
-        temp.staff_image = combined;
-        temp.tab_image = {};
-        temp.box = common::Rect{0, 0, combined.width, combined.height};
-        temp.staff_local_box = common::Rect{0, 0, combined.width, combined.height};
-        temp.tab_local_box = {};
-        temp.glyph_exclusions.clear();
-        temp.staff_lines = left_crop.staff_lines;
-        for (float& line : temp.staff_lines) {
-            line += static_cast<float>(left_top);
-        }
-        temp.tab_lines.clear();
-
-        // 跨格补检只消费 Otsu 墨图，不读 float/rich/临时记号/白环；直接造同一张 ink_full。
-        const cv::Mat gray = detail::to_gray(combined);
-        const cv::Mat ink_full = detail::ink_mask(gray, detail::otsu_threshold(gray));
-        cv::Mat clean =
-            detail::staff::clean_staff_marks(ink_full, temp.staff_lines, stems, beams, flags);
-        detail::staff::bridge_stem_gaps(clean, stems, deg);
-        std::vector<ConnectorMark> found;
-        detail::staff::detect_connectors(clean, deg, heads, options.connectors, found);
-        for (ConnectorMark connector : found) {
-            if (!crosses_boundary(connector, left_count) ||
-                !(connector.box.x < left_image.width && connector.box.x1() > left_image.width)) {
-                continue;
-            }
-            // 跨小节 tie 的语义目标是右侧小节（tie_in）；挂到右格后 staff 记号的逐格
-            // expected/actual 才能按同一 cell 对齐。坐标换算回右格 staff 图。
-            connector.box.x -= left_image.width;
-            connector.box.y -= right_top;
-            for (common::PointF& point : connector.points) {
-                point.x -= static_cast<float>(left_image.width);
-                point.y -= static_cast<float>(right_top);
-            }
-            if (connector.from_head >= static_cast<int>(left_count)) {
-                connector.from_head -= static_cast<int>(left_count);
-            } else {
-                connector.from_head = -1;
-            }
-            if (connector.to_head >= static_cast<int>(left_count)) {
-                connector.to_head -= static_cast<int>(left_count);
-            } else {
-                connector.to_head = -1;
-            }
-            const auto& existing = symbols[index + 1].connectors;
-            const bool duplicate =
-                std::any_of(existing.begin(), existing.end(), [&](const ConnectorMark& item) {
-                    return item.kind == connector.kind &&
-                           std::abs(item.box.x - connector.box.x) <= 2 &&
-                           std::abs(item.box.y - connector.box.y) <= 2 &&
-                           std::abs(item.box.width - connector.box.width) <= 2;
-                });
-            if (!duplicate) {
-                symbols[index + 1].connectors.push_back(std::move(connector));
-            }
+        auto& target = symbols[index + 1].connectors;
+        for (ConnectorMark& connector : appended[index]) {
+            target.push_back(std::move(connector));
         }
     }
 }

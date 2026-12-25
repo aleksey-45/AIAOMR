@@ -1,8 +1,8 @@
 #pragma once
 
-// measure/staff 内部共享：灰度/二值/统计/几何低层工具。只放无业务判据的图像与统计辅助，
-// 供 staff_symbols.cpp 与 stem_scan.cpp 共用；只允许 src/measure/staff/ 内 include。
-
+// measure/staff 内部共享：灰度/二值/统计/几何低层工具与独立任务 worker 池；只允许本目录 include。
+#include <cstddef>
+#include <functional>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -57,5 +57,10 @@ common::Rect ink_bounding_rect(const cv::Mat& binary);
 
 // 两个框的交集面积 / 较小框面积；无交集为 0。合并/去重共用这一口径。
 double rect_overlap_ratio(const common::Rect& left, const common::Rect& right);
+
+// 独立任务（如互不相干的相邻对）的小 worker 池：与 api/parallel_cells.hpp 同口径
+// （AIAOMR_THREADS 可覆盖，默认 min(hardware, 8)，1 退回串行）；结果顺序由调用方按 index 回填。
+// 供不能 include api 内部头的 staff 子模块复用。
+void parallel_for_pairs(std::size_t pairs, const std::function<void(std::size_t)>& body);
 
 }  // namespace aiaomr::measure::detail::staff

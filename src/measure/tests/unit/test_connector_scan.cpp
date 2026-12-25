@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
@@ -79,7 +80,8 @@ std::vector<measure::ConnectorMark> detect(const Canvas& canvas,
     std::vector<measure::ConnectorMark> out;
     cv::Mat ink(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data()));
     cv::Mat clean = detail::clean_staff_marks(ink, kStaffLines, {}, {}, {});
-    detail::detect_connectors(clean, kDeg, heads, measure::StaffSymbolOptions::Connectors{}, out);
+    detail::detect_connectors(std::move(clean), kDeg, heads,
+                              measure::StaffSymbolOptions::Connectors{}, out);
     return out;
 }
 
