@@ -285,6 +285,15 @@ common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& pa
     const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
     const std::vector<std::vector<SignatureGlyph>> box_signatures =
         detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds);
+    // O1：legacy staff+TAB 的 find_blank_split 线带行并集只依赖系统线位（与格 box 无关），
+    // 每系统算一次交给各格复用，避免每格重复全宽 line_ink_spans。
+    std::vector<uint8_t> legacy_pair_line_rows;
+    const bool legacy_pair = system.rows.size() == 2 && system.rows[0].kind == RowKind::kStaff &&
+                             system.rows[1].kind == RowKind::kTab;
+    if (legacy_pair && !system.staff_lines.empty() && !system.tab_lines.empty()) {
+        legacy_pair_line_rows =
+            detail::blank_split_line_rows(gray, page.cut, system.staff_lines, system.tab_lines);
+    }
     const detail::CellContext cell{
         gray,
         page.page->image,
@@ -302,6 +311,7 @@ common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& pa
         options.keep_crop_sub_images,
         &box_signatures,
         plan.consumed.row_crops.empty() ? nullptr : &plan.consumed.row_crops,
+        legacy_pair ? &legacy_pair_line_rows : nullptr,
     };
     std::vector<int> box_global;
     box_global.reserve(plan.boxes.size());

@@ -37,13 +37,14 @@ bool bracket_end_hooks(const InkBand& band, const GlyphComponent& component, dou
 }  // namespace
 
 void detect_endings(const InkBand& text_band, const std::vector<GlyphComponent>& glyphs,
+                    const std::vector<GlyphComponent>& band_components,
                     const std::vector<common::Rect>& boxes, double staff_top, double deg,
                     const SkeletonThresholds& thresholds, StructureMarks& marks) {
     // 3) ending/volta：必须同时有「细长水平括号 + 两端向下短钩 + 括号左上 pass 数字」三样
     //    证据才记 EndingHit。符梁/多小节休止粗条只满足其中一两条，因此宁可不报也不产假阳性；
-    //    三样缺一就静默跳过（不产 warning），P 三曲上预期 0 条。
-    const std::vector<GlyphComponent> above_components = glyph_components(text_band);
-    for (const GlyphComponent& component : above_components) {
+    //    三样缺一就静默跳过（不产 warning），P 三曲上预期 0 条。括号形状沿用未筛选
+    //    band_components（旧 glyph_components 口径），pass 数字用筛过的 glyphs；CC 只算一次。
+    for (const GlyphComponent& component : band_components) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
         if (width_deg < thresholds.marks.ending_bracket_min_width_deg ||

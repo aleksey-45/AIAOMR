@@ -168,6 +168,9 @@ enum class AccidentalKind { kFlat, kSharp }; // 调号只有 ♭/♯，不存在
 std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, double deg,
                                          const SkeletonThresholds& thresholds = {});
 
+// 从已算好的 band 连通域按 deg 尺寸/长宽比/面积筛出候选字形并按 x 升序（复用同一次 CC）。
+std::vector<GlyphComponent> filter_text_glyphs(const std::vector<GlyphComponent>& components,
+                                               double deg, const SkeletonThresholds& thresholds);
 // 谱表上方文字带的字形证据：按 deg 尺寸/长宽比/面积筛出候选字形并按 x 升序。
 std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg,
                                         const SkeletonThresholds& thresholds);

@@ -111,11 +111,14 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
         static_cast<int>(std::lround(staff_top - thresholds.marks.text_band_gap_deg * deg));
     const int text_x1 = std::min(gray.width, scan_x1 + static_cast<int>(std::lround(3.0 * deg)));
     const InkBand text_band = ink_band(gray, cut, scan_x0, text_y0, text_x1, text_y1);
-    const std::vector<GlyphComponent> glyphs = text_glyphs(text_band, deg, thresholds);
+    // 文字带连通域只算一次：未筛选 components 供 ending 括号形状判断（旧口径），按字号筛过的
+    // glyphs 供 xN / ending pass / 导航 token；两者共用同一份 CC 结果。
+    const std::vector<GlyphComponent> band_components = glyph_components(text_band);
+    const std::vector<GlyphComponent> glyphs = filter_text_glyphs(band_components, deg, thresholds);
     const std::vector<std::vector<GlyphComponent>> tokens = tokenize(glyphs, deg, thresholds);
 
     detect_repeats(text_band, tokens, boxes, deg, thresholds, marks);
-    detect_endings(text_band, glyphs, boxes, staff_top, deg, thresholds, marks);
+    detect_endings(text_band, glyphs, band_components, boxes, staff_top, deg, thresholds, marks);
     detect_navigation_candidates(text_band, tokens, boxes, deg, thresholds, marks);
     if (system_index == 1) {
         // tempo 文字常高于普通重复/ending 文字带（本谱 Allegretto / ♩=132 在顶线上方约

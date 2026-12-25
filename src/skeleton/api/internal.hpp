@@ -11,6 +11,7 @@
 // 不跨层暴露；只允许 src/skeleton/api/*.cpp 使用。
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -64,10 +65,16 @@ common::Result<void> assign_system_tracks(SystemCore& core, const SystemHeader& 
                                           TargetState& state, SkeletonResult& result,
                                           int system_index, int page_index);
 
+// 上/下谱带的实际线带行并集（页面 y，1=谱线几何行）；legacy pair 系统内跨格相同，按系统预计算。
+std::vector<uint8_t> blank_split_line_rows(const Gray& gray, double cut,
+                                           const std::vector<float>& upper_lines,
+                                           const std::vector<float>& lower_lines);
+
 // 找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。
+// precomputed_line_rows 非空时直接复用（同 gray/cut/lines 预计算）；空=旧路径现算。
 int find_blank_split(const Gray& gray, const common::Rect& box,
                      const std::vector<float>& upper_lines, const std::vector<float>& lower_lines,
-                     double cut);
+                     double cut, const std::vector<uint8_t>* precomputed_line_rows = nullptr);
 
 // 系统 header 切线结果：row_cut_x 为每行 header 切线（页面 x；0=不切），
 // header_clipped 表示首格左缘已裁掉 header。
@@ -106,6 +113,8 @@ struct CellContext {
     const std::vector<std::vector<SignatureGlyph>>* signatures{nullptr};
     // T14：与 system.rows 对齐的 per-row owned crop；空/无 image=旧路径（从 page_image 裁）。
     const std::vector<purify::RowCrop>* row_crops{nullptr};
+    // O1：legacy staff+TAB 系统的 find_blank_split 线带行并集（每系统一次，跨格复用；空=旧路径）。
+    const std::vector<uint8_t>* blank_split_line_rows{nullptr};
 };
 
 // 构建一格裁片：边界装饰裁切、纵向外扩、crop、printed/多小节休止、rows 构建。

@@ -13,12 +13,35 @@
 
 namespace aiaomr::skeleton::detail {
 
+// 上/下谱带的实际线带行并集（页面 y，1=谱线几何行）：只依赖 gray/cut/两组线位，同一系统
+// 内每格相同，可由调用方每系统算一次后跨格复用（find_blank_split 的 precomputed 参数）。
+std::vector<uint8_t> blank_split_line_rows(const Gray& gray, double cut,
+                                           const std::vector<float>& upper_lines,
+                                           const std::vector<float>& lower_lines) {
+    std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
+    if (upper_lines.empty() || lower_lines.empty() || gray.empty()) {
+        return line_rows;
+    }
+    for (const auto* bands : {&upper_lines, &lower_lines}) {
+        for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, *bands)) {
+            if (!span.valid()) {
+                continue;
+            }
+            for (int y = span.top; y <= span.bottom; ++y) {
+                line_rows[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    return line_rows;
+}
+
 // 找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。
 // 小节线/反复记号会竖穿 staff–TAB 间隙，首格的左小节线还常贴着 cell 左缘；判断“整行无墨”
 // 时忽略最左/最右 5px（小节线宽度余量），否则这类格永远找不到行间空白行。
+// precomputed_line_rows 非空时复用调用方按相同 gray/cut/lines 预计算的线带行并集；空=现算。
 int find_blank_split(const Gray& gray, const common::Rect& box,
                      const std::vector<float>& upper_lines, const std::vector<float>& lower_lines,
-                     double cut) {
+                     double cut, const std::vector<uint8_t>* precomputed_line_rows) {
     if (upper_lines.empty() || lower_lines.empty() || gray.empty()) {
         return -1;
     }
@@ -39,17 +62,12 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     // 竖穿 staff–TAB 间隙的竖直结构（小节线/反复线，含 V 帧里被 adaptive_cut 当墨迹的浅灰
     // 小节线）不算“行内容”：否则这类格整行永远判不空。只按“贯穿间隙 ≥85% 行”判定，
     // 音符符干/符梁只穿过一段，仍按墨迹处理，避免从符干中间切。
-    std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
-    for (const auto* bands : {&upper_lines, &lower_lines}) {
-        for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, *bands)) {
-            if (!span.valid()) {
-                continue;
-            }
-            for (int y = span.top; y <= span.bottom; ++y) {
-                line_rows[static_cast<std::size_t>(y)] = 1;
-            }
-        }
+    std::vector<uint8_t> local_line_rows;
+    if (precomputed_line_rows == nullptr) {
+        local_line_rows = blank_split_line_rows(gray, cut, upper_lines, lower_lines);
+        precomputed_line_rows = &local_line_rows;
     }
+    const std::vector<uint8_t>& line_rows = *precomputed_line_rows;
     const int gap_rows = y1 - y0 + 1;
     std::vector<uint8_t> vertical(static_cast<std::size_t>(x1 - x0), 0);
     for (int x = x0; x < x1; ++x) {

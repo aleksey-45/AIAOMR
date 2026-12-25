@@ -197,10 +197,9 @@ std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, dou
     return kinds;
 }
 
-std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg,
-                                        const SkeletonThresholds& thresholds) {
+std::vector<GlyphComponent> filter_text_glyphs(const std::vector<GlyphComponent>& components,
+                                               double deg, const SkeletonThresholds& thresholds) {
     std::vector<GlyphComponent> glyphs;
-    const std::vector<GlyphComponent> components = glyph_components(band);
     for (const GlyphComponent& component : components) {
         const double height = static_cast<double>(component.height) / deg;
         if (height < thresholds.marks.text_glyph_min_height_deg ||
@@ -221,6 +220,11 @@ std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg,
     std::sort(glyphs.begin(), glyphs.end(),
               [](const GlyphComponent& a, const GlyphComponent& b) { return a.x < b.x; });
     return glyphs;
+}
+
+std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg,
+                                        const SkeletonThresholds& thresholds) {
+    return filter_text_glyphs(glyph_components(band), deg, thresholds);
 }
 
 std::vector<std::vector<GlyphComponent>> tokenize(const std::vector<GlyphComponent>& glyphs,

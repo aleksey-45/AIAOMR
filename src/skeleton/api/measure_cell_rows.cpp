@@ -159,7 +159,8 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
     for (const float y : system.staff_lines) {
         measure.staff_lines.push_back(y - static_cast<float>(box.y));
     }
-    int split = find_blank_split(gray, box, system.staff_lines, system.tab_lines, cut);
+    int split = find_blank_split(gray, box, system.staff_lines, system.tab_lines, cut,
+                                 ctx.blank_split_line_rows);
     if ((split <= box.y || split >= box.y1() - 1) && !system.staff_lines.empty() &&
         !system.tab_lines.empty()) {
         const int mid = static_cast<int>(

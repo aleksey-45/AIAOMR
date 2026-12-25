@@ -32,7 +32,9 @@ void detect_repeats(const InkBand& text_band,
                     const SkeletonThresholds& thresholds, StructureMarks& marks);
 
 // 3) ending/volta：细长括号 + 两端下钩 + 左上 pass 数字三证齐全才追加 EndingHit。
+// band_components=文字带未筛选连通域（括号形状用），glyphs=按字号筛过的字形（pass 数字用）。
 void detect_endings(const InkBand& text_band, const std::vector<GlyphComponent>& glyphs,
+                    const std::vector<GlyphComponent>& band_components,
                     const std::vector<common::Rect>& boxes, double staff_top, double deg,
                     const SkeletonThresholds& thresholds, StructureMarks& marks);
 
