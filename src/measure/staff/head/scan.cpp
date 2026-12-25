@@ -216,6 +216,61 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
     return collected;
 }
 
+// 重核用的暂定邻头椭圆（叠置 >=4 音时两个中间头互相占环、都还没 accepted）。
+struct HeadEllipse {
+    double cx{0.0};
+    double cy{0.0};
+    int width{0};
+    int height{0};
+    double angle_deg{0.0};
+};
+
+// 和弦叠置重核：已接受符头（实心+空心）与暂定邻头的框内椭圆是相邻符头本体（上下叠置），
+// 不是梁/黑块；并进白环豁免区（与临时记号豁免同一机制），再复核被白环门拒掉的候选。
+void add_head_occluders(cv::Mat& exemption, const std::vector<Hit>& hits,
+                        const std::vector<HeadEllipse>& tentative) {
+    for (const Hit& accepted : hits) {
+        cv::ellipse(exemption,
+                    cv::Point(static_cast<int>(std::lround(accepted.cx)),
+                              static_cast<int>(std::lround(accepted.cy))),
+                    cv::Size(std::max(1, accepted.width / 2), std::max(1, accepted.height / 2)),
+                    accepted.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+    }
+    for (const HeadEllipse& ellipse : tentative) {
+        cv::ellipse(exemption,
+                    cv::Point(static_cast<int>(std::lround(ellipse.cx)),
+                              static_cast<int>(std::lround(ellipse.cy))),
+                    cv::Size(std::max(1, ellipse.width / 2), std::max(1, ellipse.height / 2)),
+                    ellipse.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+    }
+}
+
+// 和弦成员结构证据（只用于放宽 solid_extended 横向侧白门）：候选被至少两个已接受实心邻头
+// 上下夹住，且候选框与邻头框在 x/y 方向重叠或相接（错位不超过一个符头宽；M21 (217,217)
+// 夹在 (214,251) 与 (251,204) 之间）。只作“侧白被邻头/共享符干占用”的结构证据，不绕过
+// raw/interior/shape/ring 门；梁端/无夹心候选没有上下两个邻头 → 不成立。
+bool chord_member_between(const std::vector<Hit>& accepted, const cv::Rect& patch_rect) {
+    const double cx = patch_rect.x + patch_rect.width / 2.0;
+    const double cy = patch_rect.y + patch_rect.height / 2.0;
+    bool above = false;
+    bool below = false;
+    for (const Hit& head : accepted) {
+        if (head.hollow) {
+            continue;
+        }
+        if (std::abs(head.cx - cx) > 0.5 * (patch_rect.width + head.width) ||
+            std::abs(head.cy - cy) > 0.5 * (patch_rect.height + head.height)) {
+            continue;
+        }
+        if (head.cy < cy) {
+            above = true;
+        } else if (head.cy > cy) {
+            below = true;
+        }
+    }
+    return above && below;
+}
+
 std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
                                 const cv::Rect& content, ScanBuffers& buffers) {
@@ -340,6 +395,14 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     for (PendingCandidate& entry : hollows) {
         ordered.push_back(std::move(entry));
     }
+    // 首轮被拒的实心候选：白环可能被紧邻的上下符头占满（紧邻三音和弦的中间头）。等首轮
+    // 接受集确定后，用“已接受邻头的椭圆作白环豁免”重核；其余门（raw/interior/shape）不变。
+    struct FailedSolid {
+        PendingCandidate entry;
+        std::size_t trace_begin{0};
+        std::size_t trace_count{0};
+    };
+    std::vector<FailedSolid> failed_solids;
     for (const PendingCandidate& entry : ordered) {
         const HeadCandidate& candidate = entry.candidate;
         const cv::Rect& patch_rect = candidate.patch;
@@ -357,6 +420,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         }
         std::vector<DecisionTrace> candidate_trace;
         candidate_context.trace = &candidate_trace;
+        const std::size_t trace_begin = context.trace != nullptr ? context.trace->size() : 0;
         Hit hit;
         if (!verify_candidate(candidate_context, templates, entry.group, patch_rect, &hit)) {
             if (context.trace != nullptr) {
@@ -370,6 +434,9 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                 context.trace->insert(context.trace->end(), candidate_trace.begin(),
                                       candidate_trace.end());
             }
+            const std::size_t trace_count =
+                context.trace != nullptr ? context.trace->size() - trace_begin : 0;
+            failed_solids.push_back(FailedSolid{entry, trace_begin, trace_count});
             continue;
         }
         hit.traces = std::move(candidate_trace);
@@ -407,10 +474,78 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         candidate_context.trace = &candidate_trace;
         Hit hit;
         if (!verify_candidate(candidate_context, templates, group, patch_rect, &hit)) {
+            failed_solids.push_back(FailedSolid{PendingCandidate{group, candidate}, 0, 0});
             continue;
         }
         hit.traces = std::move(candidate_trace);
         hits.push_back(std::move(hit));
+    }
+    // 和弦叠置重核：紧邻的上下符头（同一和弦柱一个谱距内）会占满中间头的外圈白环，raw/
+    // interior 已过门却因 ring_gate_failed 被拒。已接受符头（实心+空心）的椭圆是符头本体
+    // 而非梁/黑块，豁免后重核；新接受的中间头再让下一轮内层候选可过（三/四音叠置逐层向内）。
+    // 叠置 >=4 音时两个中间头互相占环、都还没 accepted：上一轮“只差白环”的空心候选先暂作
+    // 邻头进下一轮豁免（同列互相阻塞的叠置空心和弦才能一起过）。
+    std::vector<HeadEllipse> tentative;
+    while (!failed_solids.empty() && !hits.empty()) {
+        cv::Mat exemption = context.ring_exemption != nullptr
+                                ? context.ring_exemption->clone()
+                                : cv::Mat::zeros(context.ink.size(), CV_8U);
+        add_head_occluders(exemption, hits, tentative);
+        std::vector<FailedSolid> remaining;
+        std::vector<std::pair<std::size_t, std::size_t>> erased_traces;
+        bool progressed = false;
+        for (const FailedSolid& failed : failed_solids) {
+            const cv::Rect& patch_rect = failed.entry.candidate.patch;
+            std::vector<DecisionTrace> candidate_trace;
+            candidate_context.trace = &candidate_trace;
+            Hit hit;
+            HeadDecision decision;
+            const bool chord_member = chord_member_between(hits, patch_rect);
+            if (!verify_candidate(candidate_context, templates, failed.entry.group, patch_rect,
+                                  &hit, &exemption, &decision, chord_member)) {
+                remaining.push_back(failed);
+                if (failed.entry.group != TemplateGroup::kSolid &&
+                    std::string_view(decision.rule_id) == "head.gate.ring") {
+                    const HeadEllipse ellipse{
+                        patch_rect.x + patch_rect.width / 2.0,
+                        patch_rect.y + patch_rect.height / 2.0, patch_rect.width, patch_rect.height,
+                        templates[2 * static_cast<std::size_t>(failed.entry.group)]
+                            .frame.angle_deg};
+                    const bool known = std::any_of(
+                        tentative.begin(), tentative.end(), [&](const HeadEllipse& item) {
+                            return std::abs(item.cx - ellipse.cx) <= 1.0 &&
+                                   std::abs(item.cy - ellipse.cy) <= 1.0;
+                        });
+                    if (!known) {
+                        tentative.push_back(ellipse);
+                        progressed = true;
+                    }
+                }
+                continue;
+            }
+            if (failed.trace_count > 0) {
+                erased_traces.emplace_back(failed.trace_begin, failed.trace_count);
+            }
+            hit.traces = std::move(candidate_trace);
+            hits.push_back(std::move(hit));
+            progressed = true;
+        }
+        failed_solids = std::move(remaining);
+        std::sort(erased_traces.begin(), erased_traces.end(),
+                  [](const std::pair<std::size_t, std::size_t>& left,
+                     const std::pair<std::size_t, std::size_t>& right) {
+                      return left.first > right.first;
+                  });
+        for (const auto& [begin, count] : erased_traces) {
+            if (context.trace != nullptr && begin + count <= context.trace->size()) {
+                context.trace->erase(context.trace->begin() + static_cast<std::ptrdiff_t>(begin),
+                                     context.trace->begin() +
+                                         static_cast<std::ptrdiff_t>(begin + count));
+            }
+        }
+        if (!progressed) {
+            break;
+        }
     }
     return hits;
 }

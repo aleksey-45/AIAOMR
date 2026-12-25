@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def unit_path(unit: str) -> Path:
-    return ROOT / "assessment" / "P" / unit
+    return ROOT / "assessment" / "P" / "bass" / unit
 
 
 def expected_for(unit: str) -> dict:

@@ -61,6 +61,8 @@ struct Params {
     double orphan_tol_px{0.0};
     double min_ink_coverage{0.0};
     double stem_width_deg{0.0};
+    // 行内谱线 y（row-local）：识别贴着梁的细 run 是谱线而不是梁层。
+    std::vector<float> staff_lines;
 };
 
 inline std::array<common::PointF, 4> band_quad(const Band& band) {

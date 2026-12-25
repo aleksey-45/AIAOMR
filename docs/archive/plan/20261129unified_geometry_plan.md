@@ -59,8 +59,8 @@
 
 | # | 位置 | 当前作用 | 风险 | 处置 |
 |---|---|---|---|---|
-| M1 | `src/measure/tab/tab_glyph_templates.cpp:30-66` | P 软模板：来源 = `assessment/P/{kletka,night_dancer,old_man_and_sea}` 的 **truth 反推字形标签**（每数字 3 个 k-means 变体） | H | 模板是“truth 拟合”的，换曲/换字体即偏；改为运行时可生成的多尺度/多粗细字形渲染模板（§3.2），truth 只用于验证 |
-| M2 | `src/measure/tab/tab_glyph_templates.cpp:67-98` | V 软模板：来源 = `assessment/V/hanabi` truth 反推，**标定集=评测集**（注释自认，无独立 V holdout） | H | 同 M1；删除 V 专用软模板，改为通用模板 + img（笔画粗细/模糊）变换 |
+| M1 | `src/measure/tab/tab_glyph_templates.cpp:30-66` | P 软模板：来源 = `assessment/P/bass/{kletka,night_dancer,old_man_and_sea}` 的 **truth 反推字形标签**（每数字 3 个 k-means 变体） | H | 模板是“truth 拟合”的，换曲/换字体即偏；改为运行时可生成的多尺度/多粗细字形渲染模板（§3.2），truth 只用于验证 |
+| M2 | `src/measure/tab/tab_glyph_templates.cpp:67-98` | V 软模板：来源 = `assessment/V/bass/hanabi` truth 反推，**标定集=评测集**（注释自认，无独立 V holdout） | H | 同 M1；删除 V 专用软模板，改为通用模板 + img（笔画粗细/模糊）变换 |
 | M3 | `src/measure/tab/tab_glyphs.cpp:233-300`、`tab_glyphs.hpp:5,33` | `GlyphClassifier(video_scale)` 追加 V 软模板 + 64px 腐蚀 thin 模板 | M | 模板库按类分裂；统一模板库，thin/thick 由运行时形态学生成（已有 64px 腐蚀能力，改为对通用模板生成） |
 | M4 | `configs/measure.toml:40-46`、`src/measure/config.cpp:111-121`、`tab_digits.cpp:239-282`、`tab_shapes.cpp:17-27` | V 专用数字块宽/高、括号高/宽/高带 | M | 改为“块高/弦距、块宽/字形高”比例；括号用“高/数字高、宽/数字高”比例，一套参数 |
 | M5 | `src/measure/tab/tab_digits.cpp:14-17` | 注释承认“P 页 TAB 弦距 30/35/53px、V/hanabi 26px”，但阈值设计尽量用弦距 | L | 已是正确方向；补充“弦距估计置信度”与异常回退（若弦距 < 1.2×deg 或 > 2.2×deg 判异常） |
@@ -183,7 +183,7 @@ struct ImagingParams {
 
 ### 4.1 Fixture 集（真实裁片，不改画样本）
 从现有 CLI dump 收集并纳入 `tests/fixtures/parity/`（PNG + JSON）：
-- P：`assessment/P/staff_gallery` 的 88 格；V：`assessment/V/hanabi` 69 格 + `da_shi_sui_xiong_kou` 188 格（17 图）。
+- P：`assessment/P/bass/staff_gallery` 的 88 格；V：`assessment/V/bass/hanabi` 69 格 + `da_shi_sui_xiong_kou` 188 格（17 图）。
 - 每符号类抽样：实心/空心符头、4/8/16/32 分休止、印刷号 0–9、计数大字 1–2 位、小节线、TAB 数字 0–9、括号。
 - 每个 fixture 记录：`deg`、`tab_spacing`、`line_thickness_deg`、`stroke_thickness_deg`、`blur_px`、`contrast`、期望符号几何（中心/尺寸/line_index/ratio）。
 

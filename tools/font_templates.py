@@ -11,7 +11,7 @@ Suites:
   validation set (held-out fonts, scales, noise, blur, degradation, eighth-rest hard
   negatives) for T20/T22/T24 threshold evidence. No real page crops or templates.
 
-No product code imports this module.  See docs/reports/20261223_t01_blsme_assets.md.
+No product code imports this module.  See docs/archive/reports/20261223_t01_blsme_assets.md.
 """
 
 from __future__ import annotations

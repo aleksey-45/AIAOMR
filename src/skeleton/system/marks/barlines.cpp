@@ -40,6 +40,17 @@ BarlineKind classify_barline(const Cluster& cluster, double deg, int dots_left, 
     return BarlineKind::kSingle;
 }
 
+// 反复记号的 barline 结构证据：正向/反向反复线是双线（细+粗或两根细线），即使低分辨率下
+// 两笔并成一条也会明显粗于单线（>= thick_line_deg）。单条细竖线（如和弦符干）不算。
+bool has_repeat_barline_structure(const Cluster& cluster, double deg,
+                                  const SkeletonThresholds& thresholds) {
+    if (cluster.runs.size() >= 2) {
+        return true;
+    }
+    const int width = cluster.last() - cluster.first() + 1;
+    return static_cast<double>(width) / deg >= thresholds.marks.thick_line_deg;
+}
+
 // 读 xN 记号：token 形如 digits + x（kletka "4x"）或 x + digits。
 bool read_times_token(const InkBand& band, const std::vector<GlyphComponent>& token,
                       int* times, const SkeletonThresholds& thresholds) {
@@ -178,11 +189,13 @@ void detect_barlines(const Gray& gray, const SystemCore& system,
             }
             continue;
         }
-        // 不在任何 box 右缘：反复起始记号可能被 measure_split 当系统装饰丢掉（系统首个 |:），
-        // 记在它所在的那一格左缘；没有圆点证据的孤立竖线是装饰，忽略。
+        // 不在任何 box 右缘：只有**系统首格**（box 0）可能容纳被 measure_split 当系统装饰的
+        // 起始反复记号（系统首 |:）——记在首格左缘；且必须有 barline 结构证据（repeat 双线/
+        // 粗线 + 右侧圆点）。内部格里的单条竖线+圆点（和弦符干+附点）不是左缘 repeat_start；
+        // 内部格的反复记号应落在分格边界（上面的 boundary 分支），其余忽略。
         if (kind == BarlineKind::kRepeatStart || kind == BarlineKind::kRepeatBoth) {
             const int box = box_containing(boxes, static_cast<int>(std::lround(center)));
-            if (box >= 0) {
+            if (box == 0 && has_repeat_barline_structure(cluster, deg, thresholds)) {
                 marks.barlines.push_back({box, kind, true});
             }
         }

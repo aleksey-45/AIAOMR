@@ -2,7 +2,7 @@
 
 > 正式归档：2026-12-25 自 `build/tmp/omr_benchmark/final/` 转正。图 1–6 在 `figures/`，canonical 指标与 manifest 在 `data/`，扣分审计在 `audit/`；运行脚本与其余临时产物仍在 `build/tmp/omr_benchmark/`（不入库）。本报告记录 2026-12-24（GP7 迁移前）的实验，文中 GP5 指当时写出格式；v0.5.0 起产品默认输出 Guitar Pro 7/8 `.gp` 与 MusicXML 4.0。
 
-2026-12-24 · **主单元** `assessment/P/gallery_without_tab`（3 页 4960×7015，TAB 白掉；truth 与 staff_gallery 字节相同：88 bars / 648 notes / 78 rests）· **副单元** `staff_gallery`（含 TAB；附录 A）· truth 由 GP8 源派生（非独立人工标注）· 只汇总 `build/tmp` 真实运行；未改 unit / truth / src / master
+2026-12-24 · **主单元** `assessment/P/bass/gallery_without_tab`（3 页 4960×7015，TAB 白掉；truth 与 staff_gallery 字节相同：88 bars / 648 notes / 78 rests）· **副单元** `staff_gallery`（含 TAB；附录 A）· truth 由 GP8 源派生（非独立人工标注）· 只汇总 `build/tmp` 真实运行；未改 unit / truth / src / master
 
 ## 结论
 
@@ -143,7 +143,7 @@ SMT 耗时与 oemer 争用同一张 RTX 3060；同模型在 staff_gallery 上的
 
 ## 口径（主单元 gallery_without_tab）
 
-- **数据与 truth：**`assessment/P/gallery_without_tab` = `staff_gallery` 的 3 页原图（4960×7015），TAB 整行白掉；truth `truth/staff_symbols_truth.json` 与 `staff_gallery` 字节相同（sha256 `05c3ef1e…300c71`，完整值见 `whiteout_metrics_check.json`；88 bars / 648 notes / 78 rests）；由 GP8 源派生，非独立人工标注。960 tick = 四分音符。AIAOMR 的纯 staff 输入是**整页白掉 TAB**（不是 23 条裁剪 strips；旧 v1 的 strips 对照只在附录 A）。
+- **数据与 truth：**`assessment/P/bass/gallery_without_tab` = `staff_gallery` 的 3 页原图（4960×7015），TAB 整行白掉；truth `truth/staff_symbols_truth.json` 与 `staff_gallery` 字节相同（sha256 `05c3ef1e…300c71`，完整值见 `whiteout_metrics_check.json`；88 bars / 648 notes / 78 rests）；由 GP8 源派生，非独立人工标注。960 tick = 四分音符。AIAOMR 的纯 staff 输入是**整页白掉 TAB**（不是 23 条裁剪 strips；旧 v1 的 strips 对照只在附录 A）。
 - **指标：**strict Note Event F1 = `(bar, onset_ticks, duration_ticks, written_midi_pitch)` 多重集；Pitch-match F1 = `(bar, pitch)`；Rest Event F1 = `(bar, onset_ticks, duration_ticks)`；Exact bars = 该小节音符 `(onset, ticks, pitch)` 多重集与小节总 ticks 均等于 truth（不单独比 rest）。逐小节“全对”即 `bars_exact_event`。
 - **小节映射：**AIAOMR GP5 measure i ↔ truth bar i（同 `eval_whiteout_aiaomr_keyfix.py` / `measure_events.evaluate()`）；homr、Audiveris、oemer 页内顺序（page p measure i → 页起始 bar + i，PAGE_RANGES 22/35/31）；SMT-fp 用 barline-trusting、页内顺序，溢出小节计 FP（46 小节）；oemer 缺小节 FN、多出小节计 FP（62 小节）。无任何 truth 辅助对齐进入主表。
 - **SMT-fp 主口径 = union：**`gallery_without_tab_smt.md` §0 建议 union（两 staff 全部检出音符，701 notes = staff1 314 + staff2 387），因为本次 2-staff 输出损坏、staff2-only 会人为丢掉 314 个音；`staff2_barline_trusting` 备选（387 notes；strict .0406 / Pitch .1565 / Rest 0.0 / Exact 2/88）保留在 `smt_events.json.summary` 与 `data/whiteout_metrics.json` 的 `diagnostics.staff2_only`。注意 `smt_events.json` 的**顶层字段是 staff2 口径**，union 在 `summary.union_barline_trusting`；本报告主表取 union。
@@ -185,7 +185,7 @@ SMT 耗时与 oemer 争用同一张 RTX 3060；同模型在 staff_gallery 上的
 
 原始测量（完整 version pin / 环境见各源报告）：
 
-- **AIAOMR keyfix：**`aiaomr run --rows staff --strings 4`（输入 `assessment/P/gallery_without_tab/images`，输出到 `build/tmp/gallery_without_tab_bench/` 下 `aiaomr_keyfix`；完整参数见 `gallery_without_tab_aiaomr_keyfix.md` §4；commit `b333d11d`；before 为 `aiaomr_fixed`）；评估 `eval_whiteout_aiaomr_keyfix.py` / `analyze_whiteout_keyfix.py`。
+- **AIAOMR keyfix：**`aiaomr run --rows staff --strings 4`（输入 `assessment/P/bass/gallery_without_tab/images`，输出到 `build/tmp/gallery_without_tab_bench/` 下 `aiaomr_keyfix`；完整参数见 `gallery_without_tab_aiaomr_keyfix.md` §4；commit `b333d11d`；before 为 `aiaomr_fixed`）；评估 `eval_whiteout_aiaomr_keyfix.py` / `analyze_whiteout_keyfix.py`。
 - **homr / Audiveris：**`homr.exe page_00X.png`（3 页各起进程，cwd 页目录）；Audiveris 命令（`maxPixelCount=200000000` 放开）见 `gallery_without_tab_staff_baselines.md`；评估 `gallery_without_tab_staff_eval.py`。
 - **SMT-fp：**在 `build\tmp\omr_envs\SMT` 用其 venv 跑 `build\tmp\gallery_without_tab_bench\smt\run_smt.py` → 再跑 `gallery_without_tab_smt_eval.py`（`gallery_without_tab_smt.md` §1）。
 - **oemer：**按 `gallery_without_tab_oemer.md` §2 用 `oemer.exe ... --save-cache --without-deskew` 三页串行 → `eval_oemer.py`。

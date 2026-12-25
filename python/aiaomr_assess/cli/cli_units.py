@@ -22,6 +22,9 @@ DEFAULT_EXE = default_exe()
 CLASSES = ("P", "V", "S")
 
 
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
+
+
 UNTIL_CHOICES = ("purify", "skeleton", "measure")
 
 
@@ -74,6 +77,7 @@ def default_temp_root() -> Path:
 @dataclass
 class Unit:
     cls: str
+    instrument: str
     unit_id: str
     path: Path
     manifest: dict[str, Any]
@@ -119,23 +123,73 @@ def validate_stitch_domains(units: list[Unit]) -> list[str]:
     return errors
 
 
+class UnitError(RuntimeError):
+    """assessment 单元目录/manifest 数据错误（退出码 2）。"""
+
+
 def discover(selected: set[str] | None = None,
              include_dev_only: bool = False) -> list[Unit]:
+    """发现 `assessment/<class>/<instrument>/<unit>/manifest.json` 单元。
+
+    只接受 class/instrument/unit 三层布局；manifest.instrument 必须与父目录一致，
+    unit id 全局唯一（out/review 的 `<class>/<unit>` 布局与 `--case` 都依赖它）。
+    """
     units: list[Unit] = []
+    seen: dict[str, Unit] = {}
     for cls in CLASSES:
         base = ASSESSMENT / cls
         if not base.is_dir():
             continue
-        for directory in sorted(p for p in base.iterdir() if p.is_dir()):
-            manifest_path = directory / "manifest.json"
-            if not manifest_path.is_file():
-                continue
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if manifest.get("truth") is None and not include_dev_only:
-                continue
-            if selected and manifest.get("id") not in selected:
-                continue
-            images = [directory / rel for rel in manifest.get("images", [])]
-            units.append(Unit(cls=cls, unit_id=manifest["id"], path=directory,
-                              manifest=manifest, images=images))
+        for instrument_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+            instrument = instrument_dir.name
+            if instrument not in INSTRUMENTS:
+                raise UnitError(
+                    f"{cls}/{instrument}: 未知 instrument 目录"
+                    f"（可选 {', '.join(INSTRUMENTS)}）；单元必须位于 "
+                    f"assessment/<class>/<instrument>/<unit>/")
+            for directory in sorted(p for p in instrument_dir.iterdir() if p.is_dir()):
+                manifest_path = directory / "manifest.json"
+                if not manifest_path.is_file():
+                    continue
+                rel = f"{cls}/{instrument}/{directory.name}"
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise UnitError(f"{rel}: manifest.json 无法读取: {exc}") from exc
+                if not isinstance(manifest, dict):
+                    raise UnitError(f"{rel}: manifest.json 顶层必须是对象")
+                unit_id = manifest.get("id")
+                if not isinstance(unit_id, str) or not unit_id:
+                    raise UnitError(f"{rel}: manifest 缺少 id")
+                if unit_id != directory.name:
+                    raise UnitError(
+                        f"{rel}: manifest.id={unit_id!r} 与目录名 {directory.name!r} 不一致")
+                if manifest.get("class") != cls:
+                    raise UnitError(
+                        f"{rel}: manifest.class={manifest.get('class')!r} 与 class 目录 "
+                        f"{cls!r} 不一致")
+                declared = manifest.get("instrument")
+                if declared not in INSTRUMENTS:
+                    raise UnitError(
+                        f"{rel}: manifest.instrument={declared!r} 非法"
+                        f"（可选 {', '.join(INSTRUMENTS)}）")
+                if declared != instrument:
+                    raise UnitError(
+                        f"{rel}: manifest.instrument={declared!r} 与父目录 "
+                        f"{instrument!r} 不一致")
+                if unit_id in seen:
+                    other = seen[unit_id]
+                    raise UnitError(
+                        f"重复 unit id {unit_id!r}: "
+                        f"{other.cls}/{other.instrument}/{other.unit_id} 与 {rel}")
+                unit = Unit(cls=cls, instrument=instrument, unit_id=unit_id,
+                            path=directory, manifest=manifest,
+                            images=[directory / rel_img
+                                    for rel_img in manifest.get("images", [])])
+                seen[unit_id] = unit
+                if manifest.get("truth") is None and not include_dev_only:
+                    continue
+                if selected and unit_id not in selected:
+                    continue
+                units.append(unit)
     return units

@@ -54,7 +54,8 @@
   `page_XXX.purified.png` 同源；`--dump-level json` 下只有 JSON、无同源 PNG），不进入 review
   目录；review 目录只认 `json/annotations.<stage>.review.json`。`index.json` 的 per-unit
   `stages` 由 C++ 增量写，顶层摘要与 units 集合由 assessment 以 `report.units` 为准重建（旧
-  unit 不残留，index 与 report units 一致）。
+  unit 不残留，index 与 report units 一致）；per-unit key 为 `(class, instrument, id)` 并写入
+  `instrument`（`report.units` 的每个 unit 都带 instrument）。
 - review 清理（P0-1）：`--review` 时目标固定为 `<review-root>/<group>/<song>`；先校验 group 白名单、
   root 受控、song 为安全单段且目标是受控根严格子路径，任何一步失败按参数错误（退出码 3）且不删除
   任何内容；清理失败只 warning，不阻断主流程。review 写/复制/index 失败（A9）不阻断主产物，但会
@@ -361,9 +362,10 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 - 不写 `tEXt` 时间戳/软件版本；如需版本写 annotations JSON。
 - 按页面原生像素出图，不为控体积做二次缩放（分辨率由识别/净化层页面口径决定，见 §4）；
   图大小随页面尺寸。
-- 审核图写到 `assessment/review/`，不写入 `assessment/P|V|S` 原始单元目录。
+- 审核图写到 `assessment/review/`，不写入 `assessment/P|V|S/<instrument>/<unit>` 原始单元目录。
 - `assessment/review/` 已在 `.gitignore`；可随时删除，不影响评分。
-- `single/` 只用于 `run --review` 单曲测试；`assessment` 用 class 目录，两者不混用。
+- `single/` 只用于 `run --review` 单曲测试；`assessment` 用 `<class>/<unit>` 目录（语料为
+  `<class>/<instrument>/<unit>`，review/out 不跟 instrument 分层），两者不混用。
 - 只写 `--until` 停下的**最后一个环节**的页级合成图：`page_XXX.<stage>.review.png`（stage ∈
   purify/skeleton/staff/measure）与同名 `json/annotations.<stage>.review.json`；后一阶段图已叠加
   前一阶段内容，不写中间环节的 PNG/JSON。

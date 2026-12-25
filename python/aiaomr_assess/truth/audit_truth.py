@@ -1,6 +1,6 @@
 """audit_truth：历史 audit truth 文件的最小加载（P2-8 后不再参与候选评分）。
 
-truth 文件：`assessment/<class>/<unit>/truth/audit_truth.json`。
+truth 文件：`assessment/<class>/<instrument>/<unit>/truth/audit_truth.json`。
 harness 只用 unit/domain、sampled_cells 与 annotations 数量记录 skipped 语义；
 逐条 annotation 的 label/kind/bbox/audit_missed 校验已随 candidate pipeline 删除。
 """

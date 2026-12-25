@@ -259,8 +259,14 @@ std::vector<Component> find_components(const cv::Mat& gray, const std::vector<fl
         }
         components.push_back(std::move(component));
     }
-    return merge_fragments(std::move(components), thresholds.global.merge_overlap,
-                           thresholds.global.merge_gap_deg, deg);
+    std::vector<Component> merged =
+        merge_fragments(std::move(components), thresholds.global.merge_overlap,
+                        thresholds.global.merge_gap_deg, deg);
+    // 合并后的 bbox 决定是否仍贴分析带边（碎片合并可能改变上下界）。
+    for (Component& component : merged) {
+        component.touches_band_edge = component.box.y == y0 || component.box.y1() == y1;
+    }
+    return merged;
 }
 
 } // namespace aiaomr::measure::detail::rest

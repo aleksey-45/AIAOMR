@@ -113,10 +113,12 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     const bool shape_ok = hollow || o.solid_shape_ok;
     const double ring_min = (s.solid_extended || s.hollow_extended) ? kSolidCheckRingWhiteMin
                                                                     : options.outer_ring_white_min;
-    const bool ring_ok =
-        o.ring_position_ok && o.ring_white_ratio >= ring_min &&
-        (!s.solid_extended || o.ring_side_min >= kSolidCheckRingHorizontalWhiteMin ||
-         o.ring_side_max >= kSolidCheckRingHorizontalWhiteMin);
+    // 和弦成员（被已接受邻头上下夹住/错位同列）：两侧白被邻头/共享符干占用是结构性的，
+    // 横向侧白门不再作为拒绝依据；仍要求 ring≥ring_min 与其它全部门。独立符头不变。
+    const bool ring_ok = o.ring_position_ok && o.ring_white_ratio >= ring_min &&
+                         (!s.solid_extended || o.chord_member ||
+                          o.ring_side_min >= kSolidCheckRingHorizontalWhiteMin ||
+                          o.ring_side_max >= kSolidCheckRingHorizontalWhiteMin);
     const bool accepted = coverage_ok && hole_ok && (!whole_required || whole_ok) && shape_ok &&
                           ring_ok && (raw || s.solid_extended || s.hollow_extended);
 

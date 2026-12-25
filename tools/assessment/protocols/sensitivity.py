@@ -11,9 +11,9 @@
 用法：
 
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/sensitivity.py \
-        --baseline docs/review/20261214_audit_evidence/calibration/baseline.json \
-        --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json \
-        --result docs/review/20261214_audit_evidence/calibration/sensitivity.json
+        --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json \
+        --perturbation docs/archive/review/20261214_audit_evidence/calibration/perturbation.json \
+        --result docs/archive/review/20261214_audit_evidence/calibration/sensitivity.json
 """
 from __future__ import annotations
 

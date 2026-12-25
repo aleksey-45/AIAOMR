@@ -265,3 +265,32 @@ TEST_CASE("head solid_enough: 空/低墨 frame 椭圆拒绝、实心通过", "[m
     }
     CHECK(headscan::solid_enough(solid, rect, frame, kDeg));
 }
+
+TEST_CASE("B1 head decision table: 和弦成员只放宽 solid_extended 横向侧白门",
+          "[measure][staff][decision]") {
+    // M21 形态：raw .62 / interior .98 / shape ok / 豁免后 ring .68，两侧白 max=.69<.70。
+    headscan::HeadObservation o = solid(0.62, 0.98);
+    o.ring_white_ratio = 0.68;
+    o.ring_side_min = 0.33;
+    o.ring_side_max = 0.69;
+    expect_rejected(decide(o), "head.gate.ring", "ring_gate_failed"); // 独立/无夹心符头仍拒
+    o.chord_member = true;
+    const headscan::HeadDecision member = decide(o);
+    CHECK(member.accepted);
+    CHECK(member.extended);
+    CHECK(std::string(member.rule_id) == "head.check.solid_interior");
+    CHECK(trace_ids(member) == Ids{"head.check.solid_interior"});
+    // 和弦身份不放宽 raw .58 / interior .85 / ring .30 / shape：任一不足仍拒（含梁端/黑块）。
+    headscan::HeadObservation weak = o;
+    weak.raw_ncc = 0.50;
+    expect_rejected(decide(weak), "head.check.solid_interior", "raw_below_interior_check_floor");
+    weak = o;
+    weak.interior_ink = 0.50;
+    expect_rejected(decide(weak), "head.check.solid_interior", "interior_ink_below_threshold");
+    weak = o;
+    weak.ring_white_ratio = 0.20;
+    expect_rejected(decide(weak), "head.gate.ring", "ring_gate_failed");
+    weak = o;
+    weak.solid_shape_ok = false;
+    expect_rejected(decide(weak), "head.gate.solid_shape", "solid_shape_too_thin");
+}

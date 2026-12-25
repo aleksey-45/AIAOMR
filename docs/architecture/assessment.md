@@ -1,6 +1,6 @@
 # assessment — 测试单元与评分设计
 
-> 现行口径（2026-12-24；在 2026-12-22 就地压缩版基础上同步 GP7 迁移：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
+> 现行口径（2026-12-25；类先行搬迁：语料为 `assessment/<class>/<instrument>/<unit>/`，harness 支持 `--set assessment/P[/<instrument>]` 与 `--instrument`，报告逐单元 `instrument` + `summary.by_instrument`；GP7 迁移口径不变：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
 
 ## 0. 目标与边界
 
@@ -12,7 +12,7 @@
 ## 1. 一个完整的 assessment 单元
 
 ```
-assessment/<P|V|S>/<song_ascii>/
+assessment/<P|V|S>/<instrument>/<song_ascii>/
   manifest.json
   images/                   # 必需；按文件名自然序
   truth/<song>.gp           # 或 truth/<song>.json
@@ -20,6 +20,10 @@ assessment/<P|V|S>/<song_ascii>/
     recognition/profile.json  purify/page_001.png  skeleton/skeleton.json  measure/measure.json
   notes.md                  # 可选人工说明
 ```
+
+`instrument ∈ {bass,piano,guitar,clarinet}`，必须与 `manifest.instrument` 一致；`class` 同理与第一层目录一致。
+当前语料：P 21 个（`P/bass` 19、`P/piano/parade`、`P/guitar/plan_b`）、V 6 个全在 `V/bass`（本地）、S 暂无。
+unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖）；不再接受把 unit 直接放在 class 目录下的遗留扁平布局。
 
 | 项 | 必需 | 说明 |
 |---|---|---|
@@ -44,14 +48,14 @@ assessment/<P|V|S>/<song_ascii>/
 ```
 
 - `id`/目录名匹配 `^[a-z][a-z0-9_]*$`；`display_name` 可中文；`source.origin_name` 必填真实标题（UTF-8）。
-- `class ∈ {P,V,S}` 且与父目录大小写一致；禁止另建小写目录。`strings` 4..12，缺省由 truth tuning 推导。
+- `class ∈ {P,V,S}` 且与 class 父目录大小写一致；`instrument` 与 instrument 父目录一致且属于 `{bass,piano,guitar,clarinet}`；禁止另建小写目录。`strings` 4..12，缺省由 truth tuning 推导。
 - `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。
-- `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频（如 `V/da_shi_sui_xiong_kou`）必须 `video_row`，其余 V 用 `ordered_sequence`，P 可省略。未知值退出 2。
+- `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频（如 `V/bass/da_shi_sui_xiong_kou`）必须 `video_row`，其余 V 用 `ordered_sequence`，P 可省略。未知值退出 2。
 - `expected_version` 每次重冻 expected 递增。
 
 ### 1.2 单元验收（check unit）
 
-1. `manifest.json` 符合 `schemas/assessment/manifest.schema.json`（手维护；`check_units.py` 只校验可执行子集）；class 与目录一致。
+1. `manifest.json` 符合 `schemas/assessment/manifest.schema.json`（手维护；`check_units.py` 只校验可执行子集）；class/instrument 与目录一致；unit id 全局唯一；位置必须是 `assessment/<class>/<instrument>/<unit>/`。
 2. 每个 `images[]` 存在、可解码、尺寸记录一致。
 3. `truth` 路径存在；`.gp` 由纯 Python GP7 reader（ZIP + GPIF XML）解析通过；`truth.json` 每小节 tick 自洽。
 4. `expected/` 若存在，文件齐全且 sha256 记入 `expected/manifest.json`。
@@ -71,7 +75,7 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数（2026-12-24，GP7 迁移 + truth 迁移后）**：C++ 8 套件 **16,975 assertions / 365 cases**（common 25/4、purify 1038/48、recognition 533/30、skeleton 769/51、measure 12121/97、assemble 1265/71、writers 401/25、cli 823/39；assertions/test cases，全部 exit 0）；pytest **109 passed**、`check_units` exit 0、`make_expected.py --check` skeleton=16/measure=16/failed=0（task-15 后）；健康门 `check_format`、`check_layers --strict-submodules`、`check_config_defaults`、`check_spec_counts` 通过，`check_px_thresholds --strict` 与 `check_calibration_registry --strict-evidence` 有迁移前既有失败（见 AGENTS §1，不能声称 health 全过）；C4 registry **494 条**（2026-12-24 重建；calibrated 2 / comment_only 36 / uncalibrated 456；px 规则 0 + 豁免 18，px legacy 58）。2026-12-23 T31 快照（354 cases / 16,459 assertions、pytest 104 passed、C4 473 条）与更早 TEST-DELETE 数字见 git 历史。
+- **当前计数（2026-12-25，类先行迁移后）**：语料 P 21（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`）、V 6（`V/bass`，本地）；C++ 8 套件 **17,205 assertions / 396 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12406/119、assemble 1212/68、writers 399/25、cli 799/41；assertions/cases）；pytest **114 passed**（含新增 discover/`--set`/`--instrument`/report instrument 回归）；`check_units.py --strict` ready=19/dev-only=8；`make_expected.py --check` skeleton=16/measure=16/failed=0；健康门迁移前/无外部 WIP 时 **7/7** 通过（ctest `-L health`：layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds）；当前工作树有并行产品 WIP，实测 **5/7**（`health_format`/`health_layers` 失败；`health_calibration_registry` 已按当前工作树 `--build` 后通过，C4=493 条；见 [build.md §9](../build.md) 状态注；非 assessment 迁移/文档改动）、`git diff --check` clean。E2E `--set assessment/P --until measure` 21 单元 9 pass/12 fail/0 error，与迁移前 `general_eval_current3` 逐 id/status 一致；`--set assessment/V` 6 单元 4 pass/2 fail 与 `general_eval_v_current3` 一致。C4 registry **493 条**（2026-12-25 按当前工作树重建；skeleton 136 + measure 136 + constexpr 221；calibrated 2 / comment_only 35 / uncalibrated 456；px 规则 0 + 豁免 18，px legacy 58）。2026-12-23 T31 快照（354 cases / 16,459 assertions、pytest 104 passed、C4 473 条）、2026-12-24 GP7 快照（365 cases / 16,975 assertions、pytest 110 passed）与更早 TEST-DELETE 数字见 git 历史。
 - T31 运行 `make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当前 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
@@ -86,20 +90,22 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 ```bash
 .\.venv\Scripts\python.exe tools\assessment\run_assessment.py \
-  --set assessment/P --case night_dancer --until measure \
+  --set assessment/P/bass --case night_dancer --until measure \
   --exe build\ninja\src\cli\aiaomr.exe --out build\tmp\... --review-root build\tmp\... --report build\tmp\...json
 # 单曲直接跑 CLI：
-aiaomr run --input assessment/P/night_dancer/images --out out/... --class P --until <layer> \
+aiaomr run --input assessment/P/bass/night_dancer/images --out out/... --class P --until <layer> \
   --dump --json --provider stub --stub-path <stub_dir>
 ```
 
+- 选择单元：`--set assessment/P`（该类全部 instrument）、`--set assessment/P/piano`、`--set assessment/V/bass`，或 `--instrument bass`（逗号分隔，如 `bass,guitar`）；`--set` 与 `--instrument` 可叠加，`--case <unit_id>` 仍按 unit id 选中并可叠加过滤。manifest.instrument 与父目录不一致、未知 instrument 目录、重复 unit id 直接报数据错误（退出 2）；未知 `--set`/`--instrument` 取值报参数错误（退出 3）。
 - `--until` 默认 `write`；逐层可跑 `recognition/purify/skeleton/measure/write`。
 - 离线评估默认不触发 AI：`--provider stub`；设置 `AIAOMR_ASSESS_STUB_DIR` 时每单元传 `--class auto --provider stub --stub-path <root>/<unit.cls>` 并记 `recognition_auto_checked`，`class_match` 要求 `profile.class==unit.cls && provider=="stub"`；否则保持 class-hint 语义（不把 hint 当 recognition 覆盖）。真实 AI 仅手动/nightly `--provider deepseek` 并记成本。
 - 正式输出可写 `out/assessment/<class>/<id>/`；`aiaomr_assess` 测试 dump 默认写 `build/tmp/aiaomr_assess_*` 并清理，report/review 写 `assessment/review/`（平铺，一次覆盖）。review 根受控（P0-1）：默认 `assessment/review`；`--review-root` 仅允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法参数期退出 3 且不删除；清理只删已知入口。
-- `--until measure`：同时有 `manifest.staff_truth` 与 `expected/measure.json` 的单元（P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI：先按 staff truth 逐小节核对，再评 measure 硬门（含 `tab_slide_notes`）；两者都 pass 才 pass。默认再跑一次 CLI 比对 measure/rests dump hash（deterministic）；`--no-deterministic` 时该门 pending（不算通过）。仅 staff truth 的 `P/staff_gallery` 只跑 staff 门。
+- `--until measure`：同时有 `manifest.staff_truth` 与 `expected/measure.json` 的单元（`P/bass/kletka`、`P/bass/night_dancer`、`P/bass/old_man_and_sea`、`V/bass/hanabi`）复用同一次 CLI：先按 staff truth 逐小节核对，再评 measure 硬门（含 `tab_slide_notes`）；两者都 pass 才 pass。默认再跑一次 CLI 比对 measure/rests dump hash（deterministic）；`--no-deterministic` 时该门 pending（不算通过）。仅 staff truth 的 `P/bass/staff_gallery` 只跑 staff 门。
 - **性能快路径**：首次 CLI 按门选 `--dump-level`（measure 门用 `eval`=JSON+measure crop，纯 staff/JSON 可 `json`；旧 exe 无 eval 时回退 `core`）；`--review-level full`；deterministic 第二跑只 `json`、不带 `--review`。`AIAOMR_ASSESS_FULL=1` 回退 full。
 - **eval dump 实测**（`build/tmp/output_perf2`；f6ff7d9）：core 209 文件/2.70 MB → eval 79 文件/1.92 MB；78 个共享文件逐字节相同，仅 `dump/purify/report.json` 因计时字段不同；`kletka` 3 轮约 3108→2496 ms（另一轮 run.finished 2833→2436 ms）；`dump_eval_check` kletka assessment pass；JSON/crop 校验不变。
 - manifest 的 `stitch_domain` 两跑都传；report 记录实际值。
+- report 每个 unit 带 `instrument`；`summary.by_instrument` / `gate_summary.by_instrument` 按 instrument 分组计数（`units/pass/fail/pending/error`，旧顶层计数字段不变；formal 下 `gate_summary.by_instrument` 按降级前 gate_status）。review 目录与 index 的 per-unit key 为 `(class, instrument, id)`，写入 `instrument`；review/out 路径仍为 `<root>/<class>/<unit>`（unit id 全局唯一，不改两段清理布局）。
 
 ### 3.2 逐层对比
 
@@ -116,11 +122,11 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 | 单元 | 符头/空心 | 符干/横梁/符尾计数 | 临时记号 |
 |---|---|---|---|
-| P/staff_gallery | 硬门（648/24） | 硬门（599/255/42/62，逐小节） | 硬门（bars 1–88） |
-| P/kletka | 硬门（480/1） | 硬门（480/238/0/0） | 硬门（65 小节） |
-| P/night_dancer | 硬门（352/5） | 硬门（351/100/133/133） | 硬门（81 小节） |
-| P/old_man_and_sea | 硬门（111/0，truth_scope 17 格） | 硬门（111/55/0/0） | 硬门（17 格） |
-| V/hanabi | 硬门（303/19） | 硬门（303/105/35/35；bars 28/29/59/87/88/89 中间斜梁用 truth `counts` override） | 硬门（69 格） |
+| P/bass/staff_gallery | 硬门（648/24） | 硬门（599/255/42/62，逐小节） | 硬门（bars 1–88） |
+| P/bass/kletka | 硬门（480/1） | 硬门（480/238/0/0） | 硬门（65 小节） |
+| P/bass/night_dancer | 硬门（352/5） | 硬门（351/100/133/133） | 硬门（81 小节） |
+| P/bass/old_man_and_sea | 硬门（111/0，truth_scope 17 格） | 硬门（111/55/0/0） | 硬门（17 格） |
+| V/bass/hanabi | 硬门（303/19） | 硬门（303/105/35/35；bars 28/29/59/87/88/89 中间斜梁用 truth `counts` override） | 硬门（69 格） |
 
 - 横梁/符尾 counts 由 beat 时值按 GP8 排版口径推导（复合拍附点四分成组、休止不打断同拍、tuplet numerator 单独成组；同音簇只画一个临时记号），不读检测器输出；truth `counts` 可显式覆盖，`counts_gated=false` 仅记录。
 - `staff_tie_arcs`（**记录项**）：expected=truth 每小节 intra-bar tie（gallery 8 条：bars 53:1、56:2、57:2、58:1、59:2；跨小节不计）；actual=staff.json `connectors kind=tie` 两端在本格；旧 schema/truth 无 tie → pending，稳定后再开硬门。
@@ -139,7 +145,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 | recognition row sequence / class | 1.00 | 顺序全对；错类 fail |
 | skeleton measure count | 精确相等 | 对 truth/expected |
 | measure note F1 | ≥0.90 | 有 truth 单元 |
-| measure tab_slide_notes | P：expected>0 完全匹配、expected=0 零误报；V：记录 | `(cell,string,fret,slide)` 多重集；old_man_and_sea 硬门；V/hanabi 有真实斜线但 GP truth 缺 slides（truth 缺口）只记录 |
+| measure tab_slide_notes | P：expected>0 完全匹配、expected=0 零误报；V：记录 | `(cell,string,fret,slide)` 多重集；old_man_and_sea 硬门；V/bass/hanabi 有真实斜线但 GP truth 缺 slides（truth 缺口）只记录 |
 | measure residual audit | 记录，不设硬门 | `audit.json` summary 的 uncovered_ratio_max / warnings；缺 → pending |
 | measure measure-exact | ≥0.80 | 整小节全对率 |
 | staff symbols exact | 精确相等 | gallery 符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
@@ -195,7 +201,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
   生效值，leading unknown 时故意不同，T03 对账 skeleton dump）。
 - 验证（T30）：pytest 104 passed；`make_expected.py --check` skeleton=16/measure=16/failed=0；
   expected 迁移单测 `test_expected_tracks.py` 6 例。详见
-  `docs/reports/20261223_t30_expected_truth.md`。
+  `docs/archive/reports/20261223_t30_expected_truth.md`。
 
 ## 4. 人工审核
 
@@ -211,7 +217,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 6. 当前状态摘要（C4 / C3 / B1 / P0）
 
-### 6.1 C4（registry 449，2026-12-22 最终；2026-12-24 重建后 494 条、健康门现状见 §2）
+### 6.1 C4（registry 449，2026-12-22 最终；2026-12-24 重建后 494 条、2026-12-25 按当前工作树重建后 493 条；健康门现状见 §2）
 
 - registry **449 条**（skeleton 114 + measure 136 + constexpr 199）；证据分层 measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416。admission 预算（`--freeze` 后）：uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379 / px_rules 0 / px_exemptions 18 / px_manifest_legacy 58 / rules_total 449。
 - 当前 B1 共 **16 条 new/changed**（3 个 head proposal `kProposal*` + 9 个 rest 门：长休止 quarter/eighth 共享 verify `.85/.775/.873`（无 eighth 专属）+ 16/32 short `.90/.66/.80` + 4 个 head 改值），全为 derivation、**非 measured**；`kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。2026-12-22 快照：C4 `--strict-evidence` PASS、`check_px_thresholds --strict` PASS（73/73、legacy 58/58）；2026-12-24 迁移后健康门现状见 §2 与 AGENTS §1。
@@ -229,11 +235,11 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 - 摘要：head BLSME 6 原型（3 proposal + 6 verifier，资产 `kHeadClassFrames`，`solid_enough` 空/低墨拒绝）；rest BLSME 11 原型（4 proposal + 7 verifier-only，**9 门**：长休止 quarter/eighth 共享 verify `.85/.775/.873`（无 eighth 专属）+ 16/32 short `.90/.66/.80`；整字形、无 hook 派生）；删除旧合成椭圆/环、`compact_templates`、旧 rest 9 门与 `extra_hook_gate`。
 - 代码/数据：生产逻辑 **−116**（head −24、rest **−103**、CLI dump-level `eval` **+11**；rest 在 task-39 后由 −98→−103）；数据 inc 未变（head 56 行/14,163 B；rest 50 行/14,195 B，当前树）；tests +81（新增 CLI review_publish_test）。
 - 验证：8 个 C++ 测试套件 **252 cases/14,131 assertions**（HEAD 复跑）、health 7/7、5 truth pass（heads 1894/1894、hollow 49/49、counts 0、tab/rest F1 1.0）、pytest 82 passed；C4 449；C3 见 §6.2。B1 的 C3/truth 测量 exe 为 21:31 `DB753B88…`；其后 `7c9ebf1`/`7806734`/`02e4661` 三个 purify/skeleton 提交未重跑 C3/truth。
-- 已知风险：16 条全为 derivation 非 measured（short `.90` 与长休止 `.775/.873` 来自 C3 dev 回归分离观测，有过拟合/窄区间风险：eighth margin .0026/.0021）；plan_b **rest_f1 .5239→.5249、exact .2985→.306**（+1 TP 8th / +2 FP 8th；fab 70→72；仍 fail）；seiza/eternal/moujiki 不变；C3 余 21 个 da_shi ungated 条件未重跑、da_shi 其余条件未对 B0 全核；16/32 truth/对齐问题仍在（plan_b 无 B0 dump，无合法检测修复）；未改 archive/truth/原图。详见 [B1 结果](../reports/20261222_blsme_b1_result.md)、[shared_gate README](../../build/tmp/rest_design/shared_gate/README.md)。
+- 已知风险：16 条全为 derivation 非 measured（short `.90` 与长休止 `.775/.873` 来自 C3 dev 回归分离观测，有过拟合/窄区间风险：eighth margin .0026/.0021）；plan_b **rest_f1 .5239→.5249、exact .2985→.306**（+1 TP 8th / +2 FP 8th；fab 70→72；仍 fail）；seiza/eternal/moujiki 不变；C3 余 21 个 da_shi ungated 条件未重跑、da_shi 其余条件未对 B0 全核；16/32 truth/对齐问题仍在（plan_b 无 B0 dump，无合法检测修复）；未改 archive/truth/原图。详见 [B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[shared_gate README](../../build/tmp/rest_design/shared_gate/README.md)。
 
 ### 6.4 P0 评估修正（task-32，2026-12-22）
 
-- 审计 [rest truth 冲突](../reports/20261222_rest_truth_conflicts.md)：旧 `expected_rest_cells` 只按 tuplet/grace 缩放后的 `duration_ticks` 取基类型，把 nominal 16th/8th 误标 32nd/16th；图/truth nominal duration/B1 检测一致，不是 B1 回归。修复：`measure_truth_load.py` 保留 nominal `duration`；`rests_dump.py` 加 `DURATION_TO_KIND`/`nominal_kind_from_duration`；`expected_rest_cells` 优先 nominal（full-bar 仍按 ticks/拍号，旧 expected 无 duration 回退 ticks）；5 个受影响 P 单元 expected 仅新增 duration（5,798 beat），未改 truth/检测器；6 例新回归测试（pytest 82）。
+- 审计 [rest truth 冲突](../archive/reports/20261222_rest_truth_conflicts.md)：旧 `expected_rest_cells` 只按 tuplet/grace 缩放后的 `duration_ticks` 取基类型，把 nominal 16th/8th 误标 32nd/16th；图/truth nominal duration/B1 检测一致，不是 B1 回归。修复：`measure_truth_load.py` 保留 nominal `duration`；`rests_dump.py` 加 `DURATION_TO_KIND`/`nominal_kind_from_duration`；`expected_rest_cells` 优先 nominal（full-bar 仍按 ticks/拍号，旧 expected 无 duration 回退 ticks）；5 个受影响 P 单元 expected 仅新增 duration（5,798 beat），未改 truth/检测器；6 例新回归测试（pytest 82）。
 - 复评（B1 fixed exe `91A79BE0…`，old vs new expected）：无新增 fail gate；5 truth 全 pass；**moujiki_natsu fail→PASS**（rest_f1 .9555→.9960、exact .9524→.9905、fab 5→0）；seiza rest gates 清（rest_f1 .9924→1.0、fab 1→0；余 slide/fab/rest_tab_clear）；plan_b rest_f1 .4966→.5239（whole 0/62 等另案）；aitsura .2000→.1905（既有对齐问题）；doukoukai 不变。证据：[rest_truth_fix README](../../build/tmp/rest_truth_fix/README.md)、`comparison.md`。
 
 ### 6.5 旧阶段与历史 harness（已删除，不再参与当前 gate）
@@ -241,9 +247,11 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 - V 审核清理/cut-plan/preserve、旧 C4/PX 演进、RESCUE/DE-RESCUE、旧 audit+stitch harness/holdout 的逐条日志已就地删除；当前结论已并入 §3.2（slides/slur/tie 硬门）、§6.1（C4）与 §6.3–6.4（B1/P0）；旧原文见 git 历史。
 - 旧 holdout 流程已废止：无 holdout 准入门，`HOLDOUT_UNITS` 仅作分组；`python/aiaomr_assess/harness/` 仅保留遗留 V/P audit+stitch 聚合，不参与当前 gate；C1 只扩充测试集。
 
-## 7. P 语料当前摘要（2026-12-21 bass谱.zip 归档）
+## 7. P 语料摘要（2026-12-21 bass谱.zip 归档；历史）
 
-- 来源：`bass谱.zip`（13 GP + 10 PDF，sha256 `F468DDFDB640B27FECDFBD2D55B51CBC5FF33E325A351A2113292E9203A1AA16`）；归档 `assessment/P/` 与 `assessment/_unpaired_gp/`，未改 truth/门/阈值。新增 **14 个 P**（11 ready + 3 dev-only）+ 2 unpaired。
+> 以下为 2026-12-21 当时状态（当时 P 单元平铺）；当前 P 21 个（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`）与现行计数见 §2/§3。
+
+- 来源：`bass谱.zip`（13 GP + 10 PDF，sha256 `F468DDFDB640B27FECDFBD2D55B51CBC5FF33E325A351A2113292E9203A1AA16`）；归档 `assessment/P/`（现按 `P/bass` 等 instrument 分层）与 `assessment/_unpaired_gp/`，未改 truth/门/阈值。新增 **14 个 P**（11 ready + 3 dev-only）+ 2 unpaired。
 - truth：`truth/<id>.json` 为 alphaTab bass 轨（plan_b 为 track0 guitar）；`truth/<id>.gp` 为仅结构 GP7 stub（小节/拍号/调号/tempo/tuning、空小节；2026-12-24 由旧二进制 stub 经 alphaTab 导出，供 skeleton/GP7 loader；`manifest.truth.type` 为 `json` 或 `gp`）；`display_model` 用 `explicit_runs` 表示 multi-rest（black_shout、yuushinron 为 explicit；其余逐小节；3 个 dev-only 仅记录）。GP-only synthetic 4 个（go_go_maniac/aitsura/yuushinron/plan_b）由 alphaTab 渲染，与 truth 同源、非独立泛化证据。moujiki_natsu bars 132–135 按 PDF 修正 truth；详见 [truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
 
 | 新 ready 单元 | 材料 | truth | 当前状态（P0 新 expected 后，task-32） |
@@ -277,13 +285,13 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
   准确率通过。p12 旋转页 20 measures 2 tracks **2812B**（非 truth；key unknown 16）。
   **未验证**：当时旧二进制真实客户端的大谱表渲染/归属、voice1=staff0/voice2=staff1 假设、
   真实钢琴双谱表跨 staff 读取；不得写成已通过。详见
-  `docs/reports/20261223_t25_writer_twostaff.md`（lead 撰写）。**2026-12-24 迁移后**：
+  `docs/archive/reports/20261223_t25_writer_twostaff.md`（lead 撰写）。**2026-12-24 迁移后**：
   GP7 writer（`write_gp7`）支持多轨/双谱表（同一 Track 两个 Staff；TAB 轨 String/Fret、
   非 TAB pitched-only），MusicXML 4.0 亦支持双谱表；上述旧二进制 golden 不再适用。
 - P0 修复后剩余：aitsura cell120 nominal 8th×2 vs actual 16th×2（既有对齐/识别）、doukoukai cell120 1 格对齐、plan_b whole 0/62、seiza tab_slide_notes/rest_tab_clear、black_shout pickup；均非 B1 检测器问题。
 
 ## 8. 相关文档
 
-- [B1 结果](../reports/20261222_blsme_b1_result.md) · [rest truth 冲突审计](../reports/20261222_rest_truth_conflicts.md) · [B1 验证记录](../../build/tmp/b1_final_verify/README_t30.md) · [B0/C3 归因](../../build/tmp/b0_c3/README.md)
+- [B1 结果](../archive/reports/20261222_blsme_b1_result.md) · [rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md) · [B1 验证记录](../../build/tmp/b1_final_verify/README_t30.md) · [B0/C3 归因](../../build/tmp/b0_c3/README.md)
 - [C4 registry 清单](../spec/calibration_registry.md) · [threshold_policy.md](threshold_policy.md) · [measure_spec.md](../spec/measure_spec.md) · [measure_parameters.md](../spec/measure_parameters.md) · [module_contracts.md](module_contracts.md)
 - [P eval report](../../build/tmp/bass_import/eval_report.md) · [P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md) · [P0 复评](../../build/tmp/rest_truth_fix/README.md) · [manual_review_spec.md](../spec/manual_review_spec.md) · [assessment_migration.md](../archive/plan/assessment_migration.md)

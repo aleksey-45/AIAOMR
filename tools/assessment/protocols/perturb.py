@@ -9,8 +9,8 @@
         --units kletka night_dancer old_man_and_sea hanabi \
         --staff-units staff_gallery --holdout-units da_shi_sui_xiong_kou \
         --out-root build/tmp/c3/pilot \
-        --baseline docs/review/20261214_audit_evidence/calibration/baseline.json \
-        --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+        --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json \
+        --result docs/archive/review/20261214_audit_evidence/calibration/perturbation.json
 """
 from __future__ import annotations
 

@@ -361,7 +361,7 @@
   `make_expected.py --check` 16/16；T24 registry 473 条（c4.4）/strict-evidence PASS/
   sample_refs 137（T25 +1）；health **7/7**；`check_layers --strict-submodules`、`check_format`、`check_config_defaults`、
   `check_spec_counts`（thresholds=120）、`check_px_thresholds --strict`、`git diff --check`
-  均 PASS（详见 `docs/reports/20261223_cp3_cp4_final.md`）。
+  均 PASS（详见 `docs/archive/reports/20261223_cp3_cp4_final.md`）。
 
 ### 6.2 明确未验证 / 缺口
 

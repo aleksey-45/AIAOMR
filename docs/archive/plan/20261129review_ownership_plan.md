@@ -313,13 +313,13 @@ COMMON_API_FORBIDDEN_RE = re.compile(r"\b(ReviewItem|ReviewPage|ReviewDoc|write_
 - 命令（P 类一份；V 类同法，见下）：
 
 ```powershell
-build\ninja\src\cli\aiaomr.exe run --input assessment\P\staff_gallery\images `
+build\ninja\src\cli\aiaomr.exe run --input assessment\P\bass\staff_gallery\images `
   --out build\tmp\review_base\p\out --dump build\tmp\review_base\p\dump `
   --review --review-root build\tmp\review_base\p\review --review-group P `
   --class P --until measure
 ```
 
-V 类同法：输入换 `assessment\V\hanabi\images`，参数换 `--class V --strings 4 --review-group V`；
+V 类同法：输入换 `assessment\V\bass\hanabi\images`，参数换 `--class V --strings 4 --review-group V`；
 这条覆盖"行重排后的 review 坐标"（`review_relayout_geometry.py` 的主要断言）。
 
 - 清单：对 `review/**/*.png` 与 `review/**/json/*.json` 取 sha256（`Get-FileHash -Algorithm SHA256`），

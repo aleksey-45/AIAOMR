@@ -150,7 +150,7 @@ S8 失败语义：单系统无小节线 → warning 跳过；页无系统 → `n
   显示格数由空小节段压缩；`old_man_and_sea` 的输入图是整曲 138 小节长图，而 gp5 只转录了前 38 小节，
   因此该单元 truth 只覆盖印刷 1–38（17 显示格、sum=38），硬门按 `truth_scope` 限定；详见
   [20261117skeleton_s2_targets.md](20261117skeleton_s2_targets.md)。
-- `assessment/P/<id>/expected/skeleton.json`（硬门）：只存语义结构——每页 system 数、每系统
+- `assessment/P/<instrument>/<id>/expected/skeleton.json`（硬门）：只存语义结构——每页 system 数、每系统
   measure 格数、printed 序列、P0 marks、`sum(multi_rest_count)`；不存像素框。
 - `expected/skeleton_layout.json`（诊断，不进硬门）：band/线位/框，用于 review diff；等几何
   稳定后再考虑升级为硬门。

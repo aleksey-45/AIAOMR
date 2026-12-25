@@ -218,50 +218,36 @@ bool single_staff_run_has_attachment(const Gray& gray, const Run& run,
     return false;
 }
 
-// staff 带竖线 run：多 staff 行时用整组系统带；贯穿带断线时退回“每行同一 x 都有竖线”的交集。
+namespace {
+
+// 单条 staff 行的竖线扫描（单 staff 带规则：严格覆盖 + 深墨比 + thin 过滤 + 孤立/附着判定）。
+// 多 staff 的每个 staff 行与单 staff 带走同一套规则，不再合成整组 band 做 aggregate。
 // thin_right_candidates（可空）：被 thin 过滤删掉、但覆盖与 core 门均已通过的 ≥2px run 追加到
-// 这里，仅供右缘补线用（不计入普通 run 选择/内部线计数）。单 staff 带 thin 门为 3px：对比度/缩放
-// 让真末小节线的右缘只剩 2 列深墨时（contrast-0.90×0.70、dpi-200×1.40 的 sys7/sys11），末线被
-// thin 过滤删掉后 TAB 带又没有右端线，右缘补线就没有候选；保留这类“仅 width<3 被删”的 run 可让
-// split_extend_runs_to_right_edge 仍能补回末格。1px run 不入候选（UI 细竖线不补、不当右缘锚）。
-std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& system, int x0, int x1,
-                                       double cut, const SkeletonThresholds& thresholds,
-                                       std::vector<Run>* thin_right_candidates) {
+// 这里，仅供右缘补线用（不计入普通 run 选择/内部线计数）。thin 门为 3px：对比度/缩放让真末
+// 小节线的右缘只剩 2 列深墨时，末线被 thin 过滤删掉后其它带又没有右端线，右缘补线就没有候选；
+// 保留这类“仅 width<3 被删”的 run 可让 split_extend_runs_to_right_edge 仍能补回末格。
+std::vector<Run> scan_staff_row_band(const Gray& gray, const std::vector<float>& lines, int x0,
+                                     int x1, double cut, double deg,
+                                     const SkeletonThresholds& thresholds, bool isolate,
+                                     bool width_bypass, std::vector<Run>* thin_right_candidates) {
+    std::vector<Run> staff_runs;
+    if (lines.empty()) {
+        return staff_runs;
+    }
     const auto clamp_row = [&gray](int y) { return std::max(0, std::min(gray.height, y)); };
-    std::vector<const SystemRow*> staff_rows;
-    for (const SystemRow& row : system.rows) {
-        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
-            staff_rows.push_back(&row);
-        }
-    }
-    int staff_top = 0;
-    int staff_bottom = 0;
-    if (staff_rows.size() > 1) {
-        // 多 staff 行（如钢琴双谱表）：小节线贯穿整组谱表，符干只覆盖单行。
-        // 用整个系统带（首行顶 → 末行底）判竖线；断线时退回“每行都有竖线”的交集。
-        staff_top = clamp_row(static_cast<int>(std::lround(staff_rows.front()->lines.front())) - 2);
-        staff_bottom =
-            clamp_row(static_cast<int>(std::lround(staff_rows.back()->lines.back())) + 3);
-    } else {
-        staff_top = clamp_row(static_cast<int>(std::lround(system.staff_lines.front())) - 2);
-        staff_bottom = clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
-    }
-    // 视频 UI 的细竖线（1px，如进度条/高亮框边）只在同带存在更宽小节线时被滤掉；单 staff 另要求
-    // 列内深墨比例（重墨小节线 vs 浅灰符干/符尾），多 staff 贯穿整组带不看深墨。
-    // 先按无 thin 门扫描（仅 coverage/core 门），再在此处复刻同一 thin 过滤：这样能把“仅因宽度
-    // < thin 门被删、覆盖/core 已过”的 run 与普通 run 分开，前者只作右缘候选用，普通选带/分格
-    // 与旧实现逐位一致（等同 scan_bar_runs 内部 thin 过滤）。
-    const bool multi_staff = staff_rows.size() > 1;
-    const int thin_filter_min_width = multi_staff ? 2 : 3;
-    const std::vector<Run> gated_runs = scan_bar_runs(
-        gray, split_bar_spec(x0, x1, staff_top, staff_bottom, cut,
-                             thresholds.split.staff_bar_coverage, multi_staff ? 0.0 : 0.55, 0));
+    const int band_top = clamp_row(static_cast<int>(std::lround(lines.front())) - 2);
+    const int band_bottom = clamp_row(static_cast<int>(std::lround(lines.back())) + 3);
+    // 视频 UI 的细竖线（1px，如进度条/高亮框边）只在同带存在更宽小节线时被滤掉；另要求列内
+    // 深墨比例（重墨小节线 vs 浅灰符干/符尾）。先按无 thin 门扫描（仅 coverage/core 门），再在
+    // 此处复刻同一 thin 过滤：把“仅因宽度 < thin 门被删、覆盖/core 已过”的 run 与普通 run 分开。
+    const int thin_filter_min_width = 3;
+    const std::vector<Run> gated_runs =
+        scan_bar_runs(gray, split_bar_spec(x0, x1, band_top, band_bottom, cut,
+                                           thresholds.split.staff_bar_coverage, 0.55, 0));
     const bool has_wide_run =
         std::any_of(gated_runs.begin(), gated_runs.end(), [thin_filter_min_width](const Run& run) {
             return run.width() >= thin_filter_min_width;
         });
-    std::vector<Run> staff_runs;
-    staff_runs.reserve(gated_runs.size());
     for (const Run& run : gated_runs) {
         if (has_wide_run && run.width() < thin_filter_min_width) {
             // 1px 仍视为 UI 细线丢弃；≥2px 的窄 run（抗锯齿真线的右缘）只保留为右缘补线候选。
@@ -270,61 +256,111 @@ std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& syste
             }
             continue;
         }
-        staff_runs.push_back(run);
-    }
-    if (multi_staff && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
-        // 贯穿带断线（扫描/视频帧）：要求每个 staff 行在同一 x 都有竖线，取交集。
-        std::vector<Run> intersection;
-        for (const Run& base : staff_runs) {
-            bool everywhere = true;
-            for (const SystemRow* row : staff_rows) {
-                const int row_top =
-                    clamp_row(static_cast<int>(std::lround(row->lines.front())) - 2);
-                const int row_bottom =
-                    clamp_row(static_cast<int>(std::lround(row->lines.back())) + 3);
-                const std::vector<Run> row_runs = scan_bar_runs(
-                    gray, split_bar_spec(x0, x1, row_top, row_bottom, cut,
-                                         thresholds.split.staff_bar_coverage, 0.0, 0));
-                bool hit = false;
-                for (const Run& run : row_runs) {
-                    if (run.last >= base.first && run.first <= base.last) {
-                        hit = true;
-                        break;
-                    }
-                }
-                if (!hit) {
-                    everywhere = false;
-                    break;
-                }
-            }
-            if (everywhere) {
-                intersection.push_back(base);
-            }
-        }
-        if (!intersection.empty()) {
-            staff_runs = std::move(intersection);
-        }
-    }
-    // 只有单 staff 且同 system 没有 TAB/第二 staff 行时才用严格孤立判据；有其它行时继续用多行/TAB
-    // 证据（system.rows/tab_lines 只含同一 system，不包含下一行系统的 staff）。
-    if (staff_rows.size() == 1 && system.tab_lines.empty()) {
-        std::vector<Run> isolated;
-        isolated.reserve(staff_runs.size());
-        for (const Run& run : staff_runs) {
-            const int edge_margin = static_cast<int>(std::lround(0.5 * system.deg));
+        if (isolate) {
+            // 单 staff 孤立判据：去掉谱线行后，真小节线端点/邻域不应连着宽墨块（符头）或横向
+            // run（符梁）；符干常贯穿整带，仅靠 coverage 会混进候选。
+            const int edge_margin = static_cast<int>(std::lround(0.5 * deg));
             const bool at_system_edge =
                 run.first - x0 <= edge_margin || x1 - run.last <= edge_margin;
+            // 单 staff 路径保留既有 width 豁免（真小节线笔画宽度证据）；multi-staff 逐 band
+            // 扫描不启用：和弦符干笔画宽度可能落进 barline 宽区间（尤其低 deg），若豁免会绕过
+            // 附着判据把 stem 当小节线。multi-staff band 只用「系统边缘 or 无附着」判据。
             const bool barline_width =
-                static_cast<double>(run.width()) >= kBarlineStrokeMinWidthDeg * system.deg &&
-                static_cast<double>(run.width()) <= kBarlineStrokeMaxWidthDeg * system.deg;
-            if (at_system_edge || barline_width ||
-                !single_staff_run_has_attachment(gray, run, system.staff_lines, cut, system.deg)) {
-                isolated.push_back(run);
+                width_bypass &&
+                static_cast<double>(run.width()) >= kBarlineStrokeMinWidthDeg * deg &&
+                static_cast<double>(run.width()) <= kBarlineStrokeMaxWidthDeg * deg;
+            if (!(at_system_edge || barline_width ||
+                  !single_staff_run_has_attachment(gray, run, lines, cut, deg))) {
+                continue;
             }
         }
-        staff_runs = std::move(isolated);
+        staff_runs.push_back(run);
     }
     return staff_runs;
+}
+
+// 多 staff 逐带证据合并（每个 staff 行先按单 staff 规则独立扫描得到 barlines）：
+// - 所有 band 同 x 都有竖线 → 接受（共识）；
+// - 只有部分 band 有竖线时，仅当该 run 本身是既有小节线笔画宽度证据（barline stroke
+//   width，kBarlineStroke*Deg）或在系统边缘才接受 —— 某 band 横线断开/被遮挡由其它 band
+//   兜底；单个 band 的薄孤立符干（如符头在附着扫描窗口之外、未被附着判据覆盖的 stem）不因
+//   并集被带回。
+// - 合并只做同位置 run 的重叠去重（保留 repeat 粗细双线的独立 run，交给后续 cluster 逻辑）；
+//   不新增阈值，不预聚簇（否则会破坏已有 repeat-start 多 run 判定）。
+std::vector<Run> merge_staff_row_bands(const std::vector<std::vector<Run>>& bands, int x0, int x1,
+                                       double deg) {
+    const auto overlaps = [](const Run& a, const Run& b) {
+        return a.first <= b.last && b.first <= a.last;
+    };
+    const int edge_margin = static_cast<int>(std::lround(0.5 * deg));
+    std::vector<Run> accepted;
+    for (const std::vector<Run>& band : bands) {
+        for (const Run& run : band) {
+            int support = 0;
+            for (const std::vector<Run>& other : bands) {
+                if (std::any_of(other.begin(), other.end(),
+                                [&](const Run& r) { return overlaps(run, r); })) {
+                    ++support;
+                }
+            }
+            const double width_deg = static_cast<double>(run.width()) / deg;
+            const bool barline_width =
+                width_deg >= kBarlineStrokeMinWidthDeg && width_deg <= kBarlineStrokeMaxWidthDeg;
+            const bool at_system_edge =
+                run.first - x0 <= edge_margin || x1 - run.last <= edge_margin;
+            if (support >= static_cast<int>(bands.size()) || barline_width || at_system_edge) {
+                accepted.push_back(run);
+            }
+        }
+    }
+    if (accepted.empty()) {
+        return accepted;
+    }
+    std::sort(accepted.begin(), accepted.end(), [](const Run& a, const Run& b) {
+        return a.first != b.first ? a.first < b.first : a.last < b.last;
+    });
+    std::vector<Run> merged;
+    for (const Run& run : accepted) {
+        if (!merged.empty() && run.first <= merged.back().last) {
+            merged.back().first = std::min(merged.back().first, run.first);
+            merged.back().last = std::max(merged.back().last, run.last);
+        } else {
+            merged.push_back(run);
+        }
+    }
+    return merged;
+}
+
+} // namespace
+
+// staff 带竖线 run：单 staff 用单带规则；多 staff 时每个 staff 行独立成带（同单 staff 规则），
+// 逐 band 得到 barlines 后再按带证据合并（对齐 staff+TAB 的分带思路，不再整组 band 扫描）。
+std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& system, int x0, int x1,
+                                       double cut, const SkeletonThresholds& thresholds,
+                                       std::vector<Run>* thin_right_candidates) {
+    std::vector<const SystemRow*> staff_rows;
+    for (const SystemRow& row : system.rows) {
+        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
+            staff_rows.push_back(&row);
+        }
+    }
+    if (staff_rows.size() <= 1) {
+        // 单 staff（可 +TAB）：原单带规则不变；同 system 没有 TAB/第二 staff 行时才用严格孤立
+        // 判据（system.rows/tab_lines 只含同一 system，不包含下一行系统的 staff）。
+        return scan_staff_row_band(gray, system.staff_lines, x0, x1, cut, system.deg, thresholds,
+                                   system.tab_lines.empty(), /*width_bypass=*/true,
+                                   thin_right_candidates);
+    }
+    // 多 staff（如钢琴双谱表）：每个 staff 行独立成带扫描；每行用单 staff 规则（孤立/附着判据
+    // 拒绝该行自己的符干/符梁），再按带证据合并。
+    std::vector<std::vector<Run>> bands;
+    bands.reserve(staff_rows.size());
+    for (const SystemRow* row : staff_rows) {
+        bands.push_back(scan_staff_row_band(gray, row->lines, x0, x1, cut, system.deg, thresholds,
+                                            /*isolate=*/true, /*width_bypass=*/false,
+                                            thin_right_candidates));
+    }
+    return merge_staff_row_bands(bands, x0, x1, system.deg);
 }
 
 struct TabBandRuns {

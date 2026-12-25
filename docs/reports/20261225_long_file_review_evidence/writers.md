@@ -7,7 +7,7 @@
 
 判断依据：
 
-- `docs/plan/20261221_file_merge_plan.md` §2.1（第 43–55 行）：先说清一句话职责；混装才按变化原因拆；
+- `docs/archive/plan/20261221_file_merge_plan.md` §2.1（第 43–55 行）：先说清一句话职责；混装才按变化原因拆；
   行数只是触发复核；稳定共享协议 / 多调用方 / 可独立测试才留独立模块；只有一个调用方、只是按行搬尾部的
   helper 不是模块。
 - `tools/file_size_tiers.py`：S≤300、M≤500、L≤1000、X 无上限；7 个文件当前均登记为 L（第 384–388、
@@ -380,8 +380,8 @@ XML 片段/`WriteResult`/strict 不落盘，没有 fixture 自检或纯映射表
   没有 fixture 自检或纯枚举表。
 - **588 行对 L 来说余量很大（412）**；现有布局核心 `src/purify/system/layout.cpp` 507 行、`band.cpp` 350 行
   已按机制分离，测试只验证组合结果，不需要跟着 detector/consumer 再造文件边界。
-- 审计依据 `docs/review/20261214_audit_evidence/layer_purify.md`（第 97 行所列覆盖）与保留决定
-  `docs/plan/20261221_purify_perf_test_cleanup.md`（第 107 行）都把 `system_layout_test` 列为要保留的
+- 审计依据 `docs/archive/review/20261214_audit_evidence/layer_purify.md`（第 97 行所列覆盖）与保留决定
+  `docs/archive/plan/20261221_purify_perf_test_cleanup.md`（第 107 行）都把 `system_layout_test` 列为要保留的
   行配对/丢行/短带边界测试；本轮不删不改。
 
 ### 4) 不拆的理由与后续触发 / 验证

@@ -28,11 +28,15 @@ def load_unit_inputs(unit: str, dump_root: Path,
                                                                  dict | None, Path]:
     """按 unit 名称在 assessment 里找目录与 manifest；dump 可用 override 指定（跨 fixed dump）。"""
     for cls in ("P", "V", "S"):
-        path = ASSESSMENT / cls / unit
-        manifest_path = path / "manifest.json"
-        if manifest_path.is_file():
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            return manifest, path, dump_override or (dump_root / unit / "dump")
+        class_dir = ASSESSMENT / cls
+        if not class_dir.is_dir():
+            continue
+        for instrument_dir in sorted(p for p in class_dir.iterdir() if p.is_dir()):
+            path = instrument_dir / unit
+            manifest_path = path / "manifest.json"
+            if manifest_path.is_file():
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                return manifest, path, dump_override or (dump_root / unit / "dump")
     return None, None, dump_override or (dump_root / unit / "dump")
 
 

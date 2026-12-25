@@ -59,7 +59,7 @@ aiaomr/
 │  └─ cli/{core,pipeline,review}/           # 参数/事件/IO、流水线编排、审核图渲染
 ├─ python/aiaomr_assess/                    # 评分/测试工具；truth 用纯 Python GP7 reader；alphaTab 1.9.0 仅 dev oracle
 │  └─ {cli,core,truth,staff,measure,skeleton,report,harness}/
-├─ assessment/{P,V,_template}/              # 测试语料，每曲一个子目录；S 暂无评估单元
+├─ assessment/{P,V,_template}/              # 测试语料；P|V/<instrument>/<unit>/；S 暂无评估单元
 ├─ tests/support/                           # 跨层测试头；integration/golden 测试按需新建
 ├─ assets/glyphs/                           # 冻结的 TAB 字形 SVG provenance（运行链不读）
 ├─ schemas/  docs/  configs/
@@ -298,15 +298,17 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 ### 1.7 测试案例与人工审核
 
 ```
-assessment/{P,V,S}/<song_ascii>/
+assessment/{P,V,S}/<instrument>/<song_ascii>/
   images/          # 输入
   truth/<song>.gp  # 真值（GP7/8；或 truth/<song>.json）
   expected/        # 中间图/JSON 期望（可选）
   manifest.json    # class、乐器、来源、许可、显示名
 ```
 
+- `<instrument> ∈ {bass,piano,guitar,clarinet}`，与 `manifest.instrument` 一致；class 同理与第一层一致。
+  当前 P：`bass` 19 + `piano/parade` + `guitar/plan_b`；V：`bass` 6（本地）；S 暂无。
 - 路径与目录名**只用 ASCII**；曲名放 `manifest.json` 的显示名字段。
-- 每首曲子独立目录；有 truth 的才纳入准确率门。
+- 每首曲子独立目录（unit id 全局唯一）；有 truth 的才纳入准确率门。
 - 测试分层：单测、API 契约、中间结果 golden、assessment 端到端。
 - **每层都要能导出中间图像**：recognition 版面框、purify 前后对照/拼页、
   skeleton 谱行与小节裁片（含拼接后整行/小节）、measure 检测框与读数。
@@ -406,7 +408,8 @@ aiaomr run --input <图片|目录>... --out <目录>
                             [--review-group single|P|V|S]] [--json]
            [--provider deepseek|stub] [--stub-path <file|dir>]
 
-python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii>] \
+python tools/assessment/run_assessment.py --set assessment/P[/<instrument>] \
+  [--instrument <inst[,inst]>] [--case <song_ascii>] \
   [--until measure] [--review-root <dir>] [--run-name <name>] [--report <json>]
   # 评估入口在 Python（读 truth/评分）；C++ CLI 只有 run/write 两个子命令
 
@@ -417,6 +420,10 @@ aiaomr --version
 ```
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
+- assessment 选择：`--set assessment/P` 选全类、`--set assessment/P/piano` 选单 instrument、`--set assessment/V/bass`；
+  `--instrument` 逗号分隔可叠加；`--case` 按 unit id。manifest.instrument 与父目录不一致/重复 unit id
+  报数据错误 2；review/out 仍写 `<root>/<class>/<unit>`。report 每 unit 带 `instrument`，
+  `summary.by_instrument`/`gate_summary.by_instrument` 按 instrument 分组。
 - 系统行检测默认开启（`detect_systems`）：purify 产出 `systems[]`/`systems.json`；`--detect-systems`
   仅为兼容 no-op，无 `--no-detect-systems`；`--restack` 仍显式开启重排。回滚=revert 默认切换
   提交（见系统行契约 spec §9.1）。

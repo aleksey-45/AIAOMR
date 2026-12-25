@@ -25,11 +25,12 @@ class FakeUnit:
                  manifest: dict | None = None) -> None:
         self.unit_id = "unit"
         self.cls = cls
+        self.instrument = "bass"
         self.display_name = "unit"
         self.images = [Path(name) for name in images]
         self.manifest = dict(manifest or {})
         self.is_dev_only = False
-        self.path = Path("assessment") / cls / "unit"
+        self.path = Path("assessment") / cls / self.instrument / "unit"
 
 
 def _install_fake_run(monkeypatch, captured: dict) -> None:

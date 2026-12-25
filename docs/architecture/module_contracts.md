@@ -2,12 +2,12 @@
 
 > 状态：A12-3（2026-12-16；A12-1 建表、A12-2 输入契约、A12-3 清零 legacy 边）。上级架构唯一权威是
 > [outline.md](outline.md)；计划见
-> [20261214_architecture_algorithm_plan.md](../plan/20261214_architecture_algorithm_plan.md) 附录 T。
+> [20261214_architecture_algorithm_plan.md](../archive/plan/20261214_architecture_algorithm_plan.md) 附录 T。
 > 本文只定边界、数据流与坐标/证据归属，不改算法/阈值/JSON；实现细节以各层 spec 为准。
 > 强制检查：`tools/check_layers.py`（ctest health）；一律严格模式、无 legacy 放行（见 §4）。
 > 2026-12-21：提取 `assemble` 层并完成 P0–P3（canonical 模型/拼装归 assemble，writers 缩为
 > 格式写出层；模型校验与格式范围校验拆分；`clef`/导航/slur span 入模型），见
-> [20261221_assemble_layer_extraction.md](../plan/20261221_assemble_layer_extraction.md)。
+> [20261221_assemble_layer_extraction.md](../archive/plan/20261221_assemble_layer_extraction.md)。
 > 2026-12-24：Guitar Pro 输出迁移为 GP7 `.gp`（`write_gp7`），并新增 MusicXML 4.0 并列输出
 > （`write_musicxml`）；旧二进制 writer/API 已删除，见
 > [20261224_guitarpro_gp7_migration.md](../plan/20261224_guitarpro_gp7_migration.md)。

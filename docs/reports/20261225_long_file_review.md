@@ -12,7 +12,7 @@
   - [tools_calib.md](20261225_long_file_review_evidence/tools_calib.md)（calibration/checkers/研究脚本）
   - [tools_font.md](20261225_long_file_review_evidence/tools_font.md)（字体工具与评估协议）
 - 只读基线（审阅时点，未写文件）：`check_calibration_registry.py --strict-evidence` PASS（violations=0）；`check_layers.py` 默认与 `--strict-submodules` 均 exit 0；`calibration_registry.build_registry`→JSON 与 `render_markdown`→md 在内存中逐字节等于当前工作树生成物（True/True）。当前工作树 registry 为 **493 条**（136+136+221；calibrated 2 / comment_only 35 / uncalibrated 456），与 AGENTS §1 记录的 v0.5.0 时点 494/222 不同，本报告只记录快照，不推断差异原因。
-- 判断依据：[20261221_file_merge_plan.md](../plan/20261221_file_merge_plan.md) §2.1——先一句话说清职责；需要“还有/顺便”串起互不相干的事才是混装；一句话自然、改动集中、只是行数到档线就诚实改档；边界独立性（稳定共享协议/多调用方/可独立测试）才配独立文件；不要行数驱动拆。
+- 判断依据：[20261221_file_merge_plan.md](../archive/plan/20261221_file_merge_plan.md) §2.1——先一句话说清职责；需要“还有/顺便”串起互不相干的事才是混装；一句话自然、改动集中、只是行数到档线就诚实改档；边界独立性（稳定共享协议/多调用方/可独立测试）才配独立文件；不要行数驱动拆。
 
 ## 0. 结论摘要
 

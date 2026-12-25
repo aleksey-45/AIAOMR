@@ -118,7 +118,7 @@ src/measure/tests/{unit,api,fixtures}/
 
 - truth=`truth/<id>.gp5`（PyGuitarPro）：逐小节 beats/notes（弦号按 GP 编号）、时值、tie、
   休止、拍号/调号、repeat/ending（结构已在 M2 用）。
-- `assessment/<class>/<unit>/expected/measure.json`（硬门，语义 only）：
+- `assessment/<class>/<instrument>/<unit>/expected/measure.json`（硬门，语义 only）：
   每显示格 `{beats:[{tick,duration_ticks,rest,notes:[{string,fret,tie}]}]}`；
   `sum(multi_rest_count)` 展开后的对照关系、`truth_scope`（old_man 仍限印刷 1–38）；
   不存像素框。

@@ -119,8 +119,9 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
 
     SECTION("系统首内部 |: 不在分格边界：归所在格左缘") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
-        full_bar(gray, 95, 3);
-        draw_repeat_dots(gray, 100);
+        full_bar(gray, 93, 2); // 细线
+        full_bar(gray, 97, 4); // 粗线（|: 的 barline 结构证据）
+        draw_repeat_dots(gray, 104);
         const detail::StructureMarks marks = detect_bars(gray, system, {110}, thresholds);
         REQUIRE(marks.barlines.size() == 1);
         CHECK(has_hit(marks, 0, skeleton::BarlineKind::kRepeatStart, true));

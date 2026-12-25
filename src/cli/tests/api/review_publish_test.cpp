@@ -49,7 +49,7 @@ TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写
         const fs::path blocked = root / "blocked";
         REQUIRE(write_text(blocked, ""));
         const auto written = aiaomr::cli::write_page_review(
-            set, nullptr, nullptr, nullptr, aiaomr::cli::ReviewStage::kPurify, blocked, 0);
+            set, nullptr, nullptr, nullptr, nullptr, aiaomr::cli::ReviewStage::kPurify, blocked, 0);
         REQUIRE_FALSE(written.ok());
         CHECK(written.error().code == common::ErrorCode::kToolError);
         CHECK(fs::is_regular_file(blocked));

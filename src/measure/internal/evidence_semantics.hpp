@@ -28,6 +28,7 @@ inline constexpr const char* kEvidenceNoteheadFlatShape = "notehead_flat_shape";
 
 // rests 证据（src/measure/staff/rest/rests.cpp）：当前全是拒绝/诊断记录。
 inline constexpr const char* kEvidenceRestNearNote = "rest_near_note";
+inline constexpr const char* kEvidenceRestAccidental = "rest_accidental_glyph";
 inline constexpr const char* kEvidenceRestTimesigGlyph = "rest_timesig_glyph";
 inline constexpr const char* kEvidenceMultiRestBar = "multi_rest_bar";
 inline constexpr const char* kEvidenceRestShapeUnknown = "rest_shape_unknown";

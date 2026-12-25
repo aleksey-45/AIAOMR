@@ -1,7 +1,7 @@
 """V 行模式 review 重排几何回归检查（可重复脚本）。
 
 用法（先跑一遍 CLI 生成 dump/review，再执行本脚本）：
-    build\\ninja\\src\\cli\\aiaomr.exe run --input assessment\\V\\da_shi_sui_xiong_kou\\images \
+    build\\ninja\\src\\cli\\aiaomr.exe run --input assessment\\V\\bass\\da_shi_sui_xiong_kou\\images \
         --out build\\tmp\\rvfix\\out --dump build\\tmp\\rvfix\\dump --review \
         --review-root build\\tmp\\rvfix\\review --review-group V --until measure \
         --class V --strings 4 --song da_shi_sui_xiong_kou

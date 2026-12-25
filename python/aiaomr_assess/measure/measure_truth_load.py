@@ -64,8 +64,8 @@ def _bar_ticks(time_signature: dict[str, int], ticks_per_beat: int) -> int:
 def load_measure_truth_json(path: Path) -> MeasureTruth:
     """解析 JSON measure truth（P 单元 alphaTab bass 轨导出，或用户手写真值）。
 
-    当前 P 单元示例：assessment/P/aitsura_zenin_dousoukai/truth/aitsura_zenin_dousoukai.json。
-    旧用户手写格式示例：assessment/V/hanabi/truth/truth-user.json（hanabi 现行 scoring truth
+    当前 P 单元示例：assessment/P/bass/aitsura_zenin_dousoukai/truth/aitsura_zenin_dousoukai.json。
+    旧用户手写格式示例：assessment/V/bass/hanabi/truth/truth-user.json（hanabi 现行 scoring truth
     已迁为 `truth/hanabi.gp`，该 JSON 仅作辅助核对）。
 
     口径：

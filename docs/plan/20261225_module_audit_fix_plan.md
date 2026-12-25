@@ -1,0 +1,291 @@
+# 2026-12-25 模块审计修复计划
+
+- 依据：[20261225_module_audit.md](../reports/20261225_module_audit.md)（52 条发现：阻断 10 / 建议 34 / 需讨论 8）
+- 基线：HEAD `035dd893` + 当前并行 WIP；**本轮只写计划，未改任何代码/测试/配置**
+- 纪律：一次一事、Conventional Commits、最小变更；不改 `archive/`、truth 与原图；`outline.md` 仅在 B10 需要时按授权修改；生成物只写 `build/tmp/` 或 `assessment/review/`
+- 前置：**先让当前并行 WIP 落地并重跑基线**（C++ 8 套件、pytest、health 7/7、`git diff --check`），再按本计划分批提交
+
+---
+
+## 1. 已定决议
+
+| 项 | 决议 | 计划动作 |
+|---|---|---|
+| B3 MusicXML 丢 ghost/slide/dead | **真正编码**；legato/shift 与单侧方向写 warning **不记 lossy**；未配对 pair 记 `slide_unmatched` lossy（strict 拒绝） | §3.1 |
+| B4 glyph 模板缩放 | **必须等比缩放**（保留现有实现） | §3.2：只改契约文字 + 补直接测试 |
+| B10 purify Unknown→P | **先当 P**（保留现有行为）；已授权按需同步 `outline.md` | §3.3：只改注释与 spec，不改行为 |
+| S11 的 px 宽度门 | **UI 竖线只能用颜色判定**，px 宽度门是多余的第二套机制 | §3.4：删 px 宽度门，颜色判据改相对噪声底 |
+| S20 的 px | 保留（模板对齐搜索窗/NMS，绑 1px 容差，颜色不适用） | §3.4 末段：只补注释，不改名不登记 |
+| S22 拍号兜底删除 | **不管** | 不列入计划 |
+| S26 expected manifest sha256 | **删掉** | §3.5：删 17 个清单 + 写方 + 文档 |
+| D8 instrument 接受集合 | **unknown 与 clarinet 都允许，其他不改** | §3.6 |
+| D5 TAB 弦数 1..7 硬编码 | **按 `string_count` 动态覆盖全部弦** | §2.5 T44 |
+| 其余全部条目 | 认可，执行 | §2、§4 |
+
+**决策已全部收齐**，无待确认项；实施前只需跑批次 0 基线。
+
+---
+
+## 2. 无决策依赖、可直接执行的任务
+
+### 2.1 P0：受控边界（数据丢失/越界）
+
+| 任务 | 位置 | 动作 | 验证 | 风险 |
+|---|---|---|---|---|
+| T1（B1）review 清理 song 校验 | `src/cli/core/paths.cpp:134-147`、`src/cli/core/options.hpp:181-191,243-300`、`src/cli/pipeline/pipeline.cpp:99-113` | ① 新增 `is_safe_song_segment`：拒绝末字符为 `.`/空格、全点号名、Windows 保留设备名（CON/PRN/AUX/NUL/COM1-9/LPT1-9，含带扩展名形式）、`* ? < > | "`；② `clean_review_unit` 删除前断言 `normalize_path(target).parent_path() == normalize_path(root)/group` 且 `target.filename() == song`；③ 保留现有 `--song` 常规用法（`song.v2` 这类中间带点仍允许） | `aiaomr_cli_tests`（`paths_test` 现有 review 安全用例保持绿）+ 新增 `--song ...` / `--song ....` / `--song NUL` / `--song "a."` 拒绝且不删除任何内容的用例 | 低；只收紧校验，不改正常路径 |
+| T2（B5）协议脚本默认输出 | `tools/assessment/protocols/common.py:68`、`baseline.py:221,232` 及 `perturb/sensitivity/loo/ablation/report` 同模式、`tools/assessment/protocols/README.md` | ① 拆成只读 `ARCHIVE_DIR` 与可写 `DEFAULT_RESULT_DIR = build/tmp/...`；② `--result`/`--out` 默认指向 `build/tmp`；③ 显式拒绝落在 `docs/archive` 下的输出路径（参数错误）；④ README 命令同步 | 跑 `baseline.py --help` 与一次 dry-run（`--out-root build/tmp/...`）确认不再写归档；`git status` 确认 `docs/archive` 无改动 | 低；历史归档文件保持原样 |
+| T3（S24）清单路径逃逸 | `tools/assessment/check_units.py:66-96`、`python/aiaomr_assess/cli/cli_units.py:90-95,185-188` | 统一一个校验函数：`images[]`/`truth.path` 必须是相对路径、不含 `..`、`resolve()` 后仍在单元目录内、不是软链接逃逸；发现/静态检查/运行期读取共用 | 新增 pytest：`../`、绝对路径、软链接三类清单判 invalid / 拒绝；`check_units --strict` 仍 ready=19 / dev-only=8 | 低；现有清单均合规 |
+
+### 2.2 P0：静默有损（`--strict` 放行）
+
+| 任务 | 位置 | 动作 | 验证 | 风险 |
+|---|---|---|---|---|
+| T4（B2）GP7 默认校验范围 | `src/assemble/layout/tracks/validate.cpp:837-847`、`src/writers/track_select.cpp:36-46` | 默认（未给 `--write-tracks`）时把 diagnostics 覆盖到**目标轨全部 staff**，与默认投影范围一致 | 新增回归：双 staff 目标轨、第二 staff 含 `kEmpty` → 默认 GP7 写出必须 `incomplete_beats>0` 且 strict 拒绝 | 中；实施前先确认 `gpif.cpp:296-324,403-418` 确实投影整轨全部 staff（审计未复核） |
+| T5（S3）第二声部跨小节 tie | `src/assemble/layout/rhythm.cpp:273-282`、`rhythm_align.cpp:305-365` | 跨格携带每 voice 的前驱音符集合（不只 `voice_previous[0]`），目标行与非目标 staff 行都复用 | 新增第二声部跨小节 tie 回归：非 strict 不再报 `tie_dropped`，strict 可通过 | 中；改动落在装配主链，需先冻基线 |
+| T6（S4）voice 2/3 校验 | `src/assemble/layout/tracks/validate.cpp:709-754` | 按实际 voice 0..3 分别维护 tie/slide 状态、时值累计与诊断，不再固定两份 voice state | 新增 voice2/3 的 `kEmpty`、rest 带音、时值缺口用例 | 中 |
+| T7（S6）MusicXML tie 前驱 | `src/writers/musicxml.cpp:303-318`、`musicxml_plan.cpp:276-286` | tie 布局返回未匹配数量；未匹配按 `tie_unmatched` lossy（与 GP7 一致），strict 拒绝 | 新增 rest 后 tie、错音高 tie 回归 | 低 |
+| T8（S7）MusicXML 原子落盘 | `src/writers/musicxml.cpp:579-588` | 复用 GP7 的 `.tmp` + rename + 失败清理（对照 `src/writers/gp7/write.cpp:156-167`） | 新增「目标已存在且写入失败仍保留原内容」回归 | 低 |
+| T9（S5）越界 ending/barline/repeat | `src/assemble/layout/assemble.cpp:199-277,383-456` | 建计划后用 `display_indices` 校验目标显示格；缺失项记 `ending_range_invalid` / `barline_unmatched` / `repeat_close_unmatched` | 新增越界记号单测 | 低 |
+| T10（S1）P 批量非法帧 | `src/purify/p_flow.cpp:339-374` | 非法帧记 `frame_invalid` warning + `++dropped_frames` 并 continue；仅 `pages.empty()` 时报错（与 V/S 一致） | 新增「合法-非法-合法」三帧回归 | 低 |
+| T11（S2）P 路径 `max_pages` | 同上 | 统一执行 `effective_max_pages`，到上限停止产出并记一次 `max_pages_exceeded` | 新增 `max_pages=1` + 两帧用例 | 低 |
+| T12（S8）`write_review` 写失败 | `src/common/review_annotations.cpp:77-84` | 改用 `common::write_text_file`（或 `flush()` 后显式判错），失败返回错误 | 新增「annotations 写失败 → `review.write_failed` + 退出码 2」用例 | 低 |
+| T13（S9）dev-only 缺图仍 pass | `python/aiaomr_assess/cli/cli_measure.py:172-179` | 改为 `status="error"`/`"fail"`，报告缺失文件清单（对齐 assessment.md「不得 skip 当通过」） | 新增缺图单元回归 | 低；会改变现有汇总数字，属预期 |
+| T14（S10）损坏数据退出码 | `python/aiaomr_assess/cli/cli_prepare.py:331-379`、`cli.py:495-553`、`cli_units.py:155-158` | 加载 expected/truth 时把 `OSError`/`JSONDecodeError`/`UnicodeDecodeError`/类型异常统一包装为 `_DataError`（退出码 2）；`discover` 的 `UnicodeDecodeError` 包成 `UnitError` | 新增坏 JSON / 坏编码用例断言退出码 2 | 低 |
+
+### 2.3 P1：契约漂移与静默降级
+
+| 任务 | 位置 | 动作 | 验证 |
+|---|---|---|---|
+| T15（B7）rest 平移漏 accidentals | `src/measure/staff/rest/rests.cpp:174-181,229-231`、`src/measure/internal/row_frame.hpp:163-181` | `shift_symbols_to_crop` 一并平移 `accidentals`（及该路径消费的其它标记） | `staff_local_box` 非零的回归用例（假八分休止被拒 / 真休止不被误拒） |
+| T16（B8）目标行回退 | `src/measure/internal/row_frame.hpp:46-75,108-125` | 只要 `rows` 存在 `target=true` 的 staff 行，它不可读就返回 `E_MEASURE_FAILED`；仅当无任何 target 标记时才允许单可读行回退；`validate_target_rows` 比对 `row.staff` 与 `meta.target_staff` | 「声明目标不可读 + 另一条可读」失败用例（`test_multi_staff_target.cpp`） |
+| T17（B9）head trace 下标 | `src/measure/staff/head/scan.cpp:423,437-439,526-544` | 不在扫描过程中按可移动下标擦除全局 trace；改为每候选局部保存，最终按接受候选重建 | 迭代式和弦恢复路径的 trace 一致性断言 |
+| T18（S11）thin 门 | `src/skeleton/measure_split.cpp:243-257,385-386`、`internal/barline_evidence.hpp:44,50`、`measure_split_internal.hpp:19-26`、`:573-601` | **见 §3.4（已定：删 px 宽度门，改颜色判定）** | V/P 集回归 + 颜色判据 C4 更新 |
+| T19（S12）`string_count` 越界 | `src/recognition/config.cpp:137-140` | `load_options` 对 `>12` 返回 `kConfigError`（或明确忽略策略并与 `validate_profile` 统一） | 13 / 负数 / 4..12 的 config 测试 |
+| T20（S13）audit 漏 slide_pairs 弧 | `src/measure/audit/audit_masks.cpp:166-289`、`audit_metrics.cpp:60-64` | 对 `slide_pairs` 中带 `arc_points` 的弧补 mask（不足两点回退 `arc_box`）并同步计数 | 不依赖 fixture 的单测：只剩 `slide_pairs.arc`、`connectors` 已空时弧墨迹不再计入 residual |
+| T21（S14）TAB 与 audit 灰度口径 | `src/measure/tab/digits/components.cpp:15-23`、`tab_slides.cpp:110-117` | 统一调用 `common::gray_pixels`（或共享一次灰度生成） | 非等值 RGB 回归：TAB 墨图与 audit 墨图一致 |
+| T22（S15）connector tie 容差 | `src/measure/staff/marks/connector_scan.cpp:294-311` | 先只保留严格最小代价层，再应用「唯一 tie 优先」 | 「tie 比非 tie 贵但仍在容差内」回归 |
+| T23（S16）rest 输出框 | `src/measure/staff/rest/rest_template.cpp:155-171,318-325` | 整字形路径用 `best.x/y/w/h` 作为 `StaffRest.box`，组件 bbox 仅作 evidence | 「合并碎片后 bbox 大于模板」用例 |
+| T24（S19）header_cut 覆盖率口径 | `src/skeleton/api/header_cut.cpp:137-152`（调用处 `system_plan.cpp:275-276`、`build.cpp:73`） | 按该系统/该带的实际 x 范围计算 80% 行覆盖率（不再用整页 `page.content`） | 短 last-system 用例 |
+| T25（S21）拍号几何门 | `src/skeleton/meta/meta_shared.cpp:561-572` | `header_timesig_readable` 保留 `item.split` 与宽高带检查（或只放宽边沿） | 「调号簇/非 split 字形不被读成拍号」负例 |
+| T26（S25）unit id 唯一性 | `tools/assessment/check_units.py:100-133`、`make_expected.py:120-129` | `check_units` 记录首次出现位置并判 invalid；`make_expected` 复用同一唯一性校验 | 重复 id 用例（`P/bass` 与 `P/piano` 同 id） |
+| T27（S27）review_inspect truth 映射 | `python/aiaomr_assess/review_inspect.py:76-127`、`cli_measure_review.py:10-16` | 同时尝试仓库根相对与单元目录相对 `truth.path`；把 `bars`/`measures` 归一化为同一索引数组 | alphaTab JSON truth 定位测试 |
+| T28（S28）review index 三元键 | `src/cli/pipeline/pipeline.cpp:133`、`src/cli/review/review_index.cpp:137-151` | C++ index 增加 `instrument` 并用 `(class, instrument, id)` 查找/创建；统一根 index 与 group index 的写入/合并 | assessment 重建后 `until=write` 保留 `staff/measure/write` stages |
+| T29（S29）staff review 只画目标行 | `src/cli/pipeline/pipeline_measure_stages.cpp:101-103`、`staff_stage.cpp:15-23` | 保留 `StaffReadResult.rows` 并传给 staff 阶段 `write_page_review` | 双谱表 `--until staff --review` 图含非目标行 |
+| T30（S30）多 staff 单小节 review 坐标 | `src/cli/review/review_page.cpp:45-83` | 多行分支用 `skeleton::staff_frame_offset(crop)` 平移目标符号（或以目标 `staff_image` 为底图） | 多行 `--measure-index N` 回归 |
+| T31（S31）小写 `--class` | `src/cli/core/options.cpp:17-27`、`pipeline.cpp:121`、`pipeline_stages.cpp:151` | 解析成功后归一化为 `"P"/"V"/"S"`（或拒绝小写并同步 help） | 事件枚举 + 流式路径用例 |
+| T32（S32）`--measure-index` 静默忽略 | `src/cli/pipeline/pipeline_measure_stages.cpp:98-141`、`options.cpp:92-93` | 移出 final-stage 条件，或在非 staff 阶段报参数错误/明确 warning | `--until measure --review --measure-index N` 用例 |
+| T33（S33）`json_value<int>` 越界 | `include/aiaomr/common/api.hpp:130-160`、`row_spec.hpp:219-224,471-477` | 转换前用 `int64_t`/`uint64_t` 按 `numeric_limits` 校验，越界回退或报 `E_CONFIG_ERROR` | INT_MAX+1 / INT_MIN-1 / 大 uint64 边界测试 |
+| T34（S34）row_ownership 两行空隙 | `src/purify/crop/row_ownership.cpp:1193-1208,1237-1249` | 改半开边界（上行 `hi = mid`、下行 `lo = mid + 1`），保证每个 y 恰好归一行 | 「兜底块每个像素至少在一行 crop 中出现」回归 |
+
+### 2.4 P2：阈值纪律与覆盖缺口
+
+| 任务 | 位置 | 动作 | 验证 |
+|---|---|---|---|
+| T35（S17）beam 贴线细 run 门 | `src/measure/staff/beam/scan.cpp:267-281,308-314` | 提升为具名、有单位的 options 阈值并登记 rule_id/推导；明确 0.5–1.0× 厚度带是否应丢弃 | 跨 deg/scale 正反例 |
+| T36（S18）`detached_line_min_run` | `src/skeleton/crop.cpp:121-144` | 命名并进 registry（多页/多尺度正负分布或结构 derivation） | 「刚过/低于 50%」边界 + 真实长横线负例 |
+| T37（S20）`scan_line_binary` px | `src/common/glyph_match/binary_f1.cpp:242-350` | 见 §3.4 末段：只补注释说明机械性质与尺度依赖 | 现有 glyph/rest 测试保持绿 |
+| T38（S23）deg 锁定 API 直接测试 | `src/measure/tests/unit/test_glyph_match.cpp` | 断言 9 个原型在多个 deg 下尺寸符合契约、重复调用稳定、非法 deg 返回空 | 与 T39 同批 |
+| T39（B4）契约文字 | `include/aiaomr/common/glyph_templates/clef_acc_templates.hpp:7-8` | 见 §3.2 | — |
+
+### 2.5 原「需讨论」项（已定案）
+
+| 任务 | 位置 | 推荐动作 |
+|---|---|---|
+| T40（D1）audit 缺 `staff_symbols` | `src/measure/api/cells.cpp:269-274`、`include/aiaomr/measure/api.hpp:822-825` | 缺输入时显式跳过并记 `audit_inputs_missing` warning，不标 `kExecuted` |
+| T41（D2）错位和弦并组 | `src/measure/staff/symbols/stems_marks.cpp:107-126` | 要求两簇各自锚定同一 stem，否则不并组；补「一簇无 stem 且旁边有独立 stemmed note」负例 |
+| T42（D3）暂定邻头 | `src/measure/staff/head/scan.cpp:488-523` | 仅当暂定候选与已接受 hits 同和弦列（同 stem/相邻音级/框相接）才进入豁免 |
+| T43（D4）band 外加线音符 | `src/purify/crop/row_ownership.cpp:613-621` | 改为基于特征的装饰判定（先放行 `ledger_residual`/`pure_ledger`/厚符头证据）；若设计上只处理连通音符，则在契约与测试注释中写明已知限制 |
+| T44（D5）TAB 弦数 1..7 | `src/assemble/layout/tracks/validate.cpp:528-540,636-647`、`src/assemble/layout/validate.cpp:41-75` | **已定：按 `string_count` 动态覆盖全部弦**——tie/slide 状态与同拍同弦去重不再硬编码 1..7，与 GP7 投影（按 `tuning.size()`）一致；补 8 弦 TAB 回归（跨弦 tie 成立、同拍同弦重复被检出） |
+| T45（D6）负八度 | `include/aiaomr/common/pitch.hpp:96-135`、`src/writers/musicxml.cpp:261-266` | 在 MusicXML/GP7 writer 的格式校验里加八度 0..9 检查并 fail loud（不改 common 的 `midi 0..127` 语义） |
+| T46（D7）非目标行 abstain | `src/cli/review/review_page_build.cpp:126-130,368-373` | 为非目标行绘制行级 abstain（带行标签，避免重复整格框） |
+
+---
+
+## 3. 需要决策或需先查证的任务
+
+### 3.1 B3：MusicXML 真正编码 ghost / slide / dead
+
+**现状**：`src/writers/musicxml.cpp:348-389` 写音符时只处理写谱音高与 tie；`src/writers/musicxml_plan.cpp:247-286` 的写前诊断只查 beat kind、时值、`written_pitch`。`ghost`、`slides`、`NoteKind::kDead` 被当普通音写出，无 warning、无 lossy，`--strict` 通过。GP7 侧对同类项有 `ghost_unrepresented`/`slide_unrepresented`/`dead_note_unrepresented`（`src/writers/gp7/gpif.cpp:626-642`）。
+
+**模型事实**（`include/aiaomr/assemble/api.hpp:41-69`）：
+- `NoteKind { kNormal, kTie, kDead }`；`bool ghost`；`std::vector<SlideKind> slides`（同侧可多枚）
+- `SlideKind { kShiftSlideTo, kLegatoSlideTo, kOutDownwards, kOutUpwards, kIntoFromBelow, kIntoFromAbove }`
+- pair slide 由 `src/assemble/layout/rhythm_align.cpp:368-521` 的 `apply_pair_slides` 校验后**只写在起点音**上（目标音不加标记），校验条件：起点唯一、同弦、目标为后续同弦事件、中间不夹休止/空拍/同弦音、目标为 `kNormal`；tie/dead 起点直接丢弃
+- 单侧 in/out slide 由 `rhythm_align.cpp:54-57` 直接映射进模型
+
+**编码方案**（MusicXML 4.0）：
+
+| 语义 | 元素 | 位置 |
+|---|---|---|
+| dead（闷音 X） | `<notehead>x</notehead>` | `<note>` 内，`<dot/>` 之后、`<staff>` 之前（XSD 顺序：voice → type → dot* → accidental? → time-modification? → stem? → notehead? → staff? → beam* → notations*） |
+| ghost（括号音） | `<notehead parentheses="yes">normal</notehead>` | 同上 |
+| pair slide（shift/legato） | 起点 `<slide type="start" line-type="solid" number="N"/>`，目标 `<slide type="stop" number="N"/>` | `<notations>` 内（notations 内容是 choice 组，顺序自由） |
+| 单侧 out | `<slide type="start" line-type="solid" number="N"/>`（无 stop） | 同上 |
+| 单侧 in | `<slide type="stop" number="N"/>`（无 start） | 同上 |
+
+**实现要点**：
+1. 在 `src/writers/musicxml_plan.cpp` 新增 `build_part_slides(document, tracks)`（与 `build_measure_ties` 同构），返回 `[measure][staff][beat][note]` 的 slide flags + 未配对计数；配对规则与 `apply_pair_slides` 一致：TAB/有弦位时按**同弦下一个音**，中间不夹 rest/empty/同弦音，目标须 `kNormal`；无弦位信息（纯 pitched 轨）按同 staff+voice 的下一个音。
+2. `collect_diagnostics` 用同一结构统计未配对 pair → `slide_unmatched` lossy（strict 拒绝）；已编码项**不再产生** lossy。
+3. `write_voice` 增加 notehead 与 slide 输出；slide number 按 part 内递增（与 slur number 同样式）。
+4. 写盘前 strict 判定保持不变（`musicxml.cpp:449-454`），因此编码后 `--strict --musicxml` 对含 ghost/slide/dead 的文档应通过。
+
+**已定细节**：
+- **legato 与 shift 的区别**：MusicXML `<slide>` 没有 legato/shift 之分 → 两者都写 `<slide>`，加 warning `slide_kind_merged`，**不记 lossy**。
+- **单侧 in/out 方向**（downwards/upwards、from below/above）：`<slide>` 无方向属性 → 按上表写 start-only / stop-only + warning `slide_direction_unrepresented`，**不记 lossy**。
+- **未配对 pair**：记 `slide_unmatched` lossy，strict 拒绝（与 GP7 的 `tie_unmatched` 一致；编码不了的滑音属于真有损）。
+
+**测试**（`src/writers/tests/unit/musicxml_test.cpp`，沿用现有 `has_warning`/`count_of`/`read_text` 风格）：
+- dead → 文本含 `<notehead>x</notehead>`，且无 `dead_note_unrepresented`
+- ghost → 含 `parentheses="yes"`
+- pair slide → start/stop 同 number，且 `result.lossy == false`
+- 单侧 out / in → 只有 start / 只有 stop + 对应 warning
+- 未配对 pair → `slide_unmatched` lossy，strict 返回错误且不落盘
+- 现有 MusicXML 用例全绿（tie/slur/多 voice/backup-forward 不回归）
+
+**文档**：`docs/spec/gp7_format_notes.md` 与 README「已知限制」补一句「MusicXML 覆盖 ghost/slide/dead；GP7 仍记 lossy」。
+
+**风险**：中。写层改动 + 新配对逻辑；纯 pitched 轨的配对规则是新增语义，需要用现有 writers 测试夹具确认没有误配。
+
+### 3.2 B4：保持等比缩放（只改契约）
+
+**查证结论**：
+- 等比缩放是**刻意设计**，不是疏漏：`docs/reports/20261225_uniform_template_scaling.md` 记录了根因（自由拉伸把候选 bbox 的形状缺陷拟合进模板，导致 V/hanabi 4 个符尾误检成 8th rest）、全量 P/V review（formal 24/3 与改前一致，gate 13→14，零回退）、health 7/7、未新增阈值。
+- `docs/spec/skeleton_spec.md:241` 已写「`width_deg/height_deg × deg` **等比缩放**并缓存」。
+- 唯一过期的是**头文件契约**：`include/aiaomr/common/glyph_templates/clef_acc_templates.hpp:7-8` 仍写 `(lround(width_deg*deg), lround(height_deg*deg))`。
+- T01 历史报告（`docs/archive/reports/20261223_t01_blsme_assets.md:107-109,282-283`）记录的是旧的逐轴配方，属归档资料，**不改**。
+
+**动作**：
+1. 更新 `clef_acc_templates.hpp:7-8` 注释为实际配方：同一 scale 等比缩放，`scale = deg * 0.5 * (width_deg/src.width + height_deg/src.height)`，并指向 `20261225_uniform_template_scaling.md`。
+2. 在 `docs/reports/20261225_uniform_template_scaling.md` 补一句「头文件契约已同步为等比配方」。
+3. T38（S23）：为 `clef_acc_*_prototypes_for_deg` / `resample_*_uniform` 补直接测试（多 deg 尺寸稳定、非法 deg 返回空）。
+4. **不改**任何阈值、**不改** T01 归档、**不改**三个消费者。
+
+**残留说明**：审计原报告称「阈值前提被破坏」——现有证据（全量 review 零回退 + 阈值未变）不支持需要重标；计划里只保留「若后续出现新失败签名，再按阈值纪律重标」。
+
+### 3.3 B10：保留 Unknown→P（只改文字）
+
+**动作**：
+1. `src/purify/api.cpp:27-39` 的 `to_purify_class` 加注释：说明这是**刻意的公共 API 兜底**（未分类 profile 按 P 处理），CLI 侧仍由 `--class`/recognition 守卫。
+2. `docs/spec/recognition_spec.md:61`（「Unknown 只表示判不出；不能当 P 用」）改为分层表述：识别层不把 Unknown 当 P；**purify 公共 API 对 Unknown 按 P 兜底**，直接调用方需自行保证已分类。
+3. 不改行为、不加测试（避免把可能 revisited 的兜底固化成契约测试）。
+
+**关于 `outline.md`**：`docs/architecture/outline.md:80` 的表述已是 CLI 层（「低置信/未知返回 `Unknown`，由 CLI 要求 `--class`，不静默猜」），与 purify 公共 API 兜底不冲突，**默认无需修改**；若实施时发现需要补充说明，已获授权可改。审计报告把该表述记为 `outline.md:61`，实际位置是 `docs/spec/recognition_spec.md:61`。
+
+### 3.4 S11：UI 竖线改颜色判定，删除 px 宽度门（已定方向）
+
+**你的判断成立，而且项目里已经有颜色判据**：
+- `src/skeleton/api/ui_barline.cpp:22-28` 已用色度/亮度区分 UI 竖线与字形墨：`kUiBarlineChromaMin=60`（饱和彩色只认 UI 竖线）、`kUiBarlineLuminanceMax=170`、`kUiBarlineGlyphChromaMax=40`、`kUiBarlineGlyphLuminanceMax=110`；`sanitize_ui_barline_boxes` 要求「窄格 + 边界是彩色 UI 竖线 + 格内无字形墨」三条同时成立才并入相邻真小节，并优先采用 purify 的 UI mask（`kUiMaskPageCoverageMin` 等）。
+- `src/purify/mask/ui.cpp:21` 用 `kColoredSpread=30`（RGB 通道均值差）识别彩色 UI 条；`src/purify/video/frame_cleanup.cpp:101-147` 的 chroma 门是**相对噪声底**的（`min_chroma = max(kMinChroma, (9*floor+1)/2)`）。
+- 这四个 UI 颜色常量已在 C4 登记（`tools/calibration_registry.py:306,349-352`，unit `chroma8`/`luma8`）。
+- 因此 `measure_split.cpp` 的 px 宽度门是**解决同一问题的第二套几何机制**，而且是唯一用绝对 px 做接受/拒绝的一处。
+
+**要删的东西**（都在 skeleton split 侧）：
+
+| 位置 | 内容 |
+|---|---|
+| `src/skeleton/measure_split.cpp:243-257` | `thin_filter_min_width = 3` + `has_wide_run` 丢窄 run + `thin_right_candidates` 补偿 |
+| `src/skeleton/measure_split.cpp:385-386` | TAB 带 `scan_bar_runs(..., 2)` 的 2px 细线门 |
+| `src/skeleton/internal/barline_evidence.hpp:44,50` | `BarScanSpec.thin_filter_min_width` 字段与 `scan_bar_runs` 内的细线过滤（marks 本来传 0，字段可一并删） |
+| `src/skeleton/measure_split_internal.hpp:19-26` | `thin_right_candidates` 参数与注释 |
+| `src/skeleton/measure_split.cpp:573-601` | `staff_thin_right_candidates` 汇入右缘候选 |
+| `src/skeleton/tests/unit/measure_split_thin_right_edge_test.cpp` | 只为该补偿存在的测试 |
+
+**删掉后的行为**：
+- 2px 真小节线不再被丢 → 右缘补线不再需要 `thin_right_candidates`，`split_extend_runs_to_right_edge` 只用普通 run。
+- 彩色 UI 竖线仍会成为候选小节线，但 `sanitize_ui_barline_boxes`（颜色 + purify UI mask）会把由此切出的窄伪格并回相邻真小节——这正是它已有的职责（`ui_barline.cpp:18-21` 记录了 da_shi cell181/150/154 这类案例）。
+- spec 的「单 staff 3 / 多 staff 2」分歧随之消失。
+
+**必须补的颜色侧工作**：
+1. 颜色判据要从**绝对** chroma8/luma8 改成**相对噪声底**（对齐 `frame_cleanup.cpp` 的做法），否则把颜色当成唯一判据会放大绝对阈值的尺度风险；改完按 `threshold_policy.md` 更新 C4（`--build` → `--strict-evidence`），新/改规则需 measured 或 derivation。
+2. 灰度 UI 线（低色差的进度条/高亮框）现在没有 px 门兜底：需要确认 V 语料里的 UI 线是否都是彩色的；若存在灰色 UI 线，颜色判据必须补一个**相对对比/暗度**分量（仍不用 px 宽度），并给 measured 正负分布。
+3. V 集回归：`da_shi_sui_xiong_kou` 等 UI 线案例 + 全量 `--until measure --formal`，确认没有新增伪小节。
+
+**风险**：中高。删门后候选小节线变多，依赖 `sanitize_ui_barline_boxes` 兜底；必须先跑 V 集与 P 集回归再合入。
+
+**S20（`scan_line_binary`）保持原判**：那里的 px 是模板对齐搜索窗与 NMS 去重（绑在 1px Chebyshev 容差上，`glyph_match.hpp:112-132`），不是「UI vs 墨」的判别，颜色不适用。结论仍是机械量；由于新增 px 豁免会被 `--strict-evidence` 判违规（`check_calibration_registry.py:350-356`），本轮只补注释说明其机械性质与尺度依赖，不改名、不登记。
+
+### 3.5 S26：删除 expected/manifest.json（已定）
+
+**范围（已核实）**：
+- 17 个 `assessment/**/expected/manifest.json`。
+- 写方：`tools/assessment/make_expected.py:151-162` 的 `_write_manifest` 与唯一调用点 `:189`；模块 docstring `:14` 提到「更新 expected/manifest.json 的 sha256」。
+- 读方：**无**。`python/aiaomr_assess/tests/test_expected_tracks.py:70` 读的是**单元** manifest；`make_expected --check` 只做 expected↔truth 内容对账；`check_units.py` 不读 `expected/`。（`docs/reports/20261225_test_deletion_review_evidence/python.md:29` 记录的 sha256 对账断言已不在当前测试里。）
+
+**动作**：
+1. 删除 17 个 `expected/manifest.json`。
+2. 删除 `_write_manifest` 与 `:189` 调用点，更新 `make_expected.py:14` docstring。
+3. 文档同步：`docs/architecture/assessment.md:61`（「`expected/` 若存在，文件齐全且 sha256 记入 `expected/manifest.json`」）与 `:172`（重冻流程里的 manifest sha256 步骤）改为不再要求 manifest。
+4. **不动** `expected/measure.json` 里的 `expected_version` 字段（`measure_truth_build.py:132` 硬编码 1）与 `schemas/assessment/manifest.schema.json:192-195` 的单元 manifest `expected_version` 属性——它们是另一份元数据，删除会改写 16 个已冻结 expected 载荷。
+5. `docs/archive/**` 里提到 manifest sha256 的历史报告不改。
+
+**验证**：`pytest python/aiaomr_assess/tests -q` 全绿；`check_units --strict` 仍 ready=19 / dev-only=8；`make_expected.py --check` 仍 skeleton=16/measure=16/failed=0；`git status` 确认只删了 17 个 manifest + `make_expected.py` + `assessment.md`。
+
+**残留（需你知晓）**：`docs/architecture/assessment.md:54` 仍写「`expected_version` 每次重冻 expected 递增」，而实现硬编码 1 且无消费方——本轮不改行为，建议后续单独处理（要么删字段，要么接上递增）。
+
+### 3.6 D8：instrument 允许 unknown 与 clarinet
+
+**现状**：
+- schema（`schemas/assessment/manifest.schema.json:36-44`）枚举 `bass/guitar/piano/unknown`，**缺 clarinet**。
+- 代码（`python/aiaomr_assess/cli/cli_units.py:25`、`tools/assessment/check_units.py:14`）`INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")`，**缺 unknown**；未知 instrument 目录/声明 → 运行器退出码 2、`check_units` 判 invalid。
+
+**动作（只改这两处，其他不动）**：
+1. schema `instrument.enum` 增加 `"clarinet"`（保留 `unknown`）。
+2. `cli_units.py:25` 与 `check_units.py:14` 的 `INSTRUMENTS` 增加 `"unknown"`。
+3. **不改** `rows.maxItems`（保持 16，不动 `check_units` 的 ≤8）、不改 `docs/architecture/assessment.md`、不改 schema 的 description 文字。
+
+**验证**：`check_units --strict` 仍 ready=19 / dev-only=8；新增用例：`instrument="unknown"` 与 `instrument="clarinet"` 的清单均通过 schema 与 `check_units`；未知 instrument（如 `drums`）仍被拒。
+
+---
+
+## 4. 批次与提交顺序
+
+| 批次 | 内容 | 理由 |
+|---|---|---|
+| 0 | 等并行 WIP 落地；重跑基线（C++ 8 套件、pytest、health 7/7、`git diff --check`）并保存输出 | 避免与 WIP 互相覆盖 |
+| 1 | T1、T2、T3（受控边界） | 数据丢失/越界优先；改动面小、回归易写 |
+| 2 | T4、T7、T8、T5、T6、T9、T10、T11、T12、T13、T14（静默有损与错误分类） | 直接影响 `--strict` 可信度 |
+| 3 | B3（§3.1，含 D-a/D-b/D-c 决策）+ T7 关联的 MusicXML 写层改动 | 同一写层，合并成一次 MusicXML 提交更清晰 |
+| 4 | T15–T27（契约漂移与静默降级） | 逐项独立提交 |
+| 5 | T28–T34（审核产物一致性） | 依赖 instrument 迁移与多 staff 现状 |
+| 6 | T35、T36、T38、T39 + §3.4（删 px 宽度门、颜色判据相对化）+ T37（S20 只补注释） | 阈值类改动需要证据；删门需要 V/P 回归 |
+| 7 | T40–T46（需讨论项取推荐方案） | 逐项独立提交 |
+| 8 | §3.3（B10 文字）、§3.6（D8） | 纯文档/白名单，可随时插入 |
+
+**提交纪律**：每个任务一个提交；不夹带无关清理；涉及阈值/px 的提交必须在报告里列 rule_id、值、单位、推导、C4 状态与验证覆盖。
+
+---
+
+## 5. 每批验证
+
+```powershell
+# 构建与相关测试（不并发构建；增删测试后必须重配）
+cmake --preset dev-ninja
+cmake --build --preset dev-cli -j 20
+cmake --build --preset dev-measure-tests -j 20
+$env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
+ctest --test-dir build/ninja -R "aiaomr_(writers|cli|measure|skeleton|assemble|purify|common|recognition)_tests" --output-on-failure
+
+# Python
+$env:PYTHONPATH = "python"
+.\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests -q
+
+# 门禁
+ctest --test-dir build/ninja -L health --output-on-failure
+.\.venv\Scripts\python.exe tools\assessment\check_units.py --strict
+git diff --check
+```
+
+- 涉及写出层（B3、T4、T7、T8）时额外做 `.gp`/`.musicxml` 读回（alphaTab 1.9.0 dev oracle），确认新元素不影响读回。
+- 涉及 purify/skeleton/measure 判定（T10、T11、T15–T25、T34）时按需跑 `--until measure --formal` 的 P 集回归，结果只写 `build/tmp/`。
+- 涉及阈值（T35、T36）时按 `threshold_policy.md` 走 C4：`calibration_registry.py --build` → `check_calibration_registry.py --strict-evidence` → `calibration_evidence.py --freeze`（只允许下调预算）。
+- 涉及 §3.4（删 px 宽度门）时必须跑 V 集 UI 线案例（`da_shi_sui_xiong_kou` 等）与全量 `--until measure --formal`，并复核 `sanitize_ui_barline_boxes` 的合并行为；颜色阈值相对化后重跑 C4 三步。
+- 涉及 §3.5（删 expected manifest）时确认 `pytest`、`check_units --strict`、`make_expected.py --check` 三项均不受影响。
+
+---
+
+## 6. 边界与不做
+
+- **不做**：S22（拍号像素兜底删除）；不改 `docs/archive/`、`docs/architecture/outline.md`、truth 与原图；不重建 `tools/tests`、`tools/assessment/protocols/tests`；不为「更安全」加第二套 fallback。
+- **保留**：`expected/measure.json` 的 `expected_version` 字段与单元 manifest schema 的同名属性（§3.5 第 4 点）；S20 的 px 字面量只补注释、不改名不登记（新增 px 豁免会被 `--strict-evidence` 判违规）。
+- **未复核项**：B7、B8、B9 与 S1–S34 中未在审计报告标注「已复核」者，实施前先读码确认行号与事实。
+- **本计划未验证**：所有动作均基于静态代码与文档；未构建、未运行测试。实施前先跑批次 0 基线。

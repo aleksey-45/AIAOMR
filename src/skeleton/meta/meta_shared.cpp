@@ -25,44 +25,25 @@ int clef_line_erase_pad_px(double deg) {
     return std::max(1, static_cast<int>(std::lround(kClefLineEraseRadiusDeg * deg)));
 }
 
-// T02 soft 银行给一个候选框打分：观测 ink = 1 - gray/255（与 T01 alpha 同极性：0=纸 1=墨），
-// 谱线行 ±3px 用 mask 从加权 ZNCC 中排除（T01 原型无谱线；T02 建议 clef 用 soft NCC）。
+// T02 soft 银行给一个候选框打分：模板按 deg 锁定物理尺寸，候选框只提供字形中心；
+// 观测 ink = 1 - gray/255（与 T01 alpha 同极性），谱线行 ±erase_pad 用 mask 从
+// 加权 ZNCC 中排除。不再把 soft 原型拉伸到候选框 w×h。
 void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
                           const std::vector<float>& lines, double deg) {
     using common::glyph_match::BinaryImageView;
     using common::glyph_match::FloatImageView;
     using common::glyph_match::SoftTemplate;
-    const int x = candidate.box.x;
-    const int y = candidate.box.y;
-    const int w = candidate.box.width;
-    const int h = candidate.box.height;
-    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > gray.width || y + h > gray.height) {
+    if (candidate.box.width <= 0 || candidate.box.height <= 0) {
         return;
     }
-    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-    std::vector<float> ink(pixels);
-    for (int row = 0; row < h; ++row) {
-        for (int column = 0; column < w; ++column) {
-            ink[static_cast<std::size_t>(row) * w + column] =
-                1.0f - static_cast<float>(gray.at(x + column, y + row)) / 255.0f;
-        }
+    const std::span<const SoftTemplate> bank =
+        common::glyph_match::clef_acc_soft_prototypes_for_deg(deg);
+    if (bank.empty()) {
+        return;
     }
-    std::vector<std::uint8_t> line_mask(pixels, 0);
+    const double center_x = candidate.box.x + candidate.box.width / 2.0;
+    const double center_y = candidate.box.y + candidate.box.height / 2.0;
     const int erase_pad = clef_line_erase_pad_px(deg);
-    for (const float line_y : lines) {
-        const int center = static_cast<int>(std::lround(line_y)) - y;
-        for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
-            const int row = center + delta;
-            if (row < 0 || row >= h) {
-                continue;
-            }
-            std::fill(line_mask.begin() + static_cast<std::size_t>(row) * w,
-                      line_mask.begin() + static_cast<std::size_t>(row + 1) * w, 1);
-        }
-    }
-    const FloatImageView ink_view = common::glyph_match::float_view(ink, w, h);
-    const BinaryImageView mask_view = common::glyph_match::binary_view(line_mask, w, h);
-    const std::span<const SoftTemplate> bank = common::glyph_match::clef_acc_soft_prototypes();
     for (int slot = 0; slot < 2; ++slot) {
         const auto kind = common::glyph_match::kClefCandidateKinds[static_cast<std::size_t>(slot)];
         const int begin = common::glyph_templates::clef_acc_kind_begin(kind);
@@ -72,15 +53,44 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray,
         int best_prototype = -1;
         for (int offset = 0; offset < count; ++offset) {
             const int index = begin + offset;
-            const SoftTemplate scaled = common::glyph_match::resample_soft_template(
-                bank[static_cast<std::size_t>(index)], w, h);
-            if (scaled.empty()) {
+            const SoftTemplate& templ = bank[static_cast<std::size_t>(index)];
+            if (templ.empty() || templ.width > gray.width || templ.height > gray.height) {
                 continue;
             }
-            const FloatImageView templ{scaled.alpha.data(), scaled.width, scaled.height,
-                                       scaled.width};
+            const int tx = std::clamp(static_cast<int>(std::lround(center_x - templ.width / 2.0)),
+                                      0, gray.width - templ.width);
+            const int ty = std::clamp(static_cast<int>(std::lround(center_y - templ.height / 2.0)),
+                                      0, gray.height - templ.height);
+            const std::size_t pixels =
+                static_cast<std::size_t>(templ.width) * static_cast<std::size_t>(templ.height);
+            std::vector<float> ink(pixels);
+            for (int row = 0; row < templ.height; ++row) {
+                for (int column = 0; column < templ.width; ++column) {
+                    ink[static_cast<std::size_t>(row) * templ.width + column] =
+                        1.0f - static_cast<float>(gray.at(tx + column, ty + row)) / 255.0f;
+                }
+            }
+            std::vector<std::uint8_t> line_mask(pixels, 0);
+            for (const float line_y : lines) {
+                const int center = static_cast<int>(std::lround(line_y)) - ty;
+                for (int delta = -erase_pad; delta <= erase_pad; ++delta) {
+                    const int row = center + delta;
+                    if (row < 0 || row >= templ.height) {
+                        continue;
+                    }
+                    std::fill(line_mask.begin() + static_cast<std::size_t>(row) * templ.width,
+                              line_mask.begin() + static_cast<std::size_t>(row + 1) * templ.width,
+                              1);
+                }
+            }
+            const FloatImageView ink_view =
+                common::glyph_match::float_view(ink, templ.width, templ.height);
+            const BinaryImageView mask_view =
+                common::glyph_match::binary_view(line_mask, templ.width, templ.height);
+            const FloatImageView templ_view{templ.alpha.data(), templ.width, templ.height,
+                                            templ.width};
             const double ncc =
-                common::glyph_match::weighted_zncc(ink_view, templ, {}, &mask_view, 0.0);
+                common::glyph_match::weighted_zncc(ink_view, templ_view, {}, &mask_view, 0.0);
             if (!have || ncc > best) {
                 have = true;
                 best = ncc;
@@ -548,11 +558,26 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
     }
 }
 
+bool header_timesig_readable(const InkBand& band, const HeaderItem& item,
+                             const std::vector<float>& lines, double deg,
+                             const SkeletonThresholds& thresholds) {
+    if (band.empty() || deg <= 0.0 || lines.size() < 2 || item.run.width() <= 0) {
+        return false;
+    }
+    const int middle = lines.size() >= 3
+                           ? static_cast<int>(std::lround(lines[lines.size() / 2]))
+                           : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
+    const TimesigGlyph glyph = read_timesig_glyph(band, item, middle, deg, thresholds);
+    return glyph.digits_ok && glyph.confidence >= thresholds.header.change_digit_accept;
+}
+
 int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
-                     int clef_right, double staff_top, double staff_bottom, double deg,
+                     int clef_right, const std::vector<float>& lines, Clef clef, double deg,
                      const SkeletonThresholds& thresholds) {
     int chain_end = static_cast<int>(items.size());
-    if (clef_index >= 0) {
+    if (clef_index >= 0 && lines.size() >= 2) {
+        const double staff_top = lines.front();
+        const double staff_bottom = lines.back();
         int cursor = std::max(items[static_cast<std::size_t>(clef_index)].abs_x1, clef_right);
         for (std::size_t index = static_cast<std::size_t>(clef_index) + 1; index < items.size();
              ++index) {
@@ -560,28 +585,45 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
             const double width_deg = static_cast<double>(item.run.width()) / deg;
             const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
             const double gap = static_cast<double>(item.abs_x0 - cursor);
-            if (gap > thresholds.header.join_gap_deg * deg) {
-                // 调号与拍号之间可能因排版留白超过串内 join gap；拍号几何明确时仍收入 header 链。
-                // 否则有调号的系统会把 6/8 等拍号截掉，误报 time_unknown 并按 4/4 写出。
-                if (!is_timesig_geometry(item, deg, thresholds)) {
-                    chain_end = static_cast<int>(index);
-                    break;
-                }
+            // 结构证据（与固定串内 gap 无关）：宽块若能按 ♯ 双竖笔成对 + 标准槽位分解，
+            // 就是调号簇；拍号能读出上下半片数字（模板门）就是 time glyph。两者可跨过
+            // join_gap（首调号紧邻 clef、或调号后留白 > join_gap 时仍须进入 header 链）。
+            const bool wide_key_like = width_deg >= thresholds.header.key_cluster_min_width_deg &&
+                                       height_deg >= thresholds.header.key_min_height_deg;
+            const bool sharp_cluster =
+                wide_key_like && clef != Clef::kUnknown &&
+                decompose_sharp_cluster(band, lines, item, clef, deg, thresholds).has_value();
+            const bool single_key_like = width_deg >= thresholds.header.key_run_min_width_deg &&
+                                         width_deg <= thresholds.header.key_run_max_width_deg &&
+                                         height_deg > thresholds.header.key_min_height_deg &&
+                                         height_deg <= thresholds.header.key_max_height_deg;
+            bool single_key_match = false;
+            if (single_key_like && clef != Clef::kUnknown) {
+                const KeyGlyphMatch match = classify_key_glyph(band, lines, item, deg, thresholds);
+                single_key_match =
+                    match.accepted || (match.kind == KeyGlyphKind::kSharp &&
+                                       match.margin >= thresholds.header.key_match_min_margin);
+            }
+            const bool key_like = sharp_cluster || single_key_match;
+            const bool time_like = is_timesig_geometry(item, deg, thresholds) ||
+                                   header_timesig_readable(band, item, lines, deg, thresholds);
+            if (gap > thresholds.header.join_gap_deg * deg && !time_like && !key_like) {
+                chain_end = static_cast<int>(index);
+                break;
             }
             const double page_top = band.origin_y + item.run.top;
             const double page_bottom = band.origin_y + item.run.bottom;
             if (page_top < staff_top - thresholds.header.item_staff_tol_deg * deg ||
                 page_bottom > staff_bottom + thresholds.header.item_staff_tol_deg * deg) {
-                // 调号/拍号会自然伸出谱表（4 升号常高 0.7deg）；只有非签名字形才在
-                // 这里截断 header 链，避免把正文内容字形收入。
-                // treble 5♯ 的 G♯ 槽位在顶线上方 −0.5deg（bbox 更上），会超出
-                // item_staff_tol_deg(0.35)；调号字形几何本身是合法签名证据。
+                // 调号/拍号会自然伸出谱表（高音 3♯ 簇顶可高出顶线 ~1.8deg）；只有非签名字形
+                // 才在这里截断 header 链，避免把正文内容字形收入。调号字形几何（单字形或可
+                // 分解的 ♯ 簇）与拍号模板可读性本身就是合法签名证据。
                 const bool key_geometry = width_deg >= thresholds.header.key_run_min_width_deg &&
                                           width_deg <= thresholds.header.key_run_max_width_deg &&
                                           height_deg > thresholds.header.key_min_height_deg &&
                                           height_deg <= thresholds.header.key_max_height_deg;
                 const bool signature_like =
-                    key_geometry || is_timesig_geometry(item, deg, thresholds) ||
+                    key_geometry || key_like || time_like ||
                     !stroke_kinds(glyph_strokes(band, item.run, deg, thresholds), deg, thresholds)
                          .empty();
                 if (!signature_like) {
@@ -605,9 +647,11 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
 
 void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThresholds& thresholds,
                                const std::vector<HeaderItem>& items, int clef_index, int key_right,
-                               int timesig_right, bool extend_with_fallback, int fallback_right,
-                               BandHeader& result) {
+                               int timesig_right, int fallback_right, BandHeader& result) {
     // 5) 该行 header 建议切线：谱号+调号、拍号各自右缘取 max，再加 end_pad。
+    // 角色右缘已解析时只认这些已识别字形框：墨块并串 fallback 会把紧邻拍号的首音并入
+    // header 串（gap<=join_gap），若再用它扩 header_right，切线就会越过首音切掉它。
+    // fallback 仅在完全没有角色字形时兜底（随后 safe_header_cut 仍只落在空白列）。
     int clef_key_right = -1;
     if (clef_index >= 0) {
         // 用 clef_box 右缘（含 F 谱号冒号点对），否则 header 切线会落在谱号与点之间。
@@ -622,9 +666,6 @@ void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThres
     const int role_right = std::max(clef_key_right, timesig_right);
     if (role_right >= 0) {
         proposal = role_right + static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
-    }
-    if (extend_with_fallback && fallback_right > proposal) {
-        proposal = fallback_right;
     }
     if (proposal >= 0) {
         result.header_right = std::min(gray.width, proposal);

@@ -1,7 +1,8 @@
 // T21 调号字形分类：T01 sharp/flat/natural 原型 + T02 binary F1（1px 容差 + 谱线 mask）。
-// 观测 = 已擦谱线的 header band 中该列 run 的紧框；模板重采样到同一紧框，并把落在谱线行上的
-// 模板墨迹清零（观测行已被擦掉；T02 score_binary_at 无 mask 参数，清零等价于 mask，且不改变
-// coverage/precision 的分母口径）。只评分、不算门；门在调用方按 key_match_accept/min_margin。
+// 观测 = 已擦谱线的 header band 中该列 run（只提供字形中心）；模板按 deg 物理尺寸锁定长宽
+// 并缓存，不再重采样到 run 紧框。对模板中落在谱线行上的墨迹清零（观测行已被擦掉；T02
+// score_binary_at 无 mask 参数，清零等价于 mask，且不改变 coverage/precision 的分母口径）。
+// 只评分、不算门；门在调用方按 key_match_accept/min_margin。
 
 #include "meta_internal.hpp"
 
@@ -50,28 +51,15 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
     if (static_cast<double>(w) / deg < thresholds.header.key_match_min_width_deg) {
         return result;
     }
-    std::vector<std::uint8_t> target(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
-    for (int row = 0; row < h; ++row) {
-        for (int col = 0; col < w; ++col) {
-            target[static_cast<std::size_t>(row) * static_cast<std::size_t>(w) +
-                   static_cast<std::size_t>(col)] = band.at(x + col, y + row) != 0 ? 1 : 0;
-        }
-    }
-    const common::glyph_match::BinaryImageView target_view =
-        common::glyph_match::binary_view(target, w, h);
-    const int page_top = band.origin_y + y;
-    std::vector<bool> mask(static_cast<std::size_t>(h), false);
-    for (const float line_y : lines) {
-        const int center = static_cast<int>(std::lround(line_y)) - page_top;
-        for (int delta = -common::kLineRowPadPx; delta <= common::kLineRowPadPx; ++delta) {
-            const int row = center + delta;
-            if (row >= 0 && row < h) {
-                mask[static_cast<std::size_t>(row)] = true;
-            }
-        }
-    }
     const std::span<const common::glyph_match::BinaryTemplate> bank =
-        common::glyph_match::clef_acc_binary_prototypes();
+        common::glyph_match::clef_acc_binary_prototypes_for_deg(deg);
+    if (bank.empty()) {
+        return result;
+    }
+    // 模板按 deg 锁定原型物理尺寸；不再拉伸到 run bbox。run 只提供字形中心，模板在
+    // 自身锁定尺寸上取同名 ROI；尺寸/位置不符直接由 F1 的 coverage/precision 拒绝。
+    const double center_x = static_cast<double>(x) + w / 2.0;
+    const double center_y = static_cast<double>(y) + h / 2.0;
     const std::size_t kind_count = common::glyph_match::kAccidentalCandidateKinds.size();
     std::array<double, common::glyph_match::kAccidentalCandidateKinds.size()> kind_score{};
     std::array<int, common::glyph_match::kAccidentalCandidateKinds.size()> kind_prototype{};
@@ -90,18 +78,46 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
             if (index < 0 || static_cast<std::size_t>(index) >= bank.size()) {
                 continue;
             }
-            common::glyph_match::BinaryTemplate tmpl =
-                common::glyph_match::resample_binary_template(bank[static_cast<std::size_t>(index)],
-                                                              w, h);
+            common::glyph_match::BinaryTemplate tmpl = bank[static_cast<std::size_t>(index)];
             if (tmpl.empty()) {
                 continue;
             }
-            for (int row = 0; row < h; ++row) {
+            if (tmpl.width > band.width || tmpl.height > band.height) {
+                continue;
+            }
+            const int tx = std::clamp(static_cast<int>(std::lround(center_x - tmpl.width / 2.0)), 0,
+                                      band.width - tmpl.width);
+            const int ty = std::clamp(static_cast<int>(std::lround(center_y - tmpl.height / 2.0)),
+                                      0, band.height - tmpl.height);
+            std::vector<std::uint8_t> target(
+                static_cast<std::size_t>(tmpl.width) * static_cast<std::size_t>(tmpl.height), 0);
+            for (int row = 0; row < tmpl.height; ++row) {
+                for (int col = 0; col < tmpl.width; ++col) {
+                    target[static_cast<std::size_t>(row) * static_cast<std::size_t>(tmpl.width) +
+                           static_cast<std::size_t>(col)] =
+                        band.at(tx + col, ty + row) != 0 ? 1 : 0;
+                }
+            }
+            const common::glyph_match::BinaryImageView target_view =
+                common::glyph_match::binary_view(target, tmpl.width, tmpl.height);
+            const int page_top = band.origin_y + ty;
+            std::vector<bool> mask(static_cast<std::size_t>(tmpl.height), false);
+            for (const float line_y : lines) {
+                const int center = static_cast<int>(std::lround(line_y)) - page_top;
+                for (int delta = -common::kLineRowPadPx; delta <= common::kLineRowPadPx; ++delta) {
+                    const int row = center + delta;
+                    if (row >= 0 && row < tmpl.height) {
+                        mask[static_cast<std::size_t>(row)] = true;
+                    }
+                }
+            }
+            for (int row = 0; row < tmpl.height; ++row) {
                 if (!mask[static_cast<std::size_t>(row)]) {
                     continue;
                 }
-                std::fill(tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row) * w,
-                          tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row + 1) * w, 0);
+                std::fill(tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row) * tmpl.width,
+                          tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row + 1) * tmpl.width,
+                          0);
             }
             const common::glyph_match::TemplateScore score =
                 common::glyph_match::score_binary_at(target_view, tmpl, 0, 0);
@@ -416,11 +432,10 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
     return false;
 }
 
-std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
-                                                       const std::vector<float>& lines,
-                                                       const HeaderItem& item, Clef clef,
-                                                       double deg,
-                                                       const SkeletonThresholds& thresholds) {
+std::optional<KeyClusterMatch>
+decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
+                        const HeaderItem& item, Clef clef, double deg,
+                        const SkeletonThresholds& thresholds, int first_ordinal) {
     KeyClusterMatch result;
     if (band.empty() || deg <= 0.0 || lines.size() < 2 || clef == Clef::kUnknown) {
         return std::nullopt;
@@ -482,7 +497,8 @@ std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
         index = end + 1;
     }
     const int pairs = static_cast<int>(stems.size()) / 2;
-    if (stems.size() < 4 || stems.size() % 2 != 0 || pairs > 7) {
+    if (stems.size() < 4 || stems.size() % 2 != 0 || first_ordinal < 0 ||
+        first_ordinal + pairs > 7) {
         return std::nullopt;
     }
     for (int pair = 0; pair < pairs; ++pair) {
@@ -495,7 +511,9 @@ std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
         const double mid_y =
             static_cast<double>(band.origin_y) + (left.center_y + right.center_y) / 2.0;
         const double rel = (mid_y - lines.front()) / deg;
-        const double slot = key_bbox_slot_deg(clef, KeyGlyphKind::kSharp, pair);
+        // 单个 3♯/5♯ 列段可能被 1px 空列拆成单字形 + 续接宽块（C♯+G♯）；first_ordinal
+        // 为已确认的 ♯ 数，续接块按后续序位槽位校验，而不是总从 F♯ 槽位开始。
+        const double slot = key_bbox_slot_deg(clef, KeyGlyphKind::kSharp, first_ordinal + pair);
         if (std::isnan(slot) || std::abs(rel - slot) > thresholds.header.key_slot_tolerance_deg) {
             return std::nullopt;
         }

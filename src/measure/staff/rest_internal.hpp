@@ -4,11 +4,13 @@
 
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include <opencv2/core.hpp>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
@@ -18,6 +20,7 @@ struct Component {
     common::Rect box;
     std::vector<uint8_t> mask; // bbox-local, 1 = ink（已忽略谱线行）
     int ink{0};
+    bool touches_band_edge{false}; // bbox 贴分析带上下界：字形可能被带裁断，不算完整候选
 };
 
 struct Features {
@@ -56,7 +59,10 @@ std::vector<Component> find_components(const cv::Mat& gray, const std::vector<fl
 Features extract_features(const Component& component, const std::vector<float>& lines, double deg);
 
 // ---- 模板路径（rest_template.cpp）：单模板初筛 + 多原型复核 ----
-// symbols 只用于屏蔽 notehead/stem/beam；flags 不屏蔽。
+// symbols 用于屏蔽 notehead/stem/beam，并排除与已接受临时记号重叠的候选；flags 不屏蔽。
+// 模板按 deg 等比缩放并按 deg 缓存；匹配时不再把原型拉伸到候选框尺寸。
+std::span<const common::glyph_match::BinaryTemplate> rest_templates_for_deg(double deg);
+
 std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
                                             const StaffSymbols* symbols, const cv::Mat& ink_rich,
                                             const std::vector<Component>& components);

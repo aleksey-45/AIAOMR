@@ -18,4 +18,4 @@
 
 来源与许可：Bravura、Leland、Sebastian、Finale Maestro、Finale Engraver 均为 SIL OFL 1.1；本目录只含
 派生字形图与统计量。生成方法、闭集/LOO、验证集范围与未验证项见
-[T01 报告](../../../../reports/20261223_t01_blsme_assets.md)。
+[T01 报告](../../../../archive/reports/20261223_t01_blsme_assets.md)。

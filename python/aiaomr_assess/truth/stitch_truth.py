@@ -1,6 +1,6 @@
 """stitch_truth：V 视频行模式（row mode）拼接 truth 的加载/校验（small-set）。
 
-truth 文件：`assessment/<class>/<unit>/truth/stitch_truth.json`。
+truth 文件：`assessment/<class>/<instrument>/<unit>/truth/stitch_truth.json`。
 
 schema_version=1：
 {

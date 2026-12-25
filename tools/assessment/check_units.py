@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
 
 
 @dataclass
@@ -26,7 +27,9 @@ def ascii_rel(path: Path) -> bool:
 
 
 def check_unit(unit: Path) -> Result:
-    name = f"{unit.parent.name}/{unit.name}"
+    instrument = unit.parent.name
+    cls = unit.parent.parent.name
+    name = f"{cls}/{instrument}/{unit.name}"
     manifest_path = unit / "manifest.json"
     if not manifest_path.is_file():
         return Result(name, "invalid", "missing manifest.json")
@@ -40,10 +43,14 @@ def check_unit(unit: Path) -> Result:
             return Result(name, "invalid", f"missing {key}")
     if data["id"] != unit.name:
         return Result(name, "invalid", "id != directory name")
-    if data["class"] != unit.parent.name:
+    if data["class"] != cls:
         return Result(name, "invalid", "class != parent directory")
     if data["class"] not in CLASSES:
         return Result(name, "invalid", "bad class")
+    if data["instrument"] not in INSTRUMENTS:
+        return Result(name, "invalid", "bad instrument")
+    if data["instrument"] != instrument:
+        return Result(name, "invalid", "instrument != parent directory")
     source = data.get("source", {})
     if not isinstance(source, dict) or not source.get("origin_name") or not source.get("license"):
         return Result(name, "invalid", "source.origin_name/license required")
@@ -90,20 +97,29 @@ def check_unit(unit: Path) -> Result:
     return Result(name, "ready")
 
 
-def iter_units() -> list[Path]:
+def iter_units() -> tuple[list[Path], list[Result]]:
     units: list[Path] = []
+    layout_errors: list[Result] = []
     for cls in CLASSES:
         base = ASSESSMENT / cls
-        if base.is_dir():
-            units.extend(sorted(p for p in base.iterdir() if p.is_dir()))
-    return units
+        if not base.is_dir():
+            continue
+        for instrument_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+            if instrument_dir.name not in INSTRUMENTS:
+                layout_errors.append(Result(
+                    f"{cls}/{instrument_dir.name}", "invalid",
+                    "unknown instrument directory; expected <class>/<instrument>/<unit>"))
+                continue
+            units.extend(sorted(p for p in instrument_dir.iterdir() if p.is_dir()))
+    return units, layout_errors
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--strict", action="store_true", help="incomplete 也返回非 0")
     args = parser.parse_args()
-    results = [check_unit(u) for u in iter_units()]
+    units, layout_errors = iter_units()
+    results = layout_errors + [check_unit(u) for u in units]
     for r in results:
         print(f"{r.status:10} {r.unit}" + (f"  # {r.detail}" if r.detail else ""))
     counts: dict[str, int] = {}

@@ -28,5 +28,5 @@
 - C++ 用 Catch2；Python 用 pytest；默认离线 stub。每层至少：API 契约、错误/弃权、中间导出测试。
 - 图像/JSON 对比用 golden；更新 golden 必须说明原因并保留旧样本。`purify/report.json` 的 `duration_ms/*_ms` 是允许的非稳定计时字段，比较前先归一化。
 - 测试必须抓真实失败模式：不测实现细节、不写恒真断言；删测试要说明谁覆盖该失败模式；优先不变量/多尺度，不堆大段快照或重复字段。
-- assessment 每曲一目录、路径 ASCII；有 truth 才进准确率门；C3 扰动协议必须显式 `--provider stub --stub-path tools/assessment/fixtures/stub/{P,V}`。
+- assessment 每曲一目录（`assessment/<class>/<instrument>/<unit>/`）、路径 ASCII；有 truth 才进准确率门；C3 扰动协议必须显式 `--provider stub --stub-path tools/assessment/fixtures/stub/{P,V}`。
 - 新增阈值/修改判定必须按 [threshold_policy.md](threshold_policy.md) 给 rule_id/单位/推导或 measured 分布/多尺度验证/C4 状态；不得用单个 C3 条件通过代替泛化证据。

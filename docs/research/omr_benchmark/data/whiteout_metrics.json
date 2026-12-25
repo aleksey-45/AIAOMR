@@ -5,7 +5,7 @@
   "primary_unit": "gallery_without_tab",
   "dataset": {
     "name": "gallery_without_tab",
-    "unit_path": "assessment/P/gallery_without_tab",
+    "unit_path": "assessment/P/bass/gallery_without_tab",
     "description": "the staff_gallery 3 pages (4960x7015) with the TAB band whited out at full resolution; same truth as staff_gallery",
     "pages": {
       "value": 3,
@@ -15,19 +15,19 @@
     },
     "bars": {
       "value": 88,
-      "file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars",
       "derivation": "len(truth['bars'])"
     },
     "truth_notes": {
       "value": 648,
-      "file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/notes",
       "derivation": "sum len(notes) over all bars/beats"
     },
     "truth_rests": {
       "value": 78,
-      "file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/rest",
       "derivation": "count beats with rest truthy"
     },
@@ -40,7 +40,7 @@
       "file": "build/tmp/omr_benchmark/gallery_without_tab_oemer_events.json",
       "pointer": "/truth_bars_per_page"
     },
-    "truth_path": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+    "truth_path": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
     "truth_sha256": "05c3ef1eb77e01fb5233ec8d8a2393a7dd974fa933b70126f945cdf8ea300c71",
     "truth_identical_to_staff_gallery": true,
     "truth_provenance": "GP8 (Guitar Pro 8) source-derived staff_symbols_truth.json; NOT independent manual annotation",

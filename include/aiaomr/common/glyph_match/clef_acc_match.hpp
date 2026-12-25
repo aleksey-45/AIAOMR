@@ -21,6 +21,9 @@ using glyph_templates::ClefAccKind;
 // 进程生命周期内稳定，只读。binary 由解码 alpha>=0.5 得到；soft 为 kSoftNibble 解码 alpha。
 std::span<const BinaryTemplate> clef_acc_binary_prototypes();
 std::span<const SoftTemplate> clef_acc_soft_prototypes();
+// 按物理 width_deg/height_deg × deg 均匀缩放的原型缓存（长宽比锁定，按 deg 缓存）。
+std::span<const BinaryTemplate> clef_acc_binary_prototypes_for_deg(double deg);
+std::span<const SoftTemplate> clef_acc_soft_prototypes_for_deg(double deg);
 
 // 候选组：T20 用 clef；T21/T22 用 accidental。
 inline constexpr std::array<ClefAccKind, 2> kClefCandidateKinds = {ClefAccKind::kTrebleClef,
@@ -40,14 +43,14 @@ struct ClefAccBankMatch {
     std::array<int, 5> kind_prototypes{{-1, -1, -1, -1, -1}}; // 各 kind 胜出原型全局下标
 };
 
-// binary F1：候选框在 binary 全图内（x,y,w,h）；每个候选 kind 的全部原型重采样到
-// (w,h) 后 score_binary_at，同类取 max，跨 kind 取 top/second。框越界/空候选 → kind=-1。
+// Legacy/测试用自由拉伸 helper：把每个候选 kind 的全部原型拉伸到 (w,h)。产品分类用
+// clef_acc_binary_prototypes_for_deg + 候选尺寸门，不要用这里的自由拉伸。
 ClefAccBankMatch match_binary_bank_at(BinaryImageView binary,
                                       std::span<const ClefAccKind> candidates, int x, int y, int w,
                                       int h);
 
-// soft：ink 为全图 [0,1] 墨浓度；取 (x,y,w,h) ROI，每个原型重采样到 (w,h)，做**均匀权重**
-// 的加权 ZNCC（等价 T01 验证的 soft NCC；需要自定义权重时直接调 weighted_zncc 做 A/B）。
+// Legacy/测试用自由拉伸 helper：把原型拉伸到 ROI (w,h) 做均匀权重 ZNCC。产品 clef 用
+// clef_acc_soft_prototypes_for_deg + 固定 deg 尺寸 ROI。
 ClefAccBankMatch match_soft_bank_at(FloatImageView ink, std::span<const ClefAccKind> candidates,
                                     int x, int y, int w, int h);
 

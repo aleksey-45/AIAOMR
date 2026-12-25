@@ -1,5 +1,5 @@
 // T14 per-row ink ownership + shared-structure cut（实现；契约见 row_ownership.hpp 与
-// docs/reports/20261223_t14e_ownership_result.md）。只依赖 common、OpenCV 之外的内部
+// docs/archive/reports/20261223_t14e_ownership_result.md）。只依赖 common、OpenCV 之外的内部
 // 灰度/图像算子；不做 I/O、不改公共 API。
 #include "row_ownership.hpp"
 
@@ -62,6 +62,9 @@ struct Lab {
     int kind{kUnset};
     int owner{-1};          // R 的 orig 下标（kRow）
     std::vector<int> touch; // R 的 orig 下标（kShared）
+    // true = 未决 gap ink 的 shared 兜底：按行 band 切片（每行只拿自己 y 的那段）；
+    // 真实跨行音乐符号（core 跨行 / arc 多 owner）保持整段复制给 touch 行的 T14 语义。
+    bool band_clip{false};
 };
 
 struct Feat {
@@ -145,29 +148,42 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                                                   : a.lines.front() < b.lines.front();
     });
 
-    int wy0 = 0;
-    int wy1 = H;
+    std::vector<double> degs;
+    degs.reserve(R.size());
+    for (const RowG& r : R) {
+        degs.push_back(r.deg);
+    }
+    const double deg = std::max(4.0, median_of(degs));
+    // 工作窗：band 只按固定留白收边（底≈末线+1.2deg、顶≈首线-(2.5+1.2)deg），低音/高音加线、
+    // 符干、梁常长在 band 外，只按 band 裁会在 CC 之前就切掉（M47 低音头中心≈3783 在 band 底
+    // 3760 之下）。上下各扩 kLedgerMaxSpaces 个线距，让“与原 band 内 ink 相交并延伸出去”的
+    // 自己的 component 完整进入 CC/归属；与 band 分离的括线/踏板/下一系统编号/邻系统 ink
+    // 在归属前按“不触原 band”剔除（见 own-ink 过滤），行裁片仍只由归属分量决定。
+    int band_top = 0;
+    int band_bottom = H;
     if (!system.band.empty()) {
-        wy0 = clamp_int(system.band.y, 0, H);
-        wy1 = clamp_int(system.band.y1(), 0, H);
+        band_top = clamp_int(system.band.y, 0, H);
+        band_bottom = clamp_int(system.band.y1(), 0, H);
     }
-    if (wy1 - wy0 < 2) {
-        wy0 = 0;
-        wy1 = H;
+    if (band_bottom - band_top < 2) {
+        band_top = 0;
+        band_bottom = H;
     }
+    const int own_ink_reach = std::max(1, static_cast<int>(std::lround(kLedgerMaxSpaces * deg)));
+    const int wy0 = std::max(0, band_top - own_ink_reach);
+    const int wy1 = std::min(H, band_bottom + own_ink_reach);
     const int bh = wy1 - wy0;
+    const int band_local_top = band_top - wy0;
+    const int band_local_bottom = band_bottom - wy0;
     const std::size_t N = static_cast<std::size_t>(W) * static_cast<std::size_t>(bh);
     const auto idx = [W](int x, int ly) {
         return static_cast<std::size_t>(ly) * static_cast<std::size_t>(W) +
                static_cast<std::size_t>(x);
     };
-    std::vector<double> degs;
     for (RowG& r : R) {
         r.top = clamp_int(static_cast<int>(std::lround(r.lines.front())) - wy0, 0, bh - 1);
         r.bottom = clamp_int(static_cast<int>(std::lround(r.lines.back())) - wy0, 0, bh - 1);
-        degs.push_back(r.deg);
     }
-    const double deg = std::max(4.0, median_of(degs));
     const int line_half = std::max(1, static_cast<int>(std::lround(kLineBandDeg * deg)));
     // 竖 run 只有横跨整行谱带（start 在该行 top、end 在该行 bottom 之外）才算覆盖该行：
     // 单根 staff 线的小 run 或只跨半行的符干都不算。
@@ -254,6 +270,8 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         }
     };
     // 内容 x 范围：staff/TAB 线位处有长横墨迹的列（排除左侧乐器名/brace 之外孤立墨点）。
+    // 只认属于长横 run 的线像素（line_owner）：左侧横跨两行的 brace 与谱线相交处只是短 run，
+    // 若不这样排除会把 content_x0 拉进 header/brace 区（brace 随后被当成跨行 shared 分量）。
     std::vector<int> hits(W, 0);
     int total_line_points = 0;
     for (const RowG& r : R) {
@@ -264,7 +282,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                 bool on = false;
                 for (int dy = -1; dy <= 1 && !on; ++dy) {
                     const int ly = center + dy;
-                    if (ly >= 0 && ly < bh && dark[idx(x, ly)] != 0) {
+                    if (ly >= 0 && ly < bh && line_owner[idx(x, ly)] >= 0) {
                         on = true;
                     }
                 }
@@ -296,16 +314,22 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
     std::vector<int> bar_hits;
     for (int x = content_x0; x <= content_x1; ++x) {
         column_runs_at(x, column_runs);
-        std::vector<uint8_t> covered(R.size(), 0);
+        // 共享小节线必须是同一条竖 run 连续覆盖全部行（含行间 gap）；上下谱表各自对齐的
+        // 符干/独立竖段拼起来不算（否则两行 stem 恰好同 x 会被误当成小节线）。
+        bool all = false;
         for (const auto& run : column_runs) {
+            bool covers_all = true;
             for (int ri = 0; ri < static_cast<int>(R.size()); ++ri) {
-                if (run_covers_row(run, ri)) {
-                    covered[static_cast<std::size_t>(ri)] = 1;
+                if (!run_covers_row(run, ri)) {
+                    covers_all = false;
+                    break;
                 }
             }
+            if (covers_all) {
+                all = true;
+                break;
+            }
         }
-        const bool all =
-            std::all_of(covered.begin(), covered.end(), [](uint8_t v) { return v != 0; });
         if (all) {
             bar_hits.push_back(x);
         }
@@ -373,8 +397,16 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
 
     // ---- 非结构 ink + 连通分量 -------------------------------------------------
     std::vector<uint8_t> sym(N, 0);
-    for (std::size_t p = 0; p < N; ++p) {
-        sym[p] = (dark[p] != 0 && line_owner[p] < 0 && bar_mask[p] == 0) ? 1 : 0;
+    for (int ly = 0; ly < bh; ++ly) {
+        for (int x = 0; x < W; ++x) {
+            const std::size_t p = idx(x, ly);
+            // 内容窗之外（左侧 brace/header/乐器名、右侧页边装饰）不是乐谱行 ink：
+            // 不参与 CC/归属/裁片（否则左侧跨行 brace 会被当成 shared 分量扩两行 y）。
+            sym[p] = (x >= content_x0 && x <= content_x1 && dark[p] != 0 && line_owner[p] < 0 &&
+                      bar_mask[p] == 0)
+                         ? 1
+                         : 0;
+        }
     }
     std::vector<int32_t> labels(N, -1);
     std::vector<Comp> comps;
@@ -578,6 +610,15 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
     // ---- 归属规则（staff 锚定；decoration 不进任何行）--------------------------
     std::vector<Lab> labs(static_cast<std::size_t>(ncomp));
     std::vector<uint8_t> anchored(static_cast<std::size_t>(ncomp), 0);
+    // 工作窗扩到 band 外后，先把“完全不触原 band”的分量记为 decoration：它们属于相邻系统
+    // 的残墨/括线/踏板/印刷号，或与 band 分离的纯装饰，不参与归属、不撑大行裁片。
+    for (int i = 0; i < ncomp; ++i) {
+        const Comp& c = comps[static_cast<std::size_t>(i)];
+        if (c.y1 < band_local_top || c.y0 >= band_local_bottom) {
+            labs[static_cast<std::size_t>(i)] = Lab{kDecor, -1, {}};
+            anchored[static_cast<std::size_t>(i)] = 1;
+        }
+    }
 
     const auto core_sum = [](const Comp& c) {
         int s = 0;
@@ -1130,6 +1171,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         } else if (gi >= 0) {
             set_shared(i, {R[static_cast<std::size_t>(gi)].orig,
                            R[static_cast<std::size_t>(gi + 1)].orig});
+            labs[static_cast<std::size_t>(i)].band_clip = true;
             out.unresolved_components += 1;
         } else {
             labs[static_cast<std::size_t>(i)] = Lab{kDecor, -1, {}};
@@ -1144,6 +1186,27 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         ymin[static_cast<std::size_t>(ri)] = R[ri].top - line_half;
         ymax[static_cast<std::size_t>(ri)] = R[ri].bottom + line_half;
     }
+    // 未决 gap ink（无 core、未锚定的 shared 兜底）的 y 归属按相邻行中点切分：每个 y 只属于
+    // 最近一行，不再把整段 bbox 复制给所有 touch 行（否则两行裁片都扩进 gap 甚至整 system）。
+    // 切分点两侧让出 crop 的 y 余量（上 -1 / 下 +2），使相邻行 crop.box 不重叠；px 仅坐标
+    // 机械量。真实跨行音乐符号不走这里（保持整段复制给 touch 行）。
+    const auto shared_band = [&](int ri) -> std::pair<int, int> {
+        int lo = 0;
+        int hi = bh - 1;
+        if (ri > 0) {
+            const int mid =
+                (R[static_cast<std::size_t>(ri - 1)].bottom + R[static_cast<std::size_t>(ri)].top) /
+                2;
+            lo = mid + 2;
+        }
+        if (ri + 1 < static_cast<int>(R.size())) {
+            const int mid =
+                (R[static_cast<std::size_t>(ri)].bottom + R[static_cast<std::size_t>(ri + 1)].top) /
+                2;
+            hi = mid - 1;
+        }
+        return {lo, hi};
+    };
     const auto grow = [&](int ri, int y0, int y1) {
         ymin[static_cast<std::size_t>(ri)] = std::min(ymin[static_cast<std::size_t>(ri)], y0);
         ymax[static_cast<std::size_t>(ri)] = std::max(ymax[static_cast<std::size_t>(ri)], y1);
@@ -1162,10 +1225,27 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         } else if (l.kind == kShared) {
             for (const int t : l.touch) {
                 const int ri = orig_to_r[static_cast<std::size_t>(t)];
-                if (ri >= 0) {
+                if (ri < 0) {
+                    continue;
+                }
+                if (!l.band_clip) {
                     grow(ri, c.y0, c.y1);
                     row_pixels[static_cast<std::size_t>(ri)].insert(
                         row_pixels[static_cast<std::size_t>(ri)].end(), c.pix.begin(), c.pix.end());
+                    continue;
+                }
+                const auto band = shared_band(ri);
+                const int y0 = std::max(c.y0, band.first);
+                const int y1 = std::min(c.y1, band.second);
+                if (y0 > y1) {
+                    continue;
+                }
+                grow(ri, y0, y1);
+                for (const int p : c.pix) {
+                    const int py = p / W;
+                    if (py >= band.first && py <= band.second) {
+                        row_pixels[static_cast<std::size_t>(ri)].push_back(p);
+                    }
                 }
             }
         }

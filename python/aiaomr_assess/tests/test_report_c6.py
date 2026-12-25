@@ -27,7 +27,7 @@ def _night_dancer_unit(dropped: int = 6) -> dict[str, Any]:
         "dev_only": False, "exit_code": 0, "final_gp": "review/P/night_dancer.gp",
         "review_dir": "assessment/review/P/night_dancer", "pages": 4,
         "truth": {"type": "staff_symbols",
-                  "path": "assessment/P/night_dancer/truth/staff_symbols_truth.json"},
+                  "path": "assessment/P/bass/night_dancer/truth/staff_symbols_truth.json"},
         "measure": {
             "expected_ties": 6, "actual_ties": 6,
             "truth": {"truth_measures": 102, "tie_in_total": 6, "scope_kind": "full",
@@ -307,7 +307,7 @@ def test_structure_from_skeleton_and_expected_artifacts(tmp_path: Path) -> None:
         ],
     }
     write_json(tmp_path / "assessment/review/P/demo/json/skeleton.json", skeleton)
-    write_json(tmp_path / "assessment/P/demo/expected/measure.json", expected)
+    write_json(tmp_path / "assessment/P/bass/demo/expected/measure.json", expected)
     unit = {
         "id": "demo", "class": "P", "status": "fail", "mode": "measure",
         "dev_only": False, "exit_code": 0, "final_gp": "x.gp",
@@ -315,7 +315,7 @@ def test_structure_from_skeleton_and_expected_artifacts(tmp_path: Path) -> None:
         "source": {"kind": "scan"},
         "measure": {
             "expected_ties": 3, "actual_ties": 2,
-            "expected_path": "assessment/P/demo/expected/measure.json",
+            "expected_path": "assessment/P/bass/demo/expected/measure.json",
             "truth": {"truth_measures": 4, "tie_in_total": 3, "scope_kind": "full",
                       "scope_measure_sum": 4, "scope_display_cells": 3},
             "metrics": {"tab_note_f1": {"status": "pass", "gate": True, "value": 0.5,

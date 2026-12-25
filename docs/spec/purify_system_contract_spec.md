@@ -371,4 +371,4 @@ purify systems。
   C++ ownership 精度/耗时未单独量；T14 `shared_barlines` 只给切分，`detect_structure_marks`
   仍走自身五线带扫描（多 staff 的内部 barline marks/反复记号可能缺，未验）；未决 gap
   ink 兜底 shared 仅内部计数，无 warning/JSON。详见
-  `docs/reports/20261223_t14_ownership_impl.md`、`20261223_cp2_checkpoint.md`。
+  `docs/archive/reports/20261223_t14_ownership_impl.md`、`20261223_cp2_checkpoint.md`。

@@ -12,11 +12,12 @@ class _Unit:
     def __init__(self, cls: str = "P", unit_id: str = "kletka") -> None:
         self.unit_id = unit_id
         self.cls = cls
+        self.instrument = "bass"
         self.display_name = unit_id
         self.images = [Path("page_001.png")]
         self.manifest: dict[str, Any] = {}
         self.is_dev_only = False
-        self.path = Path("assessment") / cls / unit_id
+        self.path = Path("assessment") / cls / self.instrument / unit_id
 
 
 def _run_main(tmp_path: Path, monkeypatch, runner, *, formal: bool = False,
@@ -80,6 +81,7 @@ def test_formal_keeps_gate_status_and_degraded_in_report(tmp_path: Path,
     assert captured["expected"] == {"unit": "kletka"}
     unit = report["units"][0]
     assert unit["status"] == "pass"  # formal 交付通过
+    assert unit["instrument"] == "bass"
     assert unit["formal"] is True
     assert unit["gate_status"] == "fail"  # 原 gate 失败不消失
     assert unit["degraded"] == [
@@ -90,6 +92,10 @@ def test_formal_keeps_gate_status_and_degraded_in_report(tmp_path: Path,
     # formal 与 gate 分列：summary 为 formal，gate_summary 为降级前口径
     assert report["summary"]["pass"] == 1 and report["summary"]["fail"] == 0
     assert report["gate_summary"]["fail"] == 1 and report["gate_summary"]["pass"] == 0
+    assert report["summary"]["by_instrument"] == {
+        "bass": {"units": 1, "pass": 1, "fail": 0, "pending": 0, "error": 0}}
+    assert report["gate_summary"]["by_instrument"] == {
+        "bass": {"units": 1, "pass": 0, "fail": 1, "pending": 0, "error": 0}}
     assert report["degraded"] == [{
         "unit": "P/kletka", "gate_status": "fail", "formal_status": "pass",
         "degraded": ["check:class_match", "measure:status=fail",
@@ -133,6 +139,7 @@ def test_runner_exception_produces_error_report_entry(tmp_path: Path,
     unit = report["units"][0]
     assert unit["status"] == "error"
     assert unit["id"] == "kletka" and unit["class"] == "P"
+    assert unit["instrument"] == "bass"
     assert "RuntimeError: boom from runner" in unit["error"]
     assert report["summary"]["error"] == 1
     assert report["gate_summary"]["error"] == 1
@@ -156,7 +163,7 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
         "cpp_only_top_level": {"keep": True},
         "units": [
             {"class": "V", "id": "stale_unit", "stages": ["recognition", "purify"]},
-            {"class": "P", "id": "kletka", "cpp_extra": 7,
+            {"class": "P", "instrument": "bass", "id": "kletka", "cpp_extra": 7,
              "stages": ["recognition", "purify", "skeleton", "measure", "write"]},
         ],
     }, ensure_ascii=False), encoding="utf-8")
@@ -167,20 +174,21 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
         "gate_summary": {"units": 1, "pass": 0, "fail": 1, "pending": 0, "error": 0},
         "degraded": [],
         "units": [
-            {"id": "night_dancer", "class": "P", "status": "pass", "mode": "measure",
-             "measure": {}},
-            {"id": "kletka", "class": "P", "status": "pass", "mode": "measure",
-             "measure": {}},
+            {"id": "night_dancer", "class": "P", "instrument": "bass",
+             "status": "pass", "mode": "measure", "measure": {}},
+            {"id": "kletka", "class": "P", "instrument": "bass",
+             "status": "pass", "mode": "measure", "measure": {}},
         ],
     }
     path = cli._update_review_index_summary(review_root, report)
     index = json.loads(path.read_text(encoding="utf-8"))
     # 旧单元不残留；单位顺序 = 本次 report；匹配到的旧条目保留 C++ 字段
-    assert [(unit["class"], unit["id"]) for unit in index["units"]] == [
-        ("P", "night_dancer"), ("P", "kletka")]
+    assert [(unit["class"], unit["instrument"], unit["id"]) for unit in index["units"]] == [
+        ("P", "bass", "night_dancer"), ("P", "bass", "kletka")]
     assert all(unit["id"] != "stale_unit" for unit in index["units"])
     kletka = next(unit for unit in index["units"] if unit["id"] == "kletka")
     assert kletka["cpp_extra"] == 7
+    assert kletka["instrument"] == "bass"
     assert kletka["stages"] == [
         "recognition", "purify", "skeleton", "measure", "write"]
     night = next(unit for unit in index["units"] if unit["id"] == "night_dancer")

@@ -1,7 +1,7 @@
 # assessment 迁移计划
 
 > 状态：Draft v0.1（2026-11-12）。目标：把旧版 `corpus/` 与散落产物迁移成新的
-> `assessment/{P,V,S}/<song_ascii>/` 单元；评测设计见 [architecture/assessment.md](../../architecture/assessment.md)。
+> `assessment/{P,V,S}/<instrument>/<song_ascii>/` 单元；评测设计见 [architecture/assessment.md](../../architecture/assessment.md)。
 > 本文只做迁移，不改读谱业务。
 
 ## 0. 背景与目标
@@ -116,7 +116,7 @@ assessment/
 
 ### Phase 3 · V/S 类迁移
 
-- `hanabi`：4 帧 → `assessment/V/hanabi/`；truth 用 `打上花火.gp5`，`page_scope=[1,4]`，覆盖全曲 107 小节；
+- `hanabi`：4 帧 → `assessment/V/bass/hanabi/`；truth 用 `打上花火.gp5`，`page_scope=[1,4]`，覆盖全曲 107 小节；
 - `yuai`/`stay_with_me`：仅 V 类开发集，无 truth → `dev-only`；可先只做 smoke；
 - S 类若没有可靠样本，先建空目录 + `README` 说明“待样本”，不伪造 case；
 - 明确 V/S 的帧序/拼页评测只看人工抽查 + 结构指标，不承诺全曲准确率。

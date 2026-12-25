@@ -118,7 +118,7 @@
     "verify_gallery_latest": ".venv\\Scripts\\python.exe build\\tmp\\bench_final\\verify_gallery_latest.py",
     "deduction_audit": ".venv\\Scripts\\python.exe build\\tmp\\omr_benchmark\\audit_aiaomr\\audit_events.py",
     "source_measurements": {
-      "aiaomr_keyfix": "aiaomr run --input assessment/P/gallery_without_tab/images --out build/tmp/gallery_without_tab_bench/aiaomr_keyfix --song gallery_without_tab --class P --rows staff --strings 4 --until write --no-review --json --dump --dump-level eval (b333d11d); before = aiaomr_fixed; eval_whiteout_aiaomr_keyfix.py",
+      "aiaomr_keyfix": "aiaomr run --input assessment/P/bass/gallery_without_tab/images --out build/tmp/gallery_without_tab_bench/aiaomr_keyfix --song gallery_without_tab --class P --rows staff --strings 4 --until write --no-review --json --dump --dump-level eval (b333d11d); before = aiaomr_fixed; eval_whiteout_aiaomr_keyfix.py",
       "homr_audiveris": "homr.exe page_00X.png (3 pages); Audiveris command in gallery_without_tab_staff_baselines.md (maxPixelCount=200000000); eval build/tmp/gallery_without_tab_bench/gallery_without_tab_staff_eval.py",
       "smt_fp": "build/tmp/omr_envs/SMT/.venv/Scripts/python.exe build/tmp/gallery_without_tab_bench/smt/run_smt.py; .venv/Scripts/python.exe build/tmp/omr_benchmark/gallery_without_tab_smt_eval.py",
       "oemer": "oemer.exe inputs300/page_00X.png --save-cache --without-deskew -o ... (3 pages, serial); build/tmp/gallery_without_tab_bench/oemer/eval_oemer.py",
@@ -145,7 +145,7 @@
     }
   },
   "data_sources": {
-    "primary_truth": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+    "primary_truth": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
     "primary_aiaomr": "build/tmp/omr_benchmark/gallery_without_tab_aiaomr_events.json",
     "primary_homr": "build/tmp/omr_benchmark/gallery_without_tab_homr_events.json",
     "primary_audiveris": "build/tmp/omr_benchmark/gallery_without_tab_audiveris_events.json",
@@ -158,7 +158,7 @@
     "primary_oemer_runs": "build/tmp/gallery_without_tab_bench/oemer/",
     "primary_audit": "build/tmp/omr_benchmark/audit_aiaomr/ (audit_events.py, audit_data.json, evidence.json, per_bar_aiaomr_keyfix.csv; audit report build/tmp/omr_benchmark/aiaomr_deduction_audit.md)",
     "secondary_events": "build/tmp/omr_benchmark/events.json, homr_events.json, smt_events.json, oemer_events.json, pure_ai_events10.json",
-    "truth_secondary": "assessment/P/staff_gallery/truth/staff_symbols_truth.json"
+    "truth_secondary": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json"
   },
   "protocol": {
     "primary": {
@@ -257,21 +257,21 @@
     {
       "path": "gallery_without_tab.dataset.bars",
       "value": 88,
-      "source_file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars",
       "derivation": "len(truth['bars'])"
     },
     {
       "path": "gallery_without_tab.dataset.truth_notes",
       "value": 648,
-      "source_file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/notes",
       "derivation": "sum len(notes) over all bars/beats"
     },
     {
       "path": "gallery_without_tab.dataset.truth_rests",
       "value": 78,
-      "source_file": "assessment/P/gallery_without_tab/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/rest",
       "derivation": "count beats with rest truthy"
     },
@@ -1761,21 +1761,21 @@
     {
       "path": "staff_gallery.dataset.bars",
       "value": 88,
-      "source_file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars",
       "note": "len(truth['bars'])"
     },
     {
       "path": "staff_gallery.dataset.truth_notes",
       "value": 648,
-      "source_file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/notes",
       "derivation": "sum len(notes) over all bars/beats"
     },
     {
       "path": "staff_gallery.dataset.truth_rests",
       "value": 78,
-      "source_file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "source_file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/rest",
       "derivation": "count beats with rest truthy"
     },
@@ -4387,7 +4387,7 @@
         "rests": 78,
         "bars": 88,
         "matches_recorded_648_78_88": true,
-        "source": "assessment/P/staff_gallery/truth/staff_symbols_truth.json"
+        "source": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json"
       },
       "all_f1_recompute_ok": true,
       "f1_recompute_records": 18,

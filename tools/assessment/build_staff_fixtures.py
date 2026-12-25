@@ -26,10 +26,10 @@ from aiaomr_assess.core.exe import default_exe
 DEFAULT_EXE = default_exe()
 DEFAULT_OUT = ROOT / "build" / "tmp" / "staff_fixtures"
 UNITS = (
-    ("P", "kletka"),
-    ("P", "night_dancer"),
-    ("P", "old_man_and_sea"),
-    ("V", "hanabi"),
+    ("P", "bass", "kletka"),
+    ("P", "bass", "night_dancer"),
+    ("P", "bass", "old_man_and_sea"),
+    ("V", "bass", "hanabi"),
 )
 
 
@@ -73,12 +73,12 @@ def note_truth(expected_path: Path) -> dict[str, dict[str, object]]:
     return cells
 
 
-def build_unit(exe: Path, out_root: Path, cls: str, unit: str) -> None:
+def build_unit(exe: Path, out_root: Path, cls: str, instrument: str, unit: str) -> None:
     unit_dir = out_root / cls / unit
-    images = ROOT / "assessment" / cls / unit / "images"
-    expected = ROOT / "assessment" / cls / unit / "expected" / "measure.json"
+    images = ROOT / "assessment" / cls / instrument / unit / "images"
+    expected = ROOT / "assessment" / cls / instrument / unit / "expected" / "measure.json"
     if not images.is_dir() or not expected.is_file():
-        print(f"skip {cls}/{unit}: missing images/expected", file=sys.stderr)
+        print(f"skip {cls}/{instrument}/{unit}: missing images/expected", file=sys.stderr)
         return
     if unit_dir.exists():
         shutil.rmtree(unit_dir)
@@ -127,8 +127,8 @@ def main() -> int:
     if not args.exe.is_file():
         print(f"missing exe: {args.exe}", file=sys.stderr)
         return 2
-    for cls, unit in UNITS:
-        build_unit(args.exe, args.out, cls, unit)
+    for cls, instrument, unit in UNITS:
+        build_unit(args.exe, args.out, cls, instrument, unit)
     print(f"fixtures: {args.out}")
     return 0
 

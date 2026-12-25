@@ -744,7 +744,7 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到
   `build/tmp`，验证救回后线距可测、正常页输出不变、关闭去斜/不可测页仍报
-  `p_staff_spacing_unmeasurable`；V：assessment/V/hanabi 原图派生 ±2° 帧到
+  `p_staff_spacing_unmeasurable`；V：assessment/V/bass/hanabi 原图派生 ±2° 帧到
   `build/tmp/purify_v_rotation`，验证去斜救回后每页有 systems、未旋转基线页/system 数
   不变、关闭去斜或超 `max_deskew_deg` 仍走原整帧回退；±2° raw-deskew-before-clean 用例断言
   warning `before cleaning`、13 systems、页顶 printed 带墨迹相对基线 ≥30%（回归绊线，非判定

@@ -36,6 +36,10 @@
 - 对外定位改为“贝斯谱和其他乐谱图片”，并明确能力边界：只处理有音高 TAB/五线谱，
   **不含打击乐/鼓谱**（README/AGENTS/outline/WebUI/GitHub 简介）。
 - 版本号改为 `0.5.0`，2026-12-25 发布。
+- assessment 语料按“类先行”迁至 `assessment/<class>/<instrument>/<unit>/`（P 21 = `P/bass` 19 +
+  `P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地不入库）；harness 支持
+  `--set assessment/P[/<instrument>]` 与 `--instrument`，report 每 unit 带 `instrument`、
+  `summary/gate_summary.by_instrument`，review index key 含 instrument；out/review 仍为 `<class>/<unit>`。
 
 ### 修复
 

@@ -1,13 +1,13 @@
 # Hollow glyph 跨字体对比：BLSME（当前已测 BLS + GPBravura/GP8）
 
 日期：2026-12-22  
-范围：**BLSME**；本页当前已测的是 **BLS + GP8 reference（GPBravura，Bravura 家族）**。Finale Maestro、Finale Engraver 的 hollow glyph 尚未进入本页数字；统计模板初测见 [BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)。  
+范围：**BLSME**；本页当前已测的是 **BLS + GP8 reference（GPBravura，Bravura 家族）**。Finale Maestro、Finale Engraver 的 hollow glyph 尚未进入本页数字；统计模板初测见 [BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)。
 **PGM（Petaluma、GoldenAge、MuseJazz）明确排除**：不做、不训练、不纳入矩阵/结论。  
 所有字体文件与渲染图只在 `build/tmp/font_study/`（`build/` 已 gitignore），不提交、不分发；仓库只保留文字记录。
 
 > **更正（2026-12-22）**：GP8 的记谱字体是 **GPBravura**，不是独立第四种字族。4 个 GP8/PDF-only 单元的 PDF 都内嵌 `GPBravuraRegular`；其 name table 显示 `GPBravura` v1.204、© 2016 Steinberg、Reserved Font Name `Bravura`、OFL 1.1，作者 Daniel Spreadbury et al.。它是 Bravura 的改名/子集版本；stock Bravura 是 1.38。BLSME 口径下 B = Bravura（含 GPBravura），另有 Leland、Sebastian、Finale Maestro、Finale Engraver 四个独立设计。
 
-全类矩阵（noteheads + rests）：[font_matrix_study.md](font_matrix_study.md)；统计模板：[BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)。
+全类矩阵（noteheads + rests）：[font_matrix_study.md](font_matrix_study.md)；统计模板：[BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)。
 
 ## 字体与 GP8 reference
 
@@ -45,7 +45,7 @@ GP8 与 stock Bravura 的分数差异不能作为“第四种字体”的证据�
 
 ## 对模板/方法的含义
 
-1. **本页的 BLS + GPBravura/GP8 子集是三个独立设计 + 一个 GP8 渲染参考**（BLSME 另有 Finale Maestro、Finale Engraver 两个独立设计，见 [BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)）：Bravura 与 GP8 不能重复算作两种独立字体；仍需允许：
+1. **本页的 BLS + GPBravura/GP8 子集是三个独立设计 + 一个 GP8 渲染参考**（BLSME 另有 Finale Maestro、Finale Engraver 两个独立设计，见 [BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)）：Bravura 与 GP8 不能重复算作两种独立字体；仍需允许：
    - whole 的 aspect / angle 变化（Leland whole 更窄更圆）；
    - 真实 glyph 原型替代单一 synthetic ring（前述 GP 实测：exemplar 把 half TP 下沿从 .616 提到 .765，whole 从 .571 提到 .684）。
 2. **若只做 GP-style 语料**：Bravura 是 GPBravura 的同源代理；Leland/Sebastian 作为有限 cross-font stress；论文 claim 仍限定 GP-style。

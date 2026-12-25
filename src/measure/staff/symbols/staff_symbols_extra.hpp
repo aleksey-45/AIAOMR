@@ -16,7 +16,8 @@ namespace aiaomr::measure::detail::staff {
 std::vector<DotCandidate> collect_dot_candidates_from_ink(const cv::Mat& glyph_ink, double deg,
                                                           const StaffSymbolOptions::Dots& options);
 void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
-                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots);
+                 const std::vector<Stem>& stems, const StaffSymbolOptions::Dots& options,
+                 std::vector<DotMark>& dots);
 
 // 在符头/符干/横梁/符尾完成之后调用：把预处理阶段找到的 ♯/♭/♮ 关联到符头，
 // 并识别附点，写回 symbols。

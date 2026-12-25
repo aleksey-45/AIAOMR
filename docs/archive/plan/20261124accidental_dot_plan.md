@@ -209,7 +209,7 @@ crop 上方 ~38px，被裁片裁掉，属 skeleton 裁片范围问题）。把 `
 cov 0.789、w1.65/h0.88），page1 也多 2 个假空心（梁间隙/♯ 字形），故不能只降 coverage；
 backlog：低 coverage 空心救援需要“洞心偏移/洞形状/梁邻域”类额外判据。
 
-真值复核输入固定为 `assessment/P/staff_gallery/images/page_00X.png`（与 truth.json 同一套
+真值复核输入固定为 `assessment/P/bass/staff_gallery/images/page_00X.png`（与 truth.json 同一套
 GP8 导出，`--until staff --class P --strings 4` 单页 dump）；`archive/.../gallery/export/`
 是另一套导出，用它跑出的 bar 映射/裁片不同，数字不可比。2026-11-25 死代码清理后按上述
 命令复测：page1 1.0000/0.9949（hollow 4/4）、page2 1.0/1.0、page3 0.9803/1.0（hollow 14/19）、

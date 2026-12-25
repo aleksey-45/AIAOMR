@@ -85,8 +85,8 @@ common::Image make_unmeasurable_page(int width, int height, bool with_single_lin
 
 TEST_CASE("purify API: ±2° 旋转页先去斜救回几何，再归一化并可产出系统行",
           "[purify][api][rotation]") {
-    const auto original = common::decode_image(repo_root() / "assessment" / "P" / "parade" /
-                                               "images" / "page_001.png");
+    const auto original = common::decode_image(repo_root() / "assessment" / "P" / "piano" /
+                                               "parade" / "images" / "page_001.png");
     REQUIRE(original.ok());
     REQUIRE(original.value().width == kParadeWidth);
     REQUIRE(original.value().height == kParadeHeight);
@@ -146,8 +146,8 @@ TEST_CASE("purify API: ±2° 旋转页先去斜救回几何，再归一化并可
 
 TEST_CASE("purify API: 正常可测页不进入几何救回，输出与基线一致且去斜开关不改变字节",
           "[purify][api][rotation]") {
-    const auto original = common::decode_image(repo_root() / "assessment" / "P" / "parade" /
-                                               "images" / "page_001.png");
+    const auto original = common::decode_image(repo_root() / "assessment" / "P" / "piano" /
+                                               "parade" / "images" / "page_001.png");
     REQUIRE(original.ok());
     const recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
     const purify::PurifyOptions with_deskew = p_options();

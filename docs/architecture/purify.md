@@ -189,7 +189,7 @@ PurifiedSet finalize(std::vector<PurifiedPage>, PurifyReport);
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。
 - API 契约：P 单页；V 两帧；S 长图；空/坏图错误；失败保留原图。
-- 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。
+- 合成样本可构造；真实样本来自 `assessment/{P,V,S}/<instrument>/<unit>/`。
 - 验收：
   - P：内容框 IoU ≥0.95（对人工框）；输出不含黑边/白边。
   - V/S：拼接后的小节不重不漏（人工抽查）；接缝不切音符；帧序正确。

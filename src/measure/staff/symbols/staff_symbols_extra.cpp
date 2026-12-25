@@ -36,7 +36,7 @@ void detect_measure_signatures(const cv::Mat& dot_glyph_ink, double deg,
     const auto dots_start = std::chrono::steady_clock::now();
     const std::vector<DotCandidate> dot_candidates =
         collect_dot_candidates_from_ink(dot_glyph_ink, deg, options.dots);
-    detect_dots(dot_candidates, deg, symbols.noteheads, options.dots, symbols.dots);
+    detect_dots(dot_candidates, deg, symbols.noteheads, symbols.stems, options.dots, symbols.dots);
     symbols.timings.dots =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - dots_start)
             .count();

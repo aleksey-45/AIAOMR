@@ -113,6 +113,8 @@ struct ShapeGate {
 
 // 最近邻重采样：sx=min(base_w-1, x*base_w/width)（与旧 rest resample_template 一致）。
 BinaryTemplate resample_binary_template(const BinaryTemplate& tmpl, int width, int height);
+// 等比缩放：两轴乘同一 scale；glyph 分类不要用自由 (width,height) 拟合候选框。
+BinaryTemplate resample_binary_template_uniform(const BinaryTemplate& tmpl, double scale);
 BinaryTemplate resample_binary_rows(const char* const* rows, int base_width, int base_height,
                                     int width, int height, char ink = '#');
 
@@ -133,6 +135,7 @@ std::vector<TemplateScore> scan_line_binary(BinaryImageView binary, const Binary
 
 // 软模板按目标尺寸重采样：缩小用面积、放大用双线性（与 T01 验证参考一致）。
 SoftTemplate resample_soft_template(const SoftTemplate& tmpl, int width, int height);
+SoftTemplate resample_soft_template_uniform(const SoftTemplate& tmpl, double scale);
 
 // 加权 ZNCC：Σw(I−μI)(T−μT)/sqrt(Σw(I−μI)²·Σw(T−μT)²)。
 // ink/templ 必须同尺寸；weight 为空时按均匀权重（T01 soft NCC 参考），非空时必须同尺寸；

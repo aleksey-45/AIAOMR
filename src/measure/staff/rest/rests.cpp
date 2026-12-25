@@ -226,7 +226,11 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         // 符头/符干是强负证据（30% 重叠否决）；拍号排除区是系统内变更字形。
         context.near_note =
             symbols_in_crop != nullptr && overlaps_symbol(features.box, *symbols_in_crop, 0.30);
+        context.accidental_glyph =
+            symbols_in_crop != nullptr &&
+            detail::rest::overlaps_accepted_accidental(features.box, symbols_in_crop->accidentals);
         context.timesig_glyph = overlaps_exclusion(features.box, crop.glyph_exclusions);
+        context.band_clipped = component.touches_band_edge;
         context.tab_abstain = !tab_available;
         context.tab_clear = tab_available &&
                             tab_clear(features.box, tab, image, thresholds.global.tab_pad_deg, deg);

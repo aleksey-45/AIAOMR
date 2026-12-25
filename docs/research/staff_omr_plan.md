@@ -3,7 +3,7 @@
 日期：2026-12-22  
 状态：Draft v0.1（先定计划与论文骨架；实验前再冻结 `PREREG.md`）  
 配套文档：[staff_omr_outline.md](staff_omr_outline.md)  
-背景调研：[20261221_omr_classifier_survey.md](../reports/20261221_omr_classifier_survey.md)
+背景调研：[20261221_omr_classifier_survey.md](../archive/reports/20261221_omr_classifier_survey.md)
 
 ## 0. 一句话目标
 
@@ -87,7 +87,7 @@
 - 5 个干净 truth 单元合计：**1894 个匹配符头、49 个 hollow（45 半 + 4 全）、8133 个 verified 候选**。
 - `head_decision_trace.json` 目前只记录部分复核规则，**不是完整候选特征表**；需要导出所有 verified 候选。
 - **印刷风格/来源覆盖有限**：详见 [style_inventory.md](style_inventory.md)。有 staff truth 的 6 个单元（5 干净 + `tenshi`）画面均为 **GP-style**；但“画面像 GP”不等于已确认 GP 软件：`da_shi`/`stay_with_me`/`yuai` 无 truth 且无 GP 源，`kletka`/`night_dancer`/`old_man_and_sea` 是 scan + GP truth，只有 `hanabi`/`tenshi` 有用户 GP truth、`staff_gallery` 是 GP8 PNG。来源/获取类型为真实扫描 3、GP8 导出 1、V 截图 2（含 `tenshi`，干净集为 V 1）。**没有**非 GP 刻印单元的 staff truth；4 个 alphaTab 渲染 P 单元只有 measure/TAB truth。设计上：RQ1 获取链在同一单元内配对比较，并按 source/acquisition 分组报告；不要写“通用印刷 OMR”或“跨刻印泛化”。若要扩到正式 venue，优先补 alphaTab/独立公共谱面的 staff truth。
-- **字体矩阵口径**：**BLSME** = Bravura（含 GPBravura/GP8）、Leland、Sebastian、Finale Maestro、Finale Engraver；独立字形设计 **5 个**。其中 GP8 的记谱字体是 **GPBravura**（Bravura 的 OFL 改名/子集，v1.204），GP8 只作 GP 渲染参考，不与 Bravura 重复计数；Finale Maestro / Finale Engraver 是 Finale v27 的 OFL SMuFL 字体。PGM（Petaluma、GoldenAge、MuseJazz）、Gonville、Sibelius Opus 明确不做、不训练、不纳入实验。字体/渲染只在 `build/tmp`（不提交、不分发）；统计模板见 [BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)。
+- **字体矩阵口径**：**BLSME** = Bravura（含 GPBravura/GP8）、Leland、Sebastian、Finale Maestro、Finale Engraver；独立字形设计 **5 个**。其中 GP8 的记谱字体是 **GPBravura**（Bravura 的 OFL 改名/子集，v1.204），GP8 只作 GP 渲染参考，不与 Bravura 重复计数；Finale Maestro / Finale Engraver 是 Finale v27 的 OFL SMuFL 字体。PGM（Petaluma、GoldenAge、MuseJazz）、Gonville、Sibelius Opus 明确不做、不训练、不纳入实验。字体/渲染只在 `build/tmp`（不提交、不分发）；统计模板见 [BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)。
 
 ### 4.2 标签定义
 

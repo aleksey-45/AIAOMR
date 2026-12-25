@@ -73,11 +73,13 @@ bool ring_position_allowed(const CandidateContext& context, const HeadObservatio
 // Observation：一次性测出复核所需的全部量（不含接受/拒绝结论）；做决策只看 eval 表。
 HeadObservation observe_candidate(const CandidateContext& context,
                                   const HeadTemplate& head_template, const cv::Rect& patch_rect,
-                                  float score) {
+                                  float score, const cv::Mat* ring_exemption_override,
+                                  bool chord_member) {
     HeadObservation observation;
     observation.group = head_template.group;
     observation.hollow_family = head_template.hollow_family;
     observation.raw_ncc = score;
+    observation.chord_member = chord_member;
     const double patch_cy = static_cast<double>(patch_rect.y) + patch_rect.height / 2.0;
     observation.off_staff_position =
         patch_cy < static_cast<double>(context.staff_lines.front()) - 0.75 * context.deg ||
@@ -99,8 +101,10 @@ HeadObservation observe_candidate(const CandidateContext& context,
         measure_hollow_geometry(context, head_template, patch_rect, observation);
     }
     RingSides sides;
+    const cv::Mat* ring_exemption =
+        ring_exemption_override != nullptr ? ring_exemption_override : context.ring_exemption;
     observation.ring_white_ratio = outer_ring_white_ratio(
-        context.binary, context.line_mask, context.ring_exemption, observation.measured_cx,
+        context.binary, context.line_mask, ring_exemption, observation.measured_cx,
         observation.measured_cy, observation.measured_width, observation.measured_height,
         head_template.frame.angle_deg, context.options.outer_ring_scale, &sides);
     observation.ring_side_min = std::min(sides.white[0], sides.white[1]);
@@ -171,7 +175,9 @@ std::string_view target_name(TemplateGroup group) {
 }
 
 bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
-                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit) {
+                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit,
+                      const cv::Mat* ring_exemption, HeadDecision* decision_out,
+                      bool chord_member) {
     const std::size_t base = 2 * static_cast<std::size_t>(group);
     // 复核：中心 ±2px 内对 2 个原生尺寸 verifier 原型各 matchTemplate 一次，取 max 为
     // prototype_score（各原型绝对尺度不同，不能 resize 到同一 patch 再比）。
@@ -207,10 +213,34 @@ bool verify_candidate(const CandidateContext& context, const std::vector<HeadTem
         return false;
     }
     const HeadTemplate& head_template = templates[base + static_cast<std::size_t>(best_index)];
+    // 和弦重核：白环豁免了相邻已接受符头的墨，原型相关也按同一豁免重算（只算候选自己的
+    // 可见墨）；raw 证据取整图与掩码两者的较大值。只对实心族且原 raw 低于实心内部墨入口门
+    // (.58) 的候选启用：已过门（含 solid_interior 扩展）候选的 raw/confidence 不变，只有
+    // 被邻头墨拖低、原本必拒的夹心候选才按自己的可见墨回到既有 raw 门槛（.58/.72 不变）。
+    double raw_score = best_score;
+    if (ring_exemption != nullptr && !ring_exemption->empty() && !head_template.hollow_family &&
+        best_score < kSolidCheckNccMin) {
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                const cv::Rect rect(best_patch.x + dx, best_patch.y + dy, best_patch.width,
+                                    best_patch.height);
+                if (rect.x < 0 || rect.y < 0 || rect.br().x > context.ink.cols ||
+                    rect.br().y > context.ink.rows) {
+                    continue;
+                }
+                raw_score = std::max(raw_score, masked_zncc(context.ink(rect), head_template.image,
+                                                            (*ring_exemption)(rect)));
+            }
+        }
+    }
     const HeadObservation observation =
-        observe_candidate(context, head_template, best_patch, static_cast<float>(best_score));
+        observe_candidate(context, head_template, best_patch, static_cast<float>(raw_score),
+                          ring_exemption, chord_member);
     const HeadDecision decision = evaluate_head(observation, context.options);
     emit_head_traces(context, head_template, decision, best_patch);
+    if (decision_out != nullptr) {
+        *decision_out = decision;
+    }
     if (!decision.accepted) {
         return false;
     }

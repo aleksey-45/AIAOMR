@@ -226,7 +226,7 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - `health_format` 按 `git diff HEAD` + `git ls-files --others` 查“当前工作区相对 HEAD 的改动”，
   未提交 WIP 未格式化时会红（预期，提交前先格式化改动行）；无改动/无未跟踪 C++ 文件时通过。
   `build*/`、`.venv/`、`third_party/`、`archive/`、`out/` 不纳入。
-- `health_units --strict` 只读 `assessment/*/manifest.json` 等静态文件；`truth=null` 记 `dev-only`
+- `health_units --strict` 只读 `assessment/*/*/*/manifest.json` 等静态文件；`truth=null` 记 `dev-only`
   不算失败，`incomplete`/`invalid` 才失败。
 - `health_calibration_registry` 只读源码/registry/md，不构建、不联网；默认不传 `--strict-evidence`：
   当前未标定规则只记 WARN 且 exit 0；覆盖缺失、口径/源码/md 漂移等校验失败仍 exit 1，工具/文件
@@ -234,18 +234,28 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - `health_px_thresholds --strict` 只读源码与 `tools/px_threshold_manifest.json`（PX-1 的 C4 扩展清单，
   inventory 非 calibration）：未登记的新 px/luma/chroma 常量、内联光度门、固定平滑核、候选/采样窗口
   直接 fail；源码值改动、过期清单条目、legacy 数 > `LEGACY_BUDGET`、缺 owner/derivation/expiry/C4
-  交叉引用也 fail。当前 legacy 均为 uncalibrated（61 条），不冒充 calibrated；`--strict` 可单独运行。
+  交叉引用也 fail。当前 legacy 均为 uncalibrated（58 条），不冒充 calibrated；`--strict` 可单独运行。
 - Python 解释器：CMake 优先 `find_package(Python3 3.10)`，其次仓库 `.venv`；也可显式传
   `-DAIAOMR_HEALTH_PYTHON=<python.exe>`。都找不到时 configure 直接失败（避免门禁被静默跳过）。
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-24，Guitar Pro 7 `.gp` 迁移后）：`check_format`、`check_layers --strict-submodules`、
-> `check_config_defaults`、`check_spec_counts` 通过；`check_px_thresholds --strict`
-> （`src/skeleton/system/marks/marks.cpp:40` 未登记阈值）与
-> `check_calibration_registry --strict-evidence`（既有 dirty-worktree 的
-> `rest_template`/`measure_split` 阈值与预算）为迁移前既有失败，未在本迁移中处理，
-> 不得声称 health 7/7 全过。
+> 当前状态（2026-12-25，迁移/归档后；并行产品 WIP 期间实测）：`ctest --test-dir build/ninja -L health`
+> = **5 passed / 2 failed**。`health_layers`：`src/measure/staff/marks/accidental_scan.cpp:13` 跨模块
+> include `staff.rest`、`src/measure/staff/rest/rest_template.cpp` 361 行 > 已登记 S 档 300、
+> `src/measure/tests/unit/test_staff_fixture.cpp` 526 行 > M 档 500（WIP 变动中）；`health_format`：
+> `src/common/glyph_match/{binary_f1,soft_zncc}.cpp`、`src/measure/staff/marks/accidental_scan.cpp`、
+> `src/measure/staff/rest/rest_template.cpp`、`src/measure/tests/unit/test_staff_fixture.cpp`、
+> `src/skeleton/meta/{key_match,meta_shared}.cpp` 的改动行 clang-format 未净。以上均为并行产品 WIP，不是 assessment 迁移或本次 docs 归档造成。
+`health_calibration_registry --strict-evidence` 已按当前工作树 `python tools/calibration_registry.py --build`
+重建后通过（C4 493 条：skeleton 136 + measure 136 + constexpr 221；calibrated 2 / comment_only 35 /
+uncalibrated 456）。迁移前/无外部 WIP 时 health **7/7** 通过（layers / format / config_defaults /
+spec_counts / units / calibration_registry / px_thresholds）。当前单独可复跑通过：`check_units --strict`
+ready=19/dev-only=8、`check_spec_counts` PASS、pytest 114 passed、`git diff --check` clean；C++ 测试
+396 cases / 17,205 assertions。评估语料为 `assessment/<class>/<instrument>/<unit>/`（P 21 = 19 bass +
+`P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地），详细计数见
+[assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。若后续改动阈值/源码行号，先
+`python tools/calibration_registry.py --build` 重建 registry 与 md，否则 `health_calibration_registry` 会报漂移。
 
 ### 9.2 提交前最小检查
 

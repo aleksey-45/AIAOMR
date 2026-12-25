@@ -48,7 +48,7 @@
 |---|---|---|
 | P（扫描/印刷） | 2 | ≥2 个未见来源与 ≥2 种字体/排版（如 GP8 PNG 导出 vs 其他排版引擎/印刷扫描）；一个较干净（300–600dpi），一个带真实拍摄/扫描扰动（200–300dpi，轻微透视/噪声）；≥1 个含换拍（如 4/4→3/4→6/8）；≥1 个多页或多 system，staff/TAB 行与相邻 system **不重叠** |
 | V（视频截图） | 1 | 新歌视频/录屏帧（非 hanabi/da_shi/stay/yuai），非 `truth:null`；含 UI 裁切/压缩/浅色背景等真实截图特征；≥1 个换拍或含换拍小节；多帧拼接后行/小节不重叠。本机保存，V 语料与 truth 不入库，只在 `calibration` 记录 sha256/元数据 |
-| S（滚动长图） | 1 | 新滚动长截图/长图；**至少 2 个系统且行间不重叠**；真 GP5 truth；含换拍/多行（staff+tab）覆盖；格式符合 S 类路径 `assessment/S/<id>/`（当前无 S 单元，需先建） |
+| S（滚动长图） | 1 | 新滚动长截图/长图；**至少 2 个系统且行间不重叠**；真 GP5 truth；含换拍/多行（staff+tab）覆盖；格式符合 S 类路径 `assessment/S/<instrument>/<id>/`（当前无 S 单元，需先建） |
 
 整体覆盖（跨 P/V/S 的并集必须满足）：
 
@@ -94,7 +94,7 @@
      仲裁）；**100% 小节双人过**；不一致未清零不得进 holdout；
    - A/B 均未用该单元调阈值/看 C3 结果；truth 冻结后 sha256 记入 provenance。
 7. **登记与冻结**：
-   - 目录 `assessment/<P|V|S>/<id>/`，id 为 ASCII、与曲目/来源一一对应；
+   - 目录 `assessment/<P|V|S>/<instrument>/<id>/`，id 为 ASCII、与曲目/来源一一对应；
    - `manifest.json`：`class` 与目录一致、`truth={type:gp5,path}`、`eval_scope` 覆盖全部层、
      `staff_truth`、`rows`（如非默认）、`stitch_domain`（V 按实际）；
    - 加入 `HOLDOUT_UNITS`（与 `DEV_UNITS` 显式互斥）；`python tools/assessment/check_units.py`

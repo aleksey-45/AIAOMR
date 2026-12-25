@@ -33,15 +33,11 @@ const common::Image& tab_input(const skeleton::MeasureInput& crop, common::Image
 
 const common::Image& row_input(const skeleton::MeasureInput& crop, const skeleton::MeasureRow& row,
                                common::Image& scratch) {
-    // 多行系统的单行图：优先按 local_box 从 crop.image 现裁（keep=true/false 同源，
-    // 不随 row.image 是否存在而分叉）；只有无法现裁时才回退 row.image。
-    // 返回图原点 = row.local_box 左上角；调用方换算回 crop.image 时加 row.local_box.x/y。
-    if (!row.local_box.empty() && !crop.image.empty()) {
-        scratch = common::crop_region(crop.image, row.local_box);
-        if (!scratch.empty()) {
-            return scratch;
-        }
-    }
+    // 多行系统的单行图：row.image 是 skeleton 从 purify RowCrop 取回的 owned 行裁片（已去除
+    // 其它行/共享墨迹），原点 = row.box，与 row.local_box 同帧；有图时必须优先，否则从 raw
+    // crop.image 按 local_box 现裁会把外来行墨迹读回来。只有缺图（keep=false 且无 owned
+    // crop）时才回退现裁。返回图原点 = row.local_box 左上角；调用方换算回 crop.image 时加
+    // row.local_box.x/y。
     if (!row.image.empty()) {
         return row.image;
     }

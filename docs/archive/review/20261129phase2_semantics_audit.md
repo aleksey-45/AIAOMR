@@ -3,7 +3,7 @@
 - 日期：2026-11-29
 - 范围：`src/skeleton/**`、`src/measure/**`、`src/writers/**`、`src/cli/**`、`python/aiaomr_assess/**`、`assessment/**/manifest.json`（第二遍，扩展 purify 之外的层）。
 - 方式：**只读**。grep 模式 + 关键文件人工读码；行号为审计时工作树当前值（并行任务可能移动行号）。未跑运行时测量。
-- 写作用域：仅本文件（`docs/review/**`）。未改生产代码/config/tests，未 commit。
+- 写作用域：仅本文件（`docs/archive/review/**`）。未改生产代码/config/tests，未 commit。
 
 ## 1. 结论摘要
 

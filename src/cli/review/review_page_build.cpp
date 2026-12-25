@@ -73,12 +73,12 @@ void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonRes
 }
 
 void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
-                          const measure::StaffSymbols& symbols, std::vector<int>* item_systems) {
+                          const measure::StaffSymbols& symbols, const common::Rect& staff_frame,
+                          std::vector<int>* item_systems) {
     const auto add_item = [&](common::ReviewItem item, int system) {
         review.items.push_back(std::move(item));
         item_systems->push_back(system);
     };
-    const common::Rect staff_frame = staff_frame_of(crop);
     for (const measure::NoteHead& head : symbols.noteheads) {
         add_item(head_review_item(head, crop.deg, staff_frame.x, staff_frame.y), crop.system);
     }
@@ -110,6 +110,44 @@ void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCro
         add_item(staff_slide_review_item(slide, staff_frame.x, staff_frame.y), crop.system);
     }
 }
+
+namespace {
+
+// 休止符（rest/hook/dot 框）在 crop.image 帧（目标 MeasureResult 与 T17 StaffRowSymbols.rests
+// 同帧）：review 只加 crop.box 偏移，不能再加行帧。include_abstain 仅目标链使用，避免非目标行
+// 重复画整格 abstain。
+void append_rest_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                       const measure::RestData& rest, bool include_abstain,
+                       std::vector<int>* item_systems) {
+    const auto add_item = [&](common::ReviewItem item, int system) {
+        review.items.push_back(std::move(item));
+        item_systems->push_back(system);
+    };
+    if (include_abstain && rest.abstain.has_value()) {
+        add_item(
+            common::ReviewItem{"abstain", crop.box, "#FF3B30", "A", std::nullopt, std::nullopt},
+            crop.system);
+    }
+    const common::Rect crop_frame{crop.box.x, crop.box.y, 0, 0};
+    for (const measure::StaffRest& staff_rest : rest.rests) {
+        add_item(common::ReviewItem{"rest", padded_rect(staff_rest.box, crop_frame, crop.deg),
+                                    "#00FFFF", label_for_rest(staff_rest), staff_rest.confidence,
+                                    std::nullopt},
+                 crop.system);
+        for (const common::Rect& hook : staff_rest.hook_boxes) {
+            add_item(common::ReviewItem{"rest_hook", padded_rect(hook, crop_frame, crop.deg),
+                                        "#00C4D6", "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+        for (const common::Rect& dot : staff_rest.dot_boxes) {
+            add_item(common::ReviewItem{"glyph", padded_rect(dot, crop_frame, crop.deg), "#00FF00",
+                                        "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+    }
+}
+
+} // namespace
 
 void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                           const measure::MeasureData* data, const measure::RestData* rest,
@@ -163,46 +201,29 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
         }
     }
     // review 只画检测证据（purify/skeleton/staff/measure）；audit 数据仅离线生成，不引用。
-    if (rest == nullptr) {
-        return;
-    }
-    if (rest->abstain.has_value()) {
-        add_item(
-            common::ReviewItem{"abstain", crop.box, "#FF3B30", "A", std::nullopt, std::nullopt},
-            crop.system);
-    }
-    // rests/hook/dots 的 box 已在 crop.image 帧（P0-14）；review 只加 crop.box 偏移，
-    // 不能再加 staff_frame（单行非零 staff_local_box 会二次偏移）。
-    const common::Rect crop_frame{crop.box.x, crop.box.y, 0, 0};
-    for (const measure::StaffRest& staff_rest : rest->rests) {
-        add_item(common::ReviewItem{"rest", padded_rect(staff_rest.box, crop_frame, crop.deg),
-                                    "#00FFFF", label_for_rest(staff_rest), staff_rest.confidence,
-                                    std::nullopt},
-                 crop.system);
-        for (const common::Rect& hook : staff_rest.hook_boxes) {
-            add_item(common::ReviewItem{"rest_hook", padded_rect(hook, crop_frame, crop.deg),
-                                        "#00C4D6", "", std::nullopt, std::nullopt},
-                     crop.system);
-        }
-        for (const common::Rect& dot : staff_rest.dot_boxes) {
-            add_item(common::ReviewItem{"glyph", padded_rect(dot, crop_frame, crop.deg), "#00FF00",
-                                        "", std::nullopt, std::nullopt},
-                     crop.system);
-        }
+    if (rest != nullptr) {
+        append_rest_items(review, crop, *rest, true, item_systems);
     }
 }
 
 std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
 build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
                    const measure::MeasureResult* measure_result,
-                   const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                   const std::vector<measure::StaffSymbols>* symbols,
+                   const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
+    std::map<int, std::vector<const measure::StaffRowSymbols*>> rows_by_index;
     if (symbols != nullptr) {
         for (const measure::StaffSymbols& item : *symbols) {
             symbols_by_index[item.index] = &item;
+        }
+    }
+    if (staff_rows != nullptr) {
+        for (const measure::StaffRowSymbols& row : *staff_rows) {
+            rows_by_index[row.index].push_back(&row);
         }
     }
     if (measure_result != nullptr) {
@@ -246,14 +267,53 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
         review.footer.clear();
         const auto found = crops_by_page.find(page.index);
         if (stage == ReviewStage::kStaff ||
-            (stage == ReviewStage::kMeasure && !symbols_by_index.empty())) {
+            (stage == ReviewStage::kMeasure &&
+             (!symbols_by_index.empty() || !rows_by_index.empty()))) {
             if (found != crops_by_page.end()) {
                 for (const skeleton::MeasureCrop* crop : found->second) {
                     const auto symbol_it = symbols_by_index.find(crop->index);
-                    if (symbol_it == symbols_by_index.end()) {
+                    const auto rows_it = rows_by_index.find(crop->index);
+                    const bool has_rows =
+                        rows_it != rows_by_index.end() && !rows_it->second.empty();
+                    if (!has_rows) {
+                        if (symbol_it == symbols_by_index.end()) {
+                            continue;
+                        }
+                        append_staff_symbols(review, *crop, *symbol_it->second,
+                                             staff_frame_of(*crop), &item_systems);
                         continue;
                     }
-                    append_staff_symbols(review, *crop, *symbol_it->second, &item_systems);
+                    // 多行：目标行沿用既有目标符号与目标子图帧；非目标行用各自 StaffRowSymbols
+                    // （row-local 帧）与 skeleton MeasureRow.box（页面帧）画全部 staff 符号。
+                    bool target_drawn = false;
+                    for (const skeleton::MeasureRow& row : crop->rows) {
+                        if (row.kind != skeleton::RowKind::kStaff || row.lines.size() < 2) {
+                            continue;
+                        }
+                        const measure::StaffRowSymbols* match = nullptr;
+                        for (const measure::StaffRowSymbols* entry : rows_it->second) {
+                            if (entry->row_index == row.row_index && entry->staff == row.staff) {
+                                match = entry;
+                                break;
+                            }
+                        }
+                        if (match == nullptr) {
+                            continue;
+                        }
+                        if (match->target && symbol_it != symbols_by_index.end()) {
+                            append_staff_symbols(review, *crop, *symbol_it->second,
+                                                 staff_frame_of(*crop), &item_systems);
+                            target_drawn = true;
+                            continue;
+                        }
+                        append_staff_symbols(review, *crop, match->symbols, row.box, &item_systems);
+                        target_drawn = target_drawn || match->target;
+                    }
+                    if (!target_drawn && symbol_it != symbols_by_index.end()) {
+                        // 行元数据缺失时的保守回退：目标符号仍按目标子图帧画一次。
+                        append_staff_symbols(review, *crop, *symbol_it->second,
+                                             staff_frame_of(*crop), &item_systems);
+                    }
                 }
             }
         }
@@ -301,6 +361,17 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                 append_measure_items(
                     review, *crop, data_it == data_by_index.end() ? nullptr : data_it->second,
                     rest_it == rests_by_index.end() ? nullptr : rest_it->second, &item_systems);
+                // 多行：只补非目标行的 rests（目标行已由 MeasureResult 画过，避免重复）；
+                // StaffRowSymbols.rests 是 crop.image 帧，与目标 rests 同一偏移口径。
+                const auto rows_it = rows_by_index.find(crop->index);
+                if (rows_it != rows_by_index.end()) {
+                    for (const measure::StaffRowSymbols* row : rows_it->second) {
+                        if (row->target || !row->rests.has_value()) {
+                            continue;
+                        }
+                        append_rest_items(review, *crop, *row->rests, false, &item_systems);
+                    }
+                }
             }
         }
         source_pages[page_index].page = std::move(review);

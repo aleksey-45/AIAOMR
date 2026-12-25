@@ -16,57 +16,6 @@
 
 namespace aiaomr::skeleton::detail {
 
-namespace {
-
-// V 视频尺度下拍号可能与调号粘成一个字形块、或在字形链里被拆散：在 header 搜索窗内找
-// "竖向穿过多条线间空隙"的连续宽墨列（>=4 列），右缘即拍号区域右缘。识别在切 header 之前完成。
-int detect_timesig_region_right(const Gray& gray, double cut, int clef_x, double staff_top,
-                                double staff_bottom, const std::vector<float>& staff_lines,
-                                double window_px, double deg) {
-    if (gray.empty() || deg <= 0.0) {
-        return -1;
-    }
-    const int search_end = std::min(gray.width, static_cast<int>(std::lround(clef_x + window_px)));
-    const int top = static_cast<int>(std::lround(staff_top));
-    const int bottom = static_cast<int>(std::lround(staff_bottom));
-    const int span_min =
-        std::max(4, static_cast<int>(std::lround((staff_bottom - staff_top) * 0.5)));
-    std::vector<int> line_rows;
-    line_rows.reserve(staff_lines.size());
-    for (const float line_y : staff_lines) {
-        line_rows.push_back(static_cast<int>(std::lround(line_y)));
-    }
-    const auto is_line_row = [&line_rows](int y) {
-        for (const int line : line_rows) {
-            if (std::abs(y - line) <= 2) {
-                return true;
-            }
-        }
-        return false;
-    };
-    int run = 0;
-    int rightmost_run_end = -1;
-    for (int x = std::max(0, clef_x); x < search_end; ++x) {
-        int dark = 0;
-        for (int y = top; y < bottom; ++y) {
-            if (!is_line_row(y) && gray.at(x, y) < cut) {
-                ++dark;
-            }
-        }
-        if (dark >= span_min) {
-            ++run;
-            if (run >= 4) {
-                rightmost_run_end = x;
-            }
-        } else {
-            run = 0;
-        }
-    }
-    return rightmost_run_end;
-}
-
-} // namespace
-
 common::Rect item_page_box(const InkBand& band, const HeaderItem& item) {
     return common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
                         item.run.bottom - item.run.top + 1};
@@ -381,51 +330,73 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
         }
         return near_slot(item, key_natural_slot_deg(result.clef, order == 0, ordinal));
     };
+    const auto append_sharp_cluster = [&](const HeaderItem& item, int first_ordinal) {
+        const auto cluster =
+            decompose_sharp_cluster(band, lines, item, result.clef, deg, thresholds, first_ordinal);
+        if (!cluster.has_value()) {
+            return false;
+        }
+        for (int pair = 0; pair < cluster->pairs; ++pair) {
+            chain.kinds.push_back(KeyGlyphKind::kSharp);
+        }
+        sharp_count += cluster->pairs;
+        chain.key_right = item.abs_x1;
+        union_key_box(cluster->box);
+        return true;
+    };
     for (std::size_t index = static_cast<std::size_t>(clef_index) + 1;
          index < static_cast<std::size_t>(chain_end); ++index) {
         const HeaderItem& item = items[index];
         const double width_deg = static_cast<double>(item.run.width()) / deg;
         const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
-        if (is_timesig_geometry(item, deg, thresholds)) {
-            chain.timesig_index = static_cast<int>(index);
-            break; // 拍号是 header 链的最后一项
-        }
         const bool single = single_key_geometry(item);
-        // CP5-B：粘连调号簇（2♯/5♯ 紧邻成宽块）——宽≥key_cluster_min_width_deg 的 key 区
-        // 首块先按 ♯ 双竖笔序位分解；不适用单字形模板/几何。分解失败→未知候选（不适用已知 C）。
+        const bool time_readable = header_timesig_readable(band, item, lines, deg, thresholds);
+        // 1) 数字模板可读的拍号优先级最高：即使宽/高略超紧几何带也按模板证据认；
+        //    拍号是 header 链最后一项。
+        if (time_readable) {
+            chain.timesig_index = static_cast<int>(index);
+            break;
+        }
+        // 2) 宽块先按 ♯ 簇结构证据（成对竖笔 + 标准槽位）判断，可从已确认的 sharp 序位
+        //    续接（3♯ 被 1px 空列拆成单 F♯ + C♯/G♯ 宽块）。必须早于拍号几何判断：续接
+        //    ♯ 块的 2.0×4.2deg bbox 可恰好落进拍号几何带，但数字模板读不出。
         if (!single && width_deg >= thresholds.header.key_cluster_min_width_deg &&
             height_deg >= thresholds.header.key_min_height_deg) {
-            // 只有紧接谱号的宽块才是调号簇候选（parade 1.03deg / go_go 1.0deg / hanabi
-            // 1.06deg）；更远的宽块是正文（gallery bar6 带符尾音符 w2.23 / seiza m98 w7.03），
-            // 按旧几何跳过，不能当未确认 key 候选去拉 key_right/裁片。
-            const int clef_right = result.clef_box.empty()
-                                       ? items[static_cast<std::size_t>(clef_index)].abs_x1
-                                       : result.clef_box.x1();
-            const bool at_header_start = chain.kinds.empty() && sharp_count == 0 &&
-                                         flat_count == 0 && natural_count == 0 &&
-                                         static_cast<double>(item.abs_x0 - clef_right) / deg <=
-                                             thresholds.header.join_gap_deg;
-            if (at_header_start) {
-                if (const auto cluster =
-                        decompose_sharp_cluster(band, lines, item, result.clef, deg, thresholds)) {
-                    for (int pair = 0; pair < cluster->pairs; ++pair) {
-                        chain.kinds.push_back(KeyGlyphKind::kSharp);
-                    }
-                    sharp_count += cluster->pairs;
-                    chain.key_right = item.abs_x1;
-                    union_key_box(cluster->box);
-                    continue;
-                }
-                chain.uncertain_candidate = true;
-                chain.key_right = item.abs_x1;
-                union_key_box(item_box(item));
-                result.warnings.push_back(
-                    {"key_region_uncertain",
-                     "wide key-signature cluster not decomposable as sharp pairs; key unresolved",
-                     std::nullopt});
+            if (flat_count == 0 && natural_count == 0 && append_sharp_cluster(item, sharp_count)) {
+                continue;
+            }
+            // 3) 读不出的拍号候选（几何像拍号）→ 按拍号结束链（旧行为：time_uncertain）。
+            if (is_timesig_geometry(item, deg, thresholds)) {
+                chain.timesig_index = static_cast<int>(index);
                 break;
             }
+            // 分解失败的宽块：仅紧接 clef 的首个宽块保留旧的 uncertain 兜底；更远的
+            // 宽块是正文（gallery bar6 带符尾音符 / seiza m98），不能拉 key_right/裁片。
+            const bool first_key =
+                chain.kinds.empty() && sharp_count == 0 && flat_count == 0 && natural_count == 0;
+            if (first_key) {
+                const int clef_right = result.clef_box.empty()
+                                           ? items[static_cast<std::size_t>(clef_index)].abs_x1
+                                           : result.clef_box.x1();
+                if (static_cast<double>(item.abs_x0 - clef_right) / deg <=
+                    thresholds.header.join_gap_deg) {
+                    chain.uncertain_candidate = true;
+                    chain.key_right = item.abs_x1;
+                    union_key_box(item_box(item));
+                    result.warnings.push_back(
+                        {"key_region_uncertain",
+                         "wide key-signature cluster not decomposable as sharp pairs; key "
+                         "unresolved",
+                         std::nullopt});
+                    break;
+                }
+            }
             continue;
+        }
+        // 窄的读不出的拍号几何候选（旧行为）。
+        if (is_timesig_geometry(item, deg, thresholds)) {
+            chain.timesig_index = static_cast<int>(index);
+            break;
         }
         if (!single) {
             continue; // 谱号圆点等小字形：跳过但不断链
@@ -461,7 +432,23 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
         bool next_is_time = false;
         if (index + 1 < static_cast<std::size_t>(chain_end)) {
             const HeaderItem& next = items[index + 1];
-            if (is_timesig_geometry(next, deg, thresholds)) {
+            const bool next_time_readable =
+                header_timesig_readable(band, next, lines, deg, thresholds);
+            const double next_width_deg = static_cast<double>(next.run.width()) / deg;
+            const double next_height_deg =
+                static_cast<double>(next.run.bottom - next.run.top + 1) / deg;
+            if (next_time_readable) {
+                next_is_time = true;
+            } else if (match.kind == KeyGlyphKind::kSharp && flat_count == 0 &&
+                       natural_count == 0 && !single_key_geometry(next) &&
+                       next_width_deg >= thresholds.header.key_cluster_min_width_deg &&
+                       next_height_deg >= thresholds.header.key_min_height_deg &&
+                       decompose_sharp_cluster(band, lines, next, result.clef, deg, thresholds,
+                                               sharp_count + 1)
+                           .has_value()) {
+                // 下一个是续接 ♯ 簇（如单 F♯ 后的 C♯+G♯ 宽块）：它是调号，不是紧贴符头。
+                next_is_key_or_time = true;
+            } else if (is_timesig_geometry(next, deg, thresholds)) {
                 // 几何像拍号还不够：tenkyuu sys7 的 band 在 x372 截断，首音（hollow 头+
                 // 符梁）被裁成 w1.93×h3.90 的 split 块恰好过拍号几何；若据此跳过紧贴符头
                 // 门，假 ♭ 就混进调号。只认数字模板真读出且过 accept 的拍号（go_go 4♭→time、
@@ -540,10 +527,10 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
     }
     return chain;
 }
-int resolve_band_time_right(const Gray& gray, double cut, const std::vector<float>& lines,
-                            double staff_top, double staff_bottom, double deg,
-                            const SkeletonThresholds& thresholds, const InkBand& band,
-                            const std::vector<HeaderItem>& items, int clef_index, int timesig_index,
+// 拍号右缘只来自己识别出的拍号字形框；不再用“header 窗内最右竖向宽墨列”这类像素启发式
+// 延伸——该启发式会把紧邻拍号的首音符干当成拍号区域，header_right 随之后移并切掉首音。
+int resolve_band_time_right(double deg, const SkeletonThresholds& thresholds, const InkBand& band,
+                            const std::vector<HeaderItem>& items, int timesig_index,
                             int staff_middle_y, BandHeader& result) {
     int timesig_right = -1;
     if (timesig_index >= 0) {
@@ -563,15 +550,6 @@ int resolve_band_time_right(const Gray& gray, double cut, const std::vector<floa
                 {"time_uncertain", "time signature glyph found but digits unreadable",
                  common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
                               item.run.bottom - item.run.top + 1}});
-        }
-    }
-    if (clef_index >= 0) {
-        const double window_px = thresholds.header.window_deg * deg;
-        const int ts_right = detect_timesig_region_right(
-            gray, cut, items[static_cast<std::size_t>(clef_index)].abs_x0, staff_top, staff_bottom,
-            lines, window_px, deg);
-        if (ts_right > 0) {
-            timesig_right = std::max(timesig_right, ts_right);
         }
     }
     return timesig_right;

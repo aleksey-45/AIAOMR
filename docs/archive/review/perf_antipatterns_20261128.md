@@ -208,7 +208,7 @@ Hough 滑音和数字块扫描的优先级都要往后排。
 # 时间/内存（占比看这里，绝对值跨时段漂移 ±30–50%）
 .venv\Scripts\python.exe tools/perf/run_perf.py --repeat 3 --out $env:TEMP\aiaomr_perf\after.json
 # 峰值定位
-.venv\Scripts\python.exe tools/perf/mem_timeline.py --input assessment/P/old_man_and_sea/images --class P
+.venv\Scripts\python.exe tools/perf/mem_timeline.py --input assessment/P/bass/old_man_and_sea/images --class P
 # 逐字节对照（改前后各跑一次 --dump，比对 PNG 哈希）
 # assessment 硬门
 .venv\Scripts\python.exe tools/assessment/run_assessment.py --set assessment/P --until measure

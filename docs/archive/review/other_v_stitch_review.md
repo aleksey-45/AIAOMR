@@ -1,8 +1,8 @@
 # 另外两个 V 单元拼页 review（2026-11-16，墨迹自适应白边）
 
-> 对象：`assessment/V/stay_with_me`（12 帧）、`assessment/V/yuai`（7 帧），均无 truth，只做
+> 对象：`assessment/V/bass/stay_with_me`（12 帧）、`assessment/V/bass/yuai`（7 帧），均无 truth，只做
 > purify 结构 smoke + 人眼 review。命令：
-> `aiaomr run --input assessment/V/<unit>/images --class V --until purify --dump --review --stitch-gaps`
+> `aiaomr run --input assessment/V/bass/<unit>/images --class V --until purify --dump --review --stitch-gaps`
 
 ## 结果
 

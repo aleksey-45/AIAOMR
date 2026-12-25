@@ -43,6 +43,7 @@ from aiaomr_assess.staff.rests_dump import load_rest_thresholds  # noqa: E402
 SEED = 20261214
 PROTOCOL_SCHEMA_VERSION = 1
 CLASSES = ("P", "V", "S")
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
 
 _EXE_HELP_CACHE: dict[str, str] = {}
 
@@ -64,7 +65,7 @@ def _resolve_dump_level(exe: Path, dump_level: str) -> str:
 
 DEFAULT_OUT_ROOT = ROOT / "build" / "tmp" / "c3"
 BUILD_TMP = ROOT / "build" / "tmp"
-RESULTS_DIR = ROOT / "docs" / "review" / "20261214_audit_evidence" / "calibration"
+RESULTS_DIR = ROOT / "docs" / "archive" / "review" / "20261214_audit_evidence" / "calibration"
 # 协议强制离线回放：即使 --class class-hint 会跳过 AI，也显式传 stub provider + 路径，
 # 避免任何配置/实现变化把评估跑成真实网络调用。
 STUB_ROOT = ROOT / "tools" / "assessment" / "fixtures" / "stub"
@@ -149,6 +150,7 @@ def library_versions() -> dict[str, str | None]:
 class UnitInfo:
     unit_id: str
     cls: str
+    instrument: str
     path: Path
     manifest: dict[str, Any]
     images: list[Path]
@@ -195,13 +197,18 @@ class UnitInfo:
 
 def find_unit(unit_id: str) -> UnitInfo:
     for cls in CLASSES:
-        unit_path = ASSESSMENT / cls / unit_id
-        manifest_path = unit_path / "manifest.json"
-        if manifest_path.is_file():
-            manifest = read_json(manifest_path)
-            images = [unit_path / rel for rel in manifest.get("images", [])]
-            return UnitInfo(unit_id=unit_id, cls=cls, path=unit_path,
-                            manifest=manifest, images=images)
+        class_dir = ASSESSMENT / cls
+        if not class_dir.is_dir():
+            continue
+        for instrument_dir in sorted(p for p in class_dir.iterdir()
+                                     if p.is_dir() and p.name in INSTRUMENTS):
+            unit_path = instrument_dir / unit_id
+            manifest_path = unit_path / "manifest.json"
+            if manifest_path.is_file():
+                manifest = read_json(manifest_path)
+                images = [unit_path / rel for rel in manifest.get("images", [])]
+                return UnitInfo(unit_id=unit_id, cls=cls, instrument=instrument_dir.name,
+                                path=unit_path, manifest=manifest, images=images)
     raise KeyError(f"assessment unit not found: {unit_id}")
 
 

@@ -36,7 +36,7 @@
 | 32nd_rest | 3 | .946 | .793 | BLE / S / M |
 
 - 若 16th/32nd 继续由 eighth + hooks 派生，可只用 11 个模板（solid 2 + half 2 + whole 2 + quarter 2 + eighth 3）。
-- 完整方法、manifest、接触表与未验证项：[BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)；留档材料：[figures/blsme/](../research/figures/blsme/README.md)。
+- 完整方法、manifest、接触表与未验证项：[BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)；留档材料：[figures/blsme/](../research/figures/blsme/README.md)。
 - 这些是 **glyph-level、clean、闭集 BLSME** 原型；不能直接当产品阈值，也未接入 C++。
 
 ## 仓库/合规

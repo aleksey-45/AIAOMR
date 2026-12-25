@@ -100,7 +100,7 @@
   skeleton 50/764、measure 97/12084；pytest 104 passed。
   GP5 新增 3-staff E_WRITE 回归：若调用者要求 GP5 产物且同一轨 ≥3 staff，报错不落盘。
 - **non-fretted 目标端到端探测（已通过）**：
-  `build/ninja/src/cli/aiaomr.exe run --input assessment/P/gallery_without_tab/images/page_001.png
+  `build/ninja/src/cli/aiaomr.exe run --input assessment/P/bass/gallery_without_tab/images/page_001.png
   --out build/tmp/cp6_violin5 --rows "staff:violin" --class P --until write --write-tracks violin`
   → exit 0；写出 `page_001.gp5` 3683 B、22 小节、0 incomplete beats；PyGuitarPro 读回：
   1 轨名 `violin`、channel instrument 40（GM Violin）、`clefTranspose=0/0`、非 TAB。

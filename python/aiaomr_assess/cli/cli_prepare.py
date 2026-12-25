@@ -44,7 +44,9 @@ def default_run_name(case: str | None, set_dir: str | None) -> str:
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description="run truth-bearing assessment units")
     parser.add_argument("--set", default=None,
-                        help="unit class directory such as assessment/P (default: all)")
+                        help="assessment/P、assessment/P/piano 或 assessment/V/bass（默认全部）")
+    parser.add_argument("--instrument", default=None,
+                        help="按 instrument 过滤（逗号分隔，如 bass 或 bass,guitar）")
     parser.add_argument("--case", default=None, help="single unit id")
     parser.add_argument("--exe", default=str(DEFAULT_EXE))
     parser.add_argument("--until", default="purify", choices=UNTIL_CHOICES,
@@ -90,6 +92,7 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
 
     summary: dict[str, Any] = {
         "status": unit.get("status"),
+        "instrument": unit.get("instrument"),
         "dev_only": bool(unit.get("dev_only")),
         "mode": unit.get("mode"),
         "review_dir": unit.get("review_dir"),
@@ -176,22 +179,24 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     if "degraded" in report:
         index["degraded"] = list(report.get("degraded") or [])
     existing = index.get("units") if isinstance(index.get("units"), list) else []
-    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
     for item in existing:
         if isinstance(item, dict) and item.get("id"):
-            by_key[(str(item.get("class")), str(item.get("id")))] = item
+            by_key[(str(item.get("class")), str(item.get("instrument")),
+                    str(item.get("id")))] = item
     stages = (["recognition", "purify", "skeleton", "measure"]
               if report.get("until") == "measure"
               else ["recognition", "purify", "skeleton"])
     units: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
     for unit in report.get("units") or []:
-        key = (str(unit.get("class")), str(unit.get("id")))
+        key = (str(unit.get("class")), str(unit.get("instrument")), str(unit.get("id")))
         if key in seen:
             continue
         seen.add(key)
         item = dict(by_key.get(key) or {})
         item["class"] = unit.get("class")
+        item["instrument"] = unit.get("instrument")
         item["id"] = unit.get("id")
         item.setdefault("stages", stages)
         item.update(_unit_metrics_summary(unit))
@@ -256,15 +261,28 @@ def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _summarize(results: list[dict[str, Any]]) -> dict[str, int]:
+def _count_statuses(results: list[dict[str, Any]], *, gate: bool = False) -> dict[str, int]:
     summary = {"units": len(results), "pass": 0, "fail": 0, "pending": 0, "error": 0}
     for result in results:
-        status = result.get("status")
+        status = result.get("gate_status", result.get("status")) if gate else result.get("status")
         if status in summary:
             summary[status] += 1
         else:
             summary["fail"] += 1
     return summary
+
+
+def _by_instrument(
+    results: list[dict[str, Any]], *, gate: bool = False,
+) -> dict[str, dict[str, int]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for result in results:
+        grouped.setdefault(str(result.get("instrument") or "unknown"), []).append(result)
+    return {name: _count_statuses(grouped[name], gate=gate) for name in sorted(grouped)}
+
+
+def _summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
+    return {**_count_statuses(results), "by_instrument": _by_instrument(results)}
 
 
 def _exit_code(results: list[dict[str, Any]]) -> int:
@@ -277,16 +295,10 @@ def _exit_code(results: list[dict[str, Any]]) -> int:
     return EXIT_OK
 
 
-def _gate_summary(results: list[dict[str, Any]]) -> dict[str, int]:
+def _gate_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     """按降级前 gate_status 汇总（与 formal 的 summary 分列；非 formal 与 summary 相同）。"""
-    summary = {"units": len(results), "pass": 0, "fail": 0, "pending": 0, "error": 0}
-    for result in results:
-        status = result.get("gate_status", result.get("status"))
-        if status in summary:
-            summary[status] += 1
-        else:
-            summary["fail"] += 1
-    return summary
+    return {**_count_statuses(results, gate=True),
+            "by_instrument": _by_instrument(results, gate=True)}
 
 
 def _degraded_entries(results: list[dict[str, Any]]) -> list[dict[str, Any]]:

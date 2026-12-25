@@ -48,6 +48,111 @@ std::vector<std::vector<int>> group_chord_heads(const std::vector<NoteHead>& hea
     return groups;
 }
 
+// 谱面音级（半线距步进）：线上 = 2*line_index，间 = 2*space_index + 1；相邻线/间差 1。
+// 只用作“错位二度”的音级判据，不参与音高计算。
+int staff_pitch_step(const NoteHead& head) {
+    return head.position == NoteHeadPosition::kOnLine ? 2 * head.line_index
+                                                      : 2 * head.space_index + 1;
+}
+
+// 错位二度候选：两头音级相邻（二度）且横向中心错位不超过一个符头宽（错位二度为避免
+// 重叠会分列共享符干两侧，bbox 可重叠/错开至约一个头宽）。是否同和弦仍由符干证据决定。
+bool staggered_second_pair(const NoteHead& left, const NoteHead& right) {
+    if (std::abs(staff_pitch_step(left) - staff_pitch_step(right)) != 1) {
+        return false;
+    }
+    const double head_width = static_cast<double>(std::max(left.box.width, right.box.width));
+    return std::abs(left.cx - right.cx) <= head_width;
+}
+
+StemCandidate stem_for_members(const cv::Mat& ink_full, const cv::Mat& ink_rich,
+                               const std::vector<NoteHead>& heads, const std::vector<int>& members,
+                               double deg, const StaffSymbolOptions::Stems& options) {
+    // 与主循环同序：Otsu 找不到时用 hysteresis 重试同一套门。
+    StemCandidate candidate = find_stem_for_group(ink_full, heads, members, deg, options);
+    if (candidate.length <= 0.0) {
+        candidate = find_stem_for_group(ink_rich, heads, members, deg, options);
+    }
+    return candidate;
+}
+
+bool same_stem(const StemCandidate& left, const StemCandidate& right) {
+    return left.length > 0.0 && right.length > 0.0 && left.up == right.up &&
+           static_cast<int>(std::lround(left.x)) == static_cast<int>(std::lround(right.x));
+}
+
+// 错位二度和弦合并：初始同 x 簇只按 cx 容差，这里把相邻两簇在“二度错位 + 共享符干”
+// 证据下并成一组。两簇各自已有不同符干（方向不同或 x 不同）时是同 x/近 x 双声部
+// （M32 类），保持独立；两簇都无独立符干时要求合并后确实找到共享符干，避免凭空造和弦。
+bool can_merge_staggered(const std::vector<int>& group, const std::vector<int>& next,
+                         const std::vector<NoteHead>& heads, const cv::Mat& ink_full,
+                         const cv::Mat& ink_rich, double deg,
+                         const StaffSymbolOptions::Stems& options) {
+    bool staggered = false;
+    for (const int left : group) {
+        for (const int right : next) {
+            if (staggered_second_pair(heads[static_cast<std::size_t>(left)],
+                                      heads[static_cast<std::size_t>(right)])) {
+                staggered = true;
+                break;
+            }
+        }
+        if (staggered) {
+            break;
+        }
+    }
+    if (!staggered) {
+        return false;
+    }
+    const StemCandidate group_stem =
+        stem_for_members(ink_full, ink_rich, heads, group, deg, options);
+    const StemCandidate next_stem = stem_for_members(ink_full, ink_rich, heads, next, deg, options);
+    if (group_stem.length > 0.0 && next_stem.length > 0.0 && !same_stem(group_stem, next_stem)) {
+        return false;
+    }
+    std::vector<int> combined = group;
+    combined.insert(combined.end(), next.begin(), next.end());
+    const StemCandidate shared =
+        stem_for_members(ink_full, ink_rich, heads, combined, deg, options);
+    if (shared.length <= 0.0) {
+        return false;
+    }
+    if (group_stem.length > 0.0 && !same_stem(shared, group_stem)) {
+        return false;
+    }
+    if (next_stem.length > 0.0 && !same_stem(shared, next_stem)) {
+        return false;
+    }
+    return true;
+}
+
+// 相邻 x 簇逐个尝试错位二度合并；合并成员按 y 升序（同 stem 的 notehead_indices 按 y，
+// 同 x 簇原本即 y 序），未合并簇保持原顺序。合并后组顺序 = 首簇出现顺序。
+std::vector<std::vector<int>> merge_staggered_chords(const std::vector<std::vector<int>>& clusters,
+                                                     const std::vector<NoteHead>& heads,
+                                                     const cv::Mat& ink_full,
+                                                     const cv::Mat& ink_rich, double deg,
+                                                     const StaffSymbolOptions::Stems& options) {
+    std::vector<std::vector<int>> groups;
+    for (const std::vector<int>& cluster : clusters) {
+        if (!groups.empty() &&
+            can_merge_staggered(groups.back(), cluster, heads, ink_full, ink_rich, deg, options)) {
+            groups.back().insert(groups.back().end(), cluster.begin(), cluster.end());
+            std::sort(groups.back().begin(), groups.back().end(), [&heads](int left, int right) {
+                const NoteHead& a = heads[static_cast<std::size_t>(left)];
+                const NoteHead& b = heads[static_cast<std::size_t>(right)];
+                if (a.cy != b.cy) {
+                    return a.cy < b.cy;
+                }
+                return a.cx < b.cx;
+            });
+            continue;
+        }
+        groups.push_back(cluster);
+    }
+    return groups;
+}
+
 } // namespace
 
 void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
@@ -59,8 +164,10 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     // 所有符头完成之后，才进入符干。和弦按 x 分组；一个 stem 挂组内所有符头。
     // notehead_indices 以 result.noteheads 为下标，避免指向被形状门筛掉的候选。
     const auto t_stems_start = std::chrono::steady_clock::now();
-    const std::vector<std::vector<int>> groups =
+    const std::vector<std::vector<int>> x_clusters =
         group_chord_heads(result.noteheads, options.stems.group_x_tol_deg, deg);
+    const std::vector<std::vector<int>> groups = merge_staggered_chords(
+        x_clusters, result.noteheads, ink_full, ink_rich, deg, options.stems);
     const auto push_stem = [&](const StemCandidate& candidate, std::vector<int> members) {
         Stem stem;
         const int x = static_cast<int>(std::lround(candidate.x));

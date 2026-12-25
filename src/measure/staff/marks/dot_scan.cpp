@@ -58,20 +58,21 @@ bool accept_dot_candidate(DotCandidate& candidate, const cv::Mat& stats, const c
 // 水平/纵向关联继续由 Dots 选项的窗口与线上偏移控制（writers 旧窗口只会再筛掉真附点）。
 constexpr double kMinDotHeadSizeRatio = 0.25;
 
-// 单符头匹配并消费附点：x 索引从窗口左缘 lower_bound 起扫（保留旧 x/y 窗口 + margin、
-// 相对头尺寸与 |center_y-target_y| 闸），按 (|center_x-head.cx|, 原候选下标) 排序取
+// 单符头匹配并消费附点：x 索引从窗口左缘 lower_bound 起扫（x 窗口以 anchor_cx 为基准，
+// 单音=自身 cx，和弦=组内最右头 cx；保留旧 x/y 窗口 + margin、相对头尺寸与
+// |center_y-target_y| 闸），按 (|center_x-anchor_cx|, 原候选下标) 排序取
 // max_dots_per_note 个并标 used；下标 tie 等价旧实现按原顺序 stable_sort。
 void match_dots_for_head(std::vector<DotCandidate>& candidates,
                          const std::vector<std::size_t>& x_order, NoteHead& head,
-                         std::size_t head_index, double deg,
+                         std::size_t head_index, double anchor_cx, double deg,
                          const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots) {
     const double dy_max = options.notehead_dy_max_deg * deg;
     const int margin = static_cast<int>(std::lround(0.10 * deg));
     const double target_y = head.position == NoteHeadPosition::kOnLine
                                 ? static_cast<double>(head.cy) - options.line_dot_offset_deg * deg
                                 : static_cast<double>(head.cy);
-    const int x0 = static_cast<int>(std::ceil(head.cx + options.notehead_dx_min_deg * deg));
-    const int x1 = static_cast<int>(std::floor(head.cx + options.notehead_dx_max_deg * deg));
+    const int x0 = static_cast<int>(std::ceil(anchor_cx + options.notehead_dx_min_deg * deg));
+    const int x1 = static_cast<int>(std::floor(anchor_cx + options.notehead_dx_max_deg * deg));
     const int y0 = static_cast<int>(std::floor(target_y - dy_max));
     const int y1 = static_cast<int>(std::ceil(target_y + dy_max));
     if (x1 - x0 < 1 || y1 - y0 < 1) {
@@ -95,7 +96,7 @@ void match_dots_for_head(std::vector<DotCandidate>& candidates,
             std::abs(candidate.center_y - target_y) > dy_max) {
             continue;
         }
-        matched.emplace_back(std::abs(candidate.center_x - head.cx), index);
+        matched.emplace_back(std::abs(candidate.center_x - anchor_cx), index);
     }
     if (matched.empty()) {
         return;
@@ -157,9 +158,6 @@ std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double d
                                            options);
 }
 
-void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
-                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots);
-
 void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                  std::vector<NoteHead>& noteheads, const StaffSymbolOptions::Dots& options,
                  std::vector<DotMark>& dots) {
@@ -167,12 +165,13 @@ void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& st
     if (binary.empty() || deg <= 0.0 || noteheads.empty()) {
         return;
     }
-    detect_dots(collect_dot_candidates(binary, deg, staff_lines, options), deg, noteheads, options,
-                dots);
+    detect_dots(collect_dot_candidates(binary, deg, staff_lines, options), deg, noteheads,
+                std::vector<Stem>{}, options, dots);
 }
 
 void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
-                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots) {
+                 const std::vector<Stem>& stems, const StaffSymbolOptions::Dots& options,
+                 std::vector<DotMark>& dots) {
     dots.clear();
     if (candidates.empty() || deg <= 0.0 || noteheads.empty()) {
         return;
@@ -183,9 +182,32 @@ void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<N
     std::sort(x_order.begin(), x_order.end(), [&](std::size_t left, std::size_t right) {
         return candidates[left].box.x < candidates[right].box.x;
     });
+    // 和弦 dot 列以组内最右头（最大 cx）为水平锚点：错位二度中位于符干左侧的成员
+    // 不再因自身 cx 偏左而漏掉右侧 dot 列；y 仍按各自头的 target_y 匹配。
+    std::vector<float> anchors(noteheads.size());
+    for (std::size_t index = 0; index < noteheads.size(); ++index) {
+        anchors[index] = noteheads[index].cx;
+    }
+    for (const Stem& stem : stems) {
+        float rightmost_cx = -1.0f;
+        for (const int member : stem.notehead_indices) {
+            if (member >= 0 && static_cast<std::size_t>(member) < noteheads.size()) {
+                rightmost_cx =
+                    std::max(rightmost_cx, noteheads[static_cast<std::size_t>(member)].cx);
+            }
+        }
+        if (rightmost_cx < 0.0f) {
+            continue;
+        }
+        for (const int member : stem.notehead_indices) {
+            if (member >= 0 && static_cast<std::size_t>(member) < noteheads.size()) {
+                anchors[static_cast<std::size_t>(member)] = rightmost_cx;
+            }
+        }
+    }
     for (std::size_t head_index = 0; head_index < noteheads.size(); ++head_index) {
-        match_dots_for_head(candidates, x_order, noteheads[head_index], head_index, deg, options,
-                            dots);
+        match_dots_for_head(candidates, x_order, noteheads[head_index], head_index,
+                            anchors[head_index], deg, options, dots);
     }
     std::stable_sort(dots.begin(), dots.end(), [](const DotMark& left, const DotMark& right) {
         return left.box.x < right.box.x;

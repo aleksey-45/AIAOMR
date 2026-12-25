@@ -8,7 +8,7 @@
 - Phase 1 spike 的退出判据写成 go/no-go：GPIF 是否有独立 slur 表示、钢琴/非弦乐 staff 的 string/fret 编码是否可靠，未证实前不进入正式投影。
 - oracle 分工固定：alphaTab 负责多谱表结构与 roundtrip；MuseScore 负责真实读取/打开；PyGuitarProPlus 只做 GP5→GP7 转换与单谱表 sanity，不能验证双谱表或 slur；Guitar Pro 本体若环境没有，验收报告写明“未验证”。
 - MusicXML 的静默降级（unpitched 占位、非 normal beat 写休止、跳过非法 slur、无 warnings/lossy）列为 Phase 2b 前置修复项，不作为“正确主输出”。
-- truth 迁移判据具体化：字段级无损判据、降级决策与签核；`docs/review/**` 作为历史审计证据豁免文本清零；`tools/calibration_registry.json` 走 rebuild 流程、不手改。
+- truth 迁移判据具体化：字段级无损判据、降级决策与签核；`docs/archive/review/**` 作为历史审计证据豁免文本清零；`tools/calibration_registry.json` 走 rebuild 流程、不手改。
 - API 名称定为 `write_gp7`（目录 `src/writers/gp7/`）。
 - 统一 `write_score` 仍只负责 Guitar Pro 输出；MusicXML 是并列的 `write_musicxml`，CLI 通过 `--musicxml` 在 `run --until write` 收尾同时写出。
 
@@ -123,7 +123,7 @@ Guitar Pro 输出；工作树中不再有 `.gp5` 产品文件/代码路径。
   （见 `build/tmp/migration_phase0/research_gpif_findings.md`）。但真实 GP7/8 文件
   未观察到 pitched-only 写法，Guitar Pro 本体未测，仍是验收风险（§6）。
 - 历史文本**不要求清零**：`docs/archive/**`、`docs/plan/**`、`docs/reports/**`、
-  `docs/review/**`（带日期的审计证据）中旧名称可保留。除此之外的代码、测试、
+  `docs/archive/review/**`（带日期的审计证据）中旧名称可保留。除此之外的代码、测试、
   README/AGENTS、活跃架构文档、assessment、配置都必须迁移。
 - 不改 Git 历史。删除旧 `.gp5` 文件不影响其 git 历史可追溯。
 - 不保留 GP5 fallback、兼容层或旧 API 别名。
@@ -138,7 +138,7 @@ Guitar Pro 输出；工作树中不再有 `.gp5` 产品文件/代码路径。
   assessment/P 67、python/aiaomr_assess 27、src/writers 14、docs/review 13、
   src/cli 11、src/assemble 11、docs/spec 8、docs/architecture 6、tools/assessment 5、
   include/aiaomr 4、tools/webui 3、docs/research 3、tools/calibration_registry.json 1 等。
-  `docs/review/**` 属历史审计证据，纳入豁免。
+  `docs/archive/review/**` 属历史审计证据，纳入豁免。
 - 活跃产品 GP5 代码在 `src/writers/gp5/`（encode/project/validate/text）；writer
   测试 4 个 GP5 专属文件（encode/fidelity/multitrack/multitrack_error），另有
   `validate_tie_test.cpp`、`write_score_test.cpp`、`multitrack_fixtures.hpp`

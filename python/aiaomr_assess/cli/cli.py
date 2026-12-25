@@ -102,6 +102,7 @@ from .cli_units import (
     EXIT_FAILED,
     EXIT_OK,
     EXIT_TOOL_ERROR,
+    INSTRUMENTS,
     MEASURE_JSON_NAMES,
     MEASURE_RENDER_NAMES,
     REVIEW_JSON_NAMES,
@@ -110,6 +111,7 @@ from .cli_units import (
     STITCH_DOMAINS,
     UNTIL_CHOICES,
     Unit,
+    UnitError,
     default_temp_root,
     discover,
     manifest_stitch_domain,
@@ -124,6 +126,7 @@ __all__ = [
     "EXIT_FAILED",
     "EXIT_OK",
     "EXIT_TOOL_ERROR",
+    "INSTRUMENTS",
     "MEASURE_JSON_NAMES",
     "MEASURE_RENDER_NAMES",
     "PAGE_ID_RE",
@@ -136,6 +139,7 @@ __all__ = [
     "_CLI_HELP_CACHE",
     "ArgumentParser",
     "Unit",
+    "UnitError",
     "UnsafeCleanError",
     "_DataError",
     "_attach_final_gp",
@@ -387,9 +391,37 @@ def _select_units(args: argparse.Namespace) -> list[Unit]:
     selected = {args.case} if args.case else None
     units = discover(selected, include_dev_only=args.until == "measure")
     if args.set:
-        set_name = Path(args.set).name
-        units = [unit for unit in units if unit.path.parent.name == set_name]
+        cls, instrument = _parse_set_selection(args.set)
+        units = [unit for unit in units
+                 if unit.cls == cls and (instrument is None or unit.instrument == instrument)]
+    if args.instrument is not None:
+        requested = [part.strip() for part in args.instrument.split(",") if part.strip()]
+        if not requested:
+            raise ValueError("--instrument 不能为空")
+        unknown = [part for part in requested if part not in INSTRUMENTS]
+        if unknown:
+            raise ValueError(
+                f"--instrument 未知: {', '.join(unknown)}"
+                f"（可选 {', '.join(INSTRUMENTS)}）")
+        units = [unit for unit in units if unit.instrument in requested]
     return units
+
+
+def _parse_set_selection(value: str) -> tuple[str, str | None]:
+    """解析 `--set`：assessment/P、assessment/P/piano、P/bass -> (class, instrument)。"""
+    parts = [part for part in value.replace("\\", "/").strip("/").split("/")
+             if part not in ("", ".")]
+    cls_index = next((i for i, part in enumerate(parts) if part in CLASSES), None)
+    if cls_index is None:
+        raise ValueError(f"--set 缺少 class 目录（可选 {', '.join(CLASSES)}）: {value!r}")
+    tail = parts[cls_index:]
+    if len(tail) == 1:
+        return tail[0], None
+    if len(tail) == 2 and tail[1] in INSTRUMENTS:
+        return tail[0], tail[1]
+    raise ValueError(
+        f"--set 只接受 assessment/<class> 或 assessment/<class>/<instrument>: {value!r}"
+        f"（instrument 可选 {', '.join(INSTRUMENTS)}）")
 
 
 def review_root_for(override: str | None, root: Path | None = None) -> Path:
@@ -423,6 +455,7 @@ def _exception_result(unit: Any, exc: Exception) -> dict[str, Any]:
     return {
         "id": unit.unit_id,
         "class": unit.cls,
+        "instrument": getattr(unit, "instrument", None),
         "display_name": getattr(unit, "display_name", unit.unit_id),
         "mode": "error",
         "dev_only": bool(getattr(unit, "is_dev_only", False)),
@@ -459,10 +492,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--review-root 非法: {exc}", file=sys.stderr)
         return EXIT_BAD_ARGS
 
-    units = _select_units(args)
+    try:
+        units = _select_units(args)
+    except UnitError as exc:
+        print(f"assessment 单元数据错误: {exc}", file=sys.stderr)
+        return EXIT_TOOL_ERROR
+    except ValueError as exc:
+        print(f"参数错误: {exc}", file=sys.stderr)
+        return EXIT_BAD_ARGS
     if not units:
-        if args.case or args.set:
-            print("no ready units with truth for --case/--set selection", file=sys.stderr)
+        if args.case or args.set or args.instrument:
+            print("no ready units with truth for --case/--set/--instrument selection",
+                  file=sys.stderr)
             return EXIT_BAD_ARGS
         print("no ready units with truth found", file=sys.stderr)
         return EXIT_TOOL_ERROR
@@ -561,6 +602,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = _exception_result(unit, exc)
             if args.formal:
                 result = _formalize_result(result)
+            result["instrument"] = unit.instrument
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
             return result
 

@@ -18,12 +18,12 @@ from aiaomr_assess.truth import gp7_truth
 from aiaomr_assess.truth import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
-P = ROOT / "assessment" / "P"
+P = ROOT / "assessment" / "P" / "bass"
 
 
 def test_gp7_kletka_structure_and_measure_truth() -> None:
     truth = truth_loader.load_truth(P / "kletka" / "truth" / "kletka.gp")
-    assert truth.path == "assessment/P/kletka/truth/kletka.gp"
+    assert truth.path == "assessment/P/bass/kletka/truth/kletka.gp"
     assert truth.truth_measures == 65
     assert truth.tempo == 120
     assert truth.string_count == 4
@@ -93,7 +93,8 @@ def test_prepare_skeleton_reads_structure_truth_for_json_truth_unit() -> None:
     assert len(prepared) == 1
     unit, _expected, truth = prepared[0]
     assert unit.unit_id == "aitsura_zenin_dousoukai"
-    assert truth.path == "assessment/P/aitsura_zenin_dousoukai/truth/aitsura_zenin_dousoukai.gp"
+    assert truth.path == (
+        "assessment/P/bass/aitsura_zenin_dousoukai/truth/aitsura_zenin_dousoukai.gp")
     assert truth.truth_measures == 136
     assert truth.empty_measures == list(range(1, 137))
 

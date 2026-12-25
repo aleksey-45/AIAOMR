@@ -4,7 +4,7 @@
 > 范围：当前工作树中官方口径超过 500 行的 16 个 C++ 非测试文件（含后来补入的 3 个同域文件）。
 > 口径：行数一律为 `len(Path(f).read_text(encoding='utf-8').splitlines())`，不是去空行口径；去空行数仅在个别处作参考。档位取自 [file_size_tiers.py](<E:/Workspace/AIAOMR/tools/file_size_tiers.py>)。
 > 结论仅针对 2026-12-25 本次工作树；工作树有未提交改动（本组 16 个文件里 6 个有 diff），后续合入/继续修改后应重看。
-> 判定背景：[20261221_file_merge_plan.md](<E:/Workspace/AIAOMR/docs/plan/20261221_file_merge_plan.md>) §2.1：先一句话说清职责；需要“还有/顺便”串互不相干的事才是混装；一句话自然、改动集中、只是到档线就诚实改档；边界独立性（稳定共享协议、多调用方、可独立测试）才配独立文件；不要按行数驱动拆。
+> 判定背景：[20261221_file_merge_plan.md](<E:/Workspace/AIAOMR/docs/archive/plan/20261221_file_merge_plan.md>) §2.1：先一句话说清职责；需要“还有/顺便”串互不相干的事才是混装；一句话自然、改动集中、只是到档线就诚实改档；边界独立性（稳定共享协议、多调用方、可独立测试）才配独立文件；不要按行数驱动拆。
 
 ## 0. 总判断
 
@@ -200,7 +200,7 @@
      - 281–529 `scan_band_key_chain`（`BandKeyChain` 输出；321–346 状态/`append_sharp_cluster`；347–527 链循环含拍号模板优先、♯簇/续接、临时号紧贴符头门、线位/序位门、next_is_key_or_time 判定）；
      - 530–556 `resolve_band_time_right`；558–575 `resolve_band_key`。
 3. **拆/不拆理由（证据）**：
-   - 文件头 14–15 自述“从 measure_signatures.cpp 拆出，保持单文件 <500 行”，这是旧行数驱动拆分的遗留。此前 [file_merge_plan](<E:/Workspace/AIAOMR/docs/plan/20261221_file_merge_plan.md>) 把它列为“签名字形共享”灰区；按当前工作树核对，9 个函数中 8 个各有且仅有一个调用方、1 个为零调用，且两组互不引用（A 组被 `measure_signatures.cpp` 94/100/154/182/194/205/213/262/275 使用；B 组被 `meta.cpp` 241/245/249 使用）。没有“多调用方共享协议”，不符合独立文件条件。
+   - 文件头 14–15 自述“从 measure_signatures.cpp 拆出，保持单文件 <500 行”，这是旧行数驱动拆分的遗留。此前 [file_merge_plan](<E:/Workspace/AIAOMR/docs/archive/plan/20261221_file_merge_plan.md>) 把它列为“签名字形共享”灰区；按当前工作树核对，9 个函数中 8 个各有且仅有一个调用方、1 个为零调用，且两组互不引用（A 组被 `measure_signatures.cpp` 94/100/154/182/194/205/213/262/275 使用；B 组被 `meta.cpp` 241/245/249 使用）。没有“多调用方共享协议”，不符合独立文件条件。
    - **死代码证据**：`accidental_has_following_notehead`（60–98，42 行）全仓 grep 只命中 [meta_internal.hpp](<E:/Workspace/AIAOMR/src/skeleton/meta/meta_internal.hpp#L224>) 的声明与本文件定义，无任何调用；文档 [20261224_key_time_fix.md](<E:/Workspace/AIAOMR/docs/reports/20261224_key_time_fix.md>) 明说它被 `accidental_has_tight_head` 取代、“保留但不再被调用”，而新函数在 [key_match.cpp](<E:/Workspace/AIAOMR/src/skeleton/meta/key_match.cpp#L253-L417>)。这是安全删除项（需同时删声明）。
    - 当前 diff 的实质变化只在 B 组：新增 `append_sharp_cluster`（333–346）并改写 `scan_band_key_chain` 的拍号/簇续接/临时号门（352–396、435–500），顶部还删掉了旧 `detect_timesig_region_right` 死代码（旧版 51 行，工作树已不在）。A 组在本次工作树未被改动 → 两组变化原因分离的直接证据。
    - 覆盖两组的测试： [key_signature_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/key_signature_test.cpp>) 8 cases（T21 header ♭/♯/♮、链不把符干当降号、混合 unknown、CP5-B 紧贴符头/♯簇）、[treble_clef_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/treble_clef_test.cpp>) 6（其中 F 圆点对/缺圆点/多 staff 行距对应 A 组）、[treble_key_cluster_header_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/treble_key_cluster_header_test.cpp>) 2、[key_signature_timeline_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/key_signature_timeline_test.cpp>) 1、[header_cut_first_note_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/header_cut_first_note_test.cpp>) 2、[effective_meta_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/effective_meta_test.cpp>) 4、[systems_from_purify_test.cpp](<E:/Workspace/AIAOMR/src/skeleton/tests/unit/systems_from_purify_test.cpp>) 5。两组的测试入口分别是 `apply_signature_meta_changes`/`scan_row` 与 `detect_band_header`/`detect_system_header`，本来就分开。
@@ -228,7 +228,7 @@
    - 447–492 `finalize_page`（scale→crop）；497–529 `source_names_for_page`；531–566 `append_stitched_pages`（max_pages、source_id、split、warning、degraded）。
 3. **拆/不拆理由**：
    - 对外 4 个入口（`finalize_page`/`crop_page_to_content`/`append_stitched_pages`/`translate_system`）被不同 flow 使用：[p_flow.cpp](<E:/Workspace/AIAOMR/src/purify/p_flow.cpp#L333>)、[video_flow.cpp](<E:/Workspace/AIAOMR/src/purify/video_flow.cpp#L43>)、[scroll_flow.cpp](<E:/Workspace/AIAOMR/src/purify/scroll_flow.cpp#L128>)、[system/apply.cpp](<E:/Workspace/AIAOMR/src/purify/system/apply.cpp#L167>)、[restack.cpp](<E:/Workspace/AIAOMR/src/purify/system/restack.cpp#L189>)，但它们共享同一 `PurifiedPage`/`PurifyOptions`/warning 语义，是本层收口阶段，不是多个无关任务。
-   - 这份文件在 [file_merge_plan](<E:/Workspace/AIAOMR/docs/plan/20261221_file_merge_plan.md>) M6 中刚把 `page_finalize_internal.hpp` 的 inline 实现并回；当时目标就是 L 档单一收口模块。再按“尺度估计/切页/命名”拆出，会重现无独立调用方的 helper 文件。
+   - 这份文件在 [file_merge_plan](<E:/Workspace/AIAOMR/docs/archive/plan/20261221_file_merge_plan.md>) M6 中刚把 `page_finalize_internal.hpp` 的 inline 实现并回；当时目标就是 L 档单一收口模块。再按“尺度估计/切页/命名”拆出，会重现无独立调用方的 helper 文件。
    - 测试： [page_trim_test.cpp](<E:/Workspace/AIAOMR/src/purify/tests/unit/page_trim_test.cpp>) 1 case 直接调 `crop_page_to_content`（裁白边同步坐标）；[purify_systems_api_test.cpp](<E:/Workspace/AIAOMR/src/purify/tests/api/purify_systems_api_test.cpp>) 覆盖 API 打页/restack 2 页/编号/页高、dump 开关等（7 cases）；[system_merge_preserve_test.cpp](<E:/Workspace/AIAOMR/src/purify/tests/unit/system_merge_preserve_test.cpp>) 2 cases 在 stitch 输出层验证页边界与单帧超高切页（不直接进入 `append_stitched_pages`）。没有 `split_by_seams`/`source_names_for_page` 的直接单测；它们是静态/内部函数，全靠 API 间接回归。
    - 568 < 1000；L 诚实。一句话职责成立：一个“把拼接结果变成最终页集合”的收口阶段。
 4. **结论**：**不拆，保持 L**。以后若过 1000，可把 seam 规划/切页（142–260）与缩放告警（262–317）提为同文件内 helper，或单独 `page_split.cpp` 作为被 `append_stitched_pages`/测试直接调用的子阶段；当前没必要。
@@ -248,7 +248,7 @@
    - 323–504 `detect_slides_in_ink`：Hough 332–342 → 长度/连续性/数字关联过滤与边贴候选 344–466（正常斜线循环，含跨边界半截线 390–465）→ 无检出时清弦线第二视图 467–488 → 组装 489–503；
    - 506–549 `detect_tab_slides`（灰度 min/max 二值化、TAB band、调 `detect_slides_in_ink`）。
 3. **拆/不拆理由**：
-   - [file_merge_plan](<E:/Workspace/AIAOMR/docs/plan/20261221_file_merge_plan.md>) M3 刚把 `tab_slide_tracking.cpp` 的 `extend_tab_slide_along_ink`/常量/`TabSlideSegment` 移回本文件并删声明；当前工作树已是合并后形态。若再按“追踪/过滤/输出”拆，会重做 line-driven 拆分的反向。
+   - [file_merge_plan](<E:/Workspace/AIAOMR/docs/archive/plan/20261221_file_merge_plan.md>) M3 刚把 `tab_slide_tracking.cpp` 的 `extend_tab_slide_along_ink`/常量/`TabSlideSegment` 移回本文件并删声明；当前工作树已是合并后形态。若再按“追踪/过滤/输出”拆，会重做 line-driven 拆分的反向。
    - 消费方是 [tab_slide_binding.cpp](<E:/Workspace/AIAOMR/src/measure/api/tab_slide_binding.cpp#L34-L82>)（`detect_tab_slides`、`margin_slide_accepted`、`slide_kind_for`）；头 [tab_slides.hpp](<E:/Workspace/AIAOMR/src/measure/tab/tab_slides.hpp>) 的导出被 binding 与单测使用。追踪/过滤/组装在文件内闭环，没有外部阶段入口。
    - 测试： [test_tab_slides.cpp](<E:/Workspace/AIAOMR/src/measure/tests/unit/test_tab_slides.cpp>) 9 cases（方向/数字笔画/远块/水平重叠/两侧块不猜/同块同侧留最长/邻域边界带/连续性）、[test_tab_slide_fallback.cpp](<E:/Workspace/AIAOMR/src/measure/tests/unit/test_tab_slide_fallback.cpp>) 2（清弦线视图补检/原视图有检出时不启用）、[test_tab_slide_candidates.cpp](<E:/Workspace/AIAOMR/src/measure/tests/unit/test_tab_slide_candidates.cpp>) 1（与品数字等高斜线不并块）。
    - 551 < 1000；L 诚实：“检测贴数字的滑音斜线”一个机制，核心判据串行且共享 `best` 合并/长度排序。
@@ -268,7 +268,7 @@
    - 368–521 `apply_pair_slides`（按事件→落拍映射、起点/终点 head 对齐、歧义/前驱/中间同弦音/kind 校验、通过才写 slide）。
 3. **拆/不拆理由**：
    - 顺序阶段由 [rhythm.cpp](<E:/Workspace/AIAOMR/src/assemble/layout/rhythm.cpp#L190-L212>) 编排：先 `align_events_to_columns` 得列映射，`place_event_beats` 落拍，再 `apply_pair_slides` 后处理。文件对外只有 `align_tolerance`/`align_columns`/`align_events_to_columns`（[rhythm_align.hpp](<E:/Workspace/AIAOMR/src/assemble/layout/rhythm_align.hpp>)）与 `CellRhythmState` 的落拍 helper（`rhythm_internal.hpp`）。
-   - [file_merge_plan](<E:/Workspace/AIAOMR/docs/plan/20261221_file_merge_plan.md>) M4 明确把 rhythm.cpp（编排）、rhythm_align.cpp（对齐/落拍）、rhythm_events.cpp（事件构造）视为三个可独立阶段，不整组合并；当前没有进一步拆的理由。`apply_pair_slides`（154 行）虽可独立测试（`rhythm_slide_pair_test.cpp` 8 cases），但它只接收 `CellRhythmState`、作为落拍后的一步；不共享给第二个生产调用者。
+   - [file_merge_plan](<E:/Workspace/AIAOMR/docs/archive/plan/20261221_file_merge_plan.md>) M4 明确把 rhythm.cpp（编排）、rhythm_align.cpp（对齐/落拍）、rhythm_events.cpp（事件构造）视为三个可独立阶段，不整组合并；当前没有进一步拆的理由。`apply_pair_slides`（154 行）虽可独立测试（`rhythm_slide_pair_test.cpp` 8 cases），但它只接收 `CellRhythmState`、作为落拍后的一步；不共享给第二个生产调用者。
    - 测试： [rhythm_test.cpp](<E:/Workspace/AIAOMR/src/assemble/tests/unit/rhythm_test.cpp>) 13、[rhythm_slide_pair_test.cpp](<E:/Workspace/AIAOMR/src/assemble/tests/unit/rhythm_slide_pair_test.cpp>) 8（pair 起点/目标缺失→drop+lossy/和弦同音高歧义/tie 优先/无 TAB 的 staff 音高路径）、[assemble_rhythm_order_test.cpp](<E:/Workspace/AIAOMR/src/assemble/tests/unit/assemble_rhythm_order_test.cpp>) 1（孤儿列交错/休止上数字丢弃）、[rhythm_tie_test.cpp](<E:/Workspace/AIAOMR/src/assemble/tests/unit/rhythm_tie_test.cpp>) 7。
    - 523 只比 M 多 23 行；L 档诚实——同一“落拍”阶段，所有校验/计数（`tie_dropped`、`defaulted_durations`、`orphans_written`、`pitch_mismatches`、`slide_dropped`）都归 `CellRhythmState`。
 4. **结论**：**不拆，保持 L**。若按 §4 把 `rhythm_events.cpp` 的 tie/音高/弦品 helper 迁回本文件，本文件会到约 750 行但仍是单一“落拍/后处理”职责，仍 L；那是修正 helper 归属，不是继续拆本文件。

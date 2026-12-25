@@ -19,7 +19,7 @@ assessment 现在能一键跑全量单元、出 report/review，但**门禁覆�
 
 ### G1 序列真值（新增，最高优先级）
 
-`assessment/<cls>/<unit>/expected/sequence.json`：不存谱面图像，只存“哪些小节、按什么顺序”：
+`assessment/<cls>/<instrument>/<unit>/expected/sequence.json`：不存谱面图像，只存“哪些小节、按什么顺序”：
 
 ```json
 {"schema_version": 1, "rows": [{"printed_from": 1, "measures": 9}, ...]}

@@ -5,7 +5,7 @@
 
 ## 1) 口径 / 范围 / 快照
 
-- **范围**：`src/measure/tests` 下全部 30 个含 `TEST_CASE` 的 .cpp（`api/` 3 个：`audit_test`、`rest_config_test`、`staff_dump_test`；`unit/` 27 个），另读 `test_main.cpp`、`test_helpers.hpp`、`fixture_cells.hpp` 与 6 张 fixture PNG（2 张为工作树新增）。同时只读核对：measure 生产源码与公共头、调用方（`src/cli/pipeline`、`src/cli/tests`、`src/skeleton/tests`、`python/aiaomr_assess/tests`），以及历史删除记录（`7182dc8d`、`2c867098`、`3b0877df`、`1e9e0719`、`d75f8746`、`88ac019e` 等）和 `docs/plan/20261217_remaining_items.md`、`docs/plan/20261221_purify_perf_test_cleanup.md`（2026-12-22 删除 recognition dump 确定性 CASE、purify restack 二次序列化断言、recognition serialize 默认常量断言的先例）。
+- **范围**：`src/measure/tests` 下全部 30 个含 `TEST_CASE` 的 .cpp（`api/` 3 个：`audit_test`、`rest_config_test`、`staff_dump_test`；`unit/` 27 个），另读 `test_main.cpp`、`test_helpers.hpp`、`fixture_cells.hpp` 与 6 张 fixture PNG（2 张为工作树新增）。同时只读核对：measure 生产源码与公共头、调用方（`src/cli/pipeline`、`src/cli/tests`、`src/skeleton/tests`、`python/aiaomr_assess/tests`），以及历史删除记录（`7182dc8d`、`2c867098`、`3b0877df`、`1e9e0719`、`d75f8746`、`88ac019e` 等）和 `docs/plan/20261217_remaining_items.md`、`docs/archive/plan/20261221_purify_perf_test_cleanup.md`（2026-12-22 删除 recognition dump 确定性 CASE、purify restack 二次序列化断言、recognition serialize 默认常量断言的先例）。
 - **快照**：2026-12-25 16:13–16:27 +08，`master`，HEAD=`7ade3e72`（`docs(reports): add 2026-12-25 long-file split review`，2026-12-25 15:47:43 +0800）；工作树有未提交改动。未改任何测试/源码，未构建/运行测试，未做 git 写操作；只写了本文件。
 - **计数（审阅快照 16:13–16:27）**：measure 测试 **30 个含 TEST_CASE 的 .cpp / 103 个 TEST_CASE / 5,804 行（.cpp）/ 710 个 `CHECK` + 252 个 `REQUIRE`（静态宏 962 处，循环会放大运行时断言）**。AGENTS.md 记 2026-12-25 基线为 **measure 97 cases / 12,121 assertions**；差的 6 例正是工作树未提交新增：`test_beam_merge.cpp:164-215`（2 例）、`test_head_scan_checks.cpp:370-459`（3 例，另引入 2 张 tempruyuan fixture）、`test_multi_staff_target.cpp:191-291`（1 例）。未运行测试，无法报运行时断言数。
 - **审阅期间工作树继续变化（16:28–16:30 复核）**：协作者又新增未跟踪 `src/measure/tests/unit/test_tight_chord_recovery.cpp`（6 个 CASE / 235 行：M14/M15/M74 紧邻和弦 + 合成实心/空心三连正例与无夹心负例；16:28:47 落盘）、3 张 fixture（`tempruyuan_m14_mixed_chords`、`m15_hollow_chords`、`m74_four_stack_hollow`）及生产 `head/verify.cpp`、`rest/rest_template.cpp`、`rest/rests.cpp` 改动；随后总计变为 **31 个含 TEST_CASE 的 .cpp（另有 `test_main.cpp`）/ 109 cases / 6,039 行**。这些晚到改动**不在逐文件审阅快照内**，一律按“本轮新增 bug 回归”保守保留，不进删除建议；本报告文件行号与结论只覆盖 16:13–16:27 已读的 30 个文件（§4 另列晚到项）。若之后还有新增，请以最终快照重核计数。
@@ -30,7 +30,7 @@
 
 - **H1**：git 历史 `90f80941` 把旧 `audit: 已知漏检裁片能被标出（空检测输入）` 改为“只统计像素”，当时还保留 `final_m20` 示例；`2c867098` 又删掉同文件空图/归一化指标闭合 CASE（原用同一 `AIAOMR_MEASURE_AUDIT_FIXTURE_DIR`）。当前 H1 是该 env 的唯一残存消费者；标准执行环境不会设置它。
 - **H2**：`e57efd2b` 的 diff 显示删 types 槽位后，原 `types 整型键 / 浮点键` 等 5 个 SECTION 被合成为一个“已移除 types 槽位按未知键拒绝”；它现在是 `未知 rests 键` 的纯副本。
-- **H3/H4**：`2c867098`（`docs/plan/20261221_purify_perf_test_cleanup.md:100-105,163-165`）的先例明确：删“同输入两次逐字节相等”的 dump 确定性 CASE、删 `restack` 末尾“两次序列化逐字节相同”断言、删 serialize 默认常量。H3/H4 与这些同型且互重；如果只删一处，先删 H3 整 CASE、再删 H4 两段，避免同行为留两份。
+- **H3/H4**：`2c867098`（`docs/archive/plan/20261221_purify_perf_test_cleanup.md:100-105,163-165`）的先例明确：删“同输入两次逐字节相等”的 dump 确定性 CASE、删 `restack` 末尾“两次序列化逐字节相同”断言、删 serialize 默认常量。H3/H4 与这些同型且互重；如果只删一处，先删 H3 整 CASE、再删 H4 两段，避免同行为留两份。
 - **H5**：`template_match.hpp` 头注释自述“这里只做 cv::Mat / ASCII rows 与 common 视图的适配…数学与旧实现等价”；`score_at`/`resample_template` 的对外行为由 rest/accidental 的真实 e2e 与 `test_accidental_blsme` 验证，内部一致性断言可删。
 
 ## 3) 中置信 / 可精简表
@@ -60,7 +60,7 @@
 | `test_tab_line_geometry.cpp:35-60` | P0-4 空/单线 TAB vector 的崩溃回归；空 `tab_lines` 的 `missing_tab_lines` 路径只有它覆盖（`test_measure_cells` CASE3 与 CLI `measure_stage_test` 只覆盖 1 线；无 TAB 走的是 `tab_row_missing` 另一分支）；2 线空白裁片→`blank_crop` 是“可估线距”的下边界。 |
 | `test_tab_digits.cpp:68-86`、`test_tab_slide_candidates.cpp:67-95`、`test_tab_slide_fallback.cpp:56-82`、`test_tab_slides.cpp:83-199`、`test_tab_mute_gate.cpp:165-270` | 全是真实 bug/字形/几何回归：窄高“1”不被当括号（da_shi 整首丢 83 个 1）、全高斜线不并块、跨弦线滑线双视图（旧 screenshot cell11 漏检 / cell22 不误检）、Tab slide 方向/内部剔除/重叠/连续桥接/邻域带回填、闷音 X 与 6/8 真实 mask。`test_tab_slides` 的 `margin_slide_accepted` 表虽像纯 helper，但它是“旧 `x<=2` 恒真”误接邻域滑线的几何边界回归，保留。 |
 | `test_staff_low_contrast.cpp:20-57` | 真实 hanabi bar71 cell44 低对比符干由 hysteresis 回退补回（x≈154），且第二段专门证明回退仍服从拍号排除区；唯一真实 fixture 的该回归。 |
-| `test_staff_gallery_hollow.cpp:48-115` | 真实页 `assessment/P/staff_gallery` bar6/9 符尾湾被收成 hollow 假符头（曾被写成 half）、bar1/2/3 真空心保留；端到端 `purify→skeleton→read_staff_symbols` 跨层回归，不可删。 |
+| `test_staff_gallery_hollow.cpp:48-115` | 真实页 `assessment/P/bass/staff_gallery` bar6/9 符尾湾被收成 hollow 假符头（曾被写成 half）、bar1/2/3 真空心保留；端到端 `purify→skeleton→read_staff_symbols` 跨层回归，不可删。 |
 | `test_head_coarse_overflow.cpp:51-91` | C3 真实扰动裁片：粗筛 top-64 截断后 overflow 补漏恢复 bar76 16/16、bar23 32/32 且 ♯ 重新关联到符头；缺头根因回归。 |
 | `test_cross_measure.cpp:123-161` | 跨格 tie 挂右格 + 局部坐标换算 + `from_head=-1`；不同系统格不拼接的负例；`complete_cross_measure_connectors` 唯一坐标帧测试。 |
 | `test_dot_scan.cpp:46-150` | CASE1 远距真附点不被旧 0.7deg 上限误拒（真实 staff_gallery 尺度）；CASE2 虽像 fixture sweep，但它是唯一用真实裁片验证 `candidate.fill_ratio/ink_area/actual_fill>=0.45` 的“连通域真实墨面积、不得用 bbox 面积冒充”回归；CASE1 抓不到 fill 造假（bbox fill=1 仍会收下真点），故两个都保留。 |

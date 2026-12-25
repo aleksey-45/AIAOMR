@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -113,6 +115,15 @@ SoftTemplate resample_soft_template(const SoftTemplate& tmpl, int width, int hei
     return out;
 }
 
+SoftTemplate resample_soft_template_uniform(const SoftTemplate& tmpl, double scale) {
+    if (!(scale > 0.0) || !std::isfinite(scale) || tmpl.width <= 0 || tmpl.height <= 0) {
+        return {};
+    }
+    return resample_soft_template(tmpl,
+                                  std::max(1, static_cast<int>(std::lround(tmpl.width * scale))),
+                                  std::max(1, static_cast<int>(std::lround(tmpl.height * scale))));
+}
+
 double soft_zncc_at(FloatImageView ink, const SoftTemplate& tmpl, FloatImageView weight) {
     if (ink.empty() || tmpl.empty()) {
         return 0.0;
@@ -131,6 +142,36 @@ double soft_zncc_at(FloatImageView ink, const SoftTemplate& tmpl, FloatImageView
 std::span<const SoftTemplate> clef_acc_soft_prototypes() {
     static const auto bank = make_clef_acc_soft_prototypes();
     return bank;
+}
+
+std::span<const SoftTemplate> clef_acc_soft_prototypes_for_deg(double deg) {
+    using Bank = std::array<SoftTemplate, glyph_templates::kClefAccPrototypeCount>;
+    static std::map<int, Bank> cache;
+    static std::mutex cache_mutex;
+    if (!(deg > 0.0) || !std::isfinite(deg)) {
+        return {};
+    }
+    const int key = static_cast<int>(std::lround(deg * 1000.0));
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    const auto found = cache.find(key);
+    if (found != cache.end()) {
+        return std::span<const SoftTemplate>(found->second.data(), found->second.size());
+    }
+    const std::span<const SoftTemplate> base = clef_acc_soft_prototypes();
+    const auto& records = glyph_templates::clef_acc_prototypes();
+    Bank bank;
+    for (std::size_t index = 0; index < bank.size(); ++index) {
+        const SoftTemplate& source = base[index];
+        const auto& record = records[index];
+        if (source.width <= 0 || source.height <= 0) {
+            continue;
+        }
+        const double scale =
+            deg * 0.5 * (record.width_deg / source.width + record.height_deg / source.height);
+        bank[index] = resample_soft_template_uniform(source, scale);
+    }
+    return std::span<const SoftTemplate>(cache.emplace(key, std::move(bank)).first->second.data(),
+                                         glyph_templates::kClefAccPrototypeCount);
 }
 
 ClefAccBankMatch match_soft_bank_at(FloatImageView ink, std::span<const ClefAccKind> candidates,

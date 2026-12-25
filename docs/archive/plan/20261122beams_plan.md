@@ -137,7 +137,7 @@ coverage = mask 内墨迹像素 / mask 像素
 
 ## 5. 验证
 
-- 独立 truth 规范见 [docs/spec/beam_truth_spec.md](../../spec/beam_truth_spec.md)：`assessment/<unit>/expected/beams.json` 从 measure 时值派生，不读检测结果；
+- 独立 truth 规范见 [docs/spec/beam_truth_spec.md](../../spec/beam_truth_spec.md)：`assessment/<class>/<instrument>/<unit>/expected/beams.json` 从 measure 时值派生，不读检测结果；
 - 当前基线：ND 351 stem `exact=1.000`、Hanabi `exact=0.986`（4 个 `2->1` 待抽检）；
 - `staff fixture` 真图：`beams > 0`，至少一根 stem 两层，所有 beam 的 stems 非空；
 - ND m6：高 stem `beam_layers=2`，共享主梁 + 单 stem 第二层；

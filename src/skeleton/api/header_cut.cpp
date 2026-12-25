@@ -130,7 +130,28 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
         const int scan_top = std::max(0, band_top - content_margin);
         const int scan_bottom = std::min(gray.height, band_bottom + content_margin);
         const int max_back = std::max(40, static_cast<int>(std::lround(3.0 * system.deg)));
-        return safe_header_cut(gray, proposal, content.x, scan_top, scan_bottom, cut, band_lines,
+        // 行线中心来自估计值，真实谱线墨迹可能偏 1–2px 且有线宽/抗锯齿；safe_header_cut 只按
+        // band_lines±2 抹线，会漏掉贯穿整行的残墨，使扫描范围内每一列都“有墨”而返回 0
+        // （多 staff 底行因此完全不切）。与 ink_band 的 erase_wide_rows 同源：在 content 宽度上
+        // 墨迹覆盖 ≥80% 的行按谱线处理，再把其 y 加入抹线列表。
+        std::vector<float> masked_lines = band_lines;
+        const int wide_x0 = std::clamp(content.x, 0, gray.width);
+        const int wide_x1 = std::clamp(content.x1(), 0, gray.width);
+        const int wide_width = wide_x1 - wide_x0;
+        if (wide_width > 0) {
+            for (int y = scan_top; y < scan_bottom; ++y) {
+                int dark = 0;
+                for (int x = wide_x0; x < wide_x1; ++x) {
+                    if (static_cast<double>(gray.at(x, y)) < cut) {
+                        ++dark;
+                    }
+                }
+                if (dark * 5 >= wide_width * 4) {
+                    masked_lines.push_back(static_cast<float>(y));
+                }
+            }
+        }
+        return safe_header_cut(gray, proposal, content.x, scan_top, scan_bottom, cut, masked_lines,
                                max_back);
     };
     if (staff_row_count > 1) {

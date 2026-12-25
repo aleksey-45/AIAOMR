@@ -22,7 +22,7 @@ NOTES_MEASURE = (
             "临时记号（全部 truth 小节）任何一条不等即 fail；符干/横梁/符尾 mark/hook 计数在"
             "gallery + 三个 P 真扫描单元为硬门；V/hanabi 的 stems/beams/flags/hooks 也已转硬门"
             "（bars 28/29/59/87/88/89 的渲染约定差异用 truth counts override 记录，见 "
-            "assessment/V/hanabi/truth/staff_symbols_truth.json）；truth 派生自 GP8 排版口径，"
+            "assessment/V/bass/hanabi/truth/staff_symbols_truth.json）；truth 派生自 GP8 排版口径，"
             "不读检测器输出。"
             "staff truth 单元若同时有 expected/measure.json（kletka/night_dancer/"
             "old_man_and_sea/hanabi），复用同一次 CLI dump 再跑 measure 门（含 tab_slide_notes），"

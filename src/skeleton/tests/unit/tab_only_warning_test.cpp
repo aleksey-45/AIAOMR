@@ -20,8 +20,8 @@ TEST_CASE("skeleton TAB-only: 整页 TAB-only 失败消息带根因 warning", "[
     const std::filesystem::path root = test_support::repo_root();
     REQUIRE_FALSE(root.empty());
     // 真实评估页只用于让净化页非空（不生成新图）；TAB-only 系统由 ScoreSystem 行结构给出。
-    const auto image =
-        common::decode_image(root / "assessment" / "P" / "parade" / "images" / "page_001.png");
+    const auto image = common::decode_image(root / "assessment" / "P" / "piano" / "parade" /
+                                            "images" / "page_001.png");
     REQUIRE(image.ok());
 
     purification::PurifiedSet set;

@@ -5,10 +5,10 @@
 - 范围：BLSME 的 head/rest 统计模板接入；不包含 PGM、Gonville、Sibelius Opus
 - 读者：AIAOMR 维护者、论文 B1 实施者
 - 前置材料：
-  - [模板生成报告](../reports/20261222_blsme_template_generation.md)
-  - [重构范围分析](../reports/20261222_blsme_template_refactor_scope.md)
-  - [B1 实现结果](../reports/20261222_blsme_b1_result.md)
-  - [Rest truth-glyph 冲突审计](../reports/20261222_rest_truth_conflicts.md)
+  - [模板生成报告](../archive/reports/20261222_blsme_template_generation.md)
+  - [重构范围分析](../archive/reports/20261222_blsme_template_refactor_scope.md)
+  - [B1 实现结果](../archive/reports/20261222_blsme_b1_result.md)
+  - [Rest truth-glyph 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)
   - [模板材料留档](../research/figures/blsme/README.md)
 
 ## 0. 一句话

@@ -56,7 +56,7 @@ build\ninja\src\cli\aiaomr.exe --version
 
 ```powershell
 build\ninja\src\cli\aiaomr.exe run `
-  --input assessment\P\kletka\images `
+  --input assessment\P\bass\kletka\images `
   --out build\tmp\kletka --song kletka --class P --until write `
   --title Kletka --artist "Artist" --tempo 120 --tuning 28 33 38 43
 ```
@@ -71,7 +71,7 @@ build\ninja\src\cli\aiaomr.exe run `
 
 ```powershell
 build\ninja\src\cli\aiaomr.exe run `
-  --input assessment\P\kletka\images --out build\tmp\kletka --class P `
+  --input assessment\P\bass\kletka\images --out build\tmp\kletka --class P `
   --until write --review
 ```
 
@@ -151,7 +151,7 @@ src/                   六层实现与 CLI
 configs/               各层默认 TOML 配置
 python/aiaomr_assess/  评估、truth 读取与报告工具
 tools/                 构建检查、评估入口和 WebUI 演示
-assessment/            评估语料、预期结果与审核产物
+assessment/            评估语料（<class>/<instrument>/<unit>）、预期结果与审核产物
 docs/                  架构、规格、构建与评估文档
 tests/                 跨层测试支持代码
 assets/                字形与品牌资源
@@ -179,6 +179,8 @@ $env:PYTHONPATH = "python"
 .\.venv\Scripts\python.exe tools\assessment\run_assessment.py --set assessment\P --until measure --formal `
   --exe build\ninja\src\cli\aiaomr.exe
 ```
+
+评估语料按 `assessment/<class>/<instrument>/<unit>/` 组织：当前 P 21 = 19 bass + 1 piano（`parade`）+ 1 guitar（`plan_b`），V 6 全为 bass（本地）。用 `--set assessment/P/bass` 或 `--instrument bass` 可按 instrument 过滤；报告逐单元记录 `instrument`，并在 `summary.by_instrument` 分组。
 
 评估报告区分最终文件是否生成、内部质量门是否通过、是否发生有损写出以及 strict 是否通过，不能只看一个 `pass`。最新结果、历史基线、指标定义和离线 stub 的用法见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
 

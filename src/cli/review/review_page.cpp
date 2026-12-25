@@ -101,15 +101,16 @@ write_single_measure_review(const skeleton::MeasureCrop& crop, const measure::St
 common::Result<common::ReviewRenderStats>
 write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
                   const measure::MeasureResult* measure_result,
-                  const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                  const std::vector<measure::StaffSymbols>* symbols,
+                  const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
                   const fs::path& dir, std::size_t max_pages) {
     const char* stage_name = review_stage_name(stage);
     const std::size_t page_limit =
         max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(stage);
-    auto [source_pages, source_ready] = build_source_pages(purified, skeleton, measure_result,
-                                                           symbols, stage, stage_name, page_limit);
+    auto [source_pages, source_ready] = build_source_pages(
+        purified, skeleton, measure_result, symbols, staff_rows, stage, stage_name, page_limit);
 
     // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
     // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；

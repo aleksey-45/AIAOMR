@@ -1,6 +1,6 @@
 // P0-3：尾格页面边框伪格判定与窄尾小节保留回归。
-// 真实页 fixture 取 assessment/P/staff_gallery/images/page_002.png（不生成新图），按 CLI class=P
-// 的 purify 参数净化并开启 purify 系统行识别（detect_systems），走生产路径 purify systems →
+// 真实页 fixture 取 assessment/P/bass/staff_gallery/images/page_002.png（不生成新图），按 CLI
+// class=P 的 purify 参数净化并开启 purify 系统行识别（detect_systems），走生产路径 purify systems →
 // build_skeleton：bar 26（6/8 换拍后的窄尾格）必须保留，旧“尾格宽×2 < 中位数”规则会把它丢掉。
 #include "catch_amalgamated.hpp"
 
@@ -38,8 +38,8 @@ TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 �
           "[skeleton][split][fixture]") {
     const std::filesystem::path root = test_support::repo_root();
     REQUIRE_FALSE(root.empty());
-    const auto image = common::decode_image(root / "assessment" / "P" / "staff_gallery" / "images" /
-                                            "page_002.png");
+    const auto image = common::decode_image(root / "assessment" / "P" / "bass" / "staff_gallery" /
+                                            "images" / "page_002.png");
     REQUIRE(image.ok());
 
     // 与 CLI class=P 的净化参数一致（configs/purify.toml + prepare_purify_options 的 P 覆盖）。

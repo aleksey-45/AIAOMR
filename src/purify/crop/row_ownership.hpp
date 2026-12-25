@@ -1,7 +1,7 @@
 #pragma once
 
 // T14 per-row ink ownership + shared-structure cut（purify 内部；不改公共层）。
-// 契约见 docs/reports/20261223_t14e_ownership_result.md：
+// 契约见 docs/archive/reports/20261223_t14e_ownership_result.md：
 //  - 只对 multi-staff system（>=2 个 staff 行，含 kDrop 参与）计算；
 //  - 非结构 ink = 二值墨迹 − staff/TAB 线 − 共享小节线；8-连通分量按 staff 锚定规则
 //    归 row / shared / decoration，装饰不进任何行；

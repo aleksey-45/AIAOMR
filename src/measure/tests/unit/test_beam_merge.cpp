@@ -11,6 +11,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "../../staff/beam/beam_scan.hpp"
+#include "../../staff/beam/internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
@@ -158,6 +159,60 @@ TEST_CASE("beam: 灰度谷把粘连双梁读成 2 层", "[measure][staff][beam]"
     for (const measure::Stem& stem : stems) {
         CHECK(stem.beam_layers == 2);
     }
+}
+
+// 灰度补层只在梁带自身厚度内数峰：旧窗口在带上下各多留 1–2px，斜梁下缘贴谱线时会把下方
+// 谱线当成第二个峰，把单梁读成两层（M41/M5 实测单梁误补成 16 分）。
+TEST_CASE("beam: 灰度补层不把紧邻梁带的谱线算成第二层", "[measure][staff][beam]") {
+    cv::Mat ink_float(40, 40, CV_32F, cv::Scalar(0.0f));
+    for (int y = 10; y <= 29; ++y) {
+        ink_float.at<float>(y, 20) = (y == 25) ? 0.5f : 0.9f; // 25 行是梁与谱线间浅谷
+    }
+    const detail::Band band{
+        .x0 = 0, .x1 = 39, .a = 0.0, .b = 17.5, .vertical_thickness = 15.0, .thickness = 15.0};
+    CHECK(detail::profile_at(ink_float, band, 20.0) == 1);
+}
+
+// 贴着谱线的部分第二层梁（M27/M45/M57 形态）：4px 谱线细 run 曾满足旧预筛（0.5×thickness_min）
+// 被当成 layer0，把真梁挤到 layer1 且中位厚被稀释成 4px，整个第二层被拒。压在已知谱线上的
+// 细 run 不再入层后，部分第二层梁保留为 2 层。
+TEST_CASE("beam: 贴着谱线的部分第二层梁不被谱线细 run 挤掉", "[measure][staff][beam]") {
+    ThickCanvas canvas;
+    const std::vector<int> stem_xs{100, 220};
+    constexpr int kStemTop = 50;
+    constexpr int kStemBottom = 150;
+    constexpr int kBeamTop = 136;
+    constexpr int kPartialLeft = 170;
+    auto fill = [&canvas](int x0, int x1, int y0, int y1) {
+        for (int x = x0; x <= x1; ++x) {
+            for (int y = y0; y <= y1; ++y) {
+                canvas.set(x, y);
+            }
+        }
+    };
+    for (const int x : stem_xs) {
+        fill(x - 1, x, kStemTop, kStemBottom);
+    }
+    fill(100, 220, kBeamTop, 150);     // 第一层梁 136..150
+    fill(kPartialLeft, 220, 117, 131); // 部分第二层梁，顶上压着谱线 117..120
+    fill(60, 220, 117, 120);
+    cv::Mat binary(ThickCanvas::kHeight, ThickCanvas::kWidth, CV_8U, canvas.ink.data());
+    std::vector<measure::Stem> stems;
+    for (const int x : stem_xs) {
+        measure::Stem stem;
+        stem.x = static_cast<float>(x);
+        stem.up = false;
+        stem.y_top = static_cast<float>(kStemTop);
+        stem.y_bottom = static_cast<float>(kStemBottom);
+        stem.box = common::Rect{x - 1, kStemTop, 2, kStemBottom - kStemTop};
+        stems.push_back(stem);
+    }
+    std::vector<measure::BeamMark> beams;
+    detail::detect_beams(binary, 30.0, std::vector<float>{118.0f}, stems,
+                         measure::StaffSymbolOptions::Beams{}, beams);
+    REQUIRE(beams.size() == 2);
+    CHECK(stems[0].beam_layers == 1);
+    CHECK(stems[1].beam_layers == 2);
 }
 
 // Beams::max_layers 必须真正约束 pair 扫描：4 层分离梁（每层 5px、层间 5px 空白）在默认 options

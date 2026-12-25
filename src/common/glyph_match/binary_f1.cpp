@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -86,6 +88,15 @@ BinaryTemplate resample_binary_template(const BinaryTemplate& tmpl, int width, i
         }
     }
     return out;
+}
+
+BinaryTemplate resample_binary_template_uniform(const BinaryTemplate& tmpl, double scale) {
+    if (!(scale > 0.0) || !std::isfinite(scale) || tmpl.width <= 0 || tmpl.height <= 0) {
+        return {};
+    }
+    return resample_binary_template(
+        tmpl, std::max(1, static_cast<int>(std::lround(tmpl.width * scale))),
+        std::max(1, static_cast<int>(std::lround(tmpl.height * scale))));
 }
 
 BinaryTemplate resample_binary_rows(const char* const* rows, int base_width, int base_height,
@@ -351,6 +362,37 @@ std::vector<TemplateScore> scan_line_binary(BinaryImageView binary, const Binary
 std::span<const BinaryTemplate> clef_acc_binary_prototypes() {
     static const auto bank = make_clef_acc_binary_prototypes();
     return bank;
+}
+
+std::span<const BinaryTemplate> clef_acc_binary_prototypes_for_deg(double deg) {
+    using Bank = std::array<BinaryTemplate, glyph_templates::kClefAccPrototypeCount>;
+    static std::map<int, Bank> cache;
+    static std::mutex cache_mutex;
+    if (!(deg > 0.0) || !std::isfinite(deg)) {
+        return {};
+    }
+    const int key = static_cast<int>(std::lround(deg * 1000.0));
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    const auto found = cache.find(key);
+    if (found != cache.end()) {
+        return std::span<const BinaryTemplate>(found->second.data(), found->second.size());
+    }
+    const std::span<const BinaryTemplate> base = clef_acc_binary_prototypes();
+    const auto& records = glyph_templates::clef_acc_prototypes();
+    Bank bank;
+    for (std::size_t index = 0; index < bank.size(); ++index) {
+        const BinaryTemplate& source = base[index];
+        const auto& record = records[index];
+        if (source.width <= 0 || source.height <= 0) {
+            continue;
+        }
+        // width_deg/height_deg 是源 tight bbox/128；两轴都按同一 deg 物理尺度等比缩放。
+        const double scale =
+            deg * 0.5 * (record.width_deg / source.width + record.height_deg / source.height);
+        bank[index] = resample_binary_template_uniform(source, scale);
+    }
+    return std::span<const BinaryTemplate>(cache.emplace(key, std::move(bank)).first->second.data(),
+                                           glyph_templates::kClefAccPrototypeCount);
 }
 
 ClefAccBankMatch match_binary_bank_at(BinaryImageView binary,

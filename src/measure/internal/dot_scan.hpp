@@ -33,4 +33,10 @@ void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& st
                  std::vector<NoteHead>& noteheads, const StaffSymbolOptions::Dots& options,
                  std::vector<DotMark>& dots);
 
+// 已收集候选的和弦级关联：同 stem 组成员共享组内最右头作为 dot 列水平锚点（按 y 匹配到
+// 各成员）；stems 为空时退化为逐头窗口。调用方负责候选形状/尺寸门。
+void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
+                 const std::vector<Stem>& stems, const StaffSymbolOptions::Dots& options,
+                 std::vector<DotMark>& dots);
+
 } // namespace aiaomr::measure::detail::staff

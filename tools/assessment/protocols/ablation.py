@@ -22,9 +22,9 @@ rule_id/rule/scope/target/evidence/check_kind/score/threshold/passed/accepted/re
 用法：
 
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py \
-        --baseline docs/review/20261214_audit_evidence/calibration/baseline_b6.json \
+        --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline_b6.json \
         --out-root build/tmp/c3/b6 \
-        --result docs/review/20261214_audit_evidence/calibration/ablation_b6.json
+        --result docs/archive/review/20261214_audit_evidence/calibration/ablation_b6.json
 """
 from __future__ import annotations
 
@@ -781,7 +781,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             ],
             "usage": ".\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py "
                      "--baseline <baseline.json> --out-root build/tmp/c3/b6 "
-                     "--result docs/review/20261214_audit_evidence/calibration/"
+                     "--result docs/archive/review/20261214_audit_evidence/calibration/"
                      "ablation_b6.json",
         },
     }

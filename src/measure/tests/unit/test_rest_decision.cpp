@@ -86,6 +86,22 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
         expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds),
                       "rest_timesig_glyph", "timesig_glyph");
     }
+    SECTION("已接受临时记号框重叠 → accidental_glyph；near_note 仍优先") {
+        rest::RestGlyphContext c = content_context();
+        c.accidental_glyph = true;
+        c.timesig_glyph = true;
+        expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds),
+                      "rest_accidental_glyph", "accidental_glyph");
+        c.near_note = true;
+        expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds), "rest_near_note",
+                      "rest_near_note");
+    }
+    SECTION("贴分析带边的局部字形（跨谱表 arpeggio）→ band_clipped") {
+        rest::RestGlyphContext c = content_context();
+        c.band_clipped = true;
+        expect_reject(rest::evaluate_rest_glyph(rect_features(), c, thresholds),
+                      "rest_shape_unknown", "band_clipped");
+    }
     SECTION("多小节条门按内容宽；缺内容框记 content_box_missing 但不拦常规门") {
         rest::Features f = rect_features();
         f.width_deg = 6.0;
@@ -137,6 +153,39 @@ TEST_CASE("B1 rest decision: 结构法 guard 顺序与证据映射", "[measure][
         f.area_deg2 = 2.0; // > kRectMaxAreaDeg2 0.95 → 矩形签名失败
         d = rest::evaluate_rest_glyph(f, content_context(), thresholds);
         expect_reject(d, "rest_shape_unknown", "rect_signature");
+    }
+}
+
+TEST_CASE("B1 rest decision: 已接受临时记号互斥与整字形候选优先",
+          "[measure][staff][rest][decision]") {
+    SECTION("rest 框落在已接受降号框内 → 重叠；相邻/无记号 → 放行") {
+        measure::Accidental accidental;
+        accidental.box = common::Rect{49, 90, 24, 76};
+        const std::vector<measure::Accidental> accidentals{accidental};
+        CHECK(rest::overlaps_accepted_accidental(common::Rect{56, 126, 17, 32}, accidentals));
+        CHECK_FALSE(rest::overlaps_accepted_accidental(common::Rect{80, 126, 17, 32}, accidentals));
+        CHECK_FALSE(rest::overlaps_accepted_accidental(common::Rect{56, 126, 17, 32}, {}));
+    }
+    SECTION("锚线局部 8th 命中被 16th 整字形候选覆盖 → 让位；未覆盖锚线候选保留") {
+        const std::vector<measure::StaffRest> anchors{
+            rest_at(measure::RestKind::kEighth, 2008, 124, 32, 54)};
+        const std::vector<measure::StaffRest> full{
+            rest_at(measure::RestKind::kSixteenth, 2007, 92, 42, 84)};
+        CHECK(rest::drop_anchor_candidates_covered_by_components(anchors, full).empty());
+        const std::vector<measure::StaffRest> far_full{
+            rest_at(measure::RestKind::kSixteenth, 500, 92, 42, 84)};
+        CHECK(rest::drop_anchor_candidates_covered_by_components(anchors, far_full).size() == 1);
+        CHECK(rest::drop_anchor_candidates_covered_by_components(anchors, {}).size() == 1);
+    }
+    SECTION("模板候选落在已接受临时记号框内 → 剔除；远处真 rest 保留") {
+        measure::Accidental accidental;
+        accidental.box = common::Rect{49, 90, 24, 76};
+        std::vector<measure::StaffRest> candidates{
+            rest_at(measure::RestKind::kEighth, 56, 126, 17, 32),
+            rest_at(measure::RestKind::kEighth, 807, 166, 33, 53)};
+        rest::drop_accidental_candidates(candidates, {accidental});
+        REQUIRE(candidates.size() == 1);
+        CHECK(candidates[0].box.x == 807);
     }
 }
 

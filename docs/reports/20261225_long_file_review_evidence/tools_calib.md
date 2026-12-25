@@ -22,7 +22,7 @@
 1. `calibration_registry.py` 内存复算：`build_registry(root, existing)` 的 `dump_json` 与当前 `tools/calibration_registry.json` 逐字节相等（`True`）；`render_markdown(current_registry)` 与当前 `docs/spec/calibration_registry.md` 逐字节相等（`True`，114,792 chars / 1124 行）。当前 registry：493 条规则（skeleton 136 + measure 136 + constexpr 221）；calibrated 2 / comment_only 35 / uncalibrated 456；constexpr 豁免 109；样本引用 173 行。**说明**：当前工作树有未提交改动，以上是审阅时点工作树的数字（与 AGENTS §1 的 494/222 记录不同）；本报告只按当前树判断拆分，不推断差异成因。
 2. `check_calibration_registry.py --strict-evidence`：exit 0，violations=0。输出要点：thresholds 8 groups/136 keys；measure 4 structures/14 groups/136 keys；constexpr 330 occurrences/321 unique names（registered 221 / exempt 109）；sample_refs 173 行（mapped 47 行→37 规则，unmapped 126）；evidence calibrated=2 / comment_evidence=35 / uncalibrated=456；classification decision=431 / pipeline_support=62；admission measured=2 / derived=112 / legacy=379 / new_or_changed=25，所有预算当前值均在基线内（如 uncalibrated 362/362、comment_only 17/17）。
 3. `check_layers.py` 默认与 `--strict-submodules`：exit 0。`--verbose`：470 个源文件、14 个公共头、measure 内部 include 边 146 条；公共头预算 7 项（如 skeleton 557/560、writers 83/83）。
-4. `real_signature_measure.py`：7 组硬编码输入（`seq_probe`、`t21_probe`、`staff_fixtures`、`p_geometry_perf`、`font_study`、`assessment/P/*/expected` 等）在审阅时点全部存在；`build/tmp/real_sig_study/` 有 350,265 字节 JSON、9,098 字节 CSV 和 14 个 preview PNG（14:57–15:04 生成）。未运行该脚本（它会写 `build/tmp`）。
+4. `real_signature_measure.py`：7 组硬编码输入（`seq_probe`、`t21_probe`、`staff_fixtures`、`p_geometry_perf`、`font_study`、`assessment/P/*/*/expected` 等）在审阅时点全部存在；`build/tmp/real_sig_study/` 有 350,265 字节 JSON、9,098 字节 CSV 和 14 个 preview PNG（14:57–15:04 生成）。未运行该脚本（它会写 `build/tmp`）。
 5. `check_px_thresholds.py`：官方 482 行（非空 433），<500，不纳入本次审阅；仅记录它是 `health_px_thresholds --strict` 入口（`cmake/Health.cmake:51`），直接读 `tools/px_threshold_manifest.json` 与 `tools/calibration_registry.json`。
 
 ## 1. `tools/calibration_registry.py`（3415 行）
@@ -362,7 +362,7 @@ ctest --test-dir build/ninja -R health_layers --output-on-failure
 
 - **一次性研究，消费者为零**：任务 CP5-C/task-28 已按报告“已完成”，T29 已落地；工具无 importer、无 health、无测试、无产品链依赖；唯一引用来自一篇已完成报告。它的价值是“证据存档/可追溯”，不是持续运行的研究平台。
 - **拆了只会给一次性脚本增加包/import 负担**：15 个函数都在本文件内使用、按一次管线线性调用（`_load_prototypes` → 候选/true/header → `_summarize` → 写 JSON+CSV）；没有跨任务复用的 API 边界。内联数据（TRUE_SOURCES/HEADER_SCANS/KEY_BBOX_OFFSETS ~70 行）也不是值得独立维护的数据表。681 行本身可读、函数短（除 main 122 行/`_summarize` 90 行外均 ≤78 行），拆分不会降低理解成本。
-- **可复算性依赖临时工作区，不是入库资产**：输入全在 `build/tmp/`（`seq_probe`、`t21_probe`、`staff_fixtures`、`p_geometry_perf`、`font_study` 原型与 `assessment/P/*/expected`）；它们现在存在，但属 build/tmp 中间产物，无版本保证。更具体地，`go_go` 的 skeleton 已改指 `t21_probe` 而 purify 仍用 `p_geometry_perf`，跨两批实验混用；重跑很难作为稳定回归或长期证据。
+- **可复算性依赖临时工作区，不是入库资产**：输入全在 `build/tmp/`（`seq_probe`、`t21_probe`、`staff_fixtures`、`p_geometry_perf`、`font_study` 原型与 `assessment/P/*/*/expected`）；它们现在存在，但属 build/tmp 中间产物，无版本保证。更具体地，`go_go` 的 skeleton 已改指 `t21_probe` 而 purify 仍用 `p_geometry_perf`，跨两批实验混用；重跑很难作为稳定回归或长期证据。
 - **文档—代码已有漂移**：报告 §1/§11 把 `build/tmp/real_sig_study/preview/*.png` 列为工具输出，但当前脚本全文没有 preview 写入（`preview` 无匹配；main 仅写 JSON+CSV）；14 个 preview PNG 的 mtime（14:57–15:04）早于 JSON/CSV（15:08），说明是前版/临时片段产物。继续维护它要同步这类历史文案，不值得。
 - **重依赖**：cv2/numpy/PIL 是可选研究依赖；不是 health/产品运行链必需。留一个单文件做历史复现可以接受，但拆包会把它变成“看起来长期维护”的模块，反而增加负担。
 

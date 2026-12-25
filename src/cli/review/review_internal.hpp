@@ -76,14 +76,16 @@ std::string signature_label(const skeleton::SignatureGlyph& glyph);
 void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
                          int page_index, std::vector<int>* item_systems);
 void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
-                          const measure::StaffSymbols& symbols, std::vector<int>* item_systems);
+                          const measure::StaffSymbols& symbols, const common::Rect& staff_frame,
+                          std::vector<int>* item_systems);
 void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                           const measure::MeasureData* data, const measure::RestData* rest,
                           std::vector<int>* item_systems);
 std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
 build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
                    const measure::MeasureResult* measure_result,
-                   const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                   const std::vector<measure::StaffSymbols>* symbols,
+                   const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit);
 
 } // namespace aiaomr::cli::review_detail

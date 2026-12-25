@@ -151,7 +151,7 @@ fuse(raw slides, raw arcs) -> connectors(独立 tie/slur) + slide_pairs(legato/s
 - `src/measure/staff/symbols/stems_marks.cpp`、`merge.cpp`；
 - `src/measure/evidence/staff_dump.cpp`；`src/measure/api/tab_slides*`（角度/边界不变）；
 - `src/writers/score_doc/rhythm_events.cpp`、`rhythm_align.cpp`、`api.cpp`/validate；`src/writers/gp5/encode.cpp`（用已有 slide mask，无需新格式）；
-- `python/aiaomr_assess/staff/staff.py`、`report_sections.py`；`assessment/V/tenshi_ni_fureta_yo/truth/staff_symbols_truth.json` + manifest；`assessment/P/night_dancer/truth/staff_symbols_truth.json`；
+- `python/aiaomr_assess/staff/staff.py`、`report_sections.py`；`assessment/V/bass/tenshi_ni_fureta_yo/truth/staff_symbols_truth.json` + manifest；`assessment/P/bass/night_dancer/truth/staff_symbols_truth.json`；
 - 测试：`test_slide_scan`/`test_connector_scan`/`test_cross_measure`、staff fixture、writer `rhythm_test`/`gp5_encode_test`、pytest staff truth/metrics。
 
 ## 7. 测试与验收
@@ -190,7 +190,7 @@ v4 truth 目标：tie 60 个 origin（56 intra-bar + 4 跨小节；`staff_tie_ar
 - 检测（P1/P2）：`include/aiaomr/measure/api.hpp`（`Slides.min_angle_deg/TabSlides.min_angle_deg=10`、`Slides.pair_min_length_deg=1.5`、`StaffSlidePair`/`slide_pairs`、`connectors` 长弧参数 40/6/6）；`src/measure/staff/marks/{slide_scan,slide_pair_scan,slide_fusion}.cpp`（pair ROI 直线 + 单侧路径 + 中心线擦除 + 临时记号框抹除 + 弧墨迹去重/同墨融合 + tie 优先/链式覆盖/歧义 warning）；`connector_scan.cpp`（`adjacent` 才 tie、全局 ink id 归组去重、跨符干断口相对半径补墨）；`symbols/{stems_marks,merge}.cpp`（只擦中心线窄带、多行平移重绑）；`cross_measure.cpp`（跨格补检上限 = 2×单格 `max_span_deg` = 80deg，避免单格放宽到 40 后跨格反而收紧）；`evidence/staff_dump.cpp`（schema 6：`cell.slide_pairs` + summary `slide_pairs/legato_slide_to/shift_slide_to`）。
 - TAB：`tab_slides.cpp` + `tab_slide_tracking.cpp`（角度 10–75°；沿斜率窄带续接截断斜线后再做两侧数字判定；night 3—6 不再产出单侧假滑音）。
 - writer（P3）：`rhythm_internal.hpp`/`rhythm_events.cpp`/`rhythm_align.cpp`/`rhythm.cpp`/`validate.cpp`（`RhythmSlide` + `apply_pair_slides`：head→event→同弦同品目标校验；legato 写 origin `legatoSlideTo` 且清 `slur`；shift 写 `shiftSlideTo`；tie 优先；失败记 `slide_dropped` lossy；`validate_note` 校验 SlideTo 目标弦/品/跨拍/结尾）；`staff.json.slide_pairs` → score_doc/GP5（用现有 slide mask，不改 GP5 编码格式）。
-- 评分（P4，assess）：`python/aiaomr_assess/staff/staff.py`（truth `slide_pairs` dict/legacy 归一化、`slur_ranges` 别名去重、`legato_slide_to`/`shift_slide_to` 硬门、`single_slides` record、`gp5_marks` 不双计）；`cli.py`/`report_sections.py` 报告列；`assessment/P/night_dancer/truth/staff_symbols_truth.json`（bar11/bar51 两条 shift）；`assessment/V/tenshi_ni_fureta_yo` 本地 truth/manifest（V 语料不入库）；pytest `test_staff_slide_pairs.py` + route 测试。
+- 评分（P4，assess）：`python/aiaomr_assess/staff/staff.py`（truth `slide_pairs` dict/legacy 归一化、`slur_ranges` 别名去重、`legato_slide_to`/`shift_slide_to` 硬门、`single_slides` record、`gp5_marks` 不双计）；`cli.py`/`report_sections.py` 报告列；`assessment/P/bass/night_dancer/truth/staff_symbols_truth.json`（bar11/bar51 两条 shift）；`assessment/V/bass/tenshi_ni_fureta_yo` 本地 truth/manifest（V 语料不入库）；pytest `test_staff_slide_pairs.py` + route 测试。
 - 测试：新增 `test_slide_fusion.cpp`、`test_slide_scan` 10.6°/9.2°/76° 边界、`test_connector_scan` 一弧多符头去重、`test_multi_row_keep` slide_pairs 平移/重绑、`rhythm_slide_pair_test.cpp`（8 cases）；`staff_dump_test`/`test_decision_trace` 更新 schema 6。measure 81 cases/11821 assertions、writers 57 cases/548 assertions。
 - 删除：临时调试环境变量/打印/dump（`AIAOMR_DEBUG_SLIDE*`、`AIAOMR_DEBUG_CONNECTOR*`、writer debug print）；为满足 500 行上限拆出 `slide_pair_scan.*`/`tab_slide_tracking.*`/`rhythm_marks.cpp` 并删除 `<opencv2/imgcodecs.hpp>` 调试依赖。最终验证全部走 dump/单测，无需这些调试代码。
 

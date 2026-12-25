@@ -20,12 +20,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def _units() -> list[Path]:
-    return sorted(ROOT.glob("assessment/*/*/expected/skeleton.json"))
+    return sorted(ROOT.glob("assessment/*/*/*/expected/skeleton.json"))
 
 
 def _load(unit: str) -> tuple[dict[str, Any], truth_loader.TruthSource, Path]:
-    cls, name = unit.split("/", 1)
-    unit_dir = ROOT / "assessment" / cls / name
+    cls, instrument, name = unit.split("/")
+    unit_dir = ROOT / "assessment" / cls / instrument / name
     expected = expected_loader.load_expected(unit_dir)
     assert expected is not None, unit
     truth = truth_loader.load_truth(unit_dir / expected["truth"]["path"])
@@ -58,8 +58,8 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
     units = _units()
     assert len(units) == 16, [path.parts[-3] for path in units]
     for path in units:
-        cls, name = path.parts[-4], path.parts[-3]
-        unit = f"{cls}/{name}"
+        cls, instrument, name = path.parts[-5], path.parts[-4], path.parts[-3]
+        unit = f"{cls}/{instrument}/{name}"
         expected, truth, unit_dir = _load(unit)
         errors = _errors(expected, truth)
         assert errors == [], f"{unit}: {_messages(errors)}"
@@ -69,6 +69,7 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
         assert isinstance(tracks, list) and len(tracks) == 1, unit
         unit_manifest = json.loads((unit_dir / "manifest.json").read_text(encoding="utf-8"))
         assert tracks[0]["track"] == unit_manifest["instrument"], unit
+        assert instrument == unit_manifest["instrument"], unit
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +78,7 @@ def test_current_expected_files_are_per_track_clean_and_validate() -> None:
 
 
 def test_validate_expected_catches_key_change_errors() -> None:
-    expected, truth, _ = _load("P/go_go_maniac")
+    expected, truth, _ = _load("P/bass/go_go_maniac")
     assert _errors(expected, truth) == []
 
     def errors_after(mutate: Any) -> list[str]:
@@ -148,7 +149,7 @@ def test_validate_expected_catches_key_change_errors() -> None:
 
 
 def test_validate_expected_checks_clef_changes_structurally() -> None:
-    expected, truth, _ = _load("P/kletka")
+    expected, truth, _ = _load("P/bass/kletka")
     assert _errors(expected, truth) == []
 
     def errors_after(mutate: Any) -> list[str]:
@@ -203,7 +204,7 @@ def test_validate_expected_checks_clef_changes_structurally() -> None:
 
 
 def test_validate_expected_checks_shared_time_all_entries() -> None:
-    expected, truth, _ = _load("P/kletka")
+    expected, truth, _ = _load("P/bass/kletka")
     assert _errors(expected, truth) == []
 
     def errors_after(mutate: Any) -> list[str]:
@@ -238,7 +239,7 @@ def test_validate_expected_checks_shared_time_all_entries() -> None:
     errs = errors_after(lambda item: item["meta"].update({"time_signatures": {}}))
     assert "meta.time_signatures 必须是 list" in _messages(errs), errs
     # 多条 time 变化全量比（seiza 108→2/4→109→4/4）；后一条错也必须报。
-    seiza, seiza_truth, _ = _load("P/seiza_ni_naretara")
+    seiza, seiza_truth, _ = _load("P/bass/seiza_ni_naretara")
     assert _errors(seiza, seiza_truth) == []
     wrong = copy.deepcopy(seiza)
     wrong["meta"]["time_signatures"][1] = {"measure": 108, "beats": 4, "beat_type": 4}
@@ -253,7 +254,7 @@ def test_validate_expected_checks_shared_time_all_entries() -> None:
 
 
 def test_track_shape_and_multi_scope_truth_gap_are_explicit() -> None:
-    expected, truth, _ = _load("P/kletka")
+    expected, truth, _ = _load("P/bass/kletka")
     assert _errors(expected, truth) == []
 
     def errors_after(mutate: Any) -> list[str]:
@@ -307,7 +308,7 @@ def test_track_shape_and_multi_scope_truth_gap_are_explicit() -> None:
 
 
 def test_legacy_global_expected_meta_still_validates_when_clean() -> None:
-    expected, truth, _ = _load("P/kletka")
+    expected, truth, _ = _load("P/bass/kletka")
     staff = _staff(expected)
     legacy = copy.deepcopy(expected)
     legacy_meta = {

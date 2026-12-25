@@ -136,4 +136,49 @@ double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rec
     return static_cast<double>(cv::countNonZero(ink_inside)) / total;
 }
 
+// 掩码 ZNCC：只用 exclusion==0 的像素（相邻已接受符头椭圆之外）算零均值归一化相关。
+// 和弦重核用：模板原始 NCC 被紧邻邻头的墨拖低时，按候选自己的可见墨重算原型相关；
+// 阈值/门不变，只是证据不再把已接受邻头算进去。样本不足/方差为零返回 0。
+double masked_zncc(const cv::Mat& patch, const cv::Mat& templ_image, const cv::Mat& exclusion) {
+    if (patch.size() != templ_image.size() || patch.size() != exclusion.size()) {
+        return 0.0;
+    }
+    double sum_p = 0.0;
+    double sum_t = 0.0;
+    double sum_pp = 0.0;
+    double sum_tt = 0.0;
+    double sum_pt = 0.0;
+    int count = 0;
+    for (int y = 0; y < patch.rows; ++y) {
+        const float* patch_row = patch.ptr<float>(y);
+        const float* templ_row = templ_image.ptr<float>(y);
+        const uint8_t* excl_row = exclusion.ptr<uint8_t>(y);
+        for (int x = 0; x < patch.cols; ++x) {
+            if (excl_row[x] != 0) {
+                continue;
+            }
+            const double p = patch_row[x];
+            const double t = templ_row[x];
+            sum_p += p;
+            sum_t += t;
+            sum_pp += p * p;
+            sum_tt += t * t;
+            sum_pt += p * t;
+            ++count;
+        }
+    }
+    if (count < 16) {
+        return 0.0;
+    }
+    const double n = static_cast<double>(count);
+    const double numerator = n * sum_pt - sum_p * sum_t;
+    const double var_p = n * sum_pp - sum_p * sum_p;
+    const double var_t = n * sum_tt - sum_t * sum_t;
+    const double denominator = std::sqrt(std::max(0.0, var_p) * std::max(0.0, var_t));
+    if (denominator <= 1e-12) {
+        return 0.0;
+    }
+    return numerator / denominator;
+}
+
 } // namespace aiaomr::measure::detail::headscan

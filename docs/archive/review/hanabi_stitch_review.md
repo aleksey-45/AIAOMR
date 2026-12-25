@@ -1,7 +1,7 @@
 # hanabi 拼页 review（2026-11-13，系统带级拼接）
 
-> 对象：`assessment/V/hanabi/images` 4 帧视频截图；命令：
-> `aiaomr run --input assessment/V/hanabi/images --class V --until purify --dump --review --stitch-gaps`
+> 对象：`assessment/V/bass/hanabi/images` 4 帧视频截图；命令：
+> `aiaomr run --input assessment/V/bass/hanabi/images --class V --until purify --dump --review --stitch-gaps`
 > 产物：`assessment/review/202611132340/V/hanabi/page_001.{purified,stitch}.png`、`annotations.json`。
 
 ## 结论

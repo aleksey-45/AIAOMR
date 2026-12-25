@@ -133,8 +133,11 @@ struct HeadObservation {
     int measured_height{0};
     double measured_cx{0.0};
     double measured_cy{0.0};
-    bool solid_shape_ok{true};    // 实心凸包实心度门（solid_enough）
-    bool ring_position_ok{true};  // 中心不在临时记号豁免区
+    bool solid_shape_ok{true};   // 实心凸包实心度门（solid_enough）
+    bool ring_position_ok{true}; // 中心不在临时记号豁免区
+    // 和弦成员结构证据（被已接受实心邻头上下夹住、框重叠/错位 ≤ 一个头宽）：只放宽
+    // solid_extended 的横向侧白门（邻头/共享符干占了两侧白）；raw/interior/shape/ring 门不变。
+    bool chord_member{false};
     double ring_white_ratio{1.0}; // 外圈白比例；尺寸过小/样本不足时按门豁免记 1.0
     double ring_side_min{1.0};    // 左右两侧白比例较小值（实心检查横向白门）
     double ring_side_max{1.0};    // 左右两侧白比例较大值（诊断）
@@ -199,6 +202,9 @@ PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, do
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
                           const cv::Mat& line_mask, const cv::Rect& patch_rect, double line_weight);
 
+// 掩码 ZNCC：只在 exclusion==0 的像素（相邻已接受符头椭圆之外）上算原型相关（和弦重核）。
+double masked_zncc(const cv::Mat& patch, const cv::Mat& templ_image, const cv::Mat& exclusion);
+
 // 模板椭圆内部实心墨占比（实心内部墨检查共用）。
 double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
                                 const HeadTemplate& templ, double deg);
@@ -220,8 +226,13 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
 
 // 复核一个 NCC 命中点；通过时填 *hit（观察→决策表→trace→Hit）。
 // templates 为 templates_for_deg 的 6 原型；group 决定 verifier 原型对 [2g, 2g+1]。
+// ring_exemption 非空时替换白环豁免区（和弦重核：已接受邻头的椭圆算符头本体，不算外侧墨迹）。
+// decision_out 非空时写回本次复核的最终决策（拒绝原因供重核判断“只差白环”）。
+// chord_member 为真时按和弦成员复核：只放宽 solid_extended 横向侧白门，其余门不变。
 bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
-                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit);
+                      TemplateGroup group, const cv::Rect& patch_rect, Hit* hit,
+                      const cv::Mat* ring_exemption = nullptr, HeadDecision* decision_out = nullptr,
+                      bool chord_member = false);
 
 // 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);

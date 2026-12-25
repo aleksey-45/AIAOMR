@@ -20,7 +20,7 @@
 | P1-4 | P1 | `src/purify/video_flow.cpp:265,343,507` | `ink_bounds(clean,4)` 固定 4px margin、`max_run=max(6,H/400)`、ROI fallback `bottom-top<H/4`：px 与页面比例混用 | 部分覆盖：task-62 新 ROI 用 spacing 比例（`video_flow.cpp:238,339-341`），但默认关闭，旧路径生效 |
 | P1-5 | P1 | `stitch/system.cpp:32-37` | merge seam 用固定 px：`kMergeTopGluePx=6`、`kMergeTailMinPx=8`、`kMergeSplitTopPx=6`、`kMergeMinStripPx=4`、`kVerifyGateRows=40`；V（deg≈13–20px）与 P（deg≈30px+）同一 px 含义不同 | 未覆盖 |
 | P1-6 | P1 | `src/purify/system/detect.cpp:18-21,217-237` | 页高比例 + px 下限混用：`kMinBlockGapPx=30`、`kMinPairGapPx=60`、`kMinTopMarginPx=12`、`kMinBottomMarginPx=8`；小 V 帧由 px 下限主导、大 P 页由比例主导；注释“布局路径不用它们”易误读（旧 V 路径仍用） | 未覆盖 |
-| P1-7 | P1 | `assessment/*/manifest.json`、`python/aiaomr_assess/cli.py:206`、`docs/architecture/assessment.md:87`、`assessment/README.md:7` | `frame_order` 只被 python 做“是否声明”检查、C++ 不读；`page_scope` 全仓无读取者，但文档声称“限定参与评分的页/帧” | 未覆盖（task-62/65 用 `preserve_input_pages` 隐式表达顺序） |
+| P1-7 | P1 | `assessment/*/*/*/manifest.json`、`python/aiaomr_assess/cli.py:206`、`docs/architecture/assessment.md:87`、`assessment/README.md:7` | `frame_order` 只被 python 做“是否声明”检查、C++ 不读；`page_scope` 全仓无读取者，但文档声称“限定参与评分的页/帧” | 未覆盖（task-62/65 用 `preserve_input_pages` 隐式表达顺序） |
 | P2-1 | P2 | `docs/spec/purify_spec.md:131` vs `page_finalize.cpp:67-97` | spec 说“超过 max_side 按整页切页，避免整页缩小”，实现是整页缩小（无切页兜底） | 未覆盖 |
 | P2-2 | P2 | `src/common/review_annotations.cpp:31`（kMaxReviewSide=4096） | 与 purify 默认 4096、`effective_max_side` fallback 4096 三处同魔法数不同语义 | 未覆盖（review-only） |
 | P2-3 | P2 | `src/skeleton/api.cpp:629-630,1089`、`crop/crop.cpp:203`、`meta/timesig_events.cpp:58` | skeleton 像素/比例常量：`kUiBarline*Px=2/3`、`min_gap=max(8,0.7*median_height)`、`clip_header limit=max(4,width/8)`、timesig `margin=max(1,width/5)`；PX floor 与高度/宽度比例混用 | 未覆盖（task-66 只改 staff 线厚） |
@@ -148,7 +148,7 @@ max_side 为高度预算、旧滚动路径不变**；本条的“常量语义”
 - 覆盖：未覆盖。
 
 ### P1-7 manifest `frame_order` / `page_scope` 未被生产代码读取
-- `assessment/V/*/manifest.json` 均声明 `"frame_order": "top_to_bottom"`；C++ 全仓 grep 无读取
+- `assessment/V/*/*/manifest.json` 均声明 `"frame_order": "top_to_bottom"`；C++ 全仓 grep 无读取
   （仅 python `cli.py:206` 检查“是否声明”，作为 `frame_order_declared` 检查项）。
   实际顺序完全由 `images` 数组顺序 + `preserve_input_pages` 决定。
 - `page_scope` 只出现在 manifests/docs/template，**无任何代码读取**（python/src 均无）；

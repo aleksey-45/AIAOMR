@@ -287,7 +287,7 @@ ninja -C build\probe_utf8 -t deps src\common\CMakeFiles\aiaomr_common.dir\json.c
 
 # 线程缩放
 $env:AIAOMR_THREADS = 1
-build\ninja\src\cli\aiaomr.exe run --input assessment\P\night_dancer\images `
+build\ninja\src\cli\aiaomr.exe run --input assessment\P\bass\night_dancer\images `
   --out build\tmp\run_t1 --class P --until measure --provider stub --json
 
 # 测试耗时

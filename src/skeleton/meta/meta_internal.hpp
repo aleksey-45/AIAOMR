@@ -106,11 +106,10 @@ struct KeyClusterMatch {
     int pairs{0};
     common::Rect box;
 };
-std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
-                                                       const std::vector<float>& lines,
-                                                       const HeaderItem& item, Clef clef,
-                                                       double deg,
-                                                       const SkeletonThresholds& thresholds);
+std::optional<KeyClusterMatch>
+decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
+                        const HeaderItem& item, Clef clef, double deg,
+                        const SkeletonThresholds& thresholds, int first_ordinal = 0);
 
 // 谱号右侧 header 字形链：调号字形类别（已过模板门）、调号右缘与拍号项下标。
 struct BandKeyChain {
@@ -153,23 +152,24 @@ bool clef_match_is_treble(const ClefCandidate& candidate, const SkeletonThreshol
 // clef_right>0 时覆盖链起点（T20 高谱号带 treble / 深擦线 F 回退：谱号框右缘可能晚于
 // 标准带 item 右缘，例如 F 谱号圆点在 body run 之外）；0=沿用 item.abs_x1（旧 bass 行为）。
 int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
-                     int clef_right, double staff_top, double staff_bottom, double deg,
+                     int clef_right, const std::vector<float>& lines, Clef clef, double deg,
                      const SkeletonThresholds& thresholds);
+// header 拍号的结构证据：上下半片数字模板都过接受门（读得出拍数/拍值），而非只看宽/高几何。
+bool header_timesig_readable(const InkBand& band, const HeaderItem& item,
+                             const std::vector<float>& lines, double deg,
+                             const SkeletonThresholds& thresholds);
 BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& band,
                                  const std::vector<HeaderItem>& items, int clef_index,
                                  int chain_end, const std::vector<float>& lines, double deg,
                                  const SkeletonThresholds& thresholds, BandHeader& result);
-int resolve_band_time_right(const Gray& gray, double cut, const std::vector<float>& lines,
-                            double staff_top, double staff_bottom, double deg,
-                            const SkeletonThresholds& thresholds, const InkBand& band,
-                            const std::vector<HeaderItem>& items, int clef_index, int timesig_index,
+int resolve_band_time_right(double deg, const SkeletonThresholds& thresholds, const InkBand& band,
+                            const std::vector<HeaderItem>& items, int timesig_index,
                             int staff_middle_y, BandHeader& result);
 void resolve_band_key(const std::vector<KeyGlyphKind>& kinds, const SkeletonThresholds& thresholds,
                       BandHeader& result);
 void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThresholds& thresholds,
                                const std::vector<HeaderItem>& items, int clef_index, int key_right,
-                               int timesig_right, bool extend_with_fallback, int fallback_right,
-                               BandHeader& result);
+                               int timesig_right, int fallback_right, BandHeader& result);
 
 int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staff_lines,
                     int min_run_px);

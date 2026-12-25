@@ -1,6 +1,6 @@
 """不进 TOML 的层内阈值结构：显式豁免清单（D6）。
 
-按 docs/plan/20261214_architecture_algorithm_plan.md §8 D6 的折中口径：运行面/类画像进 configs，
+按 docs/archive/plan/20261214_architecture_algorithm_plan.md §8 D6 的折中口径：运行面/类画像进 configs，
 算法阈值保留 `api.hpp` 结构体默认值并由 C4 calibration registry 校验 provenance。
 `check_config_defaults.py` 在此显式登记“不是 configs/*.toml 键”的阈值结构，并校验结构名与
 标量默认值数量；结构缺失/字段数漂移都会让检查失败，避免豁免变成静默漏检。

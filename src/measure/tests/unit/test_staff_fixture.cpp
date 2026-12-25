@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -380,6 +381,61 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
         CHECK(note_f1 >= 0.99);
         CHECK(expected_rests == actual_rests);
     }
+}
+
+TEST_CASE("staff fixture: V/hanabi 8th rest 按锁定模板形态接受，符尾尾端不再误检",
+          "[measure][rest][fixture]") {
+    const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
+    if (env == nullptr || *env == '\0') {
+        SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
+        return;
+    }
+    const fs::path unit_dir = fs::path(env) / "V" / "hanabi";
+    REQUIRE(fs::is_directory(unit_dir));
+    const auto& expected = load_expected(unit_dir);
+    const auto& crops = load_crops(unit_dir);
+    std::map<int, const skeleton::MeasureInput*> by_index;
+    for (const auto& crop : crops) {
+        by_index[crop.index] = &crop;
+    }
+    // 旧自由拉伸把 flag 右下 8x29 的尾端拟合成 8th rest（V/hanabi cells 25/37/58/68）。
+    const std::set<int> flag_tail_cells{25, 37, 58, 68};
+    int checked_flag_tail_cells = 0;
+    int checked_rest_cells = 0;
+    for (const auto& [index, truth] : expected) {
+        if (truth.multi_rest_count > 1) {
+            continue;
+        }
+        const auto crop_it = by_index.find(index);
+        if (crop_it == by_index.end()) {
+            continue;
+        }
+        const skeleton::MeasureInput& crop = *crop_it->second;
+        measure::MeasureContext context;
+        context.strings = static_cast<int>(crop.tab_lines.size());
+        const auto tab = measure::read_measure(crop, context, measure::ReadOptions{});
+        REQUIRE(tab.ok());
+        const auto rests = measure::read_rests(crop, tab.value(), measure::RestOptions{});
+        REQUIRE(rests.ok());
+        std::map<std::string, int> actual_rests;
+        for (const auto& rest : rests.value().rests) {
+            ++actual_rests[rest_kind_name(rest.kind)];
+        }
+        INFO("cell index=" << index);
+        // fixture 的 load_crops 只给单行线位（不重建 MeasureInput.rows）；多行单元的
+        // 非 staff 行可能在 truth 无 rest 的格产生额外候选，不把这种 fixture 限制当行为。
+        // 回归目标：真 rest 格计数不丢；四个符尾尾端格不得出现 rest。
+        if (!truth.rests.empty()) {
+            ++checked_rest_cells;
+            CHECK(actual_rests == truth.rests);
+        }
+        if (flag_tail_cells.count(index) != 0) {
+            ++checked_flag_tail_cells;
+            CHECK(rests.value().rests.empty());
+        }
+    }
+    CHECK(checked_flag_tail_cells == static_cast<int>(flag_tail_cells.size()));
+    CHECK(checked_rest_cells > 0);
 }
 
 TEST_CASE("staff fixture: 小节内临时记号与附点", "[measure][staff][accidentals][dots][fixture]") {

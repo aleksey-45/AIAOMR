@@ -12,23 +12,23 @@
     },
     "bars": {
       "value": 88,
-      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars",
       "note": "len(truth['bars'])"
     },
     "truth_notes": {
       "value": 648,
-      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/notes",
       "derivation": "sum len(notes) over all bars/beats"
     },
     "truth_rests": {
       "value": 78,
-      "file": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+      "file": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
       "pointer": "/bars/*/beats/*/rest",
       "derivation": "count beats with rest truthy"
     },
-    "truth_path": "assessment/P/staff_gallery/truth/staff_symbols_truth.json",
+    "truth_path": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json",
     "truth_provenance": "GP8 (Guitar Pro 8) source-derived staff_symbols_truth.json; NOT independent manual annotation",
     "truth_generated_by": "tools/corpus/make_staff_gallery.mjs",
     "truth_bars_per_page": {
@@ -1073,7 +1073,7 @@
       "rests": 78,
       "bars": 88,
       "matches_recorded_648_78_88": true,
-      "source": "assessment/P/staff_gallery/truth/staff_symbols_truth.json"
+      "source": "assessment/P/bass/staff_gallery/truth/staff_symbols_truth.json"
     },
     "f1_recompute": [
       {

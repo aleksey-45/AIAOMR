@@ -336,8 +336,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    休止分两条路径：**whole/half 是线位锚定的小矩形**（`rest_decision.hpp`，hang/top_line=1 →
    whole，sit/bottom_line=2 → half，共用 `kRect*` 常量）；**四/八/十六/三十二分走 BLSME 原型**
    （`rest_template_data.inc` 11 原型：quarter 2 / eighth 3 / 16th 3 / 32nd 3；`rest_template.cpp`
-   每类取首原型单模板初筛，再对同类全部原型复核取最高分；`rest_template_match.cpp` 仍是 shared
-   1px 容差评分内核 `internal/template_match.hpp`）。16/32 直接走整字形模板，**不再由 eighth+hooks
+   每类取首原型单模板初筛，再对同类全部原型复核取最高分。模板只按 `deg/17` **等比缩放**
+   并按 deg 缓存（`rest_templates_for_deg`），候选框只提供中心；不再把原型拉伸到候选框
+   w×h。1px 容差评分直接走 `common::glyph_match::score_binary_at`；旧
+   `internal/template_match.hpp` rows wrapper 仅测试兼容、不再用于生产）。16/32 直接走整字形模板，**不再由 eighth+hooks
    派生，旧 `find_multi_rests`/`accepts_hook`/`accepts_low_hook` 与 9 条旧 constexpr 门已删
    （`rest.template.extra_hook_gate` 随之删除）**。
    64th 当前只有枚举/名称，没有检测产出；`RestTypeSpec` 与 84 个类型槽位已删除（§4.4）。
@@ -377,7 +379,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    类别音高锚点 + 无更近符头”关联，关联成功才输出 accidentals。白环其余部分完整统计，
    不再整片忽略左环。
    附点：只在**符头右侧/休止右侧**窗口取小圆点，线上音符的附点在线上方间，支持双附点与
-   dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。候选填充率用连通域真实墨面积
+   dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。同一 stem 的和弦音头发生二度错位时，
+   dot 的 dx 窗口改以组内最右头 cx 为共享水平锚点（`detect_dots` 传 stems），y 仍按各成员
+   `target_y` 匹配；无 stems 时退化为逐头窗口。候选填充率用连通域真实墨面积
    `CC_STAT_AREA / (w*h) ≥ 0.45`（不再用 bbox 面积比自身）；空心环/十字/细笔画被拒、实心点通过，
    尺寸/面积闸仍按 bbox 包络。关联到符头时还要求点的宽/高 ≥ 0.25×该符头 box（过滤 3×4/3×5px
    梁边/噪声碎片），并沿用 measure 既有 dx/dy 窗口；**`head.dot_count`/`rest.dot_count` 是
@@ -487,7 +491,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   生成候选与装配，不再写第二份 guard/模板合并算法。结构法小矩形 guard 一次求值，产出
   `RestGlyphDecision{accepted,kind,anchor_line,evidence_kind,evidence_label,content_box_missing}`
   （写后不读的 `rule_id`/`reason` 已删除；下列名称只表示判据顺序，不是输出字段）：按顺序
-  `near_note`、`timesig_glyph`、`multi_rest_bar`（按内容宽≥0.5×、高≤2.5deg）、`dot_noise`
+  `near_note`、`accidental_glyph`（与已接受临时记号框重叠≥0.25 较小框面积 →
+  `rest_accidental_glyph` evidence）、`timesig_glyph`、`band_clipped`（bbox 贴分析带上下界 →
+  `rest_shape_unknown`/`band_clipped`）、`multi_rest_bar`（按内容宽≥0.5×、高≤2.5deg）、`dot_noise`
   （静默，不写 evidence）、`size`、`tab_clear`、`shape`、`rect_signature`（小矩形签名，
   2026-12-20 由 type_signature 更名）；失败只写首个未过 guard 的 evidence
   （kind/label 与旧输出逐字一致；名字变更只影响该拒收分支），
@@ -565,7 +571,9 @@ Wave 4 完成 `Beams::orphan_tol_deg` 与 14 个 `Flags` 接受阈值显式化
 Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 二值图重试同一套
 `Stems` 门（不合成几何、不改阈值）。
 
-- **符干（`Stems`，9 项）**：`group_x_tol_deg` 只做和弦分组；`x_right_min_ratio`/
+- **符干（`Stems`，9 项）**：`group_x_tol_deg` 只做同 x 和弦分组；相邻 x 簇若音级相邻
+  （二度）、中心错位不超过头宽且能找到共享 stem，则按错位二度并组；两簇各有不同 stem
+  （同 x 上下声部/双向符干）保持独立。详见 `docs/spec/chord_rules.md`。`x_right_min_ratio`/
   `x_right_max_deg` 是向上/向下符干共用的搜索窗参数（历史名 `x_right_*`，不是只向右）；
   `width_max_deg`/`length_min_deg` 是带形尺寸门；`ink_coverage_min` 是沿途暗行覆盖率。
   `drift_max_deg` 是各列相对 core（最长）列的自由端 y 差（不是 x 漂移）；`attach_gap_deg` 是带中心到
@@ -610,7 +618,7 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
     `min(剖面层数,max_layers)` 补粘连双梁；灰度空则只按二值带数。
   - 2026-12-21 重写删掉：页面自适应阈值（厚度/斜率/成对间距/最小宽度改为固定 `option×deg`）、
     逐级 staffline edge-trim retry、15 个诊断计数与调试日志；保留并简化了 x/y 合并。10 单元 A/B core JSON
-    10/10 与重写前逐字节一致，5 truth counts 全过（见 `docs/plan/20261221_beam_redesign.md`）。
+    10/10 与重写前逐字节一致，5 truth counts 全过（见 `docs/archive/plan/20261221_beam_redesign.md`）。
     风险：未见的极厚梁/强斜率/谱线粘连不再有旧自适应兜底；若出现新难例，应补更小的最小自适应，
     不回退旧 1,050 行实现。旧 `kStaffLineEdgeTolPx` px 豁免随 retry 删除；px legacy 59→58、
     px 豁免 19→18。
@@ -681,6 +689,15 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   quarter 贴中线、eighth 贴第二低线、16/32 贴最低线，均在原始二值图（不擦谱线）上做 1px 容差
   评分；旧 `kRestGlyphMin*`/`kRestExtraHookMin*`/`kRestLowHookMin*` 9 条已删，16/32 **不再由
   eighth+hooks 派生**（`find_multi_rests`/`accepts_hook`/`accepts_low_hook` 已删）。
+- **整字形前提与候选优先级（2026-12-25，restfix）**：`find_components` 给贴分析带上下界
+  （`band_pad_deg=0.5deg` 的带窗口边界，机械量）的残缺连通域标 `touches_band_edge`；结构法记
+  `band_clipped`，无锚线模板路径跳过该连通域。跨谱表的高 arpeggio 波线被窄带截出的下半段
+  过去可误配 quarter rest（tempruyuan M13/M80）；完整 rest 字形均落在带内。模板候选合并前，
+  无锚线整字形候选（独立主路径）优先：与整字形候选重叠≥`kTemplateOverlapBlockMin` 的锚线
+  局部候选让位（`drop_anchor_candidates_covered_by_components`），避免 8th 局部命中遮住 16th
+  整字形（tempruyuan M4 由 8th 改回 16th，框取整字形）；模板路径同样剔除与已接受临时记号
+  重叠的候选（`drop_accidental_candidates`），结构法在 guard 中同口径拒收（M57 假 8th 完全落在
+  降号框内）。`kTemplateOverlapBlockMin=0.25` 为既有模板重叠常量，未新增/放宽数值门。
 - **64th**：当前无检测器，不产出。
 - **`RestThresholds::global`（9 项）**：结构候选的带/碎片合并/全局尺寸/TAB 重叠/附点窗口；
   不参与模板 scorer。原 `types`、`RestTypeSpec` 与 `[measure.rests.types.*]` 已删除。
@@ -704,7 +721,7 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   `gray <= otsu+1` 显式保留（`rest_candidates.cpp`），10 单元 A/B 逐字节一致。
 - **audit**：`audit_measure` 用 `make_ink_masks(...).ink_rich`，仍独立计算，不共享 rest 的
   跨函数缓存。cells 级 `CellInk` 试点输出一致但生产净 +46 行、墙钟收益约 0.1–0.2s/3 单元，
-  未采用；P2-2 跨 reader 部分仍未做。详见 `docs/plan/20261220_otsu_consolidation.md`。
+  未采用；P2-2 跨 reader 部分仍未做。详见 `docs/archive/plan/20261220_otsu_consolidation.md`。
 - 有休止+audit 的单行格 Otsu 计算：原 6 次（staff 2 + 带 1 + 模板 1 + 附点 1 + audit 1）
   降为 4 次（staff 1 + 带 1 + 全 crop 1 + audit 1）。
 
@@ -821,8 +838,8 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   （`src/measure/internal/evidence_semantics.hpp`）：accepted = `notehead_score`（只对最终存活的扩展
   判定符头输出）+ TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）；
   `notehead_top_edge_fragment`/`notehead_off_staff`/`notehead_flat_shape` 与 rest 的
-  `rest_near_note`/`rest_timesig_glyph`/`multi_rest_bar`/`rest_shape_unknown`/`rest_tab_overlap`/
-  `rest_content_box_missing` 等为 rejected；
+  `rest_near_note`/`rest_accidental_glyph`/`rest_timesig_glyph`/`multi_rest_bar`/
+  `rest_shape_unknown`/`rest_tab_overlap`/`rest_content_box_missing` 等为 rejected；
   `full_bar_fallback_crop_center` 为 diagnostic。
   多小节休止条门：`width_deg ≥ 0.5×crop.staff_local_box.width`（内容框宽 ≥0.2×image.width 才有效；
   缺内容框记 `rest_content_box_missing` 并跳过该门，不猜页宽；不再用 `0.5×image.width/deg`）。

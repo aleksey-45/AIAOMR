@@ -51,13 +51,13 @@ ATTACHED_GAP_DEG = 1.2
 TRUE_SOURCES = [
     {
         "label": "night_dancer",
-        "expected_unit": "P/night_dancer",
+        "expected_unit": "P/bass/night_dancer",
         "skeleton": "build/tmp/staff_fixtures/P/night_dancer/dump/skeleton/skeleton.json",
         "purify": "build/tmp/staff_fixtures/P/night_dancer/dump/purify",
     },
     {
         "label": "tenshi_ni_fureta_yo",
-        "expected_unit": "V/tenshi_ni_fureta_yo",
+        "expected_unit": "V/bass/tenshi_ni_fureta_yo",
         "skeleton": "build/tmp/t21_probe/tenshi_ni_fureta_yo/dump/skeleton/skeleton.json",
         "purify": "build/tmp/purify_perf_next/validate/base/tenshi_ni_fureta_yo/dump/purify",
     },
@@ -568,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
         if not skeleton_path.is_file() or not purify_dir.is_dir():
             continue
         skeleton = _read_json(skeleton_path)
-        expected_path = ASSESSMENT / "P" / unit / "expected/skeleton.json"
+        expected_path = ASSESSMENT / "P" / "bass" / unit / "expected/skeleton.json"
         expected = _read_json(expected_path)
         expected_meta = expected["meta"]
         meta = skeleton["meta"]

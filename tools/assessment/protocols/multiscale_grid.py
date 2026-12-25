@@ -28,7 +28,7 @@ DPI 为**模拟分辨率**：以 300dpi 为基准，dpi150/200 = 0.5×/0.667× �
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/multiscale_grid.py \
         --suite core --out-root build/tmp/calibration/multiscale \
         --results build/tmp/calibration/multiscale/multiscale_grid.results.json \
-        --summary-json docs/review/20261214_audit_evidence/calibration/multiscale_grid.json
+        --summary-json docs/archive/review/20261214_audit_evidence/calibration/multiscale_grid.json
 结果：完整 records 只写 build/tmp（不入库）；`--summary-json` 是单行紧凑摘要（可入库）。
 """
 from __future__ import annotations

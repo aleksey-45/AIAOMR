@@ -1,5 +1,6 @@
 #include "catch_amalgamated.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <vector>
 
@@ -69,7 +70,9 @@ bool crop_at(const RowCrop& crop, int page_x, int page_y, bool& white, bool& dar
 }
 
 // 两 staff 的紧凑 gap 页：上行低音(63..74)、下行高音(76..119) 仅隔 1 行白；共享小节线
-// 150（连续 run）/190（分 run）；gap 中 6 个 soap 块模拟歌词（应被标为 decoration）。
+// 150（单条连续 run 贯穿两行）；170 是两行各自对齐的竖段（旧判据按 run 并集会误判为
+// shared barline）；190 每行一条独立竖段（同样不是 shared barline）；gap 中 6 个 soap 块
+// 模拟歌词（应被标为 decoration）。
 PurifiedPage tight_gap_page() {
     PurifiedPage page;
     page.index = 0;
@@ -90,6 +93,10 @@ PurifiedPage tight_gap_page() {
     paint_rect(page.image, 150, 20, 150, 160);
     paint_rect(page.image, 190, 20, 190, 60);
     paint_rect(page.image, 190, 120, 190, 160);
+    // 两行各自对齐的竖段（如上下谱表符干）：x=170，上段只覆盖行 A、下段只覆盖行 B，
+    // 中间 gap 断开；不能拼成 shared barline。
+    paint_rect(page.image, 170, 20, 170, 74);
+    paint_rect(page.image, 170, 112, 170, 160);
 
     ScoreSystem system;
     system.index = 1;
@@ -107,6 +114,58 @@ PurifiedPage tight_gap_page() {
     b.lines = {120.0f, 130.0f, 140.0f, 150.0f, 160.0f};
     b.instrument = aiaomr::common::Instrument::kUnknown;
     b.track = "gtr-b";
+    system.rows = {a, b};
+    page.systems = {system};
+    return page;
+}
+
+// 大谱表：左侧 header brace（谱线起点之外）、右侧页边装饰（谱线终点之外）、gap 中未决
+// shared 兜底块；两行 own ink 不跨行间中点（row0 低音在 gap 上半、row1 高音在下半）。
+PurifiedPage grand_staff_brace_page() {
+    PurifiedPage page;
+    page.index = 0;
+    page.image = blank_rgb(240, 220);
+    paint_staff(page.image, 30, 10, 20, 220);
+    paint_staff(page.image, 130, 10, 20, 220);
+    // row0：普通 note + 上方 stem；gap 上半低音 note。
+    paint_rect(page.image, 50, 44, 62, 54);
+    paint_rect(page.image, 60, 24, 62, 54);
+    paint_rect(page.image, 110, 74, 122, 84);
+    // row1：gap 下半高音 note；普通 note + 下方 stem。
+    paint_rect(page.image, 100, 116, 112, 127);
+    paint_rect(page.image, 60, 144, 72, 154);
+    paint_rect(page.image, 70, 144, 72, 184);
+    // 真共享小节线 x=200：单条连续竖 run 贯穿两行。
+    paint_rect(page.image, 199, 30, 201, 170);
+    // 左侧 header/brace：x < 谱线起点 20，跨两行（旧路径会被当成 shared 并扩两行 y）。
+    for (int y = 10; y <= 190; ++y) {
+        const int x = 4 + (y - 10) * 8 / 180;
+        paint_rect(page.image, x - 1, y, x + 1, y);
+    }
+    // 右侧页边装饰：x > 谱线终点 220，跨两行；同样在内容窗之外，不参与归属。
+    for (int y = 20; y <= 190; ++y) {
+        const int x = 232 + (y - 20) * 6 / 170;
+        paint_rect(page.image, x - 1, y, x + 1, y);
+    }
+    // 未决 gap ink（无 core、无近邻锚）：x=150..180,y=80..120；兜底 shared，但只能按行 y
+    // 切片（上/下半各归最近行），不能把整段 bbox 复制给相邻两行。
+    paint_rect(page.image, 150, 80, 180, 120);
+    ScoreSystem system;
+    system.index = 1;
+    system.page = 0;
+    system.band = Rect{0, 0, 240, 220};
+    system.core = Rect{0, 30, 240, 141};
+    system.deg = 10.0f;
+    RowLine a;
+    a.kind = RowKind::kStaff;
+    a.lines = {30.0f, 40.0f, 50.0f, 60.0f, 70.0f};
+    a.instrument = aiaomr::common::Instrument::kPiano;
+    a.track = "rh";
+    RowLine b;
+    b.kind = RowKind::kStaff;
+    b.lines = {130.0f, 140.0f, 150.0f, 160.0f, 170.0f};
+    b.instrument = aiaomr::common::Instrument::kPiano;
+    b.track = "lh";
     system.rows = {a, b};
     page.systems = {system};
     return page;
@@ -208,7 +267,8 @@ TEST_CASE("T14 cut: tight two-staff gap keeps own low/high ink and excludes fore
         CHECK(white);
     }
 
-    // 共享小节线：150 连续 run 与 190 分 run 在各自行 band 内都必须保留。
+    // 共享小节线：150 连续 run 在各自行 band 内都必须保留；170（两行对齐竖段）与 190
+    // （每行独立竖段）都不是单条贯穿 run，不能进 shared_barlines。
     REQUIRE(crop_at(ca, 150, 40, white, dark));
     CHECK(dark);
     REQUIRE(crop_at(cb, 150, 140, white, dark));
@@ -217,7 +277,25 @@ TEST_CASE("T14 cut: tight two-staff gap keeps own low/high ink and excludes fore
     CHECK(dark);
     REQUIRE(crop_at(cb, 190, 140, white, dark));
     CHECK(dark);
-    CHECK((system.shared_barlines == std::vector<int>{150, 190}));
+    CHECK((system.shared_barlines == std::vector<int>{150}));
+    for (const int x : {170, 190}) {
+        CHECK(std::find(system.shared_barlines.begin(), system.shared_barlines.end(), x) ==
+              system.shared_barlines.end());
+    }
+    // 对齐竖段之间（gap 中 y=93）不得连成竖线：两行 crop 都不含该 x 的暗像素。
+    for (int y = 76; y <= 110; y += 6) {
+        if (crop_at(ca, 170, y, white, dark)) {
+            CHECK(white);
+        }
+        if (crop_at(cb, 170, y, white, dark)) {
+            CHECK(white);
+        }
+    }
+    // 两行各自的竖段 ink 仍保留在本行 crop（非谱线行 y=45 / y=145）。
+    REQUIRE(crop_at(ca, 170, 45, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(cb, 170, 145, white, dark));
+    CHECK(dark);
 
     // staff 线保留在本行 crop（line band 内）。
     REQUIRE(crop_at(ca, 40, 20, white, dark));
@@ -234,6 +312,67 @@ TEST_CASE("T14 cut: tight two-staff gap keeps own low/high ink and excludes fore
     CHECK(system.rows[0].track.has_value());
     CHECK(*system.rows[0].track == "gtr-a");
     CHECK(*system.rows[1].track == "gtr-b");
+}
+
+TEST_CASE("T14 cut: brace/header and tall shared component cannot expand row crops across rows") {
+    PurifiedPage page = grand_staff_brace_page();
+    cut_row_ownership(page);
+    REQUIRE(page.systems.size() == 1);
+    ScoreSystem& system = page.systems[0];
+    REQUIRE(system.rows.size() == 2);
+    REQUIRE(system.rows[0].crop.has_value());
+    REQUIRE(system.rows[1].crop.has_value());
+    const RowCrop& ca = *system.rows[0].crop;
+    const RowCrop& cb = *system.rows[1].crop;
+
+    // 行 crop 不重叠：兜底 shared 块按行 y 切片，row0 上界只到行间中点，row1 从切分点
+    // 下方开始（不是整 system）；左/右页边装饰在内容窗外，不扩界。
+    CHECK(ca.box.y1() <= cb.box.y);
+    CHECK(ca.box.y == 23);     // own stem top 24 - 1；左侧 brace y=10 不扩界
+    CHECK(cb.box.y1() == 186); // own stem bottom 184 + 2；左/右装饰 y=190 不扩界
+    CHECK(ca.image.height == ca.box.height);
+    CHECK(cb.image.height == cb.box.height);
+
+    bool white = false, dark = false;
+    // 本行音符保留：row0 普通/低音 note、row1 高音/普通 note。
+    REQUIRE(crop_at(ca, 56, 49, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(ca, 116, 79, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(cb, 106, 121, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(cb, 66, 149, white, dark));
+    CHECK(dark);
+    // 他行 own note 不在本行 crop（box 外）。
+    CHECK_FALSE(crop_at(ca, 106, 121, white, dark));
+    CHECK_FALSE(crop_at(cb, 116, 79, white, dark));
+
+    // 左侧 brace/header 在谱线起点 20 之外：不进任何行 crop。
+    REQUIRE(crop_at(ca, 8, 90, white, dark));
+    CHECK(white);
+    REQUIRE(crop_at(cb, 10, 140, white, dark));
+    CHECK(white);
+
+    // 右侧页边装饰在谱线终点 220 之外：同样不进任何行 crop。
+    REQUIRE(crop_at(ca, 234, 100, white, dark));
+    CHECK(white);
+    REQUIRE(crop_at(cb, 236, 150, white, dark));
+    CHECK(white);
+
+    // gap 中未决 shared 兜底块按行 y 切片：上半只进 row0、下半只进 row1（不整段复制）。
+    REQUIRE(crop_at(ca, 165, 90, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(cb, 165, 110, white, dark));
+    CHECK(dark);
+    CHECK_FALSE(crop_at(ca, 165, 110, white, dark));
+    CHECK_FALSE(crop_at(cb, 165, 90, white, dark));
+
+    // 真共享小节线（x=200 单条连续 run 贯穿两行）仍被检出并按行保留。
+    CHECK((system.shared_barlines == std::vector<int>{200}));
+    REQUIRE(crop_at(ca, 200, 45, white, dark));
+    CHECK(dark);
+    REQUIRE(crop_at(cb, 200, 145, white, dark));
+    CHECK(dark);
 }
 
 TEST_CASE("T14 cut: kDrop row participates then is removed; kept order/metadata/lines stay") {

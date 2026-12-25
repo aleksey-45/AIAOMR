@@ -4,7 +4,7 @@
 
 - actual：`<dump>/measure/rests.json`（C++ `to_json_rests`，每格 rests/evidence/abstain/warnings）
   + 可选 `annotations.rests.json`（消融 variant；C++ 目前只跑 template=no-op 的单一版本）。
-- expected：`assessment/<class>/<unit>/expected/measure.json` 的 `cells[].beats[]`：
+- expected：`assessment/<class>/<instrument>/<unit>/expected/measure.json` 的 `cells[].beats[]`：
   `rest=true` 的 beat 按基类型映射，附点拍归到基类型（120=16、240=8、480=4、720=4、
   960=2、1440=2、1920=1）；单拍且 `duration_ticks == bar_ticks` 的休止按整小节记 whole；
   `multi_rest_count > 1` 的格不产生 expected rest（多小节休止条由 skeleton/M4 负责）。
@@ -64,5 +64,4 @@ __all__ = [
     "actual_rest_cells", "annotation_variants", "base_kind_from_ticks", "evaluate_rests", "expected_rest_cells", "load_rest_annotations",
     "load_rest_dump", "load_rest_thresholds", "measure_expected_loader", "normalize_actual_kind", "skeleton_mod",
 ]
-
 

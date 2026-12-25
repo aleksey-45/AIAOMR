@@ -90,7 +90,7 @@ SRC_LAYERS = (
 )
 BASELINE_20261214 = {
     "date": "2026-12-14",
-    "source": "docs/review/20261214_audit_evidence/metrics.md",
+    "source": "docs/archive/review/20261214_audit_evidence/metrics.md",
     "scope_note": "审计为 src-only 口径；thresholds 未在 metrics.md 单列，当前计数见 caliber.thresholds / check_spec_counts",
     "constexpr_lines": 265,
     "sample_reference_lines": 120,
@@ -2954,7 +2954,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"legacy {px_manifest_legacy} 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` "
         "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
     add("- 未覆盖 / 下一阶段：B6 rescue budget/trace、legacy 证据补齐（见 "
-        "`docs/review/20261214_audit_evidence/calibration/"
+        "`docs/archive/review/20261214_audit_evidence/calibration/"
         "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真谱面单元 P4/V1，S 暂缺；"
         "遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout "
         "计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。")

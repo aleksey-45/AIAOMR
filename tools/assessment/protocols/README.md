@@ -1,13 +1,13 @@
 # C3 评估协议脚本（LOO / 扰动 / 消融 / 敏感性）
 
-本目录是 `docs/plan/20261214_architecture_algorithm_plan.md` C3 的**协议脚本**（原一键
+本目录是 `docs/archive/plan/20261214_architecture_algorithm_plan.md` C3 的**协议脚本**（原一键
 `pilot.py`、遗留 `holdout_audit.py` 已于 2026-12-19 删除，分步命令保留）。
 只读生产代码、生产阈值与 assessment 门槛；不跑真实网络：`common.cli_command` 为每条 CLI 命令
 显式传 `--class <P|V|S> --provider stub --stub-path tools/assessment/fixtures/stub/<class>`（class-hint
 仍跳过 AI；显式 stub 回放杜绝默认 deepseek/网络）；
 扰动输入只从 `assessment/` 原图派生到 `build/tmp/c3/`；不合成页、不改原图、不 commit。
 
-结果与解读见 `docs/review/20261214_audit_evidence/calibration/`（README + `pilot_summary.md` +
+结果与解读见 `docs/archive/review/20261214_audit_evidence/calibration/`（README + `pilot_summary.md` +
 `baseline.json` / `perturbation.json` / `loo.json` / `sensitivity.json` / `ablation.json` /
 `manifest.json`；B6 续跑新增 `baseline_b6.json` / `ablation_b6.json`；全量扰动续跑新增
 `perturbation_full.json`）。原始 dump/扰动图在 `build/tmp/c3/pilot/`，B6 续跑 dump 在
@@ -61,15 +61,15 @@
 # 1) baseline（当前 exe，逐单元跑 measure；5 dev + 3 holdout）
 .\.venv\Scripts\python.exe tools/assessment/protocols/baseline.py `
     --out-root build/tmp/c3/pilot `
-    --result docs/review/20261214_audit_evidence/calibration/baseline.json
+    --result docs/archive/review/20261214_audit_evidence/calibration/baseline.json
 
 # 2) 扰动/OOD（计划 109 条记录；before pilot 只跑完 52 条后停止，见上一节）
 #    协议为每条 CLI 自动传 --provider stub --stub-path tools/assessment/fixtures/stub/<class>
 #    （class hint 跳过 AI），不会走默认 deepseek/网络。
 .\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
     --out-root build/tmp/c3/pilot `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
-    --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json `
+    --result docs/archive/review/20261214_audit_evidence/calibration/perturbation.json
 
 # 2b) after rotation/A6 的全量扰动续跑（109/109；--staff-units/--holdout-units 支持显式空列表，
 #     便于分阶段 --resume 补齐）：命令见 calibration README §10.2；结果 perturbation_full.json。
@@ -79,39 +79,39 @@
 # 只固化已完成的 partial（不跑 CLI）：
 .\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py --finalize-partial `
     --out-root build/tmp/c3/pilot `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
-    --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json `
+    --result docs/archive/review/20261214_audit_evidence/calibration/perturbation.json
 
 # 3) 敏感性（门槛 ±5%/±10%，只读 thresholds.toml）
 .\.venv\Scripts\python.exe tools/assessment/protocols/sensitivity.py `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
-    --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json `
-    --result docs/review/20261214_audit_evidence/calibration/sensitivity.json
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json `
+    --perturbation docs/archive/review/20261214_audit_evidence/calibration/perturbation.json `
+    --result docs/archive/review/20261214_audit_evidence/calibration/sensitivity.json
 
 # 4) LOO（逐曲贡献 + 逐曲最优 vs 全局最优）
 .\.venv\Scripts\python.exe tools/assessment/protocols/loo.py `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
-    --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json `
-    --result docs/review/20261214_audit_evidence/calibration/loo.json
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json `
+    --perturbation docs/archive/review/20261214_audit_evidence/calibration/perturbation.json `
+    --result docs/archive/review/20261214_audit_evidence/calibration/loo.json
 
 # 5a) 旧 pilot 时点的消融探测（旧 exe 无 B6 trace → unavailable；before 证据，保留）
 .\.venv\Scripts\python.exe tools/assessment/protocols/ablation.py `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json `
     --out-root build/tmp/c3/pilot `
-    --result docs/review/20261214_audit_evidence/calibration/ablation.json
+    --result docs/archive/review/20261214_audit_evidence/calibration/ablation.json
 
 # 5b) B6 trace 续跑（新 exe；4 dev 单元；自动发现 dump 内 head/rest trace）
 #     baseline：baseline.py --dev-units kletka night_dancer staff_gallery hanabi \
 #         --holdout-units --out-root build/tmp/c3/b6 --result .../baseline_b6.json
 .\.venv\Scripts\python.exe tools/assessment/protocols/ablation.py `
-    --baseline docs/review/20261214_audit_evidence/calibration/baseline_b6.json `
+    --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline_b6.json `
     --out-root build/tmp/c3/b6 `
-    --result docs/review/20261214_audit_evidence/calibration/ablation_b6.json
+    --result docs/archive/review/20261214_audit_evidence/calibration/ablation_b6.json
 
 # 6) 摘要（读取 1–5 的 JSON 生成 pilot_summary.md）
 .\.venv\Scripts\python.exe tools/assessment/protocols/report.py `
-    --results-dir docs/review/20261214_audit_evidence/calibration `
-    --out docs/review/20261214_audit_evidence/calibration/pilot_summary.md
+    --results-dir docs/archive/review/20261214_audit_evidence/calibration `
+    --out docs/archive/review/20261214_audit_evidence/calibration/pilot_summary.md
 
 ```
 
@@ -229,7 +229,7 @@ screenshot(0.70,q70)、dpi {150,200}（300dpi 基准模拟）。每个 cell 先�
 输入只从 `assessment/` 原图派生到 `build/tmp/calibration/multiscale/`，强制
 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`；不改原图/不调默认阈值。
 完整 records 只写 `build/tmp/`；单行摘要写
-`docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见同目录
+`docs/archive/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见同目录
 `multiscale_grid.md`。固定矩阵是 C3 回归，不能据此宣称泛化；C1 只是扩充测试集（真实单元/
 truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
 `docs/archive/review/holdout_plan.md`（不再生效）。
@@ -241,7 +241,7 @@ truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
 .\.venv\Scripts\python.exe tools/assessment/protocols/multiscale_grid.py `
     --suite core --out-root build/tmp/calibration/multiscale `
     --results build/tmp/calibration/multiscale/multiscale_grid.results.json `
-    --summary-json docs/review/20261214_audit_evidence/calibration/multiscale_grid.json
+    --summary-json docs/archive/review/20261214_audit_evidence/calibration/multiscale_grid.json
 ```
 
 原 multiscale 自测（固定 plan 计数/轴、identity/geometry 标记、生成确定性/原图不改、

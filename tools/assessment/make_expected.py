@@ -32,6 +32,7 @@ from aiaomr_assess.truth import truth as truth_loader
 
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
 
 
 def truth_file(unit: Path) -> Path:
@@ -46,19 +47,19 @@ def truth_file(unit: Path) -> Path:
 def iter_units(unit_id: str | None, *, need_skeleton: bool = True) -> list[Path]:
     units: list[Path] = []
     for cls in CLASSES:
-        base = ASSESSMENT / cls
-        if not base.is_dir():
-            continue
-        for unit in sorted(base.iterdir()):
-            if not unit.is_dir():
+        for instrument in INSTRUMENTS:
+            base = ASSESSMENT / cls / instrument
+            if not base.is_dir():
                 continue
-            if unit_id and unit.name != unit_id:
-                continue
-            if need_skeleton and not expected_loader.expected_path(unit).is_file():
-                continue
-            if not need_skeleton and not measure_expected_loader.expected_measure_path(unit).is_file():
-                continue
-            units.append(unit)
+            for unit in sorted(p for p in base.iterdir() if p.is_dir()):
+                if unit_id and unit.name != unit_id:
+                    continue
+                if need_skeleton and not expected_loader.expected_path(unit).is_file():
+                    continue
+                if (not need_skeleton
+                        and not measure_expected_loader.expected_measure_path(unit).is_file()):
+                    continue
+                units.append(unit)
     return units
 
 
@@ -119,9 +120,12 @@ def _check_measure(unit: Path) -> int:
 def print_cells(unit_name: str) -> int:
     unit = None
     for cls in CLASSES:
-        candidate = ASSESSMENT / cls / unit_name
-        if candidate.is_dir():
-            unit = candidate
+        for instrument in INSTRUMENTS:
+            candidate = ASSESSMENT / cls / instrument / unit_name
+            if candidate.is_dir():
+                unit = candidate
+                break
+        if unit is not None:
             break
     if unit is None:
         print(f"unknown unit: {unit_name}", file=sys.stderr)

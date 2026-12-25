@@ -192,15 +192,24 @@ std::vector<EndpointHead> endpoint_heads(double deg, const std::vector<NoteHead>
 
 } // namespace
 
+namespace {
+
+// 同音高（tie 可连接）的符头对：同谱线/同间或中心 y 差在同音高容差内；-1 是谱表外/
+// 另一轴哨兵，不参与同线/同间比较。
+bool same_staff_position(const NoteHead& left, const NoteHead& right, double deg) {
+    const bool same_line = left.line_index >= 0 && left.line_index == right.line_index;
+    const bool same_space = left.space_index >= 0 && left.space_index == right.space_index;
+    const bool same_y = deg > 0.0 && std::abs(left.cy - right.cy) <= kMaxCenterDyDeg * deg;
+    return same_line || same_space || same_y;
+}
+
+} // namespace
+
 const char* connector_kind(const NoteHead& left, const NoteHead& right, double deg, bool adjacent) {
     if (!adjacent) {
         return "slur";
     }
-    // 合法 on-staff 索引为 line 0..4、space 0..3；<0 是谱表外延伸/另一轴哨兵，不能相等即同线同间。
-    const bool same_line = left.line_index >= 0 && left.line_index == right.line_index;
-    const bool same_space = left.space_index >= 0 && left.space_index == right.space_index;
-    const bool same_y = deg > 0.0 && std::abs(left.cy - right.cy) <= kMaxCenterDyDeg * deg;
-    return (same_line || same_space || same_y) ? "tie" : "slur";
+    return same_staff_position(left, right, deg) ? "tie" : "slur";
 }
 
 void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<NoteHead>& heads,
@@ -244,45 +253,69 @@ void detect_connectors(const cv::Mat& arc_ink, double deg, const std::vector<Not
         if (left_heads.empty() || right_heads.empty()) {
             continue;
         }
-        bool found = false;
-        bool ambiguous = false;
+        // 端点可同时贴到和弦里上下多个符头（叠置三音/四音和弦）：罗列所有合法符头对，取
+        // 总代价在容差内最小的一组。若等代价读法里有且仅有一个“同音高且相邻”的 tie 对，
+        // 优先它（中间符头会同时几乎等距贴住弧端，弧仍属同音高的那条 tie）；否则仍按
+        // 多解歧义弃权，不猜声部/slur。
+        struct CandidatePair {
+            int from{-1};
+            int to{-1};
+            double cost{0.0};
+            bool tie{false};
+        };
+        std::vector<CandidatePair> pairs;
         double best_cost = 0.0;
-        int best_from = -1;
-        int best_to = -1;
         for (const EndpointHead& left : left_heads) {
             for (const EndpointHead& right : right_heads) {
                 if (left.index == right.index) {
                     continue;
                 }
-                const double dx =
-                    static_cast<double>(heads[static_cast<std::size_t>(right.index)].cx) -
-                    heads[static_cast<std::size_t>(left.index)].cx;
+                const NoteHead& left_head = heads[static_cast<std::size_t>(left.index)];
+                const NoteHead& right_head = heads[static_cast<std::size_t>(right.index)];
+                const double dx = static_cast<double>(right_head.cx) - left_head.cx;
                 if (dx <= min_chord || dx < min_span || dx > max_span) {
                     continue;
                 }
+                const bool adjacent = !index.has_between(left_head.cx, right_head.cx, min_chord);
                 const double cost = left.cost + right.cost;
-                if (!found || cost < best_cost - tie_tolerance) {
-                    found = true;
-                    ambiguous = false;
+                if (pairs.empty() || cost < best_cost) {
                     best_cost = cost;
-                    best_from = left.index;
-                    best_to = right.index;
-                } else if (std::abs(cost - best_cost) <= tie_tolerance &&
-                           (left.index != best_from || right.index != best_to)) {
-                    ambiguous = true;
                 }
+                pairs.push_back(
+                    CandidatePair{left.index, right.index, cost,
+                                  adjacent && same_staff_position(left_head, right_head, deg)});
             }
         }
-        if (!found || ambiguous) {
+        if (pairs.empty()) {
             continue;
         }
-        const NoteHead& left = heads[static_cast<std::size_t>(best_from)];
-        const NoteHead& right = heads[static_cast<std::size_t>(best_to)];
+        std::vector<const CandidatePair*> tied;
+        std::vector<const CandidatePair*> tie_readings;
+        for (const CandidatePair& pair : pairs) {
+            if (pair.cost > best_cost + tie_tolerance) {
+                continue;
+            }
+            tied.push_back(&pair);
+            if (pair.tie) {
+                tie_readings.push_back(&pair);
+            }
+        }
+        const CandidatePair* chosen = nullptr;
+        if (tie_readings.size() == 1) {
+            chosen = tie_readings.front();
+        } else if (tie_readings.empty() && tied.size() == 1) {
+            chosen = tied.front();
+        }
+        if (chosen == nullptr) {
+            continue;
+        }
+        const NoteHead& left = heads[static_cast<std::size_t>(chosen->from)];
+        const NoteHead& right = heads[static_cast<std::size_t>(chosen->to)];
         const bool adjacent = !index.has_between(left.cx, right.cx, min_chord);
         ConnectorMark mark;
         mark.kind = connector_kind(left, right, deg, adjacent);
-        mark.from_head = best_from;
-        mark.to_head = best_to;
+        mark.from_head = chosen->from;
+        mark.to_head = chosen->to;
         mark.box = component.box;
         mark.points = std::move(component.points);
         out.push_back(std::move(mark));

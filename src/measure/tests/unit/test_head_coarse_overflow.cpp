@@ -1,7 +1,7 @@
 // 粗筛补漏回归（C3 staff_gallery contrast_p10 / jpeg_q50）：大裁片粗响应里非符头峰多，旧实现
 // 每模板只保留粗响应前 64 个峰，真符头峰被挤掉后不进复核 → 漏符头（bar23 的 ♯ 关联也随之丢，
 // 因为字形预检到了但没头可关联）。fixture 是 CLI --dump 产出的 staff 行裁片（来自
-// assessment/P/staff_gallery，经 C3 光度扰动）：bar76 jpeg_q50 与 bar23 contrast_p10。
+// assessment/P/bass/staff_gallery，经 C3 光度扰动）：bar76 jpeg_q50 与 bar23 contrast_p10。
 #include <cmath>
 #include <cstddef>
 #include <filesystem>

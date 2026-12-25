@@ -344,7 +344,7 @@ decode 735 ms（18%）、measure 684 ms（17%）、purify 652 ms（16%）。
 
 # 单线程归因
 $env:AIAOMR_THREADS = 1
-build\ninja\src\cli\aiaomr.exe run --input assessment\P\night_dancer\images `
+build\ninja\src\cli\aiaomr.exe run --input assessment\P\bass\night_dancer\images `
   --out build\tmp\t1 --class P --until measure --provider stub --json
 
 # 测试

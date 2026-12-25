@@ -2,7 +2,7 @@
 
 日期：2026-12-24。角色：eval-metrics（CP5-C dev 测量）。基线：master `787ad1f3`（lead 同步 `baseline-20261224-cp6`；skeleton/meta 未变）。状态：初测阈值已先发 `clef-key`（task-29）与 lead；本报告为完整样本/方法/边界记录。
 
-**范围与不改项**：只读 `build/tmp/seq_probe`（9 单元 skeleton+purified）、`assessment/P/*/expected`、night/tenshi 既有 purified+skeleton 对照、T01/B1 模板原型；只写 `tools/real_signature_measure.py`、`build/tmp/real_sig_study/**`、本报告。未改产品代码/模板/truth/expected/assessment 原图，未 build，未提交；真实裁片只作 dev 测量/目视，**不进入任何模板或验证集资产**。
+**范围与不改项**：只读 `build/tmp/seq_probe`（9 单元 skeleton+purified）、`assessment/P/*/*/expected`、night/tenshi 既有 purified+skeleton 对照、T01/B1 模板原型；只写 `tools/real_signature_measure.py`、`build/tmp/real_sig_study/**`、本报告。未改产品代码/模板/truth/expected/assessment 原图，未 build，未提交；真实裁片只作 dev 测量/目视，**不进入任何模板或验证集资产**。
 
 ## 1. 产物与复算
 
@@ -22,7 +22,7 @@
 
 ## 2. 样本与 actual/expected 对照
 
-`seq_probe` 9 单元（expected 来自 `assessment/P/<unit>/expected/skeleton.json`；actual 为当前 T21 revert build dump）：
+`seq_probe` 9 单元（expected 来自 `assessment/P/<instrument>/<unit>/expected/skeleton.json`；actual 为当前 T21 revert build dump）：
 
 | unit | expected key（初始/变化） | actual key（初始/changes） | expected time | actual time | accepted key glyphs |
 |---|---|---|---|---|---|

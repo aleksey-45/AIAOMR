@@ -7,6 +7,28 @@
 
 namespace aiaomr::skeleton::detail {
 
+namespace {
+
+// 远隔 >1deg 空白的下一团墨只认“横括线横线”（仅向下）：8va/踏板括线在 staff 下方常与
+// 符梁隔开一段空白，竖 tick 又稀疏（每行仅几像素），普通墨量门到不了横线。横线本身是连续
+// 长横 run；page1 全部底部括线在格内占格宽 71%–94%（QA_FINDINGS.md），故取格宽一半为下界。
+// 相对格宽、无绝对 px；普通符梁/连线隔着 1deg 空白不会出现。
+bool row_has_long_horizontal_run(const Gray& gray, int x0, int x1, int y, double cut, int min_run) {
+    int run = 0;
+    for (int x = x0; x < x1; ++x) {
+        if (static_cast<double>(gray.at(x, y)) < cut) {
+            if (++run >= min_run) {
+                return true;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 // header 切线安全化：只允许切在“除谱线外没有任何墨迹”的空白列上。右缘落在墨迹里时向左
 // 回退找空白列（<= max_back_px）；找不到空白列返回 0，调用方放弃裁剪——宁可不裁 header，
 // 也不切到任何非谱线内容（首音符/符干/休止/加线）。
@@ -93,6 +115,10 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     // 空白容差按 1.0deg 给足：高加线符头与五线带之间常隔 0.9–1.0deg 的空白（gallery bar82 实测
     // 15px）。
     const int kGapRows = std::max(6, static_cast<int>(std::lround(1.0 * deg)));
+    // 下方括线：gap 超限后不立即 break，继续向下扫到 bottom_limit（邻系统 hard limit），只在
+    // 遇到连续长横 run 时接收并恢复普通扫描。不向上放宽：上一系统挂在系统间 gap 里的括线不能
+    // 被当前系统吸进来。
+    const int detached_line_min_run = std::max(2, (x1 - x0) / 2);
     int y0 = box.y;
     int gap = 0;
     for (int y = box.y - 1; y >= top_limit; --y) {
@@ -106,12 +132,19 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     y0 = std::max(top_limit, y0 - 2);
     int y1 = box.y1();
     gap = 0;
+    bool gap_exceeded = false;
     for (int y = box.y1(); y < bottom_limit; ++y) {
-        if (row_ink(y) >= min_ink) {
+        if (!gap_exceeded && row_ink(y) >= min_ink) {
             y1 = y + 1;
             gap = 0;
-        } else if (++gap > kGapRows) {
-            break;
+        } else if (!gap_exceeded) {
+            if (++gap > kGapRows) {
+                gap_exceeded = true;
+            }
+        } else if (row_has_long_horizontal_run(gray, x0, x1, y, cut, detached_line_min_run)) {
+            y1 = y + 1;
+            gap = 0;
+            gap_exceeded = false;
         }
     }
     y1 = std::min(bottom_limit, y1 + 2);

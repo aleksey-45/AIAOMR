@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
@@ -364,4 +365,116 @@ TEST_CASE("head templates: 6 BLSME 原型/3 proposal 与产品类 frame 契约",
         CHECK(first.frame.height_deg == second.frame.height_deg);
         CHECK(first.frame.angle_deg == second.frame.angle_deg);
     }
+}
+
+// 紧邻叠置和弦（真实裁片 tempruyuan M36 top）：前 4 个和弦的 3 个符头按一个谱距 30px 竖排，
+// 中间头的外圈白环被上下邻头占满（ring≈0.51–0.54 < 0.55），旧实现 raw/interior/shape 都过却
+// 因 ring_gate_failed 只检到 top+bottom（20 头）。已接受邻头椭圆进白环豁免后重核 → 24 头。
+TEST_CASE("head scan: 紧邻三音和弦中间符头不被外圈白环误拒（tempruyuan M36）",
+          "[measure][staff][head][chord]") {
+    auto decoded =
+        common::decode_image(std::filesystem::path(__FILE__).parent_path().parent_path() /
+                             "fixtures" / "tempruyuan_m36_tight_chords.staff.png");
+    REQUIRE(decoded.ok());
+    skeleton::MeasureInput crop;
+    crop.index = 36;
+    crop.deg = 30.0f;
+    crop.image = decoded.take();
+    crop.staff_lines = {95.0f, 125.0f, 155.0f, 186.0f, 216.0f};
+    const auto read = measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    const measure::StaffSymbols& symbols = read.value();
+    // 多检/少检都失败：24 = 前 4 个和弦各 3 头 + 后 4 个和弦各 3 头。
+    REQUIRE(symbols.noteheads.size() == 24);
+    for (const double cx : {84.0, 253.0, 422.0, 590.0}) {
+        CHECK(has_head_near(symbols, cx, 187.0, 3.0));
+    }
+    for (const double cx : {758.0, 926.0, 1095.0, 1263.0}) {
+        CHECK(has_head_near(symbols, cx, 171.0, 3.0));
+    }
+    REQUIRE(symbols.stems.size() == 8);
+    for (const measure::Stem& stem : symbols.stems) {
+        CHECK(stem.notehead_indices.size() == 3);
+    }
+    for (const measure::NoteHead& head : symbols.noteheads) {
+        CHECK(head.fill == measure::NoteHeadFill::kFilled);
+    }
+    CHECK(symbols.beams.size() == 2);
+    CHECK(symbols.flags.empty());
+    CHECK(symbols.dots.empty());
+    CHECK(symbols.accidentals.empty());
+}
+
+// 无夹心负例：上下两头隔两个谱距（中间没有符头墨迹），邻头白环豁免不得凭空造出中间头。
+TEST_CASE("head scan: 无夹心的两音紧邻和弦不凭空多检出中间头", "[measure][staff][head][chord]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 90.0;
+    const double top = kStaffTop + 2 * kDeg;
+    const double bottom = kStaffTop + 4 * kDeg;
+    fill_ellipse(image, cx, top, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    fill_ellipse(image, cx, bottom, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    // 同列符干：与真实叠置和弦形态一致，但中间行没有符头墨迹。
+    for (int y = static_cast<int>(top) - 26; y <= static_cast<int>(bottom) + 6; ++y) {
+        plot(image, static_cast<int>(cx) + 15, y);
+        plot(image, static_cast<int>(cx) + 16, y);
+    }
+    const auto read = read_symbols(std::move(image));
+    REQUIRE(read);
+    CHECK(read.value().noteheads.size() == 2);
+    CHECK_FALSE(has_head_near(read.value(), cx, (top + bottom) / 2.0, 4.0));
+}
+
+// 叠置和弦连音弧（真实裁片 tempruyuan M42 top）：弧端点同时贴着 top 与 middle 两个符头时
+// 两端代价并列；旧逻辑按歧义丢弃 tie。等代价读法里唯一“同音高且相邻”的对优先 → tie 恢复。
+TEST_CASE("connector: 叠置和弦弧端点等代价歧义时同音高 tie 不丢（tempruyuan M42）",
+          "[measure][staff][head][connector]") {
+    auto decoded =
+        common::decode_image(std::filesystem::path(__FILE__).parent_path().parent_path() /
+                             "fixtures" / "tempruyuan_m42_stacked_ties.staff.png");
+    REQUIRE(decoded.ok());
+    skeleton::MeasureInput crop;
+    crop.index = 42;
+    crop.deg = 30.0f;
+    crop.image = decoded.take();
+    crop.staff_lines = {95.0f, 125.0f, 156.0f, 186.0f, 216.0f};
+    const auto read = measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    const measure::StaffSymbols& symbols = read.value();
+    REQUIRE(symbols.noteheads.size() == 16);
+    REQUIRE(symbols.connectors.size() == 1);
+    const measure::ConnectorMark& tie = symbols.connectors.front();
+    CHECK(tie.kind == "tie");
+    REQUIRE(tie.from_head >= 0);
+    REQUIRE(tie.to_head >= 0);
+    const measure::NoteHead& left = symbols.noteheads[static_cast<std::size_t>(tie.from_head)];
+    const measure::NoteHead& right = symbols.noteheads[static_cast<std::size_t>(tie.to_head)];
+    // 弧连的是上声部同音高两头（cy≈126.5）；不是跨音高的 top→middle 误配。
+    CHECK(left.cy == Catch::Approx(126.5).margin(2.0));
+    CHECK(right.cy == Catch::Approx(126.5).margin(2.0));
+    CHECK(left.cx == Catch::Approx(244.0).margin(3.0));
+    CHECK(right.cx == Catch::Approx(329.0).margin(3.0));
+    CHECK(tie.box.x == 267);
+    CHECK(tie.box.y == 131);
+}
+
+// 和弦成员侧白放宽的负例：上下两个已接受实心头之间夹的是**粗黑块**（梁端/黑块，无符头
+// 形状/内部墨/相关证据），即使有“上下夹住”的结构证据也不得收成中间头。
+TEST_CASE("head scan: 两音夹粗黑块不按和弦成员收成中间头", "[measure][staff][head][chord]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 90.0;
+    fill_ellipse(image, cx, 90.0, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    fill_ellipse(image, cx, 130.0, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    // 中间：粗黑横块（梁端/黑块形态）——不是符头。
+    for (int y = 104; y <= 114; ++y) {
+        for (int x = 70; x <= 110; ++x) {
+            plot(image, x, y);
+        }
+    }
+    draw_stem(image, cx, 74.0, 138);
+    const auto read = read_symbols(std::move(image));
+    REQUIRE(read);
+    CHECK(read.value().noteheads.size() == 2);
+    CHECK_FALSE(has_head_near(read.value(), cx, 110.0, 5.0));
 }

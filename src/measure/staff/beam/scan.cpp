@@ -266,6 +266,19 @@ void scan_pair(const cv::Mat& binary, const std::vector<Stem>& stems, int left, 
     const double slope_factor = std::sqrt(1.0 + a * a);
     const double min_vertical = p.min_thickness_deg * p.deg * slope_factor * 0.5;
     const double max_vertical = p.max_thickness_deg * p.deg * slope_factor * 1.6;
+    // 梁厚门槛以下贴着谱线的细 run 是谱线本身：斜梁/部分第二层梁压住谱线时，谱线 run
+    // 会被当成 layer0 把真梁挤到下一层并稀释中位厚（M5/M27/M45/M57 实测）。只跳过压在
+    // 已知谱线上的细 run；梁端收尖的细 run（M10 bottom 实测 6–7px）仍计入以保住 x 覆盖。
+    const auto on_staff_line = [&p](int top, int bottom) {
+        const float center = 0.5f * static_cast<float>(top + bottom);
+        for (const float line : p.staff_lines) {
+            if (std::abs(center - line) <= 0.10 * p.deg) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const double thin_limit = p.thickness_min_px * slope_factor;
 
     std::vector<std::vector<Column>> layers(static_cast<std::size_t>(p.max_layers));
     const int x_start = static_cast<int>(std::floor(std::min(a_stem.x, b_stem.x)));
@@ -294,6 +307,9 @@ void scan_pair(const cv::Mat& binary, const std::vector<Stem>& stems, int left, 
             }
             const int thickness = std::abs(run.bottom - run.top) + 1;
             if (thickness < min_vertical) {
+                continue;
+            }
+            if (static_cast<double>(thickness) < thin_limit && on_staff_line(run.top, run.bottom)) {
                 continue;
             }
             if (thickness > max_vertical) {
@@ -397,9 +413,11 @@ int profile_at(const cv::Mat& ink, const Band& band, double x) {
     }
     const int column = std::clamp(static_cast<int>(std::lround(x)), 0, ink.cols - 1);
     const double center = band.a * x + band.b;
-    const int half = static_cast<int>(std::ceil(0.5 * band.vertical_thickness));
-    const int y0 = std::max(0, static_cast<int>(std::floor(center)) - half - 1);
-    const int y1 = std::min(ink.rows, static_cast<int>(std::ceil(center)) + half + 2);
+    // 只在梁带自身厚度内数峰：旧窗口下/上各多留 1–2px，斜梁下缘贴谱线时会把谱线
+    // 算成第二个峰（M41 单梁误补成 16 分；M5 单梁同病），层数只能来自带内墨。
+    const double half = 0.5 * band.vertical_thickness;
+    const int y0 = std::max(0, static_cast<int>(std::ceil(center - half)));
+    const int y1 = std::min(ink.rows, static_cast<int>(std::floor(center + half)) + 1);
     if (y1 - y0 < 3) {
         return 0;
     }
@@ -444,7 +462,8 @@ void detect_beams(const cv::Mat& binary, const cv::Mat& ink_float, double deg,
     if (binary.empty() || deg <= 0.0 || stems.empty()) {
         return;
     }
-    const Params p = make_params(stems, deg, options);
+    Params p = make_params(stems, deg, options);
+    p.staff_lines = staff_lines;
     if (p.max_layers == 0 || p.max_pair_gap_px <= 0.0) {
         return;
     }

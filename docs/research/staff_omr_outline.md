@@ -190,7 +190,7 @@
 - 受控获取链是模拟，不等于真实拍摄；需 natural P/V/synthetic 外部验证。
 - 5 个 truth 单元小、`tenshi` 结构失败只作 stress；unit 级方差大。
 - **刻印风格覆盖单一（画面均为 GP-style）**：详见 [style_inventory.md](style_inventory.md)。有 staff truth 的 6 个单元（5 干净 + `tenshi`）画面均为 GP-style；尤其 `da_shi`/`stay_with_me`/`yuai` 无 truth 且无 GP 源，`kletka`/`night_dancer`/`old_man_and_sea` 是 scan + GP truth；只有 `hanabi`/`tenshi` 有用户 GP truth，`staff_gallery` 为 GP8 PNG。来源/获取类型为真实扫描 3、GP8 导出 1、V 截图 2（干净集 V 1）。4 个 alphaTab 渲染 P 单元无 staff truth。RQ1 的获取链差异在同一单元内配对比较，因此可控制画面风格混淆；但跨刻印/字体泛化不能声称。结果按 source/acquisition 分组；claim 限定在本 GP-style bass 语料，不写“通用 OMR”。
-- **字体矩阵范围**：**BLSME**（Bravura 含 GPBravura/GP8、Leland、Sebastian、Finale Maestro、Finale Engraver，5 个独立设计）；GPBravura 属 Bravura 家族，GP8 只作渲染参考；M/E 是 Finale v27 的 OFL SMuFL 字体；PGM/Gonville/Opus 明确不做/不训练/不评测；字体矩阵是 glyph-level font stress，不是整页准确率，模板生成见 [BLSME 模板生成报告](../reports/20261222_blsme_template_generation.md)。
+- **字体矩阵范围**：**BLSME**（Bravura 含 GPBravura/GP8、Leland、Sebastian、Finale Maestro、Finale Engraver，5 个独立设计）；GPBravura 属 Bravura 家族，GP8 只作渲染参考；M/E 是 Finale v27 的 OFL SMuFL 字体；PGM/Gonville/Opus 明确不做/不训练/不评测；字体矩阵是 glyph-level font stress，不是整页准确率，模板生成见 [BLSME 模板生成报告](../archive/reports/20261222_blsme_template_generation.md)。
 - truth 覆盖不全（old_man 仅 17/58 小节；hollow/whole 少）；hard-negative 标注有主观性。
 - 同一单元多 condition 共享内容；LOO 测的是跨单元泛化，不能外推任意新域。
 - 内部数据 license；公开需 synthetic/许可数据或只发脚本/特征/协议。

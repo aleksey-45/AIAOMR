@@ -67,7 +67,7 @@ def _fake_report(unit_entry: dict) -> dict:
 
 def _fake_unit() -> dict:
     return {
-        "id": "hanabi", "class": "V", "status": "pass", "mode": "measure",
+        "id": "hanabi", "class": "V", "instrument": "bass", "status": "pass", "mode": "measure",
         "dev_only": False, "review_dir": "assessment/review/ts/V/hanabi",
         "measure": {
             "schema": "tab_columns",
@@ -103,7 +103,7 @@ def test_update_review_index_summary(tmp_path: Path) -> None:
         "mode": "assessment",
         "run": "ts",
         "schema_version": 1,
-        "units": [{"class": "V", "id": "hanabi",
+        "units": [{"class": "V", "instrument": "bass", "id": "hanabi",
                    "stages": ["recognition", "purify", "skeleton", "measure"]}],
     }, ensure_ascii=False), encoding="utf-8")
     report = _fake_report(_fake_unit())
@@ -114,6 +114,7 @@ def test_update_review_index_summary(tmp_path: Path) -> None:
     assert index["report"] == {"json": "report.json", "md": "report.md"}
     unit = index["units"][0]
     assert unit["id"] == "hanabi"
+    assert unit["instrument"] == "bass"
     assert unit["status"] == "pass"
     assert unit["stages"] == ["recognition", "purify", "skeleton", "measure"]
     measure = unit["measure"]

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "gallery_without_tab",
+  "display_name": "AIAOMR Staff Gallery (TAB removed)",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "rows": [
+    "staff"
+  ],
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "AIAOMR Staff Gallery (TAB removed)",
+    "license": "internal-only",
+    "notes": "Derived from assessment/P/bass/staff_gallery: same 3 original 4960x7015 GP8 600dpi pages with every TAB string-line band whited out at original resolution. Staff/title/measure ink untouched. Truth is unchanged from staff_gallery (88 bars, 648 notes, 78 rests). Permanent pure-staff (no-TAB) P test unit; do not use it as a substitute for TAB-path tests."
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png"
+  ],
+  "truth": {
+    "type": "gp",
+    "path": "truth/staff_gallery.gp"
+  },
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "P-class pure-staff unit: no TAB information at all (TAB rows erased); manifest rows=['staff'] drives --rows staff and string_count hint=4. Built so AIAOMR and external staff OMR systems can be compared on the same full pages without TAB. Differences from staff_gallery are confined to TAB-row pixels; truth is copied unchanged. Phase 3（2026-12-24）：原 truth 二进制（sha256=560461262a60…，已删除）经 alphaTab 1.9.0 导出为 GP7 `truth/staff_gallery.gp`（sha256=e7dfe7026036…，16570 bytes）；旧 truth 的轨/小节/音符/时值/tie/slide/空小节读回逐项一致（gallery_without_tab 同 staff_gallery；无 expected）。",
+  "staff_truth": {
+    "truth": "truth/staff_symbols_truth.json",
+    "accidental_bars": [
+      1,
+      88
+    ]
+  },
+  "derived_from": "assessment/P/bass/staff_gallery",
+  "whiteout": "whiteout.json"
+}

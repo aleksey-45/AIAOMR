@@ -213,7 +213,7 @@ python tools\check_layers.py --rules layers,common    # R1 合入后
 
 ```powershell
 # 同一构建跑两遍，dump 目录逐字节比对（PNG 用 SHA256，JSON 允许时间字段）
-build\ninja\src\cli\aiaomr.exe run --input assessment\P\staff_gallery\images `
+build\ninja\src\cli\aiaomr.exe run --input assessment\P\bass\staff_gallery\images `
   --out build\tmp\b1\out --dump build\tmp\b1\dump --review --class P --until measure
 ```
 

@@ -250,7 +250,7 @@ purify 阶段本来已经持有同一页像素，却没有把灰度/墨迹表示
 
 # 峰值定位（单用例时间线）
 .venv\Scripts\python.exe tools/perf/mem_timeline.py `
-    --input assessment/P/old_man_and_sea/images --class P --until measure
+    --input assessment/P/bass/old_man_and_sea/images --class P --until measure
 
 # 观测开销
 .venv\Scripts\python.exe tools/perf/run_perf.py --repeat 2 --mode review --cases P/night_dancer V/stay_with_me

@@ -11,7 +11,7 @@
 ## 0. 目标与用户工作流
 
 用户给出视频（URL 或本地文件）后只等结果：程序自动拿到视频帧 → 自动判 V/S、选完整页或拼长图
-→ 本地 OMR → `.gp5`；同时能把这批结果落成标准 `assessment/{V,S}/<id>` 单元用于评估。
+→ 本地 OMR → `.gp5`；同时能把这批结果落成标准 `assessment/{V,S}/<instrument>/<id>` 单元用于评估。
 
 ```text
 用户：打开应用 → 登录视频网站 → 选中一个视频 → 点「读取」 → 等进度条 → 得到 .gp5 / 审核图
@@ -230,4 +230,4 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 - [threshold_policy.md](../architecture/threshold_policy.md)：阈值/px/证据纪律（采集阈值同样适用）。
 - [tools/webui/README.md](../../tools/webui/README.md) 与 [event_schema_spec.md](../spec/event_schema_spec.md)：
   GUI 基线功能清单、CLI `--json` 事件契约。
-- `assessment/{P,V}/*/manifest.json`：V 单元现状；`python/aiaomr_assess/cli/cli_pages.py`：页面语义 gate。
+- `assessment/{P,V}/*/*/manifest.json`：V 单元现状；`python/aiaomr_assess/cli/cli_pages.py`：页面语义 gate。

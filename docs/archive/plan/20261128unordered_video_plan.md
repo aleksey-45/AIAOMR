@@ -2,7 +2,7 @@
 
 ## 问题
 
-V 类输入是视频截图（如 `assessment/V/da_shi_sui_xiong_kou`，16 张 2560x1600，滚动谱面、
+V 类输入是视频截图（如 `assessment/V/bass/da_shi_sui_xiong_kou`，16 张 2560x1600，滚动谱面、
 相邻截图重叠 1–4 小节、帧顶/底可能把某条系统切半）。此前 purify `stitch_systems` 假设帧按
 输入顺序、且帧间能顺序拼接；截图文件名/输入顺序不可信时，系统行会被拼错或重复，下游小节
 顺序/编号随输入顺序漂移。

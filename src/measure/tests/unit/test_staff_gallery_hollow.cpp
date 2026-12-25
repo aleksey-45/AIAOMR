@@ -49,8 +49,8 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
           "[measure][staff][hollow][fixture]") {
     const std::filesystem::path root = test::repo_root();
     REQUIRE_FALSE(root.empty());
-    const auto image = common::decode_image(root / "assessment" / "P" / "staff_gallery" / "images" /
-                                            "page_001.png");
+    const auto image = common::decode_image(root / "assessment" / "P" / "bass" / "staff_gallery" /
+                                            "images" / "page_001.png");
     REQUIRE(image.ok());
 
     // 与 CLI `--class P --detect-systems` 的 P 分支参数一致（bar 6/9 在 page_001）。

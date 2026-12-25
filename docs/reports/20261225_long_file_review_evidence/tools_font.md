@@ -2,7 +2,7 @@
 
 > 只读审阅；未运行生成命令、未改源码/数据，只写本报告。行号以本次读取时工作树为准（当前有未提交改动）。
 > 行数口径：`len(Path(f).read_text(encoding="utf-8").splitlines())`。父任务 prompt 中的 1373/1264/… 是去空行数；本文使用物理行，括号内给出去空行数供对照。
-> 依据：`AGENTS.md:47`（文件档位只约束 `.cpp`/独立 `.hpp`；Python 工具不在登记内，一句话能说清职责就不拆）、`docs/plan/20261221_file_merge_plan.md:43-55`（§2.1 粗判）、`tools/assessment/protocols/README.md:121-122,137-139,247-249`（协议自测已删）、`docs/research/font_matrix_study.md:24-40`、`docs/reports/20261223_t01_blsme_assets.md:336-364`。
+> 依据：`AGENTS.md:47`（文件档位只约束 `.cpp`/独立 `.hpp`；Python 工具不在登记内，一句话能说清职责就不拆）、`docs/archive/plan/20261221_file_merge_plan.md:43-55`（§2.1 粗判）、`tools/assessment/protocols/README.md:121-122,137-139,247-249`（协议自测已删）、`docs/research/font_matrix_study.md:24-40`、`docs/archive/reports/20261223_t01_blsme_assets.md:336-364`。
 
 ## 0. 结论先行
 
@@ -19,7 +19,7 @@
 |---|---:|---|---|---|
 | `tools/font_templates.py` | L1387-1388 | 无 Python 导入方 | 无 | 独立 CLI；输出 manifest/PNG/validation 目录；`font_template_export.py` 通过文件读取，不是 import |
 | `tools/font_template_export.py` | L1472-1473 | 无 Python 导入方 | 无 | 独立 CLI；输出 `.inc`/export manifest；产品 C++ 直接 include 生成的 `.inc`，不依赖 Python |
-| `tools/assessment/protocols/report.py` | L955-956 | 无 | 无 | 独立 CLI；读 `docs/review/20261214_audit_evidence/calibration/*.json`，写 `pilot_summary.md` |
+| `tools/assessment/protocols/report.py` | L955-956 | 无 | 无 | 独立 CLI；读 `docs/archive/review/20261214_audit_evidence/calibration/*.json`，写 `pilot_summary.md` |
 | `tools/assessment/protocols/ablation.py` | L822-823 | 无 | 无 | 独立 CLI；读 baseline dump/trace，写 `ablation*.json` |
 | `tools/assessment/protocols/multiscale_grid.py` | L739-740 | 无 | 无 | 独立 CLI；`--plan-only` 或跑 CAL-1 网格，写 build/tmp + 单行 summary |
 | `tools/assessment/protocols/common.py` | 无 | 8 个协议模块：`report`/`ablation`/`multiscale_grid`/`loo`/`perturb`/`baseline`/`sensitivity`/`transform` | 无 | 共享只读运行/评分适配层；无 CLI |
@@ -41,7 +41,7 @@
 
 - 1388 行（去空行 1264）。
 - 职责：从 5 个 BLSME OFL 字体渲染字形，生成 head/rest 与 clef/acc 原型（k-medoids/mean、NCC、LOO、contact sheet、manifest）；clef/acc 还生成合成验证集并用 Python 参考评分器输出 `scores.jsonl` / `validation_summary.json` / `validation_digest.json`。
-- 入口：`main()` L1322-1384，`__main__` L1387-1388；无 Python 导入方、无测试；文档入口见 `docs/reports/20261222_blsme_template_generation.md`、`docs/reports/20261223_t01_blsme_assets.md`；产物经文件系统交给 `font_template_export.py`。
+- 入口：`main()` L1322-1384，`__main__` L1387-1388；无 Python 导入方、无测试；文档入口见 `docs/archive/reports/20261222_blsme_template_generation.md`、`docs/archive/reports/20261223_t01_blsme_assets.md`；产物经文件系统交给 `font_template_export.py`。
 
 **2) 结构地图**
 
@@ -102,7 +102,7 @@
 
 - 1473 行（去空行 1373）。
 - 职责：读取 `font_templates.py` 的 manifest + 128×128 mean PNG，生成产品可消费的 head/rest `.inc`（readable + compact 两布局）与 clef/acc `.inc`/export manifest；`--check` 校验 build export 与已安装头文件。
-- 入口：`main()` L1422-1469，`__main__` L1472-1473；无 Python 导入方、无测试；文档/复现入口见 `docs/reports/20261223_t01_blsme_assets.md:336-364`；产品 C++ include 其输出（`src/measure/staff/head/head_prototype_data.inc`、`src/measure/staff/rest/rest_template_data.inc`、`include/aiaomr/common/glyph_templates/clef_acc_template_data.inc`）。
+- 入口：`main()` L1422-1469，`__main__` L1472-1473；无 Python 导入方、无测试；文档/复现入口见 `docs/archive/reports/20261223_t01_blsme_assets.md:336-364`；产品 C++ include 其输出（`src/measure/staff/head/head_prototype_data.inc`、`src/measure/staff/rest/rest_template_data.inc`、`include/aiaomr/common/glyph_templates/clef_acc_template_data.inc`）。
 
 **2) 结构地图**
 
@@ -152,7 +152,7 @@
 
 - 956 行（去空行 903）。
 - 职责：读取固定 C3 证据 JSON，渲染 `pilot_summary.md`；包含 before pilot（§0-§6）与全量扰动续跑（§7）两套固定版式。
-- 入口：`main()` L945-952，`__main__` L955-956；无导入方、无测试；被 `protocols/README.md:111-115`、`docs/review/20261214_audit_evidence/calibration/README.md:26-30` 引用。
+- 入口：`main()` L945-952，`__main__` L955-956；无导入方、无测试；被 `protocols/README.md:111-115`、`docs/archive/review/20261214_audit_evidence/calibration/README.md:26-30` 引用。
 
 **2) 结构地图**
 

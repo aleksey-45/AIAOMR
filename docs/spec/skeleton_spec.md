@@ -221,7 +221,7 @@ score ≥ `clef_match_accept`(0.40)、margin ≥ `clef_match_min_margin`(0.30) �
 treble-8 簇（G 谱号+八度 8，实测 2.70×8.27deg，score .427/margin .350）也写 `kTreble`。多 staff
 系统逐行用自身线距中位数（首行沿用 purify `system.deg`）；F 圆点对/谱号几何仍为 bass
 主路径，treble 候选返回未确认时保留原 `clef_not_found`/`clef_dots_missing`。T20 坐标/
-阈值/证据见 `docs/reports/20261223_t20_treble.md`。调号只能给出 `fifths`，`key_major`
+阈值/证据见 `docs/archive/reports/20261223_t20_treble.md`。调号只能给出 `fifths`，`key_major`
 默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待可靠调式/音符证据再修）；
 V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
 
@@ -233,12 +233,14 @@ treble 过门且被确认时**覆盖假 bass**（旧行为下 Hello 页的调号
 （treble-8 不单独过滤 8：放宽接受门并移除候选高度上限后，8 所在簇 score .427/margin .350
 过门，key=-2、time=4/4）。该修复改变的是逐行 header 生效谱号，
 T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
-`docs/reports/20261223_t25_writer_twostaff.md`。
+`docs/archive/reports/20261223_t25_writer_twostaff.md`。
 
 **调号/换调（T21，2026-12-23）**：header 与系统内 mid-measure 调号段共用
 `classify_key_glyph` + `resolve_key_sequence`（`src/skeleton/meta/key_match.cpp`）：
-- 候选列 run 紧框二值目标与 T01 `sharp/flat/natural` 原型做 **binary F1（1px 容差）**；
-  模板谱线行墨迹先清零；3 类全原型取 max 得 top/second/margin；过门
+- 候选列 run 紧框只提供字形中心；T01 `sharp/flat/natural` 原型按
+  `width_deg/height_deg × deg` **等比缩放**并缓存（`clef_acc_binary_prototypes_for_deg`），
+  不再重采样到 run w×h；在 band 内按中心取同尺寸 ROI，模板谱线行墨迹先清零，再做
+  **binary F1（1px 容差）**；3 类全原型取 max 得 top/second/margin；过门
   `key_match_accept=0.80`、`key_match_min_margin=0.03`、`key_match_min_width_deg=0.45`
   （T01 合法最窄 ♮ 原型 0.668deg×0.70≈0.468；纯符干 0.21–0.35deg 被宽度门排除）。
 - 已确认的 ♯/♭ 计入 fifths 并入 `key_box`/`key_right`；确认后遇不过门的字形（符干/符梁
@@ -488,7 +490,7 @@ measure_XXX.crop.png          # 每个显示格裁片
 - 证据：`src/skeleton/tests/unit/effective_meta_test.cpp` 4 cases（逐 staff 传播/首已知
   初始/从未读出/legacy 合成）+ `src/assemble/tests/unit/effective_meta_dump_test.cpp`
   2 cases（canonical 校验/JSON/roundtrip/dump）；详见
-  `docs/reports/20261223_t23_effective_meta.md`。T21 调号模板与 night_dancer/tenshi
+  `docs/archive/reports/20261223_t23_effective_meta.md`。T21 调号模板与 night_dancer/tenshi
   extra changes 修复见 T21 报告；T20 treble 见 §3.2。
 
 `review_dump` 已删除：人工审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
@@ -503,7 +505,7 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
   `crop_ok`、`deterministic`、`fatal_free`；printed/system 只记录。
 - V/hanabi：`sum(multi_rest_count)==107` 硬门；同时看 P0 marks/printed 链/裁片非空。
 - yuai/stay_with_me：dev-only smoke（页/系统/裁片非空、review 可看），不进准确率门。
-- expected 文件：`assessment/<class>/<unit>/expected/skeleton.json`（语义 only，不存像素框）。
+- expected 文件：`assessment/<class>/<instrument>/<unit>/expected/skeleton.json`（语义 only，不存像素框）。
 
 ## 7. 已知边界（M2）
 

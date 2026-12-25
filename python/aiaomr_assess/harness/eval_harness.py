@@ -2,7 +2,7 @@
 
 输入：
 - dump root（`<root>/<unit>/dump/{measure,staff,purify,skeleton}`，由 CLI `--until measure --dump` 产生）；
-- truth：`assessment/<class>/<unit>/truth/audit_truth.json` 与 `stitch_truth.json`（小集标注）。
+- truth：`assessment/<class>/<instrument>/<unit>/truth/audit_truth.json` 与 `stitch_truth.json`（小集标注）。
 
 输出：
 - per-unit audit 指标：candidate site P/R/F1 已随 C++ candidate pipeline 删除；audit truth 行

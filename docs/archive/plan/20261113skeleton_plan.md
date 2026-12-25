@@ -350,7 +350,7 @@ configs/skeleton.toml                  # 阈值（deg 单位）
 ## 8. 测试与 fixture
 
 - 合成页工厂（C++）：画五线组/TAB 线/小节线/反复记号/数字/拍号/调号；每类失败模式一条用例。
-- 真实 fixture：从 `assessment/P/{night_dancer,kletka,old_man_and_sea}` 取 purify 后的页面
+- 真实 fixture：从 `assessment/P/bass/{night_dancer,kletka,old_man_and_sea}` 取 purify 后的页面
   （不把原图复制进 repo；测试通过 `AIAOMR_ASSESSMENT_DIR` 找仓库 assessment）。
 - 旧测试移植：`test_system`/`test_bars`/`test_numbers`/`test_measure_numbers`/`test_skeleton`
   的失败模式逐条清单（翻译后 case 数不少于旧版相关 9 个文件的核心断言）。

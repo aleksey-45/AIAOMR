@@ -200,10 +200,18 @@ def _source_kind(unit: dict[str, Any], root: Path) -> str:
         return str(unit["source_kind"])
     cls, uid = unit.get("class"), unit.get("id")
     if cls and uid:
-        manifest = _load_json(root / "assessment" / str(cls) / str(uid) / "manifest.json")
-        src = (manifest or {}).get("source")
-        if isinstance(src, dict) and src.get("kind"):
-            return str(src["kind"])
+        base = root / "assessment" / str(cls)
+        candidates: list[Path] = []
+        if unit.get("instrument"):
+            candidates.append(base / str(unit["instrument"]) / str(uid))
+        if base.is_dir():
+            candidates.extend(path / str(uid) for path in sorted(base.iterdir())
+                              if path.is_dir())
+        for candidate in candidates:
+            manifest = _load_json(candidate / "manifest.json")
+            src = (manifest or {}).get("source")
+            if isinstance(src, dict) and src.get("kind"):
+                return str(src["kind"])
     return "unknown"
 
 

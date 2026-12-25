@@ -14,6 +14,8 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../internal.hpp"
+
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
@@ -184,4 +186,106 @@ TEST_CASE("T16 target selection: 缺失/歧义/track 不一致硬错，不合并
     const auto ambiguous = measure::read_staff_cells(skeleton, {});
     REQUIRE_FALSE(ambiguous.ok());
     CHECK(ambiguous.error().message.find("multiple target") != std::string::npos);
+}
+
+TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进符号），缺图才按 local_box 现裁",
+          "[measure][staff][multirow][rowcrop]") {
+    // 合成两行系统（非页面样本）：raw crop.image 含上下两行；target 的 local_box 覆盖整格
+    // （RowCrop 前的宽行框）。row.image 是 purify RowCrop 清洗后的 owned 行图（只留本行 ink，
+    // 原点 = row.box，与 local_box 同帧）。若 row_input 仍从 raw crop 现裁，target 会读回
+    // 下行符头；修复后只读 row.image 的 4 个上行符头，行内坐标相对 row.box（非页面坐标）。
+    constexpr int kWidth = 280;
+    constexpr int kHeight = 420;
+    constexpr double kDeg = 20.0;
+    constexpr int kTop = 60;
+    constexpr int kBottom = 280;
+    constexpr int kLocalTop = 40; // local_box / row.box 的 y（crop.box 原点在 page y=0）
+    const int xs[] = {45, 105, 165, 225};
+    const auto draw_staff = [&](common::Image& image, int page_top) {
+        for (int line = 0; line < 5; ++line) {
+            const int y = page_top + static_cast<int>(std::lround(line * kDeg));
+            for (int x = 0; x < kWidth; ++x) {
+                plot(image, x, y);
+                plot(image, x, y + 1);
+            }
+        }
+        for (const int x : xs) {
+            fill_ellipse(image, x, page_top + 50.0, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0);
+        }
+    };
+    common::Image raw = white_image(kWidth, kHeight);
+    draw_staff(raw, kTop);
+    draw_staff(raw, kBottom);
+    // 清洗图与 local_box 同尺寸（280x380），坐标原点 = row.box；上行在 row-local y=20..120。
+    common::Image cleaned_top = white_image(kWidth, kHeight - kLocalTop);
+    draw_staff(cleaned_top, kTop - kLocalTop);
+    common::Image cleaned_bottom = white_image(kWidth, kHeight - kLocalTop);
+    draw_staff(cleaned_bottom, kBottom - kLocalTop);
+
+    const common::Rect row_box{0, kLocalTop, kWidth, kHeight - kLocalTop};
+    const std::vector<float> top_lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
+    const std::vector<float> bottom_lines = {240.0f, 260.0f, 280.0f, 300.0f, 320.0f};
+    const auto make_staff_row = [&](bool target, const char* track, common::Instrument instrument,
+                                    int transpose, skeleton::Clef clef, int key, int row_index,
+                                    const std::vector<float>& lines, const common::Image& image) {
+        skeleton::MeasureRow row;
+        row.kind = skeleton::RowKind::kStaff;
+        row.box = row_box;
+        row.local_box = row_box;
+        row.image = image;
+        row.lines = lines;
+        row.target = target;
+        row.track = track;
+        row.instrument = instrument;
+        row.transpose_semitones = transpose;
+        row.clef = clef;
+        row.key_fifths = key;
+        row.key_explicit = true;
+        row.row_index = row_index;
+        return row;
+    };
+    skeleton::MeasureInput crop;
+    crop.index = 1;
+    crop.deg = static_cast<float>(kDeg);
+    crop.box = common::Rect{0, 0, kWidth, kHeight};
+    crop.image = raw;
+    crop.staff_image = cleaned_top;
+    crop.staff_local_box = row_box;
+    crop.staff_lines = top_lines;
+    crop.rows = {make_staff_row(true, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass,
+                                -3, 0, top_lines, cleaned_top),
+                 make_staff_row(false, "vocal", common::Instrument::kVocal, 0,
+                                skeleton::Clef::kTreble, 2, 1, bottom_lines, cleaned_bottom)};
+
+    // 返回图必须就是清洗后的 owned 行图（同 local_box 尺寸/帧），且下行位置已去墨。
+    common::Image scratch;
+    const common::Image& row_image = measure::detail::row_input(crop, crop.rows[0], scratch);
+    CHECK(row_image.width == row_box.width);
+    CHECK(row_image.height == row_box.height);
+    CHECK(row_image.pixels == cleaned_top.pixels);
+    CHECK(row_image.row(kBottom - kLocalTop + 50)[45] == 245); // raw 下行符头处已清洗
+    // keep=false 缺 row.image 时仍按 local_box 从 crop.image 现裁（旧行为/坐标帧不变）。
+    skeleton::MeasureRow no_image = crop.rows[0];
+    no_image.image = {};
+    const common::Image& fallback = measure::detail::row_input(crop, no_image, scratch);
+    const common::Image raw_at_box = common::crop_region(crop.image, row_box);
+    CHECK(fallback.width == row_box.width);
+    CHECK(fallback.height == row_box.height);
+    CHECK(fallback.pixels == raw_at_box.pixels);
+    CHECK(raw_at_box.row(kBottom - kLocalTop + 50)[45] < 100); // raw 里确有外来行符头
+
+    // 行读取：target 只读上行 4 头，其它行只读下行 4 头；坐标为 row-local（相对 row.box）。
+    const auto rows = measure::read_staff_rows(crop, measure::StaffSymbolOptions{});
+    REQUIRE(rows.ok());
+    REQUIRE(rows.value().size() == 2);
+    const measure::StaffSymbols& top = rows.value()[0].symbols;
+    const measure::StaffSymbols& bottom = rows.value()[1].symbols;
+    REQUIRE(top.noteheads.size() == 4);
+    REQUIRE(bottom.noteheads.size() == 4);
+    for (const int x : xs) {
+        CHECK(has_head_near(top, x, kTop - kLocalTop + 50.0));
+        CHECK_FALSE(has_head_near(top, x, kBottom - kLocalTop + 50.0));
+        CHECK(has_head_near(bottom, x, kBottom - kLocalTop + 50.0));
+        CHECK_FALSE(has_head_near(bottom, x, kTop - kLocalTop + 50.0));
+    }
 }

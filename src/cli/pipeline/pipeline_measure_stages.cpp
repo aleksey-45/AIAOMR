@@ -63,6 +63,23 @@ Json measure_summary(const measure::MeasureSummary& counts, bool audit_skipped) 
                 {"audit_skipped", audit_skipped}, {"audit_warnings", counts.audit_warnings}};
 }
 
+// 多 staff 行系统（如钢琴双谱表）：review 需按行取 T17 StaffRowSymbols 才能画全部行；单行/legacy
+// 仍走既有目标符号路径（不读 rows、行为/开销不变）。
+bool has_multiple_staff_rows(const skeleton::SkeletonResult& skeleton) {
+    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        int count = 0;
+        for (const skeleton::MeasureRow& row : crop.rows) {
+            if (row.kind == skeleton::RowKind::kStaff && row.lines.size() >= 2) {
+                ++count;
+            }
+        }
+        if (count > 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 // staff：符头先全部检出，再检符干（--until staff 到此为止）；产物留给 measure 读休止用。
@@ -83,7 +100,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             auto rendered =
                 write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
-                                  ReviewStage::kStaff, stage, review_pages);
+                                  nullptr, ReviewStage::kStaff, stage, review_pages);
             if (!rendered) {
                 record_review_failure(context, "staff", "write", rendered.error().message);
             } else {
@@ -236,6 +253,34 @@ int run_measure_stage(PipelineContext& context) {
         }
         return fail(common::make_error(ErrorCode::kMeasureFailed, std::move(message)), run.json);
     }
+    // T19B/T17：写全部轨时逐 kept staff 行读取（供 assemble）；多行系统 review 也需按行符号，
+    // 因此都提到 measure review 之前。默认 target 写轨时 review 用行只放局部变量，不写入
+    // context.staff_rows：保持 assemble/写出的 target 语义与默认路径开销不变。
+    const bool write_all_rows =
+        run.until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget;
+    const bool review_all_rows = run.review && has_multiple_staff_rows(skeleton);
+    std::vector<measure::StaffRowSymbols> review_rows;
+    if (write_all_rows || review_all_rows) {
+        const std::vector<measure::MeasureCellInput> cell_inputs = measure_cell_inputs(skeleton);
+        auto rows_stage = measure::read_measure_rows(skeleton, cell_inputs,
+                                                     measure::StaffSymbolOptions{}, rest_options);
+        if (!rows_stage) {
+            return fail(rows_stage.error(), run.json);
+        }
+        measure::StaffRowsReadResult rows = rows_stage.take();
+        report_cell_failures(rows.failures);
+        if (write_all_rows) {
+            context.staff_rows = std::move(rows.rows);
+        } else {
+            review_rows = std::move(rows.rows);
+        }
+    }
+    const std::vector<measure::StaffRowSymbols>* review_staff_rows = nullptr;
+    if (write_all_rows) {
+        review_staff_rows = &context.staff_rows;
+    } else if (review_all_rows) {
+        review_staff_rows = &review_rows;
+    }
     if (run.dump || run.review) {
         ScopedTimer dump_timer(context.timings, "dump");
         if (auto written = dump_layer_both(
@@ -262,9 +307,9 @@ int run_measure_stage(PipelineContext& context) {
         }
         if (run.review) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
-            auto rendered = write_page_review(context.purified, &skeleton, &measure_result,
-                                              &context.staff_symbols, ReviewStage::kMeasure, stage,
-                                              review_minimal(run) ? 1 : 0);
+            auto rendered = write_page_review(
+                context.purified, &skeleton, &measure_result, &context.staff_symbols,
+                review_staff_rows, ReviewStage::kMeasure, stage, review_minimal(run) ? 1 : 0);
             if (!rendered) {
                 record_review_failure(context, "measure", "write", rendered.error().message);
             } else {
@@ -278,20 +323,6 @@ int run_measure_stage(PipelineContext& context) {
                 }
             }
         }
-    }
-    if (run.until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget) {
-        // T19B：T17 逐 kept staff 行（含非目标轨；legacy rows 空→空）供 assemble 写多轨内容。
-        // 默认 target 不写非目标轨：不读（保持默认路径开销/文档与旧行为一致）；all/ids 才读。
-        // 非目标行读取失败只进 failures（T17 隔离）；写轨是否可承载由 assemble/writer 判。
-        const std::vector<measure::MeasureCellInput> cell_inputs = measure_cell_inputs(skeleton);
-        auto rows_stage = measure::read_measure_rows(skeleton, cell_inputs,
-                                                     measure::StaffSymbolOptions{}, rest_options);
-        if (!rows_stage) {
-            return fail(rows_stage.error(), run.json);
-        }
-        measure::StaffRowsReadResult rows = rows_stage.take();
-        report_cell_failures(rows.failures);
-        context.staff_rows = std::move(rows.rows);
     }
     const bool audit_skipped = !(run.dump || run.review);
     Json summary = measure_summary(counts, audit_skipped);

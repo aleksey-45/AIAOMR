@@ -294,7 +294,7 @@ warnings 继续保留 `row_partial_merged/covered/unmerged`、`row_assembly_repo
 
 ## 7. 对接 task-37（stitch_truth / eval harness）
 
-### 7.1 truth schema（`assessment/<unit>/truth/stitch.json`）
+### 7.1 truth schema（`assessment/<class>/<instrument>/<unit>/truth/stitch.json`）
 
 ```json
 {

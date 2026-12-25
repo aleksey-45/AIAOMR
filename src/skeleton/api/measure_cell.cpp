@@ -31,7 +31,6 @@ int row_ink_count(const Gray& gray, int y, int x0, int x1, double cut) {
     return count;
 }
 
-// 横向裁线（上下边界）必须落在无墨行：边界行有墨时向外扩，直到空白行或邻系统边界。
 bool snap_vertical_crop_to_blank(const Gray& gray, common::Rect& box, int x0, int x1, double cut,
                                  int y_min, int y_max) {
     const int left = std::clamp(x0, 0, gray.width);
@@ -56,8 +55,6 @@ bool snap_vertical_crop_to_blank(const Gray& gray, common::Rect& box, int x0, in
     return clean;
 }
 
-// 从 start 向右找第一条“除谱线外无墨”的空白列（最多 max_extend px）。
-// 斜体字形/检测窗口截断会让 item 右缘小于真实墨迹右缘，单靠向左搜索会切进字里。
 int next_blank_column(const Gray& gray, int start, int y0, int y1, double cut,
                       const std::vector<float>& line_ys, int max_extend) {
     if (gray.empty() || max_extend <= 0) {
@@ -91,7 +88,6 @@ int next_blank_column(const Gray& gray, int start, int y0, int y1, double cut,
     return 0;
 }
 
-// 小节框内命中该格的 barline 记号（系统局部 box 索引）；未命中返回 nullptr。
 const BarlineHit* barline_hit_at(const StructureMarks& marks, std::size_t box) {
     for (const BarlineHit& hit : marks.barlines) {
         if (hit.box == static_cast<int>(box)) {
@@ -101,8 +97,8 @@ const BarlineHit* barline_hit_at(const StructureMarks& marks, std::size_t box) {
     return nullptr;
 }
 
-// ← 左右边界装饰（小节线/反复记号圆点）向内裁：先按像素证据，再按 marks 边界类型补足。
-// 反复记号 = 小节线 + 圆点，宽于普通小节线；像素法在"装饰宽到接近搜索窗"时会保守放弃。
+int repeat_decoration_trim_edge(const Gray&, const SystemCore&, double, int, int, int, int, int);
+
 void trim_boundary_decorations(const CellContext& ctx, std::size_t box_index,
                                common::Rect& content) {
     const SystemCore& system = ctx.system;
@@ -110,31 +106,42 @@ void trim_boundary_decorations(const CellContext& ctx, std::size_t box_index,
     const SkeletonThresholds& thresholds = ctx.thresholds;
     const double cut = ctx.cut;
     const double trim_search = thresholds.crop.boundary_trim_search_deg;
+    const int repeat_trim =
+        static_cast<int>(std::lround((thresholds.common.repeat_dot_reach_deg + 0.8) * system.deg));
     // header 已裁过的首格：左缘不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉。
     int trim_left = (box_index == 0 && ctx.header_cut.header_clipped)
                         ? 0
                         : decoration_trim_px(gray, cut, system, content.x, +1, trim_search);
     int trim_right = decoration_trim_px(gray, cut, system, content.x1() - 1, -1, trim_search);
-    // - left_edge=false 的 {box i, kind} 表示第 i 格右缘（与下一格共享边界）；
-    // - left_edge=true 表示记号在第 i 格左缘（系统首 |: 等）。
-    const int repeat_trim =
-        static_cast<int>(std::lround((thresholds.common.repeat_dot_reach_deg + 0.8) * system.deg));
     const BarlineHit* own_hit = barline_hit_at(ctx.marks, box_index);
-    if (own_hit != nullptr && own_hit->left_edge &&
-        (own_hit->kind == BarlineKind::kRepeatStart || own_hit->kind == BarlineKind::kRepeatBoth)) {
-        trim_left = std::max(trim_left, repeat_trim);
-    }
-    if (box_index > 0) {
-        const BarlineHit* prev_hit = barline_hit_at(ctx.marks, box_index - 1);
-        if (prev_hit != nullptr && !prev_hit->left_edge &&
-            (prev_hit->kind == BarlineKind::kRepeatStart ||
-             prev_hit->kind == BarlineKind::kRepeatBoth)) {
-            trim_left = std::max(trim_left, repeat_trim);
+    const BarlineHit* prev_hit = box_index > 0 ? barline_hit_at(ctx.marks, box_index - 1) : nullptr;
+    const auto repeat_start_like = [](const BarlineHit* hit, bool left) {
+        return hit != nullptr && hit->left_edge == left &&
+               (hit->kind == BarlineKind::kRepeatStart || hit->kind == BarlineKind::kRepeatBoth);
+    };
+    const auto repeat_end_like = [](const BarlineHit* hit) {
+        return hit != nullptr && !hit->left_edge &&
+               (hit->kind == BarlineKind::kRepeatEnd || hit->kind == BarlineKind::kRepeatBoth);
+    };
+    if (repeat_start_like(own_hit, true) || repeat_start_like(prev_hit, false)) {
+        int start = content.x;
+        if (box_index == 0 && ctx.header_cut.header_clipped) {
+            for (const int cut_x : ctx.header_cut.row_cut_x) {
+                start = std::max(start, cut_x);
+            }
+        }
+        const int edge = repeat_decoration_trim_edge(gray, system, cut, start, +1, content.x,
+                                                     content.x1(), repeat_trim);
+        if (edge > content.x) {
+            trim_left = std::max(trim_left, edge - content.x);
         }
     }
-    if (own_hit != nullptr && !own_hit->left_edge &&
-        (own_hit->kind == BarlineKind::kRepeatEnd || own_hit->kind == BarlineKind::kRepeatBoth)) {
-        trim_right = std::max(trim_right, repeat_trim);
+    if (repeat_end_like(own_hit)) {
+        const int edge = repeat_decoration_trim_edge(gray, system, cut, content.x1() - 1, -1,
+                                                     content.x, content.x1(), repeat_trim);
+        if (edge > 0 && edge < content.x1()) {
+            trim_right = std::max(trim_right, content.x1() - edge);
+        }
     }
     if (trim_left + trim_right < content.width - 4) {
         content.x += trim_left;
@@ -142,9 +149,6 @@ void trim_boundary_decorations(const CellContext& ctx, std::size_t box_index,
     }
 }
 
-// 系统内换调/换谱号/换拍号字形左切：先试整格左移（staff+TAB 带都不含墨的空白列），
-// 整格切不动时退回逐行切 staff 行（签名只在 staff 带，TAB 行保持原样）。
-// 返回逐行切线（系统行下标；0=不切）；整格左切成功时同时收窄 content。
 std::vector<int> resolve_signature_cuts(const CellContext& ctx, std::size_t box_index,
                                         common::Rect& content, SkeletonResult& result) {
     const SystemCore& system = ctx.system;
@@ -154,7 +158,6 @@ std::vector<int> resolve_signature_cuts(const CellContext& ctx, std::size_t box_
     struct SigRow {
         const std::vector<float>* lines{nullptr};
     };
-    // 签名左切：兼容旧路径（system.rows 为空时只有一条 staff 行）。
     std::vector<SigRow> sig_rows;
     for (const SystemRow& row : system.rows) {
         if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
@@ -264,20 +267,16 @@ struct CellCrop {
     common::Image image;
 };
 
-// 超高音符/符梁可能伸出五线带：先按墨迹纵向外扩，再补 crop margin 并对齐无墨行，最后裁图。
-// 返回 false 表示裁片为空（已追加 measure_crop_empty warning）。
 bool crop_cell_image(const CellContext& ctx, const common::Rect& content, SkeletonResult& result,
                      CellCrop& cell_crop) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const SkeletonThresholds& thresholds = ctx.thresholds;
     const double cut = ctx.cut;
-    // 超高音符/符梁可能伸出五线带：最多再上下各扩 12 deg 覆盖该小节 x 区间的暗墨迹。
     constexpr double kMaxInkExtendDeg = 12.0;
     common::Rect with_ink =
         expand_box_to_ink(gray, content, kMaxInkExtendDeg, system.deg, gray.height, cut,
                           ctx.neighbor_top, ctx.neighbor_bottom);
-    // 空白容差找不到的孤立高音（加线与五线带之间空白 > 1deg）用加线证据补上。
     with_ink =
         expand_box_to_ledger(gray, with_ink, system, cut, ctx.neighbor_top, ctx.neighbor_bottom);
     cell_crop.box =
@@ -297,6 +296,73 @@ bool crop_cell_image(const CellContext& ctx, const common::Rect& content, Skelet
                     cell_crop.box);
     }
     return true;
+}
+
+// 反复记号（barline+dots）边界装饰的实际范围：从 start_x 沿 direction 找首段装饰 ink（允许
+// <=0.5deg 的内部空隙：细/粗双线、bar↔dots），其后 >0.5deg 的空白列即安全边界；装饰 ink
+// 跨度超过 upper_bound（repeat_trim）视为混入音乐，不裁（-1）。返回新内容边缘（+1: 左缘 x；
+// -1: 右缘 x1），-1=不裁；落点保证在装饰后的空白列，不吃首音。
+int repeat_decoration_trim_edge(const Gray& gray, const SystemCore& system, double cut, int start_x,
+                                int direction, int content_x0, int content_x1, int upper_bound) {
+    const double deg = static_cast<double>(system.deg);
+    if (gray.empty() || deg <= 0.0 || upper_bound <= 0 || content_x1 <= content_x0) {
+        return -1;
+    }
+    if (system.staff_lines.empty() && system.tab_lines.empty()) {
+        return -1;
+    }
+    const float top_line =
+        system.staff_lines.empty() ? system.tab_lines.front() : system.staff_lines.front();
+    const float bottom_line =
+        system.tab_lines.empty() ? system.staff_lines.back() : system.tab_lines.back();
+    const int y0 = std::max(0, static_cast<int>(std::lround(top_line - 0.5 * deg)));
+    const int y1 =
+        std::min(gray.height, static_cast<int>(std::lround(bottom_line + 0.5 * deg)) + 1);
+    std::vector<int> line_rows;
+    for (const float line_y : system.staff_lines) {
+        line_rows.push_back(static_cast<int>(std::lround(line_y)));
+    }
+    for (const float line_y : system.tab_lines) {
+        line_rows.push_back(static_cast<int>(std::lround(line_y)));
+    }
+    // 谱线有 2-3px 线宽/抗锯齿，行位可能偏 ±2px；只排 ±1 会让每列都算 ink，扫描永远
+    // 找不到空白列。容差随 deg 轻微放大（机械像素量，非判定阈值）。
+    const int line_pad = std::max(2, static_cast<int>(std::lround(0.1 * deg)));
+    const auto is_line_row = [&line_rows, line_pad](int y) {
+        for (const int line : line_rows) {
+            if (std::abs(y - line) <= line_pad) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto column_has_ink = [&](int x) {
+        for (int y = y0; y < y1; ++y) {
+            if (!is_line_row(y) && static_cast<double>(gray.at(x, y)) < cut) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const int gap = std::max(2, static_cast<int>(std::lround(0.5 * deg)));
+    int first_ink = -1;
+    int last_ink = -1;
+    int blank_run = 0;
+    for (int x = start_x; x >= content_x0 && x < content_x1; x += direction) {
+        if (column_has_ink(x)) {
+            if (first_ink < 0) {
+                first_ink = x;
+            }
+            last_ink = x;
+            blank_run = 0;
+            if (std::abs(last_ink - first_ink) + 1 > upper_bound) {
+                return -1; // 装饰带已宽于 repeat 上界：混入音乐，宁可不裁
+            }
+        } else if (first_ink >= 0 && ++blank_run > gap) {
+            return direction > 0 ? last_ink + 1 : last_ink;
+        }
+    }
+    return -1;
 }
 
 // measure 元数据：格号/坐标/多小节休止/印刷号链/系统内拍号字形排除区（裁图另填）。

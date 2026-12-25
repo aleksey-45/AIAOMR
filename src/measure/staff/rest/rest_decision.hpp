@@ -46,6 +46,20 @@ inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
 constexpr double kMultiRestBarWidthFraction = 0.5;
 constexpr double kMultiRestBarMaxHeightDeg = 2.5;
 constexpr double kDotNoiseMaxDeg = 0.25;
+// 两框重叠达较小框 0.25 即视为同一字形：模板候选阻断/去重与已接受临时记号互斥共用
+// （tempruyuan M57 假 8th rest 完全落在已接受降号框内 overlap=1.0；真 rest 重叠均为 0）。
+constexpr double kTemplateOverlapBlockMin = 0.25;
+
+// 已接受临时记号是确定性字形；rest 候选框与它重叠达同一字形口径即拒。
+inline bool overlaps_accepted_accidental(const common::Rect& box,
+                                         const std::vector<Accidental>& accidentals) {
+    for (const Accidental& accidental : accidentals) {
+        if (staff::rect_overlap_ratio(box, accidental.box) >= kTemplateOverlapBlockMin) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // whole/half 共用的小矩形结构门：线位 anchor 决定类型（hang/top_line=1 → whole，
 // sit/bottom_line=2 → half）。原 RestTypeSpec whole/half 两行相同，值逐项保留；fill 天然
@@ -62,7 +76,9 @@ constexpr double kRectMaxAreaDeg2 = 0.95;
 
 struct RestGlyphContext {
     bool near_note{false};
+    bool accidental_glyph{false}; // 与已接受临时记号框重叠：候选是记号字形/部件
     bool timesig_glyph{false};
+    bool band_clipped{false}; // bbox 贴分析带上下界：字形被窄带裁断，局部字形不可分类
     bool has_content_box{false};
     double content_width_deg{0.0};
     bool tab_clear{true};
@@ -90,8 +106,14 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
     if (ctx.near_note) {
         return reject(kEvidenceRestNearNote, "rest_near_note");
     }
+    if (ctx.accidental_glyph) {
+        return reject(kEvidenceRestAccidental, "accidental_glyph");
+    }
     if (ctx.timesig_glyph) {
         return reject(kEvidenceRestTimesigGlyph, "timesig_glyph");
+    }
+    if (ctx.band_clipped) {
+        return reject(kEvidenceRestShapeUnknown, "band_clipped");
     }
     d.content_box_missing = !ctx.has_content_box && f.height_deg <= kMultiRestBarMaxHeightDeg;
     if (ctx.has_content_box && f.width_deg >= kMultiRestBarWidthFraction * ctx.content_width_deg &&
@@ -141,8 +163,36 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
 }
 
 // ---- 模板候选合并 guard：同位置同类型替换、重叠阻断、16/32 钩组压制 ----
-constexpr double kTemplateOverlapBlockMin = 0.25;
 constexpr double kSamePlaceCenterFraction = 0.5;
+
+// 整字形连通域候选（anchor 之外的独立主路径）优先于锚线扫描的局部候选：锚线命中框与已复核
+// 整字形候选重叠 >= 同一字形口径即让位，避免局部 8th 命中遮住 16th 整字形（M4）。
+inline std::vector<StaffRest>
+drop_anchor_candidates_covered_by_components(std::vector<StaffRest> anchors,
+                                             const std::vector<StaffRest>& components) {
+    anchors.erase(std::remove_if(anchors.begin(), anchors.end(),
+                                 [&components](const StaffRest& anchor) {
+                                     for (const StaffRest& full : components) {
+                                         if (staff::rect_overlap_ratio(anchor.box, full.box) >=
+                                             kTemplateOverlapBlockMin) {
+                                             return true;
+                                         }
+                                     }
+                                     return false;
+                                 }),
+                  anchors.end());
+    return anchors;
+}
+
+inline void drop_accidental_candidates(std::vector<StaffRest>& candidates,
+                                       const std::vector<Accidental>& accidentals) {
+    candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                    [&accidentals](const StaffRest& candidate) {
+                                        return overlaps_accepted_accidental(candidate.box,
+                                                                            accidentals);
+                                    }),
+                     candidates.end());
+}
 
 inline bool same_place_rest(const StaffRest& hit, const StaffRest& existing) {
     if (existing.kind != hit.kind) {

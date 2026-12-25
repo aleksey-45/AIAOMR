@@ -317,8 +317,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         if (run.review && review_stage_is_final(run, ReviewStage::kPurify)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             auto rendered =
-                write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
-                                  stage, review_minimal(run) ? 1 : 0);
+                write_page_review(context.purified, nullptr, nullptr, nullptr, nullptr,
+                                  ReviewStage::kPurify, stage, review_minimal(run) ? 1 : 0);
             if (!rendered) {
                 record_review_failure(context, "purify", "write", rendered.error().message);
             } else {
@@ -384,7 +384,7 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             auto rendered = write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                                              ReviewStage::kSkeleton, stage, review_pages);
+                                              nullptr, ReviewStage::kSkeleton, stage, review_pages);
             if (!rendered) {
                 record_review_failure(context, "skeleton", "write", rendered.error().message);
             } else {

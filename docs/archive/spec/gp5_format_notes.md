@@ -159,7 +159,7 @@
 ```powershell
 # truth.gp5 -> ScoreDocument JSON（PyGuitarPro，dev-only）
 .\.venv\Scripts\python.exe tools\assessment\truth_to_score_doc.py `
-  --truth assessment/P/night_dancer/truth/night_dancer.gp5 `
+  --truth assessment/P/bass/night_dancer/truth/night_dancer.gp5 `
   --out build/tmp/nd.score_doc.json
 
 # JSON -> .gp5（纯 C++，不读图）
@@ -168,7 +168,7 @@ build\ninja\src\cli\aiaomr.exe write `
 
 # 写出的 .gp5 与 truth 做语义对比
 .\.venv\Scripts\python.exe tools\assessment\truth_to_score_doc.py `
-  --truth assessment/P/night_dancer/truth/night_dancer.gp5 `
+  --truth assessment/P/bass/night_dancer/truth/night_dancer.gp5 `
   --out build/tmp/nd.score_doc.json --written build/tmp/nd.gp5
 ```
 
@@ -297,7 +297,7 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
 
 ## 12. 多轨与其它轨写出（T19D/T19B，2026-12-23）
 
-实现与验证详见 [`20261223_t19d_gp5_multitrack.md`](../../reports/20261223_t19d_gp5_multitrack.md)、
+实现与验证详见 [`20261223_t19d_gp5_multitrack.md`](../reports/20261223_t19d_gp5_multitrack.md)、
 `20261223_cp2_checkpoint.md` 与 T19B 验证记录；本节为格式/接线契约摘要。
 
 ### 12.1 多轨容器与投影（T19D）
@@ -350,7 +350,7 @@ staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestDa
   - 证据（lead）：`build/tmp/t19d_verify/oracle_twostaff.gp5` 1732B，sha256
     `08c32b7fb7bda4bb8c37cc4648361b351831ef6160cc129fdfd11439d62b1585`（双谱表 keys +
     bass 双轨 golden）；`gp5_multitrack_test.cpp` T25 case；原“多谱表拒绝”错误测试改名；
-    单谱表既有 golden 全过。详见 `docs/reports/20261223_t25_writer_twostaff.md`。
+    单谱表既有 golden 全过。详见 `docs/archive/reports/20261223_t25_writer_twostaff.md`。
 
 ### 12.2 CLI 写轨接线（T19B）
 

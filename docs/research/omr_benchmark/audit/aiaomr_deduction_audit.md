@@ -2,7 +2,7 @@
 
 > 对象：`build/tmp/gallery_without_tab_bench/aiaomr_keyfix/gallery_without_tab.gp5`（commit `b333d11d`，keyfix 后）
 > 口径：`build/tmp/omr_benchmark/measure_events.py`（strict = bar+onset+ticks+written pitch；rest = bar+onset+ticks；pitch+bar；pitch+ticks）
-> Truth：`assessment/P/gallery_without_tab/truth/staff_symbols_truth.json`（88 bars / 648 notes / 78 rests）
+> Truth：`assessment/P/bass/gallery_without_tab/truth/staff_symbols_truth.json`（88 bars / 648 notes / 78 rests）
 > 审计脚本与数据：`build/tmp/omr_benchmark/audit_aiaomr/`
 > **真实分数仍是 strict TP533/FP115/FN115 = .8225；本文所有“反事实”都只是诊断上界，不是成绩。**
 

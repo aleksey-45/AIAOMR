@@ -11,7 +11,6 @@
 
 #include "aiaomr/common/glyph_match/clef_acc_match.hpp"
 #include "../../internal/rest_glyph.hpp"
-#include "../../internal/template_match.hpp"
 #include "../staff_common.hpp"
 
 // 小节内临时记号（♯/♭/♮）：先在整个 staff 图里找“像临时记号的字形”（只用于
@@ -78,18 +77,22 @@ gm::BinaryImageView binary_view(const cv::Mat& binary) {
                                static_cast<int>(binary.step)};
 }
 
-// 单个 BLSME 原型重采样到候选 bbox 后做 1px 容差 binary F1（common::glyph_match 内核）。
-TemplateHit score_prototype(const gm::BinaryImageView& binary, int prototype_index,
+// 原型按 deg 锁定尺寸（不再拉伸到候选 bbox）；候选 bbox 只提供字形中心。
+TemplateHit score_prototype(const gm::BinaryImageView& binary, const gm::BinaryTemplate& tmpl,
                             AccidentalKind kind, const common::Rect& box) {
     TemplateHit hit;
     hit.kind = kind;
-    if (box.width < 3 || box.height < 4) {
+    if (box.width < 3 || box.height < 4 || tmpl.empty() || tmpl.width > binary.width ||
+        tmpl.height > binary.height) {
         return hit;
     }
-    const auto bank = gm::clef_acc_binary_prototypes();
-    const gm::BinaryTemplate& base = bank[static_cast<std::size_t>(prototype_index)];
-    const gm::BinaryTemplate scaled = gm::resample_binary_template(base, box.width, box.height);
-    const gm::TemplateScore score = gm::score_binary_at(binary, scaled, box.x, box.y);
+    const int tx =
+        std::clamp(static_cast<int>(std::lround(box.x + box.width / 2.0 - tmpl.width / 2.0)), 0,
+                   binary.width - tmpl.width);
+    const int ty =
+        std::clamp(static_cast<int>(std::lround(box.y + box.height / 2.0 - tmpl.height / 2.0)), 0,
+                   binary.height - tmpl.height);
+    const gm::TemplateScore score = gm::score_binary_at(binary, tmpl, tx, ty);
     hit.coverage = score.coverage;
     hit.precision = score.precision;
     hit.score = score.score;
@@ -199,7 +202,10 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
     const cv::Rect roi(ink_bounds.x, ink_bounds.y, ink_bounds.width, ink_bounds.height);
     const int count =
         cv::connectedComponentsWithStats(glyph_ink(roi), labels, stats, centroids, 8, CV_32S);
-    const rest::RestGlyphTemplate& rest_glyph = rest::eighth_rest_glyph();
+    const auto bank = gm::clef_acc_binary_prototypes_for_deg(deg);
+    if (bank.empty()) {
+        return glyphs;
+    }
     const gm::BinaryImageView binary_image = binary_view(binary);
     for (int index = 1; index < count; ++index) {
         ComponentBox component;
@@ -225,13 +231,15 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
             if (prototype_count <= 0) {
                 continue;
             }
-            TemplateHit best = score_prototype(binary_image, begin, accidental_kind, component.box);
+            TemplateHit best = score_prototype(binary_image, bank[static_cast<std::size_t>(begin)],
+                                               accidental_kind, component.box);
             if (!proposal_passes(best)) {
                 continue;
             }
             for (int offset = 1; offset < prototype_count; ++offset) {
                 const TemplateHit hit =
-                    score_prototype(binary_image, begin + offset, accidental_kind, component.box);
+                    score_prototype(binary_image, bank[static_cast<std::size_t>(begin + offset)],
+                                    accidental_kind, component.box);
                 if (hit.score > best.score) {
                     best = hit;
                 }
@@ -264,14 +272,23 @@ std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat gl
         if (top.score - second < kAccidentalVerifyMinMargin) {
             continue;
         }
-        // ♭ 与八分休止字形相近：休止模板在同一框内更高分时当休止，不参与符头豁免。
-        const std::vector<std::vector<uint8_t>> rest_rows =
-            templ::resample_template(rest_glyph.rows, rest_glyph.width, rest_glyph.height,
-                                     component.box.width, component.box.height);
-        const templ::TemplateScore rest_score =
-            templ::score_at(binary, rest_rows, component.box.x, component.box.y);
-        if (rest_score.score >= top.score + kAccidentalRestOutscoreMargin) {
-            continue;
+        // ♭ 与八分休止字形相近：休止模板按同一 deg 锁定尺寸、按中心对齐比较，不拉伸到框。
+        const gm::BinaryTemplate& rest_tmpl = rest::eighth_rest_template_for_deg(deg);
+        if (!rest_tmpl.empty() && rest_tmpl.width <= binary_image.width &&
+            rest_tmpl.height <= binary_image.height) {
+            const int rx = std::clamp(
+                static_cast<int>(std::lround(component.box.x + component.box.width / 2.0 -
+                                             rest_tmpl.width / 2.0)),
+                0, binary_image.width - rest_tmpl.width);
+            const int ry = std::clamp(
+                static_cast<int>(std::lround(component.box.y + component.box.height / 2.0 -
+                                             rest_tmpl.height / 2.0)),
+                0, binary_image.height - rest_tmpl.height);
+            const gm::TemplateScore rest_score =
+                gm::score_binary_at(binary_image, rest_tmpl, rx, ry);
+            if (rest_score.score >= top.score + kAccidentalRestOutscoreMargin) {
+                continue;
+            }
         }
         Accidental glyph;
         glyph.box = component.box;

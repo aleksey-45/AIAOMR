@@ -11,7 +11,7 @@
 - GP5 连续空小节段在谱面上画成一条多小节休止条（1 个显示格），格上方印计数（8、5、2…）。
 - 因此 `display_cells = gp5_measures - empty_measures + rest_runs`。
 
-实测（PyGuitarPro 读 `assessment/*/*/truth/*.gp5`；显示格数经逐系统读印刷号复核）：
+实测（PyGuitarPro 读 `assessment/*/*/*/truth/*.gp5`；显示格数经逐系统读印刷号复核）：
 
 | 单元 | GP5 小节 | 空小节段 | 显示格 | 系统 | 备注 |
 |---|---:|---|---:|---:|---|
@@ -65,7 +65,7 @@
 
 ## 5. V/hanabi 结构目标（M2 硬门 sum=107）
 
-truth（`assessment/V/hanabi/truth/hanabi.gp5`）：107 小节；空小节段 1–16(16)、23–24(2)、
+truth（`assessment/V/bass/hanabi/truth/hanabi.gp5`）：107 小节；空小节段 1–16(16)、23–24(2)、
 33–44(12)、51(1)、72–83(12) ⇒ 音乐 64 + 计数格 5 = **69 显示格**，`sum=107`。
 
 V 默认系统带拼接后为 2 页（page0 2560×3776，page1 2560×1592）：

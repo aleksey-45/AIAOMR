@@ -169,7 +169,7 @@ struct AuditMetricsV3 { /* 4.3 指标 + raw 计数 */ };
 
 ## 5. 与 task-37（audit_truth / holdout harness）接口
 
-### 5.1 audit_truth（建议 JSON，`assessment/<unit>/truth/audit_truth.json` 或 build/tmp 明确位置）
+### 5.1 audit_truth（建议 JSON，`assessment/<class>/<instrument>/<unit>/truth/audit_truth.json` 或 build/tmp 明确位置）
 
 ```json
 {
