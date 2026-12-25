@@ -32,6 +32,8 @@ struct HeaderItem {
     int abs_x0{0};
     int abs_x1{0};
     bool split{false}; // 谱表中线上方、下方都有墨 → 拍号候选特征
+    int glyph_top{-1}; // 忽略线带几何行后的字形纵向范围（拍号几何/模板用，旧整行擦口径）
+    int glyph_bottom{-1};
 };
 
 // 单个 staff 行的 header 检测结果：谱号+调号（该行自身）与拍号（独立识别）。
@@ -57,7 +59,7 @@ struct BandHeader {
 
 // T21：调号/换调字形类别（♯/♭/♮）与分类结果。T01 原型（sharp 1 / flat 2 / natural 2）+
 // T02 binary F1（1px 容差）；观测取擦线后的 InkBand 紧框，模板在谱线行上的墨迹清零
-// （谱线 mask 由 band.erased_rows 复用实际擦除行）。accepted 由调用方按
+// （谱线 mask 由 band.erased 逐像素复用实际擦除的纯线像素）。accepted 由调用方按
 // thresholds.header.key_match_accept / key_match_min_margin 判定。
 enum class KeyGlyphKind { kSharp, kFlat, kNatural };
 

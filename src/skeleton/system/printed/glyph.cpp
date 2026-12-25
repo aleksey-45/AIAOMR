@@ -165,7 +165,7 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm) {
     return dot / (values_norm * tmpl_norm);
 }
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；谱线行按本地实际墨迹上下沿（line_ink_spans）抹掉。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；只清零纯谱线像素（line_ink_mask），保留字形笔画。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines) {
     std::vector<Glyph> glyphs;
@@ -182,14 +182,11 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
             mask.at<uchar>(y, x) = static_cast<double>(gray.at(x0 + x, y0 + y)) < cut ? 255 : 0;
         }
     }
-    for (const LineInkSpan& span : line_ink_spans(gray, cut, x0, x1, staff_lines)) {
-        if (!span.valid()) {
-            continue;
-        }
-        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
-            const int target = abs_y - y0;
-            if (target >= 0 && target < mask.rows) {
-                mask.row(target).setTo(0);
+    const LineInkMask line_mask = line_ink_mask(gray, cut, x0, y0, x1, y1, staff_lines);
+    for (int y = 0; y < mask.rows; ++y) {
+        for (int x = 0; x < mask.cols; ++x) {
+            if (line_mask.at(x, y) != 0) {
+                mask.at<uchar>(y, x) = 0;
             }
         }
     }

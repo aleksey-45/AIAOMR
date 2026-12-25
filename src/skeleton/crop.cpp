@@ -18,8 +18,11 @@ int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double c
     }
     const int top = std::clamp(y0, 0, gray.height - 1);
     const int bottom = std::clamp(y1, top + 1, gray.height);
+    // header 切线/空白列沿用“线带几何行不算墨”：线行几何由实际上下沿求出，不写死 pad；
+    // 字形模板本身仍用逐像素 pure-line band（保留线带内的字形笔画）。
+    const LineInkMask line_mask = line_ink_mask(gray, cut, 0, top, gray.width, bottom, line_ys);
     std::vector<uint8_t> line_row(static_cast<std::size_t>(gray.height), 0);
-    for (const LineInkSpan& span : line_ink_spans(gray, cut, 0, gray.width, line_ys)) {
+    for (const LineInkSpan& span : line_mask.spans) {
         if (!span.valid()) {
             continue;
         }

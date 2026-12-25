@@ -26,7 +26,7 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, 
     for (int x = x0; x <= x1; ++x) {
         bool ink = false;
         for (int y = y0; y < y1 && y < band.height; ++y) {
-            if (band.at(x, y) != 0) {
+            if (band.at_without_line_rows(x, y) != 0) {
                 ink = true;
                 break;
             }
@@ -63,7 +63,7 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, 
             for (int x = x0 + margin; x <= x1 - margin; ++x) {
                 int ink = 0;
                 for (int y = y0; y < y1 && y < band.height; ++y) {
-                    ink += band.at(x, y) != 0 ? 1 : 0;
+                    ink += band.at_without_line_rows(x, y) != 0 ? 1 : 0;
                 }
                 if (ink < best_ink) {
                     best_ink = ink;
@@ -102,7 +102,9 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, 
 bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
                          bool allow_wide) {
     const double width_deg = static_cast<double>(item.run.width()) / deg;
-    const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+    const int top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    const double height_deg = static_cast<double>(bottom - top + 1) / deg;
     // allow_wide：多位数拍号（12/8、16/8…）宽出普通单数拍号，中转变更检测放宽上限；
     // header 链仍用严格上限，避免把宽内容字形当成拍号。
     const double max_width = allow_wide ? 3.5 : thresholds.header.timesig_run_max_width_deg;
@@ -116,8 +118,10 @@ TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int
                                 double deg, const SkeletonThresholds& thresholds, int split_abs_y) {
     TimesigGlyph glyph;
     const int middle = (split_abs_y >= 0 ? split_abs_y : staff_middle_y) - band.origin_y;
-    const int top_y1 = std::min(item.run.bottom + 1, middle);
-    const int bottom_y0 = std::max(item.run.top, middle + 1);
+    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    const int top_y1 = std::min(glyph_bottom + 1, middle);
+    const int bottom_y0 = std::max(glyph_top, middle + 1);
     // CP5-B：拍号上下半片各自须是“数字级”宽块。go_go m43 首音（符干+符头列 run）被数字
     // 模板读成 1/4：上半片只有符干（墨宽 ~0.13deg）；真 4/4/2/4 数字半片约 0.8–1.1deg。
     const auto half_width_ok = [&](int ya, int yb) {
@@ -125,7 +129,7 @@ TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int
         int max_x = item.run.x0 - 1;
         for (int row = std::max(0, ya); row < std::min(yb, band.height); ++row) {
             for (int col = item.run.x0; col <= item.run.x1; ++col) {
-                if (band.at(col, row) != 0) {
+                if (band.at_without_line_rows(col, row) != 0) {
                     min_x = std::min(min_x, col);
                     max_x = std::max(max_x, col);
                 }
@@ -137,13 +141,13 @@ TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int
         return static_cast<double>(max_x - min_x + 1) / deg >=
                thresholds.header.timesig_half_min_width_deg;
     };
-    if (!half_width_ok(item.run.top, top_y1) || !half_width_ok(bottom_y0, item.run.bottom + 1)) {
+    if (!half_width_ok(glyph_top, top_y1) || !half_width_ok(bottom_y0, glyph_bottom + 1)) {
         return glyph;
     }
     const auto top_digit =
-        match_number_in_band(band, item.run.x0, item.run.x1, item.run.top, top_y1, deg, thresholds);
+        match_number_in_band(band, item.run.x0, item.run.x1, glyph_top, top_y1, deg, thresholds);
     const auto bottom_digit = match_number_in_band(band, item.run.x0, item.run.x1, bottom_y0,
-                                                   item.run.bottom + 1, deg, thresholds);
+                                                   glyph_bottom + 1, deg, thresholds);
     if (top_digit.has_value() && bottom_digit.has_value()) {
         glyph.digits_ok = true;
         glyph.beats = top_digit->first;
@@ -269,7 +273,7 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
             std::vector<int> column_bottom(static_cast<std::size_t>(band.width), -1);
             for (int col = 0; col < band.width; ++col) {
                 for (int row = 0; row < band.height; ++row) {
-                    if (band.at(col, row) == 0) {
+                    if (band.at_without_line_rows(col, row) == 0) {
                         continue;
                     }
                     column_top[static_cast<std::size_t>(col)] =
@@ -320,13 +324,24 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                     for (int col = 0; col < run_width; ++col) {
                         clean.bits[static_cast<std::size_t>(row) *
                                        static_cast<std::size_t>(clean.width) +
-                                   static_cast<std::size_t>(col)] = band.at(start + col, row);
+                                   static_cast<std::size_t>(col)] =
+                            band.at_without_line_rows(start + col, row);
                     }
                 }
                 HeaderItem item;
                 item.run = ColumnRun{0, run_width - 1, top, bottom};
                 item.abs_x0 = clean.origin_x;
                 item.abs_x1 = clean.origin_x + run_width - 1;
+                for (int row = top; row <= bottom; ++row) {
+                    for (int col = 0; col < run_width; ++col) {
+                        if (clean.at(col, row) != 0) {
+                            if (item.glyph_top < 0) {
+                                item.glyph_top = row;
+                            }
+                            item.glyph_bottom = row;
+                        }
+                    }
+                }
                 bool above = false;
                 bool below = false;
                 for (int row = top; row <= bottom; ++row) {

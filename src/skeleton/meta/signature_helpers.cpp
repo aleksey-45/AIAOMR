@@ -157,7 +157,9 @@ std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band
                                                              int row_index) {
     const int middle = staff_middle_y - band.origin_y;
     const int gap_rows = std::max(1, static_cast<int>(std::lround(0.3 * deg)));
-    const double item_height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    const double item_height_deg = static_cast<double>(glyph_bottom - glyph_top + 1) / deg;
     if (item_height_deg < 3.0) {
         return std::nullopt;
     }
@@ -169,8 +171,8 @@ std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band
         bool top = false;
         bool bottom = false;
         bool mid = false;
-        for (int y = item.run.top; y <= item.run.bottom; ++y) {
-            if (band.at(x, y) == 0) {
+        for (int y = glyph_top; y <= glyph_bottom; ++y) {
+            if (band.at_without_line_rows(x, y) == 0) {
                 continue;
             }
             if (y < middle - gap_rows) {

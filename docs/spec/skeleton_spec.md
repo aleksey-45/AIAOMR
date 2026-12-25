@@ -263,27 +263,38 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
   ♮ 记法会读成 0 而非保留调（限制见 `20261223_t21_key.md` §6）。最终 skeleton **45 cases /
   711 assertions**、assemble **65 cases / 1127 assertions**、truth **5/5**。
 
-**擦线改为实际墨迹上下沿（2026-12-25 CP8 收尾）**：删除旧固定 pad 方案
+**擦线改为实际墨迹上下沿 + 逐像素纯线擦除（2026-12-25 CP8 收尾）**：删除旧固定 pad 方案
 （`kLineRowPadPx`、`ink_band(..., erase_pad/erase_wide_rows)`、`kClefLineEraseRadiusDeg`、
 `kHeaderClefFallbackEraseDeg`/`kFallbackClefMinHeightDeg` 深擦线回退、rest 的
-`kLineRowPadPx` 循环与宽行 fallback、crop/api 的 `center±2` 硬编码）。`InkBand` 记录实际
-擦除行 `erased_rows`，key/clef/T02 的谱线 mask 直接复用这些行；tight-head merge gap 取
-ROI 实际擦除行最大连续段，不再用固定 `2·kLineRowPadPx+1`。
-- `common::line_ink_spans(gray,cut,x0,x1,lines)`：普通深线页（A4/P，线距≥20px）按每行
-  `gray<cut` 实际墨迹总量求峰，选 ≥50% 峰且触带边或覆盖≥80% 带宽的连续上下沿；不取最长单
-  run，因此 gallery TAB 线被品数字打断仍整行识别。
-- 低线距页（<20px，V 低清 17–19）灰度抗锯齿 halo 跨多行且常 >cut（实测 V hanabi 浅灰线
-  灰度 158 > cut128，binary 下整条线不可见）；任一线 binary 无有效行或线距<20px 时，整组
-  改用 `gray_line_span`：行中位灰度相对峰暗度、相对像素阈值(2/5)覆盖、离中心最近显著行
-  (≥10% 带宽)向上下扩展到覆盖 0.75–1.3× seed 的连续行，得到真实抗锯齿上下沿。该模式
-  不按样本 id，只按测得线距/灰度；P/A4 深线仍用 binary 实际墨迹。
-- 浅线完整擦除后，V hanabi 5♯ 簇个别列露出 2px(.12deg)碎片；`decompose_sharp_cluster`
-  在簇内按中位笔宽相对过滤 <0.75× 中位的碎片（真竖笔 .13–.21deg 同簇粗细相近），未提高
-  旧绝对 `key_cluster_stem_min_width_deg`（保住 go_go/parade 真 2px 笔）。
-- `rest_candidates.cpp` 的 `actual_line_rows` 同步按二进制行实际墨迹总量/触边/80% 带宽求
-  擦除行；`score_clef_candidate` 与 printed glyph/crop/header_cut/measure_cell(_rows) 的
-  线行 mask 全部改用 `line_ink_spans` 结果。阈值/证据见
-  `docs/reports/20261225_line_ink_erasure.md`；旧常量/回退的删除见同报告 §3。
+`kLineRowPadPx` 循环与宽行 fallback、crop/api 的 `center±2` 硬编码）。
+- **数据模型**：`InkBand` 存逐像素 `erased`（1=纯线像素被清零）+ `line_spans`（实际线带
+  几何行，页面绝对坐标）；`LineInkMask` 给独立 ROI 同口径 mask。不再有整行 `erased_rows`。
+  字形模板 mask 逐像素复用 `band.erased`（`classify_key_glyph`、`score_clef_candidate`）。
+- **真实上下沿**：`line_ink_spans` 先按行 `gray<cut` 墨总量（≥50% 峰、触带边或覆盖≥80%
+  带宽）求连续行；若本带内某线无深墨核心、binary 无有效行，或 binary 上下沿外仍有
+  ≥10% 带宽深墨（binary 只抓核心行、漏灰度 halo），整组改用 `gray_line_span`：行中位
+  灰度暗度、相对像素阈值(2/5 峰)覆盖、离中心最近显著行向上下扩展到覆盖 0.75–1.3× seed
+  的连续行。`line_ink_mask` 再把与线带相邻且行覆盖≥80% 带宽的深墨行并入几何范围。
+  判断全部用带宽比例/线距比例（seed 容差 0.1·deg）/实测厚度，无固定 px 分界。
+- **逐像素纯线判据（`line_ink_mask`）**：对本带内每条深墨线，统计各列在线带行范围内的
+  `gray<cut` 像素数；线厚取正 thickness 的中位实测（不是固定 1/2/3 行）。某一列若
+  ①有墨越出线带邻接行（竖直符干/斜笔/符头等字形）或 ②本列墨厚 > 实测线厚，则整列保留
+  （字形覆盖）；否则该列在线带内的深墨像素判为纯线并清零。线本身没有深墨的列（浅灰线
+  只有 >cut 灰度）不擦任何深色像素。
+- **字形几何/模板保留**：`InkBand::at_without_line_rows` 提供“线带几何行视为空”的旧口径
+  视图，仅用于需要断线几何的消费者：key cluster 竖笔分解/`glyph_components`/`column_runs`/
+  `glyph_strokes`、tight-head 形状门、拍号 split/模板、header 切线/空白列。clef T02/key
+  模板使用 `erased` 逐像素 mask + 保留字形像素的 band。这样 Hello 的 4–5 行厚 halo 不再
+  把 clef/key/time 笔画整行切断；V hanabi 密集 header 不会因保留线墨把相邻字形粘起来。
+- **V 5♯ 簇相对过滤**：完整擦线后个别列露出 2px(.12deg)碎片；`decompose_sharp_cluster`
+  在簇内按中位笔宽过滤 <0.75× 中位的碎片（真竖笔 .13–.21deg 同簇粗细相近），不提高旧
+  绝对 `key_cluster_stem_min_width_deg`（保住 go_go/parade 真 2px 笔）。
+- **tight-head merge gap**：由 ROI `line_spans` 实际线带连续行数给出；形状门用 line-free
+  几何视图（纯线擦除保留字形连通，但 old 口径需要断线 head-like 判别）。实测恢复了
+  P 的 `aitsura`/`doukoukai`/`seiza`/`tenkyuu` 临时号误入调号回归。
+- `rest_candidates.cpp` 的 `actual_line_rows` 仍按二进制行实际总量/触边/80% 带宽整行擦；
+  skeleton 侧逐像素纯线擦除由 `src/skeleton/system/line_ink.cpp` 承载。阈值/证据见
+  `docs/reports/20261225_line_ink_erasure.md`。
 
 ### 3.3 消费 purify systems[]（唯一系统来源）
 

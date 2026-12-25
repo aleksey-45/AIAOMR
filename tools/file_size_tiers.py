@@ -365,6 +365,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/meta/measure_signatures.cpp",
         "src/skeleton/meta/timesig_events.cpp",
         "src/skeleton/system/common.cpp",
+        "src/skeleton/system/line_ink.cpp",
         "src/skeleton/system/preprocess.cpp",
         "src/skeleton/tests/unit/effective_meta_test.cpp",
         "src/skeleton/tests/unit/key_signature_test.cpp",

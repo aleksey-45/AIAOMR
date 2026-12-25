@@ -50,20 +50,32 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
     if (static_cast<double>(w) / deg < thresholds.header.key_match_min_width_deg) {
         return result;
     }
-    std::vector<std::uint8_t> target(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
+    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::vector<std::uint8_t> target(pixels, 0);
     for (int row = 0; row < h; ++row) {
         for (int col = 0; col < w; ++col) {
             target[static_cast<std::size_t>(row) * static_cast<std::size_t>(w) +
-                   static_cast<std::size_t>(col)] = band.at(x + col, y + row) != 0 ? 1 : 0;
+                   static_cast<std::size_t>(col)] =
+                band.at_without_line_rows(x + col, y + row) != 0 ? 1 : 0;
         }
     }
     const common::glyph_match::BinaryImageView target_view =
         common::glyph_match::binary_view(target, w, h);
-    std::vector<bool> mask(static_cast<std::size_t>(h), false);
-    for (const int band_row : band.erased_rows) {
-        const int row = band_row - y;
-        if (row >= 0 && row < h) {
-            mask[static_cast<std::size_t>(row)] = true;
+    std::vector<std::uint8_t> mask(pixels, 0);
+    for (int row = 0; row < h; ++row) {
+        for (int col = 0; col < w; ++col) {
+            const std::size_t band_p =
+                static_cast<std::size_t>(y + row) * band.width + static_cast<std::size_t>(x + col);
+            bool line_row = false;
+            const int abs_y = band.origin_y + y + row;
+            for (const LineInkSpan& span : band.line_spans) {
+                if (span.valid() && abs_y >= span.top && abs_y <= span.bottom) {
+                    line_row = true;
+                    break;
+                }
+            }
+            mask[static_cast<std::size_t>(row) * w + col] =
+                line_row || band.erased[band_p] != 0 ? 1 : 0;
         }
     }
     const std::span<const common::glyph_match::BinaryTemplate> bank =
@@ -92,12 +104,10 @@ KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& 
             if (tmpl.empty()) {
                 continue;
             }
-            for (int row = 0; row < h; ++row) {
-                if (!mask[static_cast<std::size_t>(row)]) {
-                    continue;
+            for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
+                if (mask[pixel] != 0) {
+                    tmpl.pixels[pixel] = 0;
                 }
-                std::fill(tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row) * w,
-                          tmpl.pixels.begin() + static_cast<std::ptrdiff_t>(row + 1) * w, 0);
             }
             const common::glyph_match::TemplateScore score =
                 common::glyph_match::score_binary_at(target_view, tmpl, 0, 0);
@@ -279,8 +289,10 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
                                      0);
     for (int row = 0; row < rh; ++row) {
         for (int col = 0; col < rw; ++col) {
+            // tight-head 形状门沿用旧“线带行清空”几何视图：纯线擦除后符头与符干保留连通，
+            // 不按行切会合成大块而 head_like 失配；这里只切几何，不改 band 字形模板。
             pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(rw) +
-                   static_cast<std::size_t>(col)] = roi.at(col, row) != 0 ? 1 : 0;
+                   static_cast<std::size_t>(col)] = roi.at_without_line_rows(col, row) != 0 ? 1 : 0;
         }
     }
     std::vector<std::uint8_t> visited(pixels.size(), 0);
@@ -368,14 +380,29 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
             return true;
         }
     }
-    int merge_gap = -1;
-    for (std::size_t i = 0; i < roi.erased_rows.size();) {
-        std::size_t j = i + 1;
-        while (j < roi.erased_rows.size() && roi.erased_rows[j] == roi.erased_rows[j - 1] + 1) {
-            ++j;
+    // 线带几何行（roi.line_spans）在 tight-head 形状视图里被清空；merge gap 取 ROI 内
+    // 实际线带连续行数（实测上下沿），不再用固定 pad 或整行擦除行表。
+    std::vector<uint8_t> line_row(static_cast<std::size_t>(rh), 0);
+    for (const LineInkSpan& span : roi.line_spans) {
+        if (!span.valid()) {
+            continue;
         }
-        merge_gap = std::max(merge_gap, static_cast<int>(j - i));
-        i = j;
+        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
+            const int row = abs_y - roi.origin_y;
+            if (row >= 0 && row < rh) {
+                line_row[static_cast<std::size_t>(row)] = 1;
+            }
+        }
+    }
+    int merge_gap = -1;
+    int run = 0;
+    for (int row = 0; row < rh; ++row) {
+        if (line_row[static_cast<std::size_t>(row)] != 0) {
+            ++run;
+            merge_gap = std::max(merge_gap, run);
+        } else {
+            run = 0;
+        }
     }
     std::vector<std::uint8_t> merged(comps.size(), 0);
     for (std::size_t i = 0; i < comps.size(); ++i) {
@@ -451,7 +478,7 @@ std::optional<KeyClusterMatch> decompose_sharp_cluster(const InkBand& band,
         int top = -1;
         int bottom = -1;
         for (int row = y0; row < y1; ++row) {
-            if (band.at(col, row) != 0) {
+            if (band.at_without_line_rows(col, row) != 0) {
                 if (top < 0) {
                     top = row;
                 }

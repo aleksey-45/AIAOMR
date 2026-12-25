@@ -39,22 +39,9 @@ void score_clef_candidate(ClefCandidate& candidate, const Gray& gray, double cut
                 1.0f - static_cast<float>(gray.at(x + column, y + row)) / 255.0f;
         }
     }
-    std::vector<std::uint8_t> line_mask(pixels, 0);
-    for (const LineInkSpan& span : line_ink_spans(gray, cut, x, x + w, lines)) {
-        if (!span.valid()) {
-            continue;
-        }
-        for (int abs_y = span.top; abs_y <= span.bottom; ++abs_y) {
-            const int row = abs_y - y;
-            if (row < 0 || row >= h) {
-                continue;
-            }
-            std::fill(line_mask.begin() + static_cast<std::size_t>(row) * w,
-                      line_mask.begin() + static_cast<std::size_t>(row + 1) * w, 1);
-        }
-    }
+    const LineInkMask line_mask = line_ink_mask(gray, cut, x, y, x + w, y + h, lines);
     const FloatImageView ink_view = common::glyph_match::float_view(ink, w, h);
-    const BinaryImageView mask_view = common::glyph_match::binary_view(line_mask, w, h);
+    const BinaryImageView mask_view = common::glyph_match::binary_view(line_mask.erased, w, h);
     const std::span<const SoftTemplate> bank = common::glyph_match::clef_acc_soft_prototypes();
     for (int slot = 0; slot < 2; ++slot) {
         const auto kind = common::glyph_match::kClefCandidateKinds[static_cast<std::size_t>(slot)];
@@ -371,7 +358,7 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
         for (int row = 0; row < band.height; ++row) {
             bool any = false;
             for (int column = run.x0; column <= run.x1; ++column) {
-                if (band.at(column, row) != 0) {
+                if (band.at_without_line_rows(column, row) != 0) {
                     any = true;
                     break;
                 }
@@ -379,6 +366,10 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
             if (!any) {
                 continue;
             }
+            if (item.glyph_top < 0) {
+                item.glyph_top = row;
+            }
+            item.glyph_bottom = row;
             if (row < middle) {
                 above = true;
             } else if (row > middle) {
@@ -408,7 +399,7 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
     int ink_bottom = top;
     for (int row = top; row < bottom; ++row) {
         for (int column = left; column < right; ++column) {
-            if (band.at(column, row) == 0) {
+            if (band.at_without_line_rows(column, row) == 0) {
                 continue;
             }
             ink_left = std::min(ink_left, column);
@@ -426,7 +417,7 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
     bits.reserve(static_cast<std::size_t>(width) * height);
     for (int row = ink_top; row <= ink_bottom; ++row) {
         for (int column = ink_left; column <= ink_right; ++column) {
-            bits.push_back(band.at(column, row));
+            bits.push_back(band.at_without_line_rows(column, row));
         }
     }
     return normalize_mask(bits, width, height);

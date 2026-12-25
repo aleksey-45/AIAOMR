@@ -22,24 +22,6 @@
 
 namespace aiaomr::skeleton::detail {
 
-// 谱带墨迹掩码：1=ink。erase_rows 里给的行（通常是已知谱线行）会被抹掉，
-// 否则谱线会把上下相邻的字形粘成一块，字形尺寸判据全部失真。
-struct InkBand {
-    int origin_x{0}; // 局部 (0,0) 对应的页面坐标
-    int origin_y{0};
-    int width{0};
-    int height{0};
-    std::vector<uint8_t> bits;
-    std::vector<int> erased_rows; // 本带内实际擦掉的局部行（升序；供 mask/上下半合并复用）
-
-    bool empty() const {
-        return width <= 0 || height <= 0 || bits.size() != static_cast<std::size_t>(width) * height;
-    }
-    uint8_t at(int x, int y) const {
-        return bits[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
-    }
-};
-
 // 谱线实际墨迹行段（页面绝对坐标，上下沿包含）：只收录在 [x0,x1) 内具有贯通横 run 的
 // 墨迹行；线中心只用来限定邻线之间的搜索窗，线厚来自该局部墨迹，不用固定半径。
 struct LineInkSpan {
@@ -49,11 +31,60 @@ struct LineInkSpan {
         return top >= 0;
     }
 };
+
+// 谱带墨迹掩码：1=ink。erase_rows 里的谱线按实际墨迹逐像素擦除：只清零纯谱线像素，
+// 与谱线相交的字形笔画保留；erased 记录实际擦除的逐像素 mask，供模板/切线复用。
+struct InkBand {
+    int origin_x{0}; // 局部 (0,0) 对应的页面坐标
+    int origin_y{0};
+    int width{0};
+    int height{0};
+    std::vector<uint8_t> bits;
+    std::vector<uint8_t> erased;         // band-local 逐像素：1=判为纯线并清零
+    std::vector<LineInkSpan> line_spans; // 线带几何（页面绝对行），供 time split 忽略线带行
+
+    bool empty() const {
+        return width <= 0 || height <= 0 || bits.size() != static_cast<std::size_t>(width) * height;
+    }
+    uint8_t at(int x, int y) const {
+        return bits[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
+    }
+    // 供拍号等沿用旧“线带行清空”口径的读取器：线带几何行内的墨不参与该视图。
+    uint8_t at_without_line_rows(int x, int y) const {
+        const int abs_y = origin_y + y;
+        for (const LineInkSpan& span : line_spans) {
+            if (span.valid() && abs_y >= span.top && abs_y <= span.bottom) {
+                return 0;
+            }
+        }
+        return at(x, y);
+    }
+};
+
 std::vector<LineInkSpan> line_ink_spans(const Gray& gray, double cut, int x0, int x1,
                                         const std::vector<float>& lines);
 
+// 逐像素实际擦线 mask（页面坐标原点到页面坐标矩形）。erased[p]=1 仅表示该像素属于纯线且
+// 被清零；字形与线交叠/越出线带的列整列不擦。spans 是各线带几何上下沿（页面绝对行）。
+struct LineInkMask {
+    int origin_x{0};
+    int origin_y{0};
+    int width{0};
+    int height{0};
+    std::vector<uint8_t> erased;
+    std::vector<LineInkSpan> spans;
+    uint8_t at(int x, int y) const {
+        if (x < 0 || y < 0 || x >= width || y >= height) {
+            return 0;
+        }
+        return erased[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
+    }
+};
+LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
+                          const std::vector<float>& lines);
+
 // 截取页面矩形 [x0,x1)x[y0,y1) 的墨迹掩码；page/坐标越界自动裁剪。
-// erase_rows 给谱线中心（浮点 y）；每线按本地实际墨迹上下沿整行擦除（line_ink_spans）。
+// erase_rows 给谱线中心（浮点 y）；每线按实际墨迹逐像素擦纯线、保留字形笔画。
 InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
                  const std::vector<float>& erase_rows = {});
 
