@@ -238,3 +238,4 @@ v4 truth 目标：tie 60 个 origin（56 intra-bar + 4 跨小节；`staff_tie_ar
 - cross 细分：`concat` 10.4%、`gray+Otsu+ink` 42.0%、connector scan 25.1%、clean 7.0%、其它 15.5%；仅 25–65% 的相邻对被接受但全部付费。优先建议：去掉 `temp=left_crop` 等拷贝、并行独立相邻对、复用 per-cell binary 替代 RGB 拼接后重新 Otsu；融合本身不是优化目标。
 - 内存：P 大页在 **staff 阶段建立高水位**，`staff−skeleton` 最多 **+768 MiB（plan_b 1191→1959）**；measure/write 不再抬升；V `stay`/`tenshi`/`yuai` 在 skeleton 已见顶。按代码量级，slide/connector 的 clone+`CV_32S labels` 瞬态约 18–19 B/px/活跃 worker，但更大的可避免项是全 cell `MeasureInput` 投影拷贝与 cross 的 `temp`/重复 combined；后者未做单分配 A/B。全 27 峰值均远低于 32 GiB，无 OOM 余量问题。
 - 未验证：pre-feature 同机 A/B、分配级归属、线程数扫描、长时泄漏、TAB 滑线单独计时、C3/C4/holdout。
+- 后续优化（2026-12-26）：measure 简单优化 + skeleton 二次分析与优化已落地，见 [20261226_perf_optimization.md](../reports/20261226_perf_optimization.md)。
