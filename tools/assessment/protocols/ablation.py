@@ -24,7 +24,7 @@ rule_id/rule/scope/target/evidence/check_kind/score/threshold/passed/accepted/re
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py \
         --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline_b6.json \
         --out-root build/tmp/c3/b6 \
-        --result docs/archive/review/20261214_audit_evidence/calibration/ablation_b6.json
+        --result build/tmp/c3/results/ablation_b6.json
 """
 from __future__ import annotations
 
@@ -37,13 +37,15 @@ from typing import Any
 
 try:
     from common import (
-        BUILD_TMP, PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, display_path,
-        exe_info, git_state, sha256_file, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, BUILD_TMP, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
+        display_path, exe_info, git_state, reject_archive_output, sha256_file,
+        thresholds_info, utc_now, write_json,
     )
 except ImportError:  # pragma: no cover
     from .common import (
-        BUILD_TMP, PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, display_path,
-        exe_info, git_state, sha256_file, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, BUILD_TMP, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
+        display_path, exe_info, git_state, reject_archive_output, sha256_file,
+        thresholds_info, utc_now, write_json,
     )
 
 
@@ -781,8 +783,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             ],
             "usage": ".\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py "
                      "--baseline <baseline.json> --out-root build/tmp/c3/b6 "
-                     "--result docs/archive/review/20261214_audit_evidence/calibration/"
-                     "ablation_b6.json",
+                     "--result build/tmp/c3/results/ablation_b6.json",
         },
     }
     if verbose:
@@ -797,11 +798,11 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="C3 rule ablation probe (read-only)")
-    parser.add_argument("--baseline", default=str(RESULTS_DIR / "baseline.json"))
+    parser.add_argument("--baseline", default=str(ARCHIVE_DIR / "baseline.json"))
     parser.add_argument("--out-root", default=str(ROOT / "build" / "tmp" / "c3" / "pilot"))
     parser.add_argument("--trace", nargs="*", default=None,
                         help="附加的 trace/规则命中表 JSON（可多个；dump 内 B6 trace 自动发现）")
-    parser.add_argument("--result", default=str(RESULTS_DIR / "ablation.json"))
+    parser.add_argument("--result", default=str(DEFAULT_RESULT_DIR / "ablation.json"))
     return parser
 
 
@@ -810,7 +811,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = json.loads(_resolve(args.baseline).read_text(encoding="utf-8"))
     result = run_ablation(baseline=baseline, out_root=args.out_root,
                           traces=args.trace, baseline_path=args.baseline)
-    target = write_json(_resolve(args.result), result)
+    target = write_json(reject_archive_output(_resolve(args.result)), result)
     print(f"[ablation] wrote {display_path(target)}; status={result['status']} "
           f"rules={len(result['rules'])} "
           f"extended_evidence={result['extended_markers_observed']['total_evidence_count']} "

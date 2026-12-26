@@ -8,7 +8,7 @@
         --dev-units kletka night_dancer old_man_and_sea staff_gallery hanabi \
         --holdout-units da_shi_sui_xiong_kou stay_with_me yuai \
         --out-root build/tmp/c3/pilot \
-        --result docs/archive/review/20261214_audit_evidence/calibration/baseline.json
+        --result build/tmp/c3/results/baseline.json
 """
 from __future__ import annotations
 
@@ -21,18 +21,18 @@ from typing import Any
 try:
     from common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
-        PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, UnitInfo, display_path,
+        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, display_path,
         exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reset_dir, run_cli_measure, score_run, thresholds_info,
-        utc_now, write_json,
+        load_units, reject_archive_output, reset_dir, run_cli_measure, score_run,
+        thresholds_info, utc_now, write_json,
     )
 except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
-        PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, UnitInfo, display_path,
+        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, display_path,
         exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reset_dir, run_cli_measure, score_run, thresholds_info,
-        utc_now, write_json,
+        load_units, reject_archive_output, reset_dir, run_cli_measure, score_run,
+        thresholds_info, utc_now, write_json,
     )
 
 
@@ -218,7 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     # nargs="*"：允许显式 `--holdout-units`（空列表）只跑 dev 子集（C3 B6 续跑用）。
     parser.add_argument("--holdout-units", nargs="*", default=list(DEFAULT_HOLDOUT_UNITS))
     parser.add_argument("--out-root", default=str(DEFAULT_OUT_ROOT / "pilot"))
-    parser.add_argument("--result", default=str(RESULTS_DIR / "baseline.json"))
+    parser.add_argument("--result", default=str(DEFAULT_RESULT_DIR / "baseline.json"))
     parser.add_argument("--exe", default=None)
     parser.add_argument("--timeout", type=int, default=300)
     return parser
@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     result = run_baseline(
         dev_units=args.dev_units, holdout_units=args.holdout_units,
         out_root=_resolve(args.out_root), exe=args.exe, timeout=args.timeout)
-    target = write_json(_resolve(args.result), result)
+    target = write_json(reject_archive_output(_resolve(args.result)), result)
     crashes = [record for record in result["dev"] + result["holdout"]
                if not (record.get("run") or {}).get("exit_code") == 0]
     print(f"[baseline] wrote {display_path(target)}; "

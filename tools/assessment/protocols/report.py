@@ -8,9 +8,15 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from common import RESULTS_DIR, ROOT, display_path, sha256_file, utc_now
+    from common import (
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, display_path, reject_archive_output,
+        sha256_file, utc_now,
+    )
 except ImportError:  # pragma: no cover
-    from .common import RESULTS_DIR, ROOT, display_path, sha256_file, utc_now
+    from .common import (
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, display_path, reject_archive_output,
+        sha256_file, utc_now,
+    )
 
 
 def _resolve(path_text: str | Path) -> Path:
@@ -937,7 +943,7 @@ def render_report(results_dir: Path) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Render C3 pilot summary markdown")
-    parser.add_argument("--results-dir", default=str(RESULTS_DIR))
+    parser.add_argument("--results-dir", default=str(ARCHIVE_DIR))
     parser.add_argument("--out", default=None)
     return parser
 
@@ -946,7 +952,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     results_dir = _resolve(args.results_dir)
     text = render_report(results_dir)
-    out = _resolve(args.out) if args.out else results_dir / "pilot_summary.md"
+    out = reject_archive_output(_resolve(args.out) if args.out
+                                else DEFAULT_RESULT_DIR / "pilot_summary.md")
     out.write_text(text, encoding="utf-8")
     print(f"[report] wrote {display_path(out)} ({len(text)} chars)")
     return 0

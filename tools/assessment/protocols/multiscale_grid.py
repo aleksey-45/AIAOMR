@@ -28,7 +28,7 @@ DPI 为**模拟分辨率**：以 300dpi 为基准，dpi150/200 = 0.5×/0.667× �
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/multiscale_grid.py \
         --suite core --out-root build/tmp/calibration/multiscale \
         --results build/tmp/calibration/multiscale/multiscale_grid.results.json \
-        --summary-json docs/archive/review/20261214_audit_evidence/calibration/multiscale_grid.json
+        --summary-json build/tmp/calibration/multiscale/multiscale_grid.summary.json
 结果：完整 records 只写 build/tmp（不入库）；`--summary-json` 是单行紧凑摘要（可入库）。
 """
 from __future__ import annotations
@@ -47,17 +47,17 @@ from PIL import Image
 try:  # 脚本方式运行时同目录可见
     from common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, library_versions, run_cli_measure,
-        score_run, sha256_file, sha256_json, stitch_truth_status, thresholds_info, utc_now,
-        write_json,
+        exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
+        run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        thresholds_info, utc_now, write_json,
     )
     from transform import apply_condition
 except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, library_versions, run_cli_measure,
-        score_run, sha256_file, sha256_json, stitch_truth_status, thresholds_info, utc_now,
-        write_json,
+        exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
+        run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        thresholds_info, utc_now, write_json,
     )
     from .transform import apply_condition
 
@@ -716,8 +716,9 @@ def main(argv: list[str] | None = None) -> int:
             suite_scope=args.suite,
             units=args.units,
             out_root=args.out_root,
-            results_path=args.results,
-            summary_path=args.summary_json,
+            results_path=reject_archive_output(args.results) if args.results else None,
+            summary_path=(reject_archive_output(args.summary_json)
+                          if args.summary_json else None),
             exe=args.exe,
             timeout=args.timeout,
             resume=args.resume,

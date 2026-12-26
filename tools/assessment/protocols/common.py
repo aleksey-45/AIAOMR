@@ -65,7 +65,10 @@ def _resolve_dump_level(exe: Path, dump_level: str) -> str:
 
 DEFAULT_OUT_ROOT = ROOT / "build" / "tmp" / "c3"
 BUILD_TMP = ROOT / "build" / "tmp"
-RESULTS_DIR = ROOT / "docs" / "archive" / "review" / "20261214_audit_evidence" / "calibration"
+# 只读：历史 C3 证据归档；协议脚本默认从这里读 baseline/perturbation 等输入。
+ARCHIVE_DIR = ROOT / "docs" / "archive" / "review" / "20261214_audit_evidence" / "calibration"
+# 可写：协议结果默认落 build/tmp；生成物不得写回 archive（AGENTS §3）。
+DEFAULT_RESULT_DIR = BUILD_TMP / "c3" / "results"
 # 协议强制离线回放：即使 --class class-hint 会跳过 AI，也显式传 stub provider + 路径，
 # 避免任何配置/实现变化把评估跑成真实网络调用。
 STUB_ROOT = ROOT / "tools" / "assessment" / "fixtures" / "stub"
@@ -254,6 +257,15 @@ def ensure_under(root: Path | str, path: Path | str) -> Path:
     if resolved == resolved_root or resolved_root not in resolved.parents:
         raise ValueError(f"path {resolved} is outside allowed root {resolved_root}")
     return resolved
+
+
+def reject_archive_output(path: Path | str) -> Path:
+    """输出路径落在 docs/archive 下时报错：归档是只读证据，协议结果不得写回。"""
+    resolved = Path(path).resolve()
+    archive_root = (ROOT / "docs" / "archive").resolve()
+    if resolved == archive_root or archive_root in resolved.parents:
+        raise ValueError(f"refusing to write into read-only archive: {path}")
+    return Path(path)
 
 
 def reset_dir(path: Path | str, allowed_root: Path | str) -> Path:
@@ -715,12 +727,14 @@ def gate_passes(value: float | int | None, threshold: float | int, direction: st
 
 
 __all__ = [
-    "ASSESSMENT", "CLASSES", "DEFAULT_DEV_UNITS", "DEFAULT_HOLDOUT_PERTURB_UNITS",
-    "DEFAULT_HOLDOUT_UNITS", "DEFAULT_MEASURE_UNITS", "DEFAULT_OUT_ROOT",
-    "DEFAULT_STAFF_PHOTOMETRIC_UNITS", "HOLDOUT_UNITS", "PROTOCOL_SCHEMA_VERSION",
-    "PYTHON_DIR", "RESULTS_DIR", "ROOT", "SEED", "UnitInfo", "cli_command",
+    "ARCHIVE_DIR", "ASSESSMENT", "CLASSES", "DEFAULT_DEV_UNITS",
+    "DEFAULT_HOLDOUT_PERTURB_UNITS", "DEFAULT_HOLDOUT_UNITS", "DEFAULT_MEASURE_UNITS",
+    "DEFAULT_OUT_ROOT", "DEFAULT_RESULT_DIR", "DEFAULT_STAFF_PHOTOMETRIC_UNITS",
+    "HOLDOUT_UNITS", "PROTOCOL_SCHEMA_VERSION", "PYTHON_DIR", "ROOT", "SEED", "UnitInfo",
+    "cli_command",
     "compute_tab_counts", "crash_list", "display_command", "display_path", "ensure_under",
     "exe_info", "find_unit", "gate_passes", "git_state", "harness_rows", "input_hashes",
-    "library_versions", "load_units", "metric_measured", "reset_dir", "run_cli_measure",
+    "library_versions", "load_units", "metric_measured", "reject_archive_output",
+    "reset_dir", "run_cli_measure",
     "score_run", "sha256_file", "sha256_json", "thresholds_info", "utc_now", "write_json",
 ]

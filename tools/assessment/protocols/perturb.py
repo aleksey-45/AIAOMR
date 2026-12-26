@@ -10,7 +10,7 @@
         --staff-units staff_gallery --holdout-units da_shi_sui_xiong_kou \
         --out-root build/tmp/c3/pilot \
         --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json \
-        --result docs/archive/review/20261214_audit_evidence/calibration/perturbation.json
+        --result build/tmp/c3/results/perturbation.json
 """
 from __future__ import annotations
 
@@ -24,10 +24,11 @@ try:
     from common import (
         BUILD_TMP, DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
-        RESULTS_DIR, ROOT, SEED, UnitInfo, audit_truth_status, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reset_dir, run_cli_measure, score_run, sha256_json,
-        stitch_truth_status, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, SEED, UnitInfo, audit_truth_status,
+        crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
+        input_hashes, library_versions, load_units, reject_archive_output, reset_dir,
+        run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
+        utc_now, write_json,
     )
     from transform import (
         ALL_CONDITION_NAMES, CONDITIONS, PHOTOMETRIC_CONDITION_NAMES,
@@ -37,10 +38,11 @@ except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
-        RESULTS_DIR, ROOT, SEED, UnitInfo, audit_truth_status, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reset_dir, run_cli_measure, score_run, sha256_json,
-        stitch_truth_status, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, SEED, UnitInfo, audit_truth_status,
+        crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
+        input_hashes, library_versions, load_units, reject_archive_output, reset_dir,
+        run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
+        utc_now, write_json,
     )
     from .transform import (
         ALL_CONDITION_NAMES, CONDITIONS, PHOTOMETRIC_CONDITION_NAMES,
@@ -494,8 +496,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--staff-conditions", nargs="+", default=None)
     parser.add_argument("--holdout-conditions", nargs="+", default=["all"])
     parser.add_argument("--out-root", default=str(DEFAULT_OUT_ROOT / "pilot"))
-    parser.add_argument("--baseline", default=str(RESULTS_DIR / "baseline.json"))
-    parser.add_argument("--result", default=str(RESULTS_DIR / "perturbation.json"))
+    parser.add_argument("--baseline", default=str(ARCHIVE_DIR / "baseline.json"))
+    parser.add_argument("--result", default=str(DEFAULT_RESULT_DIR / "perturbation.json"))
     parser.add_argument("--exe", default=None)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--resume", action="store_true")
@@ -511,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
             out_root=_resolve(args.out_root),
             baseline_path=_resolve(args.baseline) if args.baseline else None,
             exe=args.exe)
-        target = write_json(_resolve(args.result), result)
+        target = write_json(reject_archive_output(_resolve(args.result)), result)
         print(f"[perturb] finalized {display_path(target)}; records="
               f"{result['summary']['records']} crashes={len(result['summary']['crashes'])}")
         return 0
@@ -523,7 +525,7 @@ def main(argv: list[str] | None = None) -> int:
         out_root=_resolve(args.out_root),
         baseline_path=_resolve(args.baseline) if args.baseline else None,
         exe=args.exe, timeout=args.timeout, resume=args.resume)
-    target = write_json(_resolve(args.result), result)
+    target = write_json(reject_archive_output(_resolve(args.result)), result)
     summary = result["summary"]
     print(f"[perturb] wrote {display_path(target)}; records={summary['records']} "
           f"crashes={len(summary['crashes'])} "

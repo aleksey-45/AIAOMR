@@ -8,7 +8,7 @@
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/loo.py \
         --baseline docs/archive/review/20261214_audit_evidence/calibration/baseline.json \
         --perturbation docs/archive/review/20261214_audit_evidence/calibration/perturbation.json \
-        --result docs/archive/review/20261214_audit_evidence/calibration/loo.json
+        --result build/tmp/c3/results/loo.json
 """
 from __future__ import annotations
 
@@ -21,14 +21,14 @@ from typing import Any
 
 try:
     from common import (
-        PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, display_path, gate_passes,
-        git_state, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, display_path,
+        gate_passes, git_state, reject_archive_output, thresholds_info, utc_now, write_json,
     )
     from sensitivity import GATE_DIRECTIONS, MULTIPLIERS
 except ImportError:  # pragma: no cover
     from .common import (
-        PROTOCOL_SCHEMA_VERSION, RESULTS_DIR, ROOT, SEED, display_path, gate_passes,
-        git_state, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, display_path,
+        gate_passes, git_state, reject_archive_output, thresholds_info, utc_now, write_json,
     )
     from .sensitivity import GATE_DIRECTIONS, MULTIPLIERS
 
@@ -541,9 +541,9 @@ def compute_loo(baseline: dict[str, Any],
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="C3 leave-one-out analysis (read-only)")
-    parser.add_argument("--baseline", default=str(RESULTS_DIR / "baseline.json"))
-    parser.add_argument("--perturbation", default=str(RESULTS_DIR / "perturbation.json"))
-    parser.add_argument("--result", default=str(RESULTS_DIR / "loo.json"))
+    parser.add_argument("--baseline", default=str(ARCHIVE_DIR / "baseline.json"))
+    parser.add_argument("--perturbation", default=str(ARCHIVE_DIR / "perturbation.json"))
+    parser.add_argument("--result", default=str(DEFAULT_RESULT_DIR / "loo.json"))
     return parser
 
 
@@ -554,7 +554,7 @@ def main(argv: list[str] | None = None) -> int:
     perturbation = (json.loads(perturbation_path.read_text(encoding="utf-8"))
                     if perturbation_path.is_file() else None)
     result = compute_loo(baseline, perturbation)
-    target = write_json(_resolve(args.result), result)
+    target = write_json(reject_archive_output(_resolve(args.result)), result)
     tab = (result["baseline"].get("tab_micro") or {})
     print(f"[loo] wrote {display_path(target)}; tab_units={tab.get('units')} "
           f"global_f1={(tab.get('global') or {}).get('f1')} "
