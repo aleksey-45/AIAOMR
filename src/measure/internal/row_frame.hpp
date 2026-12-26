@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "../internal.hpp"
@@ -34,7 +35,8 @@ inline bool is_symbol_staff_row(const skeleton::MeasureRow& row) {
 //   - rows 为空（legacy 单 staff+TAB）→ -1，调用方走旧 staff_input 路径；
 //   - rows 非空只看可读 staff 行：恰 1 个 → 目标（兼容手工 crop）；>1 个必须恰一个
 //     row.target；0 个 target → target_row_missing；>1 个 target → target_row_ambiguous；
-//     没有可读 staff 行 → 报错。不猜、不合并。
+//     没有可读 staff 行 → 报错。声明了 target 但该行不可读（缺线/缺图）同样报错，不回退到
+//     另一条可读行（否则会静默读错轨）。不猜、不合并。
 inline common::Result<int> target_staff_row_index(const std::vector<skeleton::MeasureRow>& rows) {
     if (rows.empty()) {
         return -1;
@@ -43,8 +45,15 @@ inline common::Result<int> target_staff_row_index(const std::vector<skeleton::Me
     int first_target = -1;
     int staff_count = 0;
     int target_count = 0;
+    int declared_target_count = 0; // 声明为目标的 staff 行数（不论是否可读）
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const skeleton::MeasureRow& row = rows[index];
+        if (row.kind != skeleton::RowKind::kStaff) {
+            continue;
+        }
+        if (row.target) {
+            ++declared_target_count;
+        }
         if (!is_symbol_staff_row(row)) {
             continue;
         }
@@ -67,6 +76,10 @@ inline common::Result<int> target_staff_row_index(const std::vector<skeleton::Me
     }
     if (target_count == 1) {
         return first_target;
+    }
+    if (declared_target_count > 0) {
+        return common::make_error(common::ErrorCode::kMeasureFailed,
+                                  "measure/staff: declared target staff row is not readable");
     }
     if (staff_count == 1) {
         return sole;
@@ -120,6 +133,12 @@ inline std::optional<common::Error> validate_target_rows(const skeleton::Skeleto
                                       "measure target: row track '" + row.track +
                                           "' != meta.target_track '" + *skeleton.meta.target_track +
                                           "'");
+        }
+        if (skeleton.meta.target_staff.has_value() && row.staff != *skeleton.meta.target_staff) {
+            return common::make_error(common::ErrorCode::kMeasureFailed,
+                                      "measure target: row staff " + std::to_string(row.staff) +
+                                          " != meta.target_staff " +
+                                          std::to_string(*skeleton.meta.target_staff));
         }
     }
     return std::nullopt;
@@ -179,6 +198,14 @@ inline void shift_symbols_to_crop(StaffSymbols& symbols, int dx, int dy) {
             point.x += static_cast<float>(dx);
             point.y += static_cast<float>(dy);
         }
+    }
+    // 临时记号也要换帧：read_rests 的 accidental_glyph 门拿 crop 帧的 rest 框去比 accidentals，
+    // 不同步会让「休止符/临时记号重叠」门在带偏移的路径上失效。
+    for (Accidental& accidental : symbols.accidentals) {
+        accidental.box.x += dx;
+        accidental.box.y += dy;
+        accidental.center_x += static_cast<float>(dx);
+        accidental.center_y += static_cast<float>(dy);
     }
 }
 

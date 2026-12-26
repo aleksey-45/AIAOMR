@@ -289,3 +289,25 @@ TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进�
         CHECK_FALSE(has_head_near(bottom, x, kTop - kLocalTop + 50.0));
     }
 }
+
+TEST_CASE("T16 target selection: 声明的目标行不可读时不回退到另一条可读行",
+          "[measure][staff][target]") {
+    common::Image image = white_image(280, 220);
+    skeleton::MeasureCrop crop = make_crop(1, image);
+    skeleton::MeasureRow declared_target =
+        make_row(true, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass, -3, 1, 60);
+    declared_target.lines.clear(); // 目标行缺线位 → 不可读
+    skeleton::MeasureRow other =
+        make_row(false, "vocal", common::Instrument::kVocal, 0, skeleton::Clef::kTreble, 2, 0, 60);
+    crop.rows = {other, declared_target};
+    skeleton::SkeletonResult skeleton = make_skeleton({crop});
+
+    const auto read = measure::read_staff_cells(skeleton, {});
+    REQUIRE_FALSE(read.ok());
+    CHECK(read.error().message.find("target staff row is not readable") != std::string::npos);
+
+    const auto rows = measure::read_staff_rows(skeleton::measure_crop_input(skeleton.measures[0]),
+                                               measure::StaffSymbolOptions{});
+    REQUIRE_FALSE(rows.ok());
+    CHECK(rows.error().message.find("target staff row is not readable") != std::string::npos);
+}

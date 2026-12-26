@@ -151,7 +151,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/tests/unit/test_head_coarse_overflow.cpp",
         "src/measure/tests/unit/test_head_decision.cpp",
         "src/measure/tests/unit/test_multi_row_keep.cpp",
-        "src/measure/tests/unit/test_multi_staff_target.cpp",
         "src/measure/tests/unit/test_measure_rows.cpp",
         "src/measure/tests/unit/test_rest_fragment_merge.cpp",
         "src/measure/tests/unit/test_slide_fusion.cpp",
@@ -314,6 +313,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
     ),
     "M": (
         "src/measure/staff/rest/rest_candidates.cpp",
+        "src/measure/tests/unit/test_multi_staff_target.cpp",
         "src/writers/tests/unit/gp7_test.cpp",
         "src/writers/tests/unit/musicxml_marks_test.cpp",
         "src/cli/core/rows.cpp",
