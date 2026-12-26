@@ -40,6 +40,8 @@
 | T12（S8）`write_review` 写失败 | 已完成 | `269ad4bc` | common 23 assertions / 3 cases；annotations 写失败返回 `kToolError` |
 | T13（S9）dev-only 缺图仍 pass | 已完成 | `187fa9a0` | pytest 125 passed / 1 skipped；缺图返回 `status="error"` + `smoke.ok=False` 并列出缺失文件 |
 | T14（S10）损坏数据退出码 | 已完成 | `bf8ea1d8` | 坏 JSON / 坏编码 / schema 不符 → `_DataError`/`UnitError`（退出码 2），不再落到 1/3 |
+| T6（S4）voice 2/3 校验 | 已完成 | `16fe8219` | assemble 1230 assertions / 70 cases；voice 2/3 的 `kEmpty`、带音符休止、时值缺口都进入诊断，文档结束 slide pending 覆盖四个声部 |
+| T5（S3）第二声部跨小节 tie | 已完成 | `f9cc4b62` | assemble 1235 assertions / 71 cases；新回归在未修复时 2 断言失败（已实测）；跨格载体改为按 voice 的 `PreviousNotes` |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
