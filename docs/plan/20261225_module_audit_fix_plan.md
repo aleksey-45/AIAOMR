@@ -68,6 +68,9 @@
 | T39（B4）契约文字 | 已完成 | `b591783c` | `clef_acc_templates.hpp` 物理尺寸注释改为等比配方（宽高共用同一 `scale = deg * 0.5 * (width_deg/src.width + height_deg/src.height)`）并指向 `20261225_uniform_template_scaling.md`；该报告补「后续同步」小节；不改代码/阈值 |
 | T38（S23）deg 锁定 API 直接测试 | 已完成 | `71946b14` | `test_glyph_match.cpp` 新增用例：9 个原型在 deg 8/16/20/33.3 下尺寸符合等比配方、宽高比与源一致（取整误差内）、重复调用命中同一缓存、非法 deg（0/负/NaN）返回空；measure 12695 assertions / 124 cases |
 | T37（S20）`scan_line_binary` px | 已完成 | `8cceecc6` | 只补注释：±2 搜索窗 / ±3 band / 4px NMS 下限是与 1px Chebyshev 容差绑定的机械量（非「UI vs 墨」判别，颜色不适用）、刻意不登记 C4/px manifest（新增 px 豁免会被 `--strict-evidence` 判违规）、窗口是绝对 px 不随 deg 放大而 NMS 半径随模板宽缩放（下限 4px）；无行为变化，common 32/4、measure 12695/124、`check_px_thresholds --strict` PASS |
+| T40（D1）audit 缺 `staff_symbols` | 已完成 | `b242f72e` | 未给该格 staff 符号时不再用空符号跑 audit 并标 `kExecuted`：记 `audit_inputs_missing` warning + 新状态 `kSkippedMissingInputs`；生产路径每格都有符号条目，CLI 行为不变；两个既有用例改为传符号以继续断言 `kExecuted`；measure 12701 assertions / 125 cases、cli 864/46；`src/measure/api/cells.cpp` S→M（301 行） |
+| T45（D6）负八度 | 已完成 | `836e4df5` | MusicXML（`musicxml_plan.cpp` 诊断）与 GP7（`gpif.cpp` 投影）都加八度 0..9 校验并 fail loud（`E_WRITE`）；不改 common 的 `midi 0..127` 语义；writers 458 assertions / 32 cases（新增两条用 `pitch_from_midi(12, 7)` 的 B#-1 用例，断言报错且不落盘） |
+| T46（D7）非目标行 abstain | 已完成 | `6d50e60c` | 非目标 staff 行的 rest abstain 不再静默隐藏：画行级框（skeleton `MeasureRow.box` 页面帧）并带 `A row<index>:<reason>` 标签，不重复整格框；cli 866 assertions / 46 cases（多行用例新增 abstain 断言） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
