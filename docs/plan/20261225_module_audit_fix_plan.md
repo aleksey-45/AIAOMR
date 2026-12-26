@@ -74,6 +74,8 @@
 | T42（D3）暂定邻头 | 已完成 | `6dd3daa3` | 暂定邻头（`head.gate.ring` 被拒的空心候选）只允许「与已接受符头同和弦列」的候选（x 错位 ≤ 半个头宽之和、y 间隙 ≤ 一个头高），与和弦无关的 ring 失败不再扩大豁免区；measure 12701 assertions / 125 cases（紧邻和弦回收 fixture 不变）、assessment/P 24 单元前后报告一致 |
 | T44（D5）TAB 弦数 1..7 | 已完成 | `566f821f` | canonical 校验的 per-string 状态机改为按 `header.string_count` 覆盖全部弦；legacy 校验的 8 槽定长数组改为 map/set 并按同一上界（1..7 行为不变）；assemble 1251 assertions / 73 cases（新增 canonical 与 legacy 的 8 弦用例：跨弦 tie 成立、同拍同弦重复被检出），writers 458 / 32 不变 |
 | T43（D4）band 外加线音符 | 已完成（取方案②：记录限制） | `41efdd97` | 按计划的备选路径：契约（`row_ownership.hpp`）、装饰判定注释与 `row_ledger_band_test.cpp` 均写明「只收与 band 连通的 band 外加线音符；与 band 无连通的无符干全音符等按装饰处理、不进裁片」；纯注释、无行为变化，purify 1124 assertions / 52 cases。方案①（放行 `ledger_residual`/`pure_ledger`/厚符头证据）需要「加线音符 vs 装饰」的 measured 判别依据（装饰文字/括线同样有短横 run），未擅自引入 |
+| T35（S17）梁贴线细 run 门 | 已完成 | `f1cea764` | 实测（`build/tmp/measure_thresholds/report.md`）5 单元/361 格/869 梁（truth 320 格 756 梁 exact）：真梁厚 1.08–2.35×thickness_min（p50 2.0×）、on-line accepted 无 <1.0×；被跳 0.5–1.0× 共 124 列/92 段（1–14px，≤0.475deg）vs 真梁最短 0.765deg；gate_off 仅 3/869 梁 +1px；合成 M27 关门/0.5× 丢第二层 → 保留 1.0×；提升为 `Beams::on_staff_line_tol_deg=0.10`、`on_staff_line_thin_ratio=1.0`（默认=原行为）并登记两条 derivation；measure 12705/125、[beam] 52/6；exemption 106→108、scan.cpp M→L、test_beam_merge S→M；规则 490→492 |
+| T36（S18）`detached_line_min_run` | 已完成 | `40a837f6` | 实测 10 单元/42 页/794 格（44,519 gap 行→609 对象）：54 个被接收全是带 tick 括线（0.573–0.932），非括线 max 0.385，0.4–0.57 空带 → 保留 0.50，命名为 `kDetachedLineMinRunRatio`（整数 floor 语义不变）+ 登记 derivation；边界测试宽 700 349 拒/350 收、宽 701 350 收；skeleton 6205/73、[crop] 13/5；规则 492→493（constexpr 219） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -92,7 +94,7 @@
 - 校准 registry：本会话的源码行号漂移（`tab_slides.cpp` 的 `gray_of` 重写、purify 注释）导致 `check_calibration_registry --strict-evidence` 出现 9 项锚点/计数失败，已用 `tools/calibration_registry.py --build` 重建（`b007e4ff`），未改任何阈值或证据值；重建后 `--strict-evidence` PASS。
 - T33：一次 `clang-format -i include/aiaomr/common/api.hpp` 把整文件重排（+40 非空行、越过公共头预算 270），已 `git checkout` 还原后只保留最小改动（+13/−2，261/270）；此后不再对整文件跑 clang-format，只保证改动行 format-clean。
 - T41（D2）错位和弦并组：**用户决定删除该任务**（认为审计「共享符干不构成独立附着证据」的理由不成立）。`stems_marks.cpp` 的 `can_merge_staggered` 保持现状，不改判定、不补「一簇无 stem」负例；T41 从 §2 与进度表移除。
-- T35/T36（S17/S18 阈值）与 T18（S11 颜色判据）改为**先派发实际测量**（子代理做只测量的调查，报告写到 `build/tmp/measure_thresholds/report.md`、`build/tmp/measure_color/report.md`，生成物不入库），测量结果回来后再决定是否改阈值/登记 C4。
+- T35/T36（S17/S18 阈值）与 T18（S11 颜色判据）改为**先派发实际测量**（子代理做只测量的调查，报告写到 `build/tmp/measure_thresholds/report.md`、`build/tmp/measure_color/report.md`，生成物不入库），测量结果回来后再决定是否改阈值/登记 C4。**T35/T36 实测已回**：两门现值（1.0× 与 0.50）都被分布支持 → 只做具名 + C4 derivation 登记（见进度表 `f1cea764`、`40a837f6`）；T18 颜色实测仍在跑。
 
 ---
 
