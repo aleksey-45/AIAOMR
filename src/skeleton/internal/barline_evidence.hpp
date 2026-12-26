@@ -40,18 +40,18 @@ struct Cluster {
 // 竖线扫描参数；split 与 marks 的既有差异由字段显式承载，算法不复制：
 // - 行带/覆盖阈值/比较符：split 严格 >，marks >=；
 // - core_ratio：split 单 staff 要求深墨比例，其余 0（关闭）；
-// - column_gap：split 只合并相邻列（1），marks 按 bar_column_merge_deg 圆整；
-// - thin_filter_min_width：split 存在宽线时滤掉细线，marks 不滤（0）。
+// - column_gap：split 只合并相邻列（1），marks 按 bar_column_merge_deg 圆整。
+// T18（S11）：原 thin_filter_min_width（存在宽线时滤掉细线）px 宽度门已删；重影细线由
+// find_measure_boxes 的二值 3×3 闭运算并掉，候选靠 isolate/附着判据。
 struct BarScanSpec {
     int x0{0}, x1{0}, y0{0}, y1{0};
     double cut{0.0}, coverage{0.0};
     bool coverage_inclusive{false};
     double core_ratio{0.0};
-    int column_gap{1}, thin_filter_min_width{0};
+    int column_gap{1};
 };
 
-// [x0,x1)x[y0,y1) 内逐列统计暗像素，间距 <= column_gap 的合格列合成 run，
-// 再按需执行“存在宽 run 时只保留宽 run”的细线过滤。
+// [x0,x1)x[y0,y1) 内逐列统计暗像素，间距 <= column_gap 的合格列合成 run。
 std::vector<Run> scan_bar_runs(const Gray& gray, const BarScanSpec& spec);
 
 // 按 run 间距 <= gap 聚簇；gap 由调用方按各自 deg 阈值给出（split 圆整、marks 不圆整）。

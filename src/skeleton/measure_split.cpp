@@ -16,8 +16,9 @@ namespace aiaomr::skeleton::detail {
 namespace {
 
 // 单 staff 纯谱面的实心小节线笔画实测宽 5–6px @deg30（0.17–0.20deg）；被 coverage 0.90
-// 放进来的符干只有 3px（0.10deg）。落入小节线宽度带的 run 不拿 hairpin/slur 横切的
-// arm 当否决证据（真小节线被误拒的实测）；带外仍走 attachment 判据。
+// 放进来的符干只有 3px（0.10deg）。该宽度带是 merge_staff_row_bands 多带共识的笔画证据；
+// T18 起它不再作为单 staff 候选的宽度豁免：带内 run 也走 attachment 判据（3/4 拍号字形笔画
+// 被 3×3 闭运算加粗到 5px 落入带内 → 臂 30–47px → 拒，gallery_without_tab）。
 constexpr double kBarlineStrokeMinWidthDeg = 0.15;
 constexpr double kBarlineStrokeMaxWidthDeg = 0.21;
 
@@ -144,10 +145,10 @@ bool page_border_tail_is_pseudocell(bool tail_has_content_ink, bool right_bounda
 
 namespace {
 
-// split 口径的竖线扫描参数：严格覆盖、只并相邻列；深墨比/细线过滤由带选用显式传入。
+// split 口径的竖线扫描参数：严格覆盖、只并相邻列；深墨比由带选用显式传入。
 BarScanSpec split_bar_spec(int x0, int x1, int y0, int y1, double cut, double coverage,
-                           double core_ratio, int thin_filter_min_width) {
-    return BarScanSpec{x0, x1, y0, y1, cut, coverage, false, core_ratio, 1, thin_filter_min_width};
+                           double core_ratio) {
+    return BarScanSpec{x0, x1, y0, y1, cut, coverage, false, core_ratio, 1};
 }
 
 } // namespace
@@ -227,8 +228,7 @@ namespace {
 // 多 staff 的每个 staff 行与单 staff 带走同一套规则，不再合成整组 band 做 aggregate。
 std::vector<Run> scan_staff_row_band(const Gray& gray, const std::vector<float>& lines, int x0,
                                      int x1, double cut, double deg,
-                                     const SkeletonThresholds& thresholds, bool isolate,
-                                     bool width_bypass) {
+                                     const SkeletonThresholds& thresholds, bool isolate) {
     std::vector<Run> staff_runs;
     if (lines.empty()) {
         return staff_runs;
@@ -236,36 +236,21 @@ std::vector<Run> scan_staff_row_band(const Gray& gray, const std::vector<float>&
     const auto clamp_row = [&gray](int y) { return std::max(0, std::min(gray.height, y)); };
     const int band_top = clamp_row(static_cast<int>(std::lround(lines.front())) - 2);
     const int band_bottom = clamp_row(static_cast<int>(std::lround(lines.back())) + 3);
-    // 列内深墨比例（重墨小节线 vs 浅灰符干/符尾）仍在这里要求。thin 宽度门统一为 2px：
-    // 同带存在 ≥2px 的 run 时只丢 1px 细线（2px run 已是正常候选，靠 isolate/附着判据决定；
-    // 原“右缘补线候选”这套 3px 门补偿已删）。
-    const int thin_filter_min_width = 2;
+    // 列内深墨比例（重墨小节线 vs 浅灰符干/符尾）仍在这里要求。T18 起不再有 px 宽度 thin 门：
+    // 重影/细线由 find_measure_boxes 的二值 3×3 闭运算并掉，候选由 isolate/附着判据筛。
     const std::vector<Run> gated_runs =
         scan_bar_runs(gray, split_bar_spec(x0, x1, band_top, band_bottom, cut,
-                                           thresholds.split.staff_bar_coverage, 0.55, 0));
-    const bool has_wide_run =
-        std::any_of(gated_runs.begin(), gated_runs.end(), [thin_filter_min_width](const Run& run) {
-            return run.width() >= thin_filter_min_width;
-        });
+                                           thresholds.split.staff_bar_coverage, 0.55));
     for (const Run& run : gated_runs) {
-        if (has_wide_run && run.width() < thin_filter_min_width) {
-            continue; // 仅 1px 细线被丢
-        }
         if (isolate) {
             // 单 staff 孤立判据：去掉谱线行后，真小节线端点/邻域不应连着宽墨块（符头）或横向
             // run（符梁）；符干常贯穿整带，仅靠 coverage 会混进候选。
             const int edge_margin = static_cast<int>(std::lround(0.5 * deg));
             const bool at_system_edge =
                 run.first - x0 <= edge_margin || x1 - run.last <= edge_margin;
-            // 单 staff 路径保留既有 width 豁免（真小节线笔画宽度证据）；multi-staff 逐 band
-            // 扫描不启用：和弦符干笔画宽度可能落进 barline 宽区间（尤其低 deg），若豁免会绕过
-            // 附着判据把 stem 当小节线。multi-staff band 只用「系统边缘 or 无附着」判据。
-            const bool barline_width =
-                width_bypass &&
-                static_cast<double>(run.width()) >= kBarlineStrokeMinWidthDeg * deg &&
-                static_cast<double>(run.width()) <= kBarlineStrokeMaxWidthDeg * deg;
-            if (!(at_system_edge || barline_width ||
-                  !single_staff_run_has_attachment(gray, run, lines, cut, deg))) {
+            // T18：宽度带（kBarlineStroke*Deg）不再短路附着判据——带内 run 有附着同样拒；
+            // 只有系统首尾竖线（at_system_edge）豁免。闭运算把字形笔画加粗进带内后靠这条拒掉。
+            if (!at_system_edge && single_staff_run_has_attachment(gray, run, lines, cut, deg)) {
                 continue;
             }
         }
@@ -342,7 +327,7 @@ std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& syste
         // 单 staff（可 +TAB）：原单带规则不变；同 system 没有 TAB/第二 staff 行时才用严格孤立
         // 判据（system.rows/tab_lines 只含同一 system，不包含下一行系统的 staff）。
         return scan_staff_row_band(gray, system.staff_lines, x0, x1, cut, system.deg, thresholds,
-                                   system.tab_lines.empty(), /*width_bypass=*/true);
+                                   system.tab_lines.empty());
     }
     // 多 staff（如钢琴双谱表）：每个 staff 行独立成带扫描；每行用单 staff 规则（孤立/附着判据
     // 拒绝该行自己的符干/符梁），再按带证据合并。
@@ -350,7 +335,7 @@ std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& syste
     bands.reserve(staff_rows.size());
     for (const SystemRow* row : staff_rows) {
         bands.push_back(scan_staff_row_band(gray, row->lines, x0, x1, cut, system.deg, thresholds,
-                                            /*isolate=*/true, /*width_bypass=*/false));
+                                            /*isolate=*/true));
     }
     return merge_staff_row_bands(bands, x0, x1, system.deg);
 }
@@ -375,7 +360,7 @@ TabBandRuns split_tab_band_runs(const Gray& gray, const SystemCore& system, int 
         (tab_bottom - tab_top) >=
         static_cast<int>(std::lround(thresholds.split.tab_band_trusted_deg * system.deg));
     result.runs = scan_bar_runs(gray, split_bar_spec(x0, x1, tab_top, tab_bottom, cut,
-                                                     thresholds.split.tab_bar_coverage, 0.0, 2));
+                                                     thresholds.split.tab_bar_coverage, 0.0));
     return result;
 }
 
@@ -540,13 +525,93 @@ std::vector<common::Rect> split_build_measure_boxes(const Gray& gray, const Syst
 
 } // namespace
 
-std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
+namespace {
+
+// T18：doukoukai/seiza 等页有「重影」——缩放/抗锯齿后 1px 亮缝把一根线拆成两行（空心谱线
+// 1559/1561、双小节线 3px+1px、♯/拍号字形笔画），切带时 cluster 出现 2-run、细线候选。在系统带
+// ROI 做二值 3×3 闭运算（dilate→erode），只把闭合新填的像素置 0（黑）：下游所有消费 gray 的
+// 判据（scan_bar_runs / 附着 / 反复圆点 / 左缘）看到闭后的图——双线并成单 run、空心线变实心。
+// 只补 1px 缝；整体加粗 1px 的影响见 P/V 全量对比（doukoukai 9→2 failures、stay 121→120）。
+Gray close_binary_3x3(const Gray& gray, double cut, int x0, int x1, int y0, int y1) {
+    const int rw = x1 - x0;
+    const int rh = y1 - y0;
+    if (rw <= 2 || rh <= 2 || gray.empty()) {
+        return gray;
+    }
+    const std::size_t n = static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh);
+    std::vector<uint8_t> dark(n, 0), dil(n, 0), ero(n, 0);
+    for (int ry = 0; ry < rh; ++ry) {
+        for (int rx = 0; rx < rw; ++rx) {
+            dark[static_cast<std::size_t>(ry) * rw + rx] = gray.at(x0 + rx, y0 + ry) < cut ? 1 : 0;
+        }
+    }
+    for (int ry = 0; ry < rh; ++ry) {
+        for (int rx = 0; rx < rw; ++rx) {
+            if (dark[static_cast<std::size_t>(ry) * rw + rx] == 0) {
+                continue;
+            }
+            for (int dy = -1; dy <= 1; ++dy) {
+                const int ny = ry + dy;
+                if (ny < 0 || ny >= rh) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = rx + dx;
+                    if (nx < 0 || nx >= rw) {
+                        continue;
+                    }
+                    dil[static_cast<std::size_t>(ny) * rw + nx] = 1;
+                }
+            }
+        }
+    }
+    for (int ry = 0; ry < rh; ++ry) {
+        for (int rx = 0; rx < rw; ++rx) {
+            if (dil[static_cast<std::size_t>(ry) * rw + rx] == 0) {
+                continue;
+            }
+            bool all = true;
+            for (int dy = -1; dy <= 1 && all; ++dy) {
+                const int ny = ry + dy;
+                if (ny < 0 || ny >= rh) {
+                    all = false;
+                    break;
+                }
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = rx + dx;
+                    if (nx < 0 || nx >= rw || dil[static_cast<std::size_t>(ny) * rw + nx] == 0) {
+                        all = false;
+                        break;
+                    }
+                }
+            }
+            if (all) {
+                ero[static_cast<std::size_t>(ry) * rw + rx] = 1;
+            }
+        }
+    }
+    Gray out = gray;
+    for (int ry = 0; ry < rh; ++ry) {
+        for (int rx = 0; rx < rw; ++rx) {
+            const std::size_t i = static_cast<std::size_t>(ry) * rw + rx;
+            if (ero[i] != 0 && dark[i] == 0) {
+                out.pixels[static_cast<std::size_t>(y0 + ry) * out.width +
+                           static_cast<std::size_t>(x0 + rx)] = 0;
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<common::Rect> find_measure_boxes(const Gray& gray_in, const SystemCore& system,
                                              const common::Rect& content, double cut,
                                              std::vector<SkeletonWarning>& warnings,
                                              const SkeletonThresholds& thresholds,
                                              const std::vector<int>* shared_barlines) {
     std::vector<common::Rect> boxes;
-    if (gray.empty()) {
+    if (gray_in.empty()) {
         return boxes;
     }
     // TAB-only（无五线行）暂不支持小节切分：不猜 TAB 带边界，也不在这里静默；
@@ -554,12 +619,16 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     if (system.staff_lines.empty()) {
         return boxes;
     }
-    const int x0 = std::max(0, std::min(content.x, gray.width));
-    const int x1 = std::max(x0, std::min(content.x1(), gray.width));
+    const int x0 = std::max(0, std::min(content.x, gray_in.width));
+    const int x1 = std::max(x0, std::min(content.x1(), gray_in.width));
     if (x1 - x0 < 4) {
         warnings.push_back({"no_barlines", "content band too small", std::nullopt});
         return boxes;
     }
+    // T18：split 的消费者统一看二值 3×3 闭运算后的图（ROI = 系统带上下各 4px）。
+    const Gray closed = close_binary_3x3(gray_in, cut, x0, x1, std::max(0, system.top - 4),
+                                         std::min(gray_in.height, system.bottom + 4));
+    const Gray& gray = closed;
     const std::vector<Run> staff_runs =
         split_staff_band_runs(gray, system, x0, x1, cut, thresholds);
     const TabBandRuns tab = split_tab_band_runs(gray, system, x0, x1, cut, thresholds);

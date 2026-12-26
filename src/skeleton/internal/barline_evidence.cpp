@@ -82,14 +82,6 @@ std::vector<Run> scan_bar_runs(const Gray& gray, const BarScanSpec& spec) {
             append_column(x, dark, core);
         }
     }
-    if (spec.thin_filter_min_width > 0 &&
-        std::any_of(runs.begin(), runs.end(),
-                    [&](const Run& run) { return run.width() >= spec.thin_filter_min_width; })) {
-        runs.erase(std::remove_if(
-                       runs.begin(), runs.end(),
-                       [&](const Run& run) { return run.width() < spec.thin_filter_min_width; }),
-                   runs.end());
-    }
     return runs;
 }
 

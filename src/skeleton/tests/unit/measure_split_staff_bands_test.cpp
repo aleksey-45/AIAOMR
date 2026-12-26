@@ -8,6 +8,7 @@
 #include "catch_amalgamated.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -146,4 +147,58 @@ TEST_CASE("skeleton 切分: 逐 staff 行分带扫描 + 按带证据合并（对
     CHECK(boxes[2].width == 300);
     CHECK(boxes[3].x == 703);
     CHECK(boxes[3].width == 200);
+}
+
+// T18（S11）：二值 3×3 闭运算把「重影」的 1px 缝并掉（3px + 1px 缝 + 1px 双小节线 → 单根
+// 5px run）；同时单 staff 的宽度豁免不再短路附着判据——落入小节线宽度带（4.5–6.3px @deg30）
+// 但有横向臂的 run（拍号字形笔画/符干）仍被拒。
+TEST_CASE("skeleton 切分: T18 闭运算并重影缝，宽度带内带附着仍拒", "[skeleton][split][t18]") {
+    const skeleton::SkeletonThresholds thresholds;
+    detail::SystemCore system;
+    system.page = 0;
+    system.top = 20;
+    system.bottom = 200;
+    system.deg = kDeg;
+    system.staff_lines = {40.0f, 70.0f, 100.0f, 130.0f, 160.0f};
+    skeleton::SystemRow row;
+    row.kind = skeleton::RowKind::kStaff;
+    row.lines = system.staff_lines;
+    system.rows.push_back(row);
+
+    detail::Gray gray = test_support::blank_page(kPageW, 260, 255);
+    for (const int y : {40, 70, 100, 130, 160}) {
+        draw_rect(gray, 20, 980, y, y);
+    }
+    const int band_top = 38;
+    const int band_bottom = 162;
+    // 真小节线 100 / 900：5px（0.167deg 在 barline stroke width 带内）。
+    draw_rect(gray, 100, 104, band_top, band_bottom);
+    draw_rect(gray, 900, 904, band_top, band_bottom);
+    // 500：3px + 1px 亮缝 + 1px（重影双小节线）→ 闭运算并成 500..504 单 run。
+    draw_rect(gray, 500, 502, band_top, band_bottom);
+    draw_rect(gray, 504, 504, band_top, band_bottom);
+    // 700：5px 宽（在宽度带内）+ 左侧横向臂（符头/字形）→ 有附着，必须拒（不再宽度豁免）。
+    draw_rect(gray, 700, 704, band_top, band_bottom);
+    draw_rect(gray, 655, 704, 80, 95);
+
+    // split_staff_band_runs 直接吃原灰度（闭运算只在 find_measure_boxes 入口做）：
+    // 3px+1px 缝+1px 仍分开；1px 被 2px thin 门丢；700 的 5px 带附着 run 被拒。
+    const auto runs = detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds);
+    CHECK(has_run(runs, 100, 104));
+    CHECK(has_run(runs, 500, 502));
+    CHECK(has_run(runs, 900, 904));
+    CHECK_FALSE(overlaps_any(runs, 700, 704));
+
+    // find_measure_boxes：闭运算把 500..502 + 504 并成 500..504（中心 502，而非未闭的 501）。
+    std::vector<skeleton::SkeletonWarning> warnings;
+    const auto boxes = detail::find_measure_boxes(gray, system, common::Rect{0, 0, kPageW, 260},
+                                                  kCut, warnings, thresholds);
+    CHECK(warnings.empty());
+    REQUIRE(boxes.size() == 3);
+    CHECK(boxes[0].x == 20);
+    CHECK(boxes[0].x + boxes[0].width == 102); // 100..104 中心 102
+    CHECK(boxes[1].x == 102);
+    CHECK(boxes[1].x + boxes[1].width == 502); // 闭后 500..504 中心 502
+    CHECK(boxes[2].x == 502);
+    CHECK(boxes[2].x + boxes[2].width == 902); // 900..904 中心 902
 }

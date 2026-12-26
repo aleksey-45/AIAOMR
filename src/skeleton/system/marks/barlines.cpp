@@ -138,8 +138,7 @@ void detect_barlines(const Gray& gray, const SystemCore& system,
                                 .coverage = thresholds.marks.bar_coverage,
                                 .coverage_inclusive = true,
                                 .core_ratio = 0.0,
-                                .column_gap = column_gap,
-                                .thin_filter_min_width = 0};
+                                .column_gap = column_gap};
     std::vector<Cluster> clusters =
         cluster_bar_runs(scan_bar_runs(gray, scan_spec), thresholds.marks.repeat_gap_deg * deg);
     std::vector<int> boundary_hit(boxes.size(), -1);
