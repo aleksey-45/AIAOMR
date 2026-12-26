@@ -303,7 +303,20 @@ void detect_connectors(cv::Mat arc_ink, double deg, const std::vector<NoteHead>&
         }
         const CandidatePair* chosen = nullptr;
         if (tie_readings.size() == 1) {
-            chosen = tie_readings.front();
+            // 唯一 tie 优先只在「窗口里没有严格更便宜的非 tie 读法」时生效：注释写的是
+            // 「等代价读法里优先 tie」，实现若只看「窗口里有且仅有一个 tie」，就会放弃更近的
+            // 端点组合，把弧绑到音高相同的另一组符头上。更便宜的非 tie 存在时按多解弃权，不猜。
+            const CandidatePair* tie = tie_readings.front();
+            bool cheaper_non_tie = false;
+            for (const CandidatePair* candidate : tied) {
+                if (!candidate->tie && candidate->cost < tie->cost) {
+                    cheaper_non_tie = true;
+                    break;
+                }
+            }
+            if (!cheaper_non_tie) {
+                chosen = tie;
+            }
         } else if (tie_readings.empty() && tied.size() == 1) {
             chosen = tied.front();
         }
