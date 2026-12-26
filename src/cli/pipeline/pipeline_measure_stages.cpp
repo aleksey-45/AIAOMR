@@ -95,12 +95,17 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
             return fail(*staff_stage.error, run.json);
         }
         context.staff_symbols = std::move(staff_stage.symbols);
+        // S29：staff review 也要画非目标行；只在本阶段用，不写 context.staff_rows
+        // （那是 measure/write 阶段的 T19B 语义）。
+        std::vector<measure::StaffRowSymbols> staff_stage_rows = std::move(staff_stage.rows);
         if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
+            const std::vector<measure::StaffRowSymbols>* staff_rows =
+                has_multiple_staff_rows(skeleton) ? &staff_stage_rows : nullptr;
             auto rendered =
                 write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
-                                  nullptr, ReviewStage::kStaff, stage, review_pages);
+                                  staff_rows, ReviewStage::kStaff, stage, review_pages);
             if (!rendered) {
                 record_review_failure(context, "staff", "write", rendered.error().message);
             } else {

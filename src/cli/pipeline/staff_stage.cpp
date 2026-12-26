@@ -20,6 +20,7 @@ StaffStageResult read_staff_stage(const skeleton::SkeletonResult& skeleton) {
     measure::StaffReadResult result = read.take();
     report_cell_failures(result.failures);
     stage.symbols = std::move(result.symbols);
+    stage.rows = std::move(result.rows);
     stage.cell_ms = std::move(result.cell_ms);
     return stage;
 }

@@ -16,6 +16,7 @@
 #include "core/options.hpp"
 #include "core/timing.hpp"
 #include "pipeline/pipeline_stages.hpp"
+#include "pipeline/staff_stage.hpp"
 
 namespace common = aiaomr::common;
 namespace skeleton = aiaomr::skeleton;
@@ -170,5 +171,34 @@ TEST_CASE("A2 run_measure_stage: --dump 时 audit 执行且 measure.json 写 cel
     const auto rests_json = common::parse_json_file(dir / "dump" / "measure" / "rests.json");
     REQUIRE(rests_json.ok());
     CHECK(rests_json.value().at("summary").at("cells").get<int>() == 1);
+}
 
+TEST_CASE("S29 read_staff_stage: 保留逐 kept staff 行（staff review 才能画非目标行）",
+          "[cli][staff][rows]") {
+    skeleton::MeasureCrop crop = make_crop(1);
+    skeleton::MeasureRow other;
+    other.kind = skeleton::RowKind::kStaff;
+    other.lines = crop.staff_lines;
+    other.local_box = common::Rect{0, 0, 160, 60};
+    other.box = common::Rect{0, 0, 160, 60};
+    other.target = false;
+    other.row_index = 0;
+    other.track = "vocal";
+    skeleton::MeasureRow target;
+    target.kind = skeleton::RowKind::kStaff;
+    target.lines = crop.staff_lines;
+    target.local_box = common::Rect{0, 60, 160, 60};
+    target.box = common::Rect{0, 60, 160, 60};
+    target.target = true;
+    target.row_index = 1;
+    target.track = "bass";
+    crop.rows = {other, target};
+    crop.staff_local_box = target.local_box;
+    skeleton::SkeletonResult skeleton = make_skeleton({crop});
+    skeleton.meta.target_track = "bass";
+
+    const aiaomr::cli::StaffStageResult stage = aiaomr::cli::read_staff_stage(skeleton);
+    REQUIRE_FALSE(stage.error.has_value());
+    // 回归：staff 阶段曾丢弃 result.rows，staff review 只能画目标行。
+    CHECK(stage.rows.size() == 2);
 }
