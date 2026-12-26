@@ -265,3 +265,88 @@ go_go −19.46%、parade −18.48%。
 - `build/tmp/perf_opt/measure/`：measure A/B、REPORT.md、原始日志
 - `build/tmp/perf_opt/skeleton/`：profile/、ab_o2/、ab_o1o3/、ab_o1o3_inc/、eq_*/、apply_*.py
 - `build/tmp/perf_slide_slur_tie/`：前一份 2026-12-25 速度/内存报告的原产物
+
+## 8. 追加尝试（2026-12-26 上午）：StackedDigitBand
+
+按“代码更优雅，或复杂但引入低耦合算法模块”的标准，在 O2/O1/O3 之后做了一轮
+post-optimization 复测与一次模块级尝试。最终保留，提交：
+`2980c9de perf(skeleton): extract stacked digit reader with exact split pruning`、
+`75d7dcc1 chore(calibration): rebuild registry after stacked digit module`。
+
+### 8.1 复测：O2 后当前热点（7 单元，临时 probe，已还原）
+
+7 单元 `--until skeleton`（profiled 轮负载有波动，以下用占比/排名）：
+
+- `line_ink` 仍分散在 header-cut / printed number-band / ink_band：`line_ink.analyze`
+  29.3%、`gray_fallback` 20.6%、`geom_spans` 18.9%、`mask` 16.4%；
+  `gray_span.median` 17.7%。
+- **`sys.timesig` 17.6%**：fallback 占 81%；`timesig.fallback_reads` 14.1%、
+  `timesig.match_half` 13.5%（60,474 次调用）、`read_glyph` 14.8%（37,285 次）。
+- `sys.printed` 18.1%：`number_tokens` 11.1% + `light` 6.1%；`glyph.components`
+  15.8%，其中 `line_mask_call` 66%（printed 的数字带仍走 `line_ink_mask`）。
+- `sys.header_cut` 18.9%（`safe_header_cut` 278 次，主要是全宽 line_ink geometry spans）；
+  `sys.header` 12.9%；`page.flatten_cut` 9.6%（`tile_hist` 占 92%）。
+- 证伪：`high_clef` 无单一主导子项；`timesig.half_*` 几何仅 178 ms；
+  `printed.tokens_match` 113 ms；`printed.multirest` 约 0.7%。
+
+### 8.2 落地：StackedDigitBand（`2980c9de`）
+
+把“从一条窄墨迹带读取上下叠放拍号数字”从 `timesig_events.cpp` 的 ~120 行 fallback
+lambda 中抽出，成为 `src/skeleton/meta/stacked_digits.{hpp,cpp}`（新建，内聚模块）：
+
+- `BandInkProfile`：每条候选带构造一次“每列行位图 + row_mask”，提供
+  `ink_bbox` / `column_runs` / `row_has_ink` / `ink_count_in_rows`；取代每个候选
+  分割行重复的半区宽度、run、数字 bbox 面积扫描。
+- `read_timesig_glyph` 保持原 header/signature API；新增 `read_stacked_timesig`
+  负责 fallback 候选分割行搜索。
+- **精确剪枝**：split s 的上/下半区是 `[glyph_top,s-1]` / `[s+1,glyph_bottom]`
+  （s 自身不在任一区）。因此 `s` 与 `s-1` 结果相同当且仅当 row `s-1` 与 row `s`
+  在 `item.run` 列区间都无墨（top 多/少 row s-1，bottom 少/多 row s）；按升序
+  保留等价类第一个代表，严格 `>` 置信度 tie-break 不变，结果逐位一致。
+- `DigitTemplates` 缓存三套模板的 L2 范数（`template_norm` 与旧 `canvas_cosine`
+  内 norm_b 同序 double 累加）；新增 `cosine_with_template_norm`（dot/values_norm
+  仍原顺序累加）；删除旧 `canvas_cosine`。模板余弦的 score 逐位相同。
+- `timesig_events.cpp` 478→330 行；`meta_shared.cpp` 去掉 `digit_canvas`；新增模块
+  cpp 373 行、hpp 78 行；测试 cpp 304 行。新模块依赖仅 `InkBand`/`GlyphCanvas`/
+  `HeaderItem`/模板与阈值；无公共 API、无线程/全局状态。
+
+**A/B**（同轮交替，reference exe = HEAD `3f693a17`，`--until skeleton`，7 单元 × 2 reps）：
+
+| 轮次 | 内容 | skeleton base→opt | Δ | until-skeleton total Δ |
+|---|---|---:|---:|---:|
+| inc | 模块 + 投影 + 剪枝（无 norm 缓存） | 12,287 → 11,677 ms | −4.97% | −3.15% |
+| inc2 | + norm 缓存 | 13,587 → 12,846 ms | −5.45% | −2.32% |
+| inc3 | + norm 缓存（清理后） | 13,664 → 12,670 ms | **−7.27%** | **−3.84%** |
+
+三轮平均 skeleton **−5.90%**；带 norm 缓存后两轮平均 **−6.36%**；每个单元平均都为正收益：
+kletka −13.70%、night_dancer −6.69%、staff_gallery −8.64%、plan_b −4.82%、
+tenshi −8.66%、go_go_maniac −4.12%、parade_yorushika −5.14%。
+绝对 base 和在各轮 12.3–13.7 s 间波动（机器负载）；不在同一轮间比较绝对值。
+
+### 8.3 等价、测试与门禁
+
+- 16/16 base_dump 单元：exit 0，`skeleton.json` SHA-256 完全相等；5/5 `--until write`：
+  GP7 SHA 完全相等（`eq_stacked_final2/`、`eq_write_stacked_final2/`）。
+- 新测试 `stacked_digits_test.cpp`（304 行）：`BandInkProfile` vs 逐像素 naive 扫描
+  （200 随机带 × 6 随机范围）；4/4 synthetic 堆叠带（gap 1–12）剪枝 vs 全枚举；
+  60 个随机行扰动模式 bit-exact；line_spans 行视空与 split_abs_y/middle 读一致。
+- `aiaomr_skeleton_tests`：66 cases / 6,090 assertions 全过；CTest **15/15**；
+  pytest **115 passed**；`check_layers`/`check_format`/`check_config_defaults`/
+  `check_spec_counts`/`check_units --strict`/`check_px_thresholds --strict` 全 exit 0。
+- C4：`calibration_registry --build` 后 12 处变化全部为行号引用
+  （constexpr 1、sample_references 11），无阈值/证据变化；`--strict-evidence` PASS。
+- 未验证/风险：A/B 2 reps × 3 轮且有负载波动；`BandInkProfile` 的 bbox 查询仍每次
+  分配小 word 向量（可留待后续）；没有对整个 30 单元重跑集成 A/B（本模块只影响
+  skeleton/deterministic outputs；16 单元 skeleton + 5 单元 GP 对拍已全等）。
+
+### 8.4 未试但已评估的下一步
+
+- `concat_staff_gray`（cross_measure）：把小单元转灰后拼 `CV_8UC1` 画布再走同一
+  Otsu/ink_mask；161/161 对 gray 逐像素相等，去 RGB concat 分配/memset，E2E <1%，
+  更干净；低风险，待试。
+- **seam-ink early-out**：跨 seam 的 CC 必有 seam 两侧相邻墨对；16 单元 1,013 个处理对
+  仅 32 个有跨格 connector（96.8% 无输出）。需先 probe 实际 seam-ink 跳过率；约 10 行
+  纯函数，若跳过率高可再省 cross 的 CC 成本。
+- **TabBand 单一所有方**：把 `build_tab_band` 与 `detect_tab_slides` 重复的
+  min/max+band ink 收成一个 `TabBandInk` 模块，`TabScan` 携带该 band，删重复
+  `gray_of`、空 blocks 早退；职责/复用清楚，速度收益小。
