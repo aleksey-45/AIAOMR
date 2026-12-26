@@ -543,6 +543,21 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                          static_cast<std::ptrdiff_t>(begin + count));
             }
         }
+        // 擦除后全局 trace 变短：同步下调仍存活候选的 trace_begin（只减完全位于其前面的被擦
+        // 区间）。否则下一轮按旧下标擦除会擦错记录，或留下与新 accepted 记录矛盾的
+        // accepted=false 记录。
+        for (FailedSolid& failed : failed_solids) {
+            if (failed.trace_count == 0) {
+                continue;
+            }
+            std::size_t shift = 0;
+            for (const auto& [begin, count] : erased_traces) {
+                if (begin + count <= failed.trace_begin) {
+                    shift += count;
+                }
+            }
+            failed.trace_begin -= shift;
+        }
         if (!progressed) {
             break;
         }
