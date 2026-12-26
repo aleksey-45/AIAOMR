@@ -165,9 +165,13 @@ StitchOutput stitch_sequence(std::span<const common::Image> images,
         }
         const int gap_threshold = std::max(4, page.width / 500);
         if (best_cost > gap_threshold) {
+            // 带内没有空白行：最低墨行常是谱表间缝里仍穿过谱号/符干尾的行（V 拼接实测：切在
+            // treble 谱号下缘 → 谱号读不出、target clef unknown）。改切重叠带中点——落在
+            // 谱线带内时两侧帧的谱线连续，接缝不可见（同帧内容，不丢字形）。
+            seam_offset = middle;
             PurifyWarning warning;
             warning.code = "seam_no_gap";
-            warning.message = "no blank row in overlap band; seam uses lowest-ink row";
+            warning.message = "no blank row in overlap band; seam uses overlap band middle";
             warning.where = common::Rect{0, band_start + seam_offset, page.width, 1};
             out.warnings.push_back(std::move(warning));
         }
