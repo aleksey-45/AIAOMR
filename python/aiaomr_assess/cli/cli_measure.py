@@ -171,12 +171,15 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
     }
     missing_images = [str(image) for image in unit.images if not image.is_file()]
     if missing_images:
-        return {**base, "status": "pass", "exit_code": None, "duration_ms": 0,
+        # 缺输入不是通过：记 error（评估汇总与退出码按数据错误处理），不伪装成 pass。
+        return {**base, "status": "error", "error": "missing_images",
+                "exit_code": None, "duration_ms": 0,
                 "command": [], "stderr_tail": [],
-                "smoke": {"ok": False, "problems": ["缺图（dev-only 不算失败）"],
+                "smoke": {"ok": False,
+                          "problems": [f"缺图: {path}" for path in missing_images[:5]],
                           "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
                           "schema": "missing"},
-                "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
+                "warnings": [f"dev-only：缺 {len(missing_images)} 张图，未跑 smoke（记 error）"]}
     first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
                     dump_level="json", review_level="full")
     if first["exit_code"] not in (0, None) and first["status"] != "timeout":
