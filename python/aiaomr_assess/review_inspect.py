@@ -66,8 +66,18 @@ def measure_boxes(unit: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return boxes
 
 
+def unit_corpus_dir(unit: dict[str, Any]) -> Path:
+    """单元语料目录 assessment/<class>/<instrument>/<id>（review 目录不是语料目录）。"""
+    return (ROOT / "assessment" / str(unit.get("class") or "")
+            / str(unit.get("instrument") or "") / str(unit.get("id") or ""))
+
+
 def truth_bars(unit: dict[str, Any]) -> list[dict[str, Any]]:
     """truth 的小节映射表；只读 JSON truth。
+
+    ``truth.path`` 可能是仓库根相对（review 报告里的绝对化写法）或单元目录相对
+    （manifest / expected 的写法），两种基准都试。顶层键 ``bars``（alphaTab 导出）与
+    ``measures``（measure JSON truth）归一化成同一索引数组。
 
     ``truth.path`` 常指向 ``truth/<song>.gp``（GP7 二进制）或其它非 JSON 文件：
     这类 truth 明确跳过（返回空表，由印刷号/顺序回退定位），不把二进制按 UTF-8 解码。
@@ -77,15 +87,22 @@ def truth_bars(unit: dict[str, Any]) -> list[dict[str, Any]]:
     raw = truth.get("path") if isinstance(truth, dict) else None
     if not raw:
         return []
-    path = ROOT / str(raw)
-    if path.suffix.lower() != ".json":
-        return []
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return []
-    bars = doc.get("bars") if isinstance(doc, dict) else None
-    return bars if isinstance(bars, list) else []
+    for base in (ROOT, unit_corpus_dir(unit)):
+        path = base / str(raw)
+        if path.suffix.lower() != ".json" or not path.is_file():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(doc, dict):
+            continue
+        bars = doc.get("bars")
+        if not isinstance(bars, list):
+            bars = doc.get("measures")
+        if isinstance(bars, list):
+            return bars
+    return []
 
 
 def cell_marks(unit: dict[str, Any], cell: int, origin: list[int] | None = None) -> list[dict]:
@@ -114,7 +131,8 @@ def resolve_cell(unit: dict[str, Any], bar: int | None, cell: int | None) -> int
     unit_measures = measures(unit)
     bars = truth_bars(unit)
     if bars and len(bars) == len(unit_measures):
-        mapping = {int(b["index"]): int(m["index"]) for m, b in zip(unit_measures, bars)}
+        mapping = {int(b["index"]): int(m["index"]) for m, b in zip(unit_measures, bars)
+                   if b.get("index") is not None}
         if bar in mapping:
             return mapping[bar]
     # 无 truth（dev-only）或号不连续：按印刷号直接命中，再退“第 N 格”。
