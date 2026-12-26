@@ -7,7 +7,8 @@
 - 基线 exe：`801AB11508381B8916BA4D422D896B0D0BAA4C3D1D2217BC806A7543B4FF57DC`
   （`build/tmp/perf_opt/timesig_bank/aiaomr_before.exe`，HEAD `7aa9154a` 构建；
   另有 `build/ninja/src/cli/aiaomr_before.exe`）
-- 新 exe：`E45CDF5C5429EC799BE55D313FCCC5B595B2655CC2DB8AC6E7918BC13CFEC82F`
+- P1 新 exe（A/B 用）：`E45CDF5C5429EC799BE55D313FCCC5B595B2655CC2DB8AC6E7918BC13CFEC82F`
+- 最终 exe（含 §3.5/§3.6 清理）：`CC0D090571341C5B73F1DC6B8089DC3ECD135D5D1356187E4D9D8A898B50F9F7`
 - 基线/新 exe 只用于 A/B；旧 19 模板已从源码删除，不存在产品回退路径。
 - 产物：`build/tmp/perf_opt/timesig_bank/{p0,p1,audit}/`（P0/P1 report 与原始 dump；不提交）。
 
@@ -219,6 +220,7 @@ go_go_maniac）；CTest 15/15、pytest 121 passed/1 skipped、C4 strict PASS；�
 plan_b、go_go_maniac、parade_yorushika）skeleton SHA 与清理前完全一致；CTest 15/15、C4 PASS。
 2-rep A/B 的 skeleton 合计 11,371→10,827 ms（−4.8%），但 go_go/parade 反升、plan_b 受负载
 影响大，**不能当作稳定收益**；只能确认失败 split 少做下半区匹配。
+最终 exe `CC0D0905…`；提交 `f597d4d5`（含本报告）。
 
 ## 4. 未验证 / 风险
 
