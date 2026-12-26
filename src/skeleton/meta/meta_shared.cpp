@@ -11,6 +11,7 @@
 #include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include "meta_internal.hpp"
+#include "stacked_digits.hpp"
 #include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {
@@ -419,45 +420,6 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
     std::sort(items.begin(), items.end(),
               [](const HeaderItem& a, const HeaderItem& b) { return a.abs_x0 < b.abs_x0; });
     return items;
-}
-
-// 在谱带里截一块子矩形、去空白边后归一化成 16x24 画布；空区域返回 nullopt。
-std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int y0, int y1) {
-    const int left = std::clamp(x0, 0, band.width);
-    const int right = std::clamp(x1, 0, band.width);
-    const int top = std::clamp(y0, 0, band.height);
-    const int bottom = std::clamp(y1, 0, band.height);
-    if (right <= left || bottom <= top) {
-        return std::nullopt;
-    }
-    int ink_left = right;
-    int ink_right = left;
-    int ink_top = bottom;
-    int ink_bottom = top;
-    for (int row = top; row < bottom; ++row) {
-        for (int column = left; column < right; ++column) {
-            if (band.at_without_line_rows(column, row) == 0) {
-                continue;
-            }
-            ink_left = std::min(ink_left, column);
-            ink_right = std::max(ink_right, column);
-            ink_top = std::min(ink_top, row);
-            ink_bottom = std::max(ink_bottom, row);
-        }
-    }
-    if (ink_right < ink_left || ink_bottom < ink_top) {
-        return std::nullopt;
-    }
-    const int width = ink_right - ink_left + 1;
-    const int height = ink_bottom - ink_top + 1;
-    std::vector<uint8_t> bits;
-    bits.reserve(static_cast<std::size_t>(width) * height);
-    for (int row = ink_top; row <= ink_bottom; ++row) {
-        for (int column = ink_left; column <= ink_right; ++column) {
-            bits.push_back(band.at_without_line_rows(column, row));
-        }
-    }
-    return normalize_mask(bits, width, height);
 }
 
 int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, double deg,

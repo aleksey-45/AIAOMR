@@ -1,6 +1,7 @@
 #pragma once
 
-// meta 子模块内部共享（非 public）：header 字形候选、分阶段 helper、拍号字形读取。
+// meta 子模块内部共享（非 public）：header 字形候选、分阶段 helper；拍号字形读取在
+// stacked_digits.hpp。
 // 由 meta.cpp（系统 header 流程）、meta_shared.cpp（候选/起点/谱号/切线）、
 // signature_helpers.cpp（调号链/拍号/调号）、timesig_events.cpp（拍号事件）共用。
 
@@ -180,21 +181,8 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
                           const SkeletonThresholds& thresholds, bool loose_start,
                           double band_pad_deg, double window_deg);
 std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y);
-std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int y0, int y1);
-
 bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
                          bool allow_wide = false);
-
-// 拍号字形：上下两半分别读数字（支持多位数）；两边都过阈值且分母合理才算读到。
-struct TimesigGlyph {
-    bool digits_ok{false};
-    int beats{0};
-    int beat_type{0};
-    double confidence{0.0};
-};
-TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int staff_middle_y,
-                                double deg, const SkeletonThresholds& thresholds,
-                                int split_abs_y = -1);
 
 // --- 签名字形几何 helper（signature_helpers.cpp） ---
 common::Rect item_page_box(const InkBand& band, const HeaderItem& item);

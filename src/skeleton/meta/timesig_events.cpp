@@ -4,100 +4,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <map>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "meta_internal.hpp"
+#include "stacked_digits.hpp"
 #include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {
-namespace {
-
-// 上下半区内可能是多位数（如 12/8）：按列间隙拆成 1–2 个数字再拼成整数。
-std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band, int x0, int x1,
-                                                           int y0, int y1, double deg,
-                                                           const SkeletonThresholds& thresholds) {
-    std::vector<std::pair<int, int>> runs;
-    int start = -1;
-    int last = -1;
-    for (int x = x0; x <= x1; ++x) {
-        bool ink = false;
-        for (int y = y0; y < y1 && y < band.height; ++y) {
-            if (band.at_without_line_rows(x, y) != 0) {
-                ink = true;
-                break;
-            }
-        }
-        if (ink) {
-            if (start < 0) {
-                start = x;
-            }
-            last = x;
-        } else if (start >= 0 && x - last > 0) {
-            runs.emplace_back(start, last);
-            start = -1;
-        }
-    }
-    if (start >= 0) {
-        runs.emplace_back(start, last);
-    }
-    if (runs.size() == 1) {
-        const int width = x1 - x0 + 1;
-        const bool wide = width >= static_cast<int>(std::lround(1.3 * deg));
-        if (wide) {
-            // 先按单个数字试一次（宽的单个数字可能只是字宽，不是多位数）。
-            const auto whole_canvas = digit_canvas(band, x0, x1 + 1, y0, y1);
-            if (whole_canvas) {
-                const auto whole_digit = match_beat_type_canvas(*whole_canvas, thresholds);
-                if (whole_digit.first.has_value()) {
-                    return std::make_pair(*whole_digit.first, whole_digit.second);
-                }
-            }
-            // 多位数可能笔画相连、没有完整空白列：取中部墨量最少的列当切点。
-            const int margin = std::max(1, width / 5);
-            int split_col = -1;
-            int best_ink = std::numeric_limits<int>::max();
-            for (int x = x0 + margin; x <= x1 - margin; ++x) {
-                int ink = 0;
-                for (int y = y0; y < y1 && y < band.height; ++y) {
-                    ink += band.at_without_line_rows(x, y) != 0 ? 1 : 0;
-                }
-                if (ink < best_ink) {
-                    best_ink = ink;
-                    split_col = x;
-                }
-            }
-            if (split_col > x0 && split_col < x1) {
-                runs.clear();
-                runs.emplace_back(x0, split_col - 1);
-                runs.emplace_back(split_col + 1, x1);
-            }
-        }
-    }
-    if (runs.empty() || runs.size() > 2) {
-        return std::nullopt;
-    }
-    int value = 0;
-    double confidence = 1.0;
-    for (const auto& [run_x0, run_x1] : runs) {
-        const auto canvas = digit_canvas(band, run_x0, run_x1 + 1, y0, y1);
-        if (!canvas) {
-            return std::nullopt;
-        }
-        const auto digit = match_beat_type_canvas(*canvas, thresholds);
-        if (!digit.first.has_value()) {
-            return std::nullopt;
-        }
-        value = value * 10 + *digit.first;
-        confidence = std::min(confidence, digit.second);
-    }
-    return std::make_pair(value, confidence);
-}
-
-} // namespace
 
 bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
                          bool allow_wide) {
@@ -112,59 +28,6 @@ bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThres
     return item.split && width_deg >= thresholds.header.timesig_run_min_width_deg &&
            width_deg <= max_width && height_deg >= thresholds.header.timesig_min_height_deg &&
            height_deg <= max_height;
-}
-
-TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item, int staff_middle_y,
-                                double deg, const SkeletonThresholds& thresholds, int split_abs_y) {
-    TimesigGlyph glyph;
-    const int middle = (split_abs_y >= 0 ? split_abs_y : staff_middle_y) - band.origin_y;
-    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
-    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
-    const int top_y1 = std::min(glyph_bottom + 1, middle);
-    const int bottom_y0 = std::max(glyph_top, middle + 1);
-    // CP5-B：拍号上下半片各自须是“数字级”宽块。go_go m43 首音（符干+符头列 run）被数字
-    // 模板读成 1/4：上半片只有符干（墨宽 ~0.13deg）；真 4/4/2/4 数字半片约 0.8–1.1deg。
-    const auto half_width_ok = [&](int ya, int yb) {
-        int min_x = item.run.x1 + 1;
-        int max_x = item.run.x0 - 1;
-        for (int row = std::max(0, ya); row < std::min(yb, band.height); ++row) {
-            for (int col = item.run.x0; col <= item.run.x1; ++col) {
-                if (band.at_without_line_rows(col, row) != 0) {
-                    min_x = std::min(min_x, col);
-                    max_x = std::max(max_x, col);
-                }
-            }
-        }
-        if (max_x < min_x) {
-            return false;
-        }
-        return static_cast<double>(max_x - min_x + 1) / deg >=
-               thresholds.header.timesig_half_min_width_deg;
-    };
-    if (!half_width_ok(glyph_top, top_y1) || !half_width_ok(bottom_y0, glyph_bottom + 1)) {
-        return glyph;
-    }
-    const auto top_digit =
-        match_number_in_band(band, item.run.x0, item.run.x1, glyph_top, top_y1, deg, thresholds);
-    const auto bottom_digit = match_number_in_band(band, item.run.x0, item.run.x1, bottom_y0,
-                                                   glyph_bottom + 1, deg, thresholds);
-    if (top_digit.has_value() && bottom_digit.has_value()) {
-        glyph.digits_ok = true;
-        glyph.beats = top_digit->first;
-        glyph.beat_type = bottom_digit->first;
-        glyph.confidence = std::min(top_digit->second, bottom_digit->second);
-        // 合理性闸：拍号分母只可能是 2/4/8/16/32，分子 1–32；否则是噪声字形误配。
-        const bool denominator_ok = glyph.beat_type == 2 || glyph.beat_type == 4 ||
-                                    glyph.beat_type == 8 || glyph.beat_type == 16 ||
-                                    glyph.beat_type == 32;
-        if (!denominator_ok || glyph.beats < 1 || glyph.beats > 32) {
-            glyph.digits_ok = false;
-            glyph.beats = 0;
-            glyph.beat_type = 0;
-            glyph.confidence = 0.0;
-        }
-    }
-    return glyph;
 }
 
 // 系统内拍号变更检测：每个 staff 行，在每个小节起点窗口找“split 字形 + 上下数字都过阈值”；
@@ -360,33 +223,22 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                     below = below || abs_y > middle;
                 }
                 item.split = above && below;
-                TimesigGlyph best;
-                int best_split = -1;
                 if (item.split) {
-                    for (int split = top + 1; split <= bottom; ++split) {
-                        const TimesigGlyph glyph = read_timesig_glyph(
-                            clean, item, middle, deg, thresholds, clean.origin_y + split);
-                        if (!glyph.digits_ok ||
-                            glyph.confidence < thresholds.header.change_digit_accept ||
-                            glyph.confidence <= best.confidence) {
-                            continue;
-                        }
-                        best = glyph;
-                        best_split = split;
+                    const std::optional<TimesigGlyph> read =
+                        read_stacked_timesig(clean, item, deg, thresholds);
+                    if (read.has_value()) {
+                        TimeSigEvent event;
+                        event.measure = measure;
+                        event.row_index = row.row_index;
+                        event.box = common::Rect{clean.origin_x, clean.origin_y + top, run_width,
+                                                 bottom - top + 1};
+                        event.beats = read->beats;
+                        event.beat_type = read->beat_type;
+                        event.source = source;
+                        event.confidence = read->confidence;
+                        events.push_back(event);
+                        break;
                     }
-                }
-                if (best_split >= 0) {
-                    TimeSigEvent event;
-                    event.measure = measure;
-                    event.row_index = row.row_index;
-                    event.box = common::Rect{clean.origin_x, clean.origin_y + top, run_width,
-                                             bottom - top + 1};
-                    event.beats = best.beats;
-                    event.beat_type = best.beat_type;
-                    event.source = source;
-                    event.confidence = best.confidence;
-                    events.push_back(event);
-                    break;
                 }
                 start = end;
             }

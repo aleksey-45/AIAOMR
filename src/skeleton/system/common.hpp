@@ -131,7 +131,6 @@ struct GlyphCanvas {
 GlyphCanvas decode_canvas(const common::GlyphTemplate& glyph);
 GlyphCanvas normalize_mask(const std::vector<uint8_t>& bits, int width, int height);
 GlyphCanvas normalize_component(const InkBand& band, const GlyphComponent& component);
-double canvas_cosine(const GlyphCanvas& a, const GlyphCanvas& b);
 
 // 印刷小号数字（xN 次数、ending pass）与拍号数字（旧 v0 只覆盖 2/4 两个模板）。
 // beat_type_alt 是从真实页实测的第二套字体模板（MuseScore/GP8 风格）；缺的位数保持 valid=0，
@@ -141,6 +140,10 @@ struct DigitTemplates {
     std::array<GlyphCanvas, 2> beat_type;          // '2'、'4'
     std::array<GlyphCanvas, 10> beat_type_alt;     // '0'..'9' 备选字体
     std::array<uint8_t, 10> beat_type_alt_valid{}; // 0=该字体没有这个数字的样本
+    // 模板 L2 范数（与旧 canvas_cosine 内 norm_b 同序的 double 累加，缓存后逐位相同）。
+    std::array<double, 10> text_norm{};
+    std::array<double, 2> beat_type_norm{};
+    std::array<double, 10> beat_type_alt_norm{};
 };
 const DigitTemplates& digit_templates();
 

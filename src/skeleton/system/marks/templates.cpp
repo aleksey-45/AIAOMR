@@ -86,6 +86,30 @@ GlyphCanvas canvas_from_mat(const cv::Mat& mat) {
     return canvas;
 }
 
+// 模板 L2 范数：与旧 canvas_cosine 内 norm_b 的逐项 double 累加同序，预计算后逐位相同。
+double template_norm(const GlyphCanvas& values) {
+    double norm = 0.0;
+    for (const float value : values.values) {
+        norm += static_cast<double>(value) * value;
+    }
+    return norm;
+}
+
+// 已知模板范数的余弦：dot / values_norm 仍按原顺序累加，仅省去重复的模板范数计算。
+double cosine_with_template_norm(const GlyphCanvas& values, const GlyphCanvas& tmpl,
+                                 double tmpl_norm) {
+    double dot = 0.0;
+    double values_norm = 0.0;
+    for (std::size_t index = 0; index < values.values.size(); ++index) {
+        dot += static_cast<double>(values.values[index]) * tmpl.values[index];
+        values_norm += static_cast<double>(values.values[index]) * values.values[index];
+    }
+    if (values_norm <= 0.0 || tmpl_norm <= 0.0) {
+        return 0.0;
+    }
+    return dot / (std::sqrt(values_norm) * std::sqrt(tmpl_norm));
+}
+
 }  // namespace
 
 GlyphCanvas decode_canvas(const common::GlyphTemplate& glyph) {
@@ -130,35 +154,22 @@ GlyphCanvas normalize_component(const InkBand& band, const GlyphComponent& compo
                           component.width, component.height);
 }
 
-double canvas_cosine(const GlyphCanvas& a, const GlyphCanvas& b) {
-    double dot = 0.0;
-    double norm_a = 0.0;
-    double norm_b = 0.0;
-    for (std::size_t index = 0; index < a.values.size(); ++index) {
-        dot += static_cast<double>(a.values[index]) * b.values[index];
-        norm_a += static_cast<double>(a.values[index]) * a.values[index];
-        norm_b += static_cast<double>(b.values[index]) * b.values[index];
-    }
-    const double denominator = std::sqrt(norm_a) * std::sqrt(norm_b);
-    if (!(denominator > 0.0)) {
-        return 0.0;
-    }
-    return dot / denominator;
-}
-
 const DigitTemplates& digit_templates() {
     static const DigitTemplates templates = [] {
         DigitTemplates built;
         for (std::size_t index = 0; index < built.text.size(); ++index) {
             built.text[index] = decode_canvas(kTextDigits[index]);
+            built.text_norm[index] = template_norm(built.text[index]);
         }
         for (std::size_t index = 0; index < built.beat_type.size(); ++index) {
             built.beat_type[index] = decode_canvas(kBeatTypeDigits[index]);
+            built.beat_type_norm[index] = template_norm(built.beat_type[index]);
         }
         for (std::size_t index = 0; index < built.beat_type_alt.size(); ++index) {
             if (!kBeatTypeAltDigits[index].hex.empty()) {
                 built.beat_type_alt[index] = decode_canvas(kBeatTypeAltDigits[index]);
                 built.beat_type_alt_valid[index] = 1;
+                built.beat_type_alt_norm[index] = template_norm(built.beat_type_alt[index]);
             }
         }
         return built;
@@ -172,7 +183,8 @@ std::pair<std::optional<int>, double> match_text_canvas(
     double best = 0.0;
     int best_digit = 0;
     for (std::size_t index = 0; index < templates.text.size(); ++index) {
-        const double score = canvas_cosine(canvas, templates.text[index]);
+        const double score =
+            cosine_with_template_norm(canvas, templates.text[index], templates.text_norm[index]);
         if (score > best) {
             best = score;
             best_digit = static_cast<int>(index);
@@ -193,14 +205,16 @@ std::pair<std::optional<int>, double> match_beat_type_canvas(
     double best = 0.0;
     int best_digit = 0;
     for (std::size_t index = 0; index < templates.beat_type.size(); ++index) {
-        const double score = canvas_cosine(canvas, templates.beat_type[index]);
+        const double score = cosine_with_template_norm(canvas, templates.beat_type[index],
+                                                       templates.beat_type_norm[index]);
         if (score > best) {
             best = score;
             best_digit = labels[index];
         }
     }
     for (std::size_t index = 0; index < templates.text.size(); ++index) {
-        const double score = canvas_cosine(canvas, templates.text[index]);
+        const double score =
+            cosine_with_template_norm(canvas, templates.text[index], templates.text_norm[index]);
         if (score > best) {
             best = score;
             best_digit = static_cast<int>(index);
@@ -210,7 +224,8 @@ std::pair<std::optional<int>, double> match_beat_type_canvas(
         if (templates.beat_type_alt_valid[index] == 0) {
             continue;
         }
-        const double score = canvas_cosine(canvas, templates.beat_type_alt[index]);
+        const double score = cosine_with_template_norm(canvas, templates.beat_type_alt[index],
+                                                       templates.beat_type_alt_norm[index]);
         if (score > best) {
             best = score;
             best_digit = static_cast<int>(index);
