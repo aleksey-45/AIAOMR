@@ -98,8 +98,8 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         // S29：staff review 也要画非目标行；只在本阶段用，不写 context.staff_rows
         // （那是 measure/write 阶段的 T19B 语义）。
         std::vector<measure::StaffRowSymbols> staff_stage_rows = std::move(staff_stage.rows);
+        const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
         if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
-            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             const std::vector<measure::StaffRowSymbols>* staff_rows =
                 has_multiple_staff_rows(skeleton) ? &staff_stage_rows : nullptr;
@@ -112,36 +112,38 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                 context.review_stats.total_ms += rendered.value().total_ms;
                 context.review_stats.pages += rendered.value().pages;
             }
-            if (review_png_full(run) && run.measure_index >= 0) {
-                for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-                    if (crop.index != run.measure_index) {
-                        continue;
-                    }
-                    for (const measure::StaffSymbols& symbols : context.staff_symbols) {
-                        if (symbols.index == crop.index) {
-                            auto single = write_single_measure_review(
-                                crop, symbols,
-                                stage / ("measure_" + std::to_string(crop.index) +
-                                         ".staff.review.png"));
-                            if (!single) {
-                                record_review_failure(context, "staff", "write",
-                                                      "measure_" + std::to_string(crop.index) +
-                                                          ": " + single.error().message);
-                            } else {
-                                context.review_stats.total_ms += single.value().total_ms;
-                                context.review_stats.pages += single.value().pages;
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
             if (rendered) {
                 if (auto indexed = update_review_index(context.review_index_root, run, context.song,
                                                        context.review_instrument(),
                                                        review_stages_through(ReviewStage::kStaff));
                     !indexed) {
                     record_review_failure(context, "staff", "index", indexed.error().message);
+                }
+            }
+        }
+        // S32：--measure-index 不再只在 staff 为 final stage 时生效；--until measure/write 下也
+        // 写该小节的 staff review 图（此前静默忽略、退出码 0，help 也没写这个限制）。
+        if (review_png_full(run) && run.measure_index >= 0) {
+            for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+                if (crop.index != run.measure_index) {
+                    continue;
+                }
+                for (const measure::StaffSymbols& symbols : context.staff_symbols) {
+                    if (symbols.index == crop.index) {
+                        auto single = write_single_measure_review(
+                            crop, symbols,
+                            stage /
+                                ("measure_" + std::to_string(crop.index) + ".staff.review.png"));
+                        if (!single) {
+                            record_review_failure(context, "staff", "write",
+                                                  "measure_" + std::to_string(crop.index) + ": " +
+                                                      single.error().message);
+                        } else {
+                            context.review_stats.total_ms += single.value().total_ms;
+                            context.review_stats.pages += single.value().pages;
+                        }
+                        break;
+                    }
                 }
             }
         }

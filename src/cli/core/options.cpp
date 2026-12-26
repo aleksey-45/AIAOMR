@@ -101,7 +101,8 @@ int run_cli(int argc, char** argv) {
     run->add_option("--song", options.song, "ascii song name (default: input stem)");
     run->add_option("--strings", options.strings, "string count 4..12");
     run->add_option("--measure-index", options.measure_index,
-                    "also write one measure staff review image (1-based display index)");
+                    "also write one measure staff review image (1-based display index; works with "
+                    "--until staff|measure|write)");
     run->add_option("--class", options.class_arg, "auto|P|V|S (skips AI when set)");
     run->add_option("--rows", options.rows_arg,
                     "row plan: '[ @page.system: ]row[,row...]' patterns ';'-separated; row token "

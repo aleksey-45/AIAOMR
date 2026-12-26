@@ -202,3 +202,21 @@ TEST_CASE("S29 read_staff_stage: 保留逐 kept staff 行（staff review 才能�
     // 回归：staff 阶段曾丢弃 result.rows，staff review 只能画目标行。
     CHECK(stage.rows.size() == 2);
 }
+
+TEST_CASE("S32: --measure-index 在 --until measure 下也写单小节 staff review 图",
+          "[cli][staff][review][measure-index]") {
+    ScratchDir dir("cli_measure_index_tmp");
+    StageFixture fixture(false, dir / "dump");
+    fixture.run.json = false;
+    fixture.run.until = "measure";
+    fixture.run.review = true;
+    fixture.run.review_group = "single";
+    fixture.run.measure_index = 1;
+    fixture.context.song = "song";
+    fixture.context.review_root = dir / "review";
+    fixture.context.skeleton = make_skeleton({make_crop(1)});
+    const auto early = aiaomr::cli::run_staff_stage(fixture.context);
+    REQUIRE_FALSE(early.has_value());
+    // 回归：此前 --measure-index 只在 staff 为 final stage 时生效，--until measure 静默忽略。
+    CHECK(fs::is_regular_file(dir / "review" / "single" / "song" / "measure_1.staff.review.png"));
+}
