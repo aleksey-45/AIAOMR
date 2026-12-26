@@ -612,6 +612,8 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
     std::vector<uint8_t> anchored(static_cast<std::size_t>(ncomp), 0);
     // 工作窗扩到 band 外后，先把“完全不触原 band”的分量记为 decoration：它们属于相邻系统
     // 的残墨/括线/踏板/印刷号，或与 band 分离的纯装饰，不参与归属、不撑大行裁片。
+    // 已知限制（D4）：与 band 无连通的 band 外加线音符（无符干全音符等）也会在这里被当装饰
+    // 丢弃；放行需基于特征区分「加线音符 vs 装饰」，本轮只记录限制、不改判定。
     for (int i = 0; i < ncomp; ++i) {
         const Comp& c = comps[static_cast<std::size_t>(i)];
         if (c.y1 < band_local_top || c.y0 >= band_local_bottom) {

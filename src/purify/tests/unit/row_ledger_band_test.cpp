@@ -1,5 +1,7 @@
 // 行归属工作窗扩展到 band 外：只收与 band 内 ink 相交/连续的 own low/high 加线音符，不吞
 // 与 band 分离的括线/踏板/下一系统编号/上一系统残墨。
+// 已知限制（D4）：与 band 无连通的 band 外加线音符（如无符干全音符）同样按装饰处理、不进裁片
+// （本 fixture 的加线音符都带伸入 band 的符干/梁，因此与 band 连通）。
 #include "catch_amalgamated.hpp"
 
 #include <optional>

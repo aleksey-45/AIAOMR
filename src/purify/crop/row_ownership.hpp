@@ -11,6 +11,8 @@
 // 旧 1 staff(+TAB) system 不进入本模块（RowLine.crop 保持 nullopt，行为不变）。
 // 契约：multi-staff 下每个 kept staff/TAB 行有 crop；kNumber（mark_rows，无线位/无音乐 ink）
 // 与 kDrop 行无 crop —— kNumber 不是音乐行，调用方必须把它排除在 all_cropped/行切分之外。
+// 已知限制（D4）：band 外的分量只收「与 band 内 ink 相交/连通」的加线音符；完全落在 band 外且
+// 与 band 无连通的加线音符（如无符干全音符）仍按装饰处理、不进任何行裁片。
 
 #include <optional>
 #include <vector>
