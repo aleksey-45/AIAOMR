@@ -322,10 +322,13 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
         }
         StaffRest rest;
         rest.kind = best_kind;
-        rest.box = box;
-        rest.x_ratio =
-            binary.cols > 0 ? static_cast<float>((box.x + box.width / 2.0) / binary.cols) : 0.0f;
-        rest.line_index = nearest_line_index(box.y + box.height / 2.0, lines);
+        // 输出框用模板几何（best.x/y/w/h），连通域 bbox 只作候选来源：合并碎片后 bbox 会大于
+        // 字形，下游（临时记号重叠否决 / audit mask / review）会把它当成更大的墨迹块。
+        rest.box = common::Rect{best.x, best.y, best.w, best.h};
+        rest.x_ratio = binary.cols > 0
+                           ? static_cast<float>((rest.box.x + rest.box.width / 2.0) / binary.cols)
+                           : 0.0f;
+        rest.line_index = nearest_line_index(rest.box.y + rest.box.height / 2.0, lines);
         rest.confidence = best.score;
         component_rests.push_back(std::move(rest));
     }
