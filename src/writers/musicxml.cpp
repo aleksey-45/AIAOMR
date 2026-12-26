@@ -2,7 +2,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -37,25 +36,9 @@ using detail::StructurePlan;
 
 constexpr int kDefaultVoiceStride = 4; // 每 staff 预留 4 个 voice 编号（1..4、5..8、…）
 
-struct NoteTieFlags {
-    bool start{false};
-    bool stop{false};
-};
-
-using MeasureTies = std::vector<std::vector<NoteTieFlags>>; // [beat][note] in staff_measure.beats
-using PartTies = std::vector<std::vector<MeasureTies>>;     // [measure][staff][beat][note]
-
 struct MeasureSlurs {
     std::vector<std::vector<int>> starts;
     std::vector<std::vector<int>> stops;
-};
-
-struct TiePreviousNote {
-    std::size_t measure{0};
-    std::size_t staff{0};
-    std::size_t beat{0};
-    std::size_t note{0};
-    int pitch{-1};
 };
 
 std::string xml_escape(std::string_view text) {
@@ -266,67 +249,9 @@ void write_note_pitch(std::ostringstream& out, const common::Pitch& pitch) {
     out << "<octave>" << pitch.octave << "</octave></pitch>";
 }
 
-// tie 按 (staff, voice) 追踪紧邻前拍：跨小节、跨 staff 互不串音；空小节/休止/空拍切断链。
-PartTies build_measure_ties(const assemble::Track& track, std::size_t measure_count) {
-    PartTies ties(measure_count);
-    const std::size_t staff_count = track.staves.size();
-    std::vector<std::map<int, std::vector<TiePreviousNote>>> previous(staff_count);
-    for (std::size_t measure_index = 0; measure_index < measure_count; ++measure_index) {
-        const assemble::TrackMeasure& track_measure = track.measures[measure_index];
-        if (!track_measure.present) {
-            for (auto& staff_previous : previous) {
-                staff_previous.clear();
-            }
-            continue;
-        }
-        ties[measure_index].resize(staff_count);
-        for (std::size_t staff_index = 0; staff_index < staff_count; ++staff_index) {
-            const assemble::StaffMeasure& content = track_measure.staves[staff_index];
-            if (content.beats.empty()) {
-                previous[staff_index].clear();
-                continue;
-            }
-            MeasureTies& measure_ties = ties[measure_index][staff_index];
-            measure_ties.resize(content.beats.size());
-            for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
-                const assemble::Beat& beat = content.beats[beat_index];
-                std::vector<NoteTieFlags>& beat_ties = measure_ties[beat_index];
-                beat_ties.resize(beat.notes.size());
-                const int voice = beat.voice;
-                if (beat.kind != assemble::BeatKind::kNormal) {
-                    previous[staff_index].erase(voice);
-                    continue;
-                }
-                std::vector<TiePreviousNote> current;
-                for (std::size_t note_index = 0; note_index < beat.notes.size(); ++note_index) {
-                    const assemble::Note& note = beat.notes[note_index];
-                    const int pitch = note.written_pitch->midi;
-                    if (note.kind == assemble::NoteKind::kTie) {
-                        const auto found = previous[staff_index].find(voice);
-                        if (found != previous[staff_index].end()) {
-                            for (const TiePreviousNote& prior : found->second) {
-                                if (prior.pitch == pitch) {
-                                    ties[prior.measure][prior.staff][prior.beat][prior.note].start =
-                                        true;
-                                    beat_ties[note_index].stop = true;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    current.push_back(
-                        TiePreviousNote{measure_index, staff_index, beat_index, note_index, pitch});
-                }
-                previous[staff_index][voice] = std::move(current);
-            }
-        }
-    }
-    return ties;
-}
-
 int write_voice(std::ostringstream& out, const assemble::StaffMeasure& staff_measure, int voice,
-                int xml_voice, int staff, const MeasureTies& ties, const MeasureSlurs& slurs,
-                const detail::MeasureSlides& slides) {
+                int xml_voice, int staff, const detail::MeasureTies& ties,
+                const MeasureSlurs& slurs, const detail::MeasureSlides& slides) {
     int total = 0;
     for (std::size_t beat_index = 0; beat_index < staff_measure.beats.size(); ++beat_index) {
         const assemble::Beat& beat = staff_measure.beats[beat_index];
@@ -349,7 +274,7 @@ int write_voice(std::ostringstream& out, const assemble::StaffMeasure& staff_mea
             write_beat_text(out, beat.text, staff);
         for (std::size_t i = 0; i < beat.notes.size(); ++i) {
             const assemble::Note& note = beat.notes[i];
-            const NoteTieFlags tie = ties[beat_index][i];
+            const detail::NoteTieFlags tie = ties[beat_index][i];
             const detail::NoteSlideFlags& slide = slides[beat_index][i];
             out << "<note>";
             if (i > 0)
@@ -491,7 +416,8 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
         const std::size_t staff_count = track.staves.size();
         const int voice_stride = voice_stride_for(track);
         out << "<part id=\"P" << i + 1 << "\">\n";
-        const PartTies ties = build_measure_ties(track, document.measures.size());
+        const detail::TieLayout tie_layout =
+            detail::build_part_ties(track, document.measures.size());
         const detail::SlideLayout slide_layout =
             detail::build_part_slides(track, document.measures.size());
         int next_slur_number = 1;
@@ -566,7 +492,7 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
                 for (const int voice : staff_voices[s]) {
                     const int xml_voice = static_cast<int>(s) * voice_stride + voice + 1;
                     const int total = write_voice(out, content, voice, xml_voice, staff_number,
-                                                  ties[measure_index][s], staff_slurs[s],
+                                                  tie_layout.ties[measure_index][s], staff_slurs[s],
                                                   slide_layout.slides[measure_index][s]);
                     if (total < ticks)
                         write_forward(out, ticks - total, xml_voice, staff_number);

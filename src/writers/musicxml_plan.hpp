@@ -65,6 +65,22 @@ struct SlideLayout {
 
 SlideLayout build_part_slides(const assemble::Track& track, std::size_t measure_count);
 
+// tie 布局：按 (staff, voice) 追踪紧邻前拍，跨小节/跨 staff 互不串音；空小节/休止/空拍切断链。
+struct NoteTieFlags {
+    bool start{false};
+    bool stop{false};
+};
+
+using MeasureTies = std::vector<std::vector<NoteTieFlags>>; // [beat][note]
+using PartTies = std::vector<std::vector<MeasureTies>>;     // [measure][staff][beat][note]
+
+struct TieLayout {
+    PartTies ties;
+    int unmatched{0}; // kTie 延续音找不到紧邻前拍同音高起点 -> lossy tie_unmatched
+};
+
+TieLayout build_part_ties(const assemble::Track& track, std::size_t measure_count);
+
 std::string join(const std::vector<std::string>& items);
 std::string join_codes(const std::vector<assemble::LossyReason>& reasons);
 

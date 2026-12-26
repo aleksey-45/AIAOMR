@@ -313,6 +313,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
     "M": (
         "src/measure/staff/rest/rest_candidates.cpp",
         "src/writers/tests/unit/gp7_test.cpp",
+        "src/writers/tests/unit/musicxml_marks_test.cpp",
         "src/cli/core/rows.cpp",
         "src/assemble/layout/staff_pitch.cpp",
         "src/assemble/layout/tracks/model.cpp",

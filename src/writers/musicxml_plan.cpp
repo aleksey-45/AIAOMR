@@ -293,6 +293,88 @@ SlideLayout build_part_slides(const assemble::Track& track, std::size_t measure_
     return layout;
 }
 
+namespace {
+
+struct TiePreviousNote {
+    std::size_t measure{0};
+    std::size_t staff{0};
+    std::size_t beat{0};
+    std::size_t note{0};
+    int pitch{-1};
+};
+
+} // namespace
+
+TieLayout build_part_ties(const assemble::Track& track, std::size_t measure_count) {
+    TieLayout layout;
+    layout.ties.resize(measure_count);
+    const std::size_t staff_count = track.staves.size();
+    std::vector<std::map<int, std::vector<TiePreviousNote>>> previous(staff_count);
+    for (std::size_t measure_index = 0; measure_index < measure_count; ++measure_index) {
+        if (measure_index >= track.measures.size()) {
+            break; // 诊断路径可能遇到 measures 数量不符的文档：越界前停手，错误由诊断报。
+        }
+        const assemble::TrackMeasure& track_measure = track.measures[measure_index];
+        if (!track_measure.present) {
+            for (auto& staff_previous : previous) {
+                staff_previous.clear();
+            }
+            continue;
+        }
+        layout.ties[measure_index].resize(staff_count);
+        for (std::size_t staff_index = 0; staff_index < staff_count; ++staff_index) {
+            if (staff_index >= track_measure.staves.size()) {
+                continue;
+            }
+            const assemble::StaffMeasure& content = track_measure.staves[staff_index];
+            if (content.beats.empty()) {
+                previous[staff_index].clear();
+                continue;
+            }
+            MeasureTies& measure_ties = layout.ties[measure_index][staff_index];
+            measure_ties.resize(content.beats.size());
+            for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
+                const assemble::Beat& beat = content.beats[beat_index];
+                std::vector<NoteTieFlags>& beat_ties = measure_ties[beat_index];
+                beat_ties.resize(beat.notes.size());
+                const int voice = beat.voice;
+                if (beat.kind != assemble::BeatKind::kNormal) {
+                    previous[staff_index].erase(voice);
+                    continue;
+                }
+                std::vector<TiePreviousNote> current;
+                for (std::size_t note_index = 0; note_index < beat.notes.size(); ++note_index) {
+                    const assemble::Note& note = beat.notes[note_index];
+                    const int pitch =
+                        note.written_pitch.has_value() ? note.written_pitch->midi : -1;
+                    if (note.kind == assemble::NoteKind::kTie) {
+                        bool matched = false;
+                        const auto found = previous[staff_index].find(voice);
+                        if (found != previous[staff_index].end()) {
+                            for (const TiePreviousNote& prior : found->second) {
+                                if (prior.pitch == pitch) {
+                                    layout.ties[prior.measure][prior.staff][prior.beat][prior.note]
+                                        .start = true;
+                                    beat_ties[note_index].stop = true;
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!matched) {
+                            ++layout.unmatched;
+                        }
+                    }
+                    current.push_back(
+                        TiePreviousNote{measure_index, staff_index, beat_index, note_index, pitch});
+                }
+                previous[staff_index][voice] = std::move(current);
+            }
+        }
+    }
+    return layout;
+}
+
 // 写出前校验/诊断：只覆盖 MusicXML 实际消费的内容。非法 slur 按 lossy 跳过（不阻断写出），
 // 其余模型不变量错误（缺 written_pitch、normal 无音符、rest/empty 带音符等）fail loud。
 Diagnostics collect_diagnostics(const assemble::ScoreDocument& document,
@@ -451,6 +533,15 @@ Diagnostics collect_diagnostics(const assemble::ScoreDocument& document,
             diagnostics.warnings.push_back(track_prefix +
                                            ": 单侧滑音方向（in/out）MusicXML 无法表达（" +
                                            std::to_string(slides.direction_dropped) + " 处）");
+        }
+        // tie 找不到前驱：写不出 tie 标记，属于有损（与 GP7 的 tie_unmatched 同口径）。
+        const TieLayout ties = build_part_ties(*track, document.measures.size());
+        if (ties.unmatched > 0) {
+            const std::string message = track_prefix +
+                                        ": tie 延续音找不到紧邻前拍同音高起点，未写 tie（" +
+                                        std::to_string(ties.unmatched) + " 个）";
+            diagnostics.warnings.push_back(message);
+            diagnostics.lossy_reasons.push_back(assemble::LossyReason{"tie_unmatched", message});
         }
     }
     if (empty_measures > 0) {
