@@ -71,6 +71,8 @@
 | T40（D1）audit 缺 `staff_symbols` | 已完成 | `b242f72e` | 未给该格 staff 符号时不再用空符号跑 audit 并标 `kExecuted`：记 `audit_inputs_missing` warning + 新状态 `kSkippedMissingInputs`；生产路径每格都有符号条目，CLI 行为不变；两个既有用例改为传符号以继续断言 `kExecuted`；measure 12701 assertions / 125 cases、cli 864/46；`src/measure/api/cells.cpp` S→M（301 行） |
 | T45（D6）负八度 | 已完成 | `836e4df5` | MusicXML（`musicxml_plan.cpp` 诊断）与 GP7（`gpif.cpp` 投影）都加八度 0..9 校验并 fail loud（`E_WRITE`）；不改 common 的 `midi 0..127` 语义；writers 458 assertions / 32 cases（新增两条用 `pitch_from_midi(12, 7)` 的 B#-1 用例，断言报错且不落盘） |
 | T46（D7）非目标行 abstain | 已完成 | `6d50e60c` | 非目标 staff 行的 rest abstain 不再静默隐藏：画行级框（skeleton `MeasureRow.box` 页面帧）并带 `A row<index>:<reason>` 标签，不重复整格框；cli 866 assertions / 46 cases（多行用例新增 abstain 断言） |
+| T42（D3）暂定邻头 | 已完成 | `6dd3daa3` | 暂定邻头（`head.gate.ring` 被拒的空心候选）只允许「与已接受符头同和弦列」的候选（x 错位 ≤ 半个头宽之和、y 间隙 ≤ 一个头高），与和弦无关的 ring 失败不再扩大豁免区；measure 12701 assertions / 125 cases（紧邻和弦回收 fixture 不变）、assessment/P 24 单元前后报告一致 |
+| T41（D2）错位和弦并组 | **未做（待决策）** | — | 按计划「两簇各自锚定同一 stem，否则不并组」实现后 **5 个既有和弦用例失败**（M56 六个 4 头组变 3 头、合成错位三音和弦 3→2 等），即在真实裁片上丢并组；assessment/P 24 单元 `--until measure` 报告无变化。已还原改动，等决策：①保持现状并记录限制 ②接受召回损失并更新 5 个用例 ③改为「共享符干必须同时附着两簇的符头」的中间方案 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
