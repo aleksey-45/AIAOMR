@@ -836,12 +836,30 @@ ScoreValidation validate_track_document(const ScoreDocument& document,
     }
     std::vector<int> selected;
     if (write_tracks.empty()) {
-        if (target_track_index >= 0 && target_staff_index >= 0) {
-            const int scope_index = scope_of[static_cast<std::size_t>(target_track_index)]
-                                            [static_cast<std::size_t>(target_staff_index)];
-            if (scope_index >= 0) {
+        // 默认写出整条目标轨（writers::resolve_write_tracks），诊断范围必须与之一致：目标 staff
+        // 保持无 prefix 的旧文案与顺序，同轨其它 staff 带 prefix 计入 warnings/lossy/incomplete，
+        // 否则第二 staff 的空拍/占位会被静默写出（strict 也拦不住）。
+        if (target_track_index >= 0) {
+            const std::vector<int>& track_scopes =
+                scope_of[static_cast<std::size_t>(target_track_index)];
+            if (target_staff_index >= 0 &&
+                static_cast<std::size_t>(target_staff_index) < track_scopes.size()) {
+                const int scope_index = track_scopes[static_cast<std::size_t>(target_staff_index)];
+                if (scope_index >= 0) {
+                    scopes[static_cast<std::size_t>(scope_index)].diagnostics = true;
+                    scopes[static_cast<std::size_t>(scope_index)].prefix.clear();
+                    selected.push_back(scope_index);
+                }
+            }
+            for (std::size_t staff_index = 0; staff_index < track_scopes.size(); ++staff_index) {
+                if (static_cast<int>(staff_index) == target_staff_index) {
+                    continue;
+                }
+                const int scope_index = track_scopes[staff_index];
+                if (scope_index < 0) {
+                    continue;
+                }
                 scopes[static_cast<std::size_t>(scope_index)].diagnostics = true;
-                scopes[static_cast<std::size_t>(scope_index)].prefix.clear();
                 selected.push_back(scope_index);
             }
         }

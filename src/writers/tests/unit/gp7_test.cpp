@@ -385,3 +385,56 @@ TEST_CASE("writers gp7: 双谱表写谱 key 冲突降级为 key_conflict lossy�
         CHECK_FALSE(fs::exists(path));
     }
 }
+
+TEST_CASE("writers gp7: 默认写出整条目标轨时，非目标 staff 的空拍计入 incomplete/lossy",
+          "[writers][gp7][two-staff][lossy]") {
+    ScratchDir dir("writers_gp7_two_staff_target");
+    const assemble::KeySignature c_major{0, true};
+    assemble::ScoreDocument document;
+    document.header.title = "GP7 two staff target";
+    document.header.tempo = 120;
+    document.measures = {shared_measure(1)};
+    assemble::Track piano;
+    piano.header =
+        make_header("piano", "Piano", common::Instrument::kKeys, 0, 0, {}, 24, 0, std::nullopt);
+    assemble::Staff upper;
+    upper.index = 0;
+    upper.clef = skeleton::Clef::kTreble;
+    upper.key = c_major;
+    assemble::Staff lower;
+    lower.index = 1;
+    lower.clef = kBassClef;
+    lower.key = c_major;
+    piano.staves = {upper, lower};
+    assemble::TrackMeasure measure;
+    measure.measure_index = 1;
+    measure.present = true;
+    measure.staves.push_back(
+        staff_measure(skeleton::Clef::kTreble, c_major,
+                      {note_beat(kHalf, {staff_note(72)}), note_beat(kHalf, {staff_note(76)})}));
+    assemble::Note low = staff_note(48);
+    low.staff = 1;
+    assemble::Beat empty;
+    empty.duration = kQuarter;
+    empty.kind = assemble::BeatKind::kEmpty;
+    empty.text = "UNREADABLE";
+    measure.staves.push_back(
+        staff_measure(kBassClef, c_major, {note_beat(kQuarter, {low}), empty, rest_beat(kHalf)}));
+    piano.measures = {std::move(measure)};
+    document.tracks = {std::move(piano)};
+    document.target = assemble::TargetRef{"piano", 0};
+
+    // 默认（不传 tracks）写出整条目标轨：第二 staff 的空拍必须进入 incomplete_beats 与 lossy。
+    const fs::path path = dir / "two_staff_target.gp";
+    const auto result = writers::write_gp7(document, path);
+    REQUIRE(result.ok());
+    CHECK(result.value().incomplete_beats == 1);
+    CHECK(has_lossy_code(result.value(), "incomplete_beat"));
+
+    // strict 必须拒绝且不落盘。
+    const fs::path strict_path = dir / "two_staff_target_strict.gp";
+    const auto strict = writers::write_gp7(document, strict_path, writers::WriteOptions{true});
+    REQUIRE_FALSE(strict.ok());
+    CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
+    CHECK_FALSE(fs::exists(strict_path));
+}
