@@ -370,6 +370,22 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                             continue;
                         }
                         append_rest_items(review, *crop, *row->rests, false, &item_systems);
+                        if (!row->rests->abstain.has_value()) {
+                            continue;
+                        }
+                        // D7：非目标行的 rest abstain 不能静默隐藏；画行级框（skeleton 行框，页面
+                        // 帧）并带行标签，避免与目标链的整格 abstain 重复。
+                        for (const skeleton::MeasureRow& crop_row : crop->rows) {
+                            if (crop_row.row_index != row->row_index) {
+                                continue;
+                            }
+                            add_item(common::ReviewItem{"abstain", crop_row.box, "#FF3B30",
+                                                        "A row" + std::to_string(row->row_index) +
+                                                            ":" + row->rests->abstain->reason,
+                                                        std::nullopt, std::nullopt},
+                                     crop->system);
+                            break;
+                        }
                     }
                 }
             }

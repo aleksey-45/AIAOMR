@@ -199,6 +199,7 @@ TEST_CASE("task-17: review 标注非目标行 rests（crop 帧），目标行不
     bottom_eighth.hook_boxes.push_back(common::Rect{52, 50, 4, 8}); // pad [71,59,77,69]
     bottom_eighth.dot_boxes.push_back(common::Rect{50, 54, 3, 3});  // pad [69,63,74,68]
     bottom_rest.rests.push_back(bottom_eighth);
+    bottom_rest.abstain = measure::Abstain{"rest_row_failed"}; // D7：非目标行 abstain 要画行级框
     bottom.rests = bottom_rest;
 
     const std::vector<measure::StaffRowSymbols> rows{top, bottom};
@@ -224,6 +225,10 @@ TEST_CASE("task-17: review 标注非目标行 rests（crop 帧），目标行不
         CHECK(has_item(items, "rest_hook", {71, 59, 77, 69}));
         CHECK(count_kind(items, "glyph") == 1);
         CHECK(has_item(items, "glyph", {69, 63, 74, 68}));
+        // 非目标行 abstain：行级框（bottom 行框 = crop(20,10) + {4,36,60,30}）+
+        // 行标签，不重复整格框。
+        CHECK(count_kind(items, "abstain") == 1);
+        CHECK(has_item(items, "abstain", {24, 46, 84, 76}));
     }
 
     SECTION("无 staff_rows：保持只画目标 rests") {
