@@ -117,7 +117,7 @@ const common::Json* section(const common::Json& config) {
     return table.is_object() ? &table : nullptr;
 }
 
-}  // namespace
+} // namespace
 
 Result<RecognizeOptions> load_options(const common::Json& config) {
     if (auto valid = validate_recognition_config(config); !valid) {
@@ -135,6 +135,14 @@ Result<RecognizeOptions> load_options(const common::Json& config) {
     options.timeout_ms = common::json_value<int>(*table, "timeout_ms", options.timeout_ms);
     options.max_retries = common::json_value<int>(*table, "max_retries", options.max_retries);
     const int configured_strings = common::json_value<int>(*table, "string_count", 0);
+    if (configured_strings > 12) {
+        // 与 validate_profile 的 4..12 同口径：越界在配置期就报 E_CONFIG_ERROR，
+        // 否则每张图都会在 recognize 里以 E_INPUT_ERROR 失败。
+        return common::make_error(
+            common::ErrorCode::kConfigError,
+            "config recognition.string_count=" + std::to_string(configured_strings) +
+                " 越界（4..12 写入 hint；1..3 忽略）");
+    }
     if (!options.string_count_hint.has_value() && configured_strings >= 4) {
         options.string_count_hint = configured_strings;
     }
@@ -147,4 +155,4 @@ Result<RecognizeOptions> load_options(const common::Json& config) {
     return options;
 }
 
-}  // namespace aiaomr::recognition
+} // namespace aiaomr::recognition

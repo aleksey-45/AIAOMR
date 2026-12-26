@@ -40,3 +40,23 @@ TEST_CASE("A6 config: CLI validate_config 与 recognition/measure loader 错误�
     REQUIRE_FALSE(layer_measure.ok());
     CHECK(cli_measure.error().message == layer_measure.error().message);
 }
+
+TEST_CASE("A6 config: recognition.string_count 越界在配置期报错（不拖到 recognize）") {
+    const common::Json too_many = common::Json::parse(R"({"recognition": {"string_count": 13}})");
+    const auto loaded = aiaomr::recognition::load_options(too_many);
+    REQUIRE_FALSE(loaded.ok());
+    CHECK(loaded.error().code == common::ErrorCode::kConfigError);
+    REQUIRE_FALSE(cli::validate_config(too_many).ok());
+
+    const auto in_range = aiaomr::recognition::load_options(
+        common::Json::parse(R"({"recognition": {"string_count": 6}})"));
+    REQUIRE(in_range.ok());
+    REQUIRE(in_range.value().string_count_hint.has_value());
+    CHECK(*in_range.value().string_count_hint == 6);
+
+    // 1..3 按 spec 忽略（不写 hint）。
+    const auto ignored = aiaomr::recognition::load_options(
+        common::Json::parse(R"({"recognition": {"string_count": 2}})"));
+    REQUIRE(ignored.ok());
+    CHECK_FALSE(ignored.value().string_count_hint.has_value());
+}
