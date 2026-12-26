@@ -7,6 +7,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -595,16 +596,32 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
                                       "无法创建输出目录: " + parent.string());
         }
     }
-    std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
-    if (!file) {
-        return common::make_error(common::ErrorCode::kWriteFailed,
-                                  "无法写 MusicXML: " + output_path.string());
+    // 原子落盘：先写 <out>.tmp 再改名（与 gp7/write.cpp 同口径）；写失败时既有目标文件保持原样。
+    std::filesystem::path temporary = output_path;
+    temporary += ".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        if (!file) {
+            return common::make_error(common::ErrorCode::kWriteFailed,
+                                      "无法写 MusicXML 临时文件: " + temporary.string());
+        }
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
+        file.flush();
+        file.close();
+        if (!file) {
+            std::error_code ignored;
+            std::filesystem::remove(temporary, ignored);
+            return common::make_error(common::ErrorCode::kWriteFailed,
+                                      "写 MusicXML 失败: " + output_path.string());
+        }
     }
-    file.write(text.data(), static_cast<std::streamsize>(text.size()));
-    file.close();
-    if (!file) {
+    std::error_code rename_error;
+    std::filesystem::rename(temporary, output_path, rename_error);
+    if (rename_error) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
         return common::make_error(common::ErrorCode::kWriteFailed,
-                                  "写 MusicXML 失败: " + output_path.string());
+                                  "原子改名失败: " + output_path.string());
     }
     WriteResult result;
     result.output_path = output_path.string();

@@ -964,3 +964,27 @@ TEST_CASE("writers musicxml: pair 滑音写 start/stop，单侧写单端，未�
         CHECK_FALSE(fs::exists(strict_path));
     }
 }
+
+TEST_CASE("writers musicxml: 原子落盘——写失败保留既有目标，成功时覆盖",
+          "[writers][musicxml][atomic]") {
+    ScratchDir dir("writers_musicxml_atomic");
+    const assemble::ScoreDocument document = simple_document();
+    const fs::path path = dir / "atomic.musicxml";
+    const fs::path temporary = fs::path(path.string() + ".tmp");
+
+    SECTION("临时文件路径被目录占住：写失败、既有目标保持原样") {
+        REQUIRE(aiaomr::test_support::write_text(path, "ORIGINAL"));
+        REQUIRE(fs::create_directories(temporary));
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+        CHECK(read_text(path) == "ORIGINAL");
+    }
+    SECTION("成功时覆盖既有目标并清掉临时文件") {
+        REQUIRE(aiaomr::test_support::write_text(path, "ORIGINAL"));
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE(result.ok());
+        CHECK(read_text(path).find("<score-partwise") != std::string::npos);
+        CHECK_FALSE(fs::exists(temporary));
+    }
+}
