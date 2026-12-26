@@ -241,3 +241,42 @@ TEST_CASE("task-17: review 标注非目标行 rests（crop 帧），目标行不
         CHECK(count_kind(items, "glyph") == 0);
     }
 }
+
+TEST_CASE("S30: 多行 --measure-index 单小节图按目标 staff 帧平移符号", "[cli][review][single]") {
+    ScratchDir root("cli_review_single_measure_tmp");
+    skeleton::SkeletonResult skeleton = two_row_skeleton();
+    skeleton::MeasureCrop& crop = skeleton.measures.front();
+    crop.image = white_image(120, 80);
+    // count_staff_rows 只认带行图的 staff 行：补上两张行图才是多行分支。
+    crop.rows[0].image = white_image(60, 30);
+    crop.rows[1].image = white_image(60, 30);
+    // 目标行 local_box 原点 = (4,4)；符号在 row-local 帧（head {10,20,8,6}、stem {8,18,2,14}）。
+    const measure::StaffSymbols symbols = row_symbols(10, 20, 8, 18);
+    const fs::path path = root / "measure_1.staff.review.png";
+    const auto written = aiaomr::cli::write_single_measure_review(crop, symbols, path);
+    REQUIRE(written.ok());
+    const auto decoded = common::decode_image(path);
+    REQUIRE(decoded.ok());
+    const common::Image& image = decoded.value();
+    const auto ink_count = [&image](const common::Rect& box) {
+        int count = 0;
+        for (int y = box.y; y < box.y1(); ++y) {
+            for (int x = box.x; x < box.x1(); ++x) {
+                if (x < 0 || y < 0 || x >= image.width || y >= image.height) {
+                    continue;
+                }
+                const std::uint8_t* pixel = image.pixel(x, y);
+                for (int channel = 0; channel < image.channels; ++channel) {
+                    if (pixel[channel] < 250) {
+                        ++count;
+                        break;
+                    }
+                }
+            }
+        }
+        return count;
+    };
+    // 平移后 head 落在 {14,24,8,6}；未平移（回归前）才有的墨迹位置 {8,18} 起保持空白。
+    CHECK(ink_count(common::Rect{14, 24, 8, 6}) > 0);
+    CHECK(ink_count(common::Rect{8, 18, 4, 4}) == 0);
+}

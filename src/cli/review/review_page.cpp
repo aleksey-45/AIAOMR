@@ -27,6 +27,7 @@ using review_detail::connector_review_item;
 using review_detail::count_staff_rows;
 using review_detail::flag_review_item;
 using review_detail::head_review_item;
+using review_detail::offset_rect;
 using review_detail::plan_review_rows;
 using review_detail::relayout_review_pages;
 using review_detail::review_needs_row_relayout;
@@ -42,44 +43,53 @@ write_single_measure_review(const skeleton::MeasureCrop& crop, const measure::St
     doc.layer = review_stage_layer(ReviewStage::kStaff);
     common::ReviewPage page;
     page.file = path.filename().string();
-    // 单行：符号是 staff_image 坐标；多行：符号已是整格裁片坐标，底图用 crop.image。
+    // 符号恒属目标 staff 行子图帧（原点 = staff_local_box）：底图用 staff_image 时偏移为 0，
+    // 底图用整格 crop.image（多行，或 keep=false 没有 staff_image）时按 staff_frame_offset 平移。
     const bool multi_row = count_staff_rows(crop) > 1;
-    if (multi_row) {
-        page.image = crop.image;
+    int dx = 0;
+    int dy = 0;
+    if (!multi_row && !crop.staff_image.empty()) {
+        page.image = crop.staff_image;
     } else {
-        page.image = crop.staff_image.empty() ? crop.image : crop.staff_image;
+        page.image = crop.image;
+        // 回归：此前多行分支按「符号已是整格坐标」用 0,0，双谱表 --measure-index 整体偏移
+        // staff_local_box 原点。
+        const skeleton::StaffFrame frame = skeleton::staff_frame_offset(crop);
+        dx = frame.x;
+        dy = frame.y;
     }
     if (page.image.empty()) {
         return common::ReviewRenderStats{};
     }
     page.draw_legend = false;
     page.footer.clear();
+    const common::Rect frame{dx, dy, 0, 0};
     for (const measure::NoteHead& head : symbols.noteheads) {
-        page.items.push_back(head_review_item(head, crop.deg, 0, 0));
+        page.items.push_back(head_review_item(head, crop.deg, dx, dy));
     }
     for (const measure::Stem& stem : symbols.stems) {
-        page.items.push_back(
-            common::ReviewItem{"staff_line", stem.box, "#FF00FF", "", std::nullopt, std::nullopt});
+        page.items.push_back(common::ReviewItem{"staff_line", offset_rect(stem.box, frame),
+                                                "#FF00FF", "", std::nullopt, std::nullopt});
     }
     for (const measure::BeamMark& beam : symbols.beams) {
-        page.items.push_back(beam_review_item(beam, 0, 0));
+        page.items.push_back(beam_review_item(beam, dx, dy));
     }
     for (const measure::FlagMark& flag : symbols.flags) {
-        page.items.push_back(flag_review_item(flag, 0, 0));
+        page.items.push_back(flag_review_item(flag, dx, dy));
     }
     for (const measure::Accidental& accidental : symbols.accidentals) {
-        page.items.push_back(
-            common::ReviewItem{"glyph", accidental.box, "#00FF00", "", std::nullopt, std::nullopt});
+        page.items.push_back(common::ReviewItem{"glyph", offset_rect(accidental.box, frame),
+                                                "#00FF00", "", std::nullopt, std::nullopt});
     }
     for (const measure::DotMark& dot : symbols.dots) {
-        page.items.push_back(
-            common::ReviewItem{"glyph", dot.box, "#00FF00", "", std::nullopt, std::nullopt});
+        page.items.push_back(common::ReviewItem{"glyph", offset_rect(dot.box, frame), "#00FF00", "",
+                                                std::nullopt, std::nullopt});
     }
     for (const measure::ConnectorMark& connector : symbols.connectors) {
-        page.items.push_back(connector_review_item(connector, 0, 0));
+        page.items.push_back(connector_review_item(connector, dx, dy));
     }
     for (const measure::StaffSlide& slide : symbols.slides) {
-        page.items.push_back(staff_slide_review_item(slide, 0, 0));
+        page.items.push_back(staff_slide_review_item(slide, dx, dy));
     }
     doc.pages.push_back(std::move(page));
     std::error_code ec;
