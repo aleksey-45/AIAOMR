@@ -584,14 +584,14 @@
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinHoleRatio` | 0.18 | ratio | src/measure/staff/head/internal.hpp:70 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCircularity` | 0.65 | ratio | src/measure/staff/head/internal.hpp:71 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMaxCentroidFraction` | 0.1 | ratio | src/measure/staff/head/internal.hpp:73 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinCoverage` | 0.6 | ratio | src/measure/staff/marks/accidental_scan.cpp:41 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinPrecision` | 0.65 | ratio | src/measure/staff/marks/accidental_scan.cpp:42 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinScore` | 0.68 | score | src/measure/staff/marks/accidental_scan.cpp:43 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinCoverage` | 0.8 | ratio | src/measure/staff/marks/accidental_scan.cpp:47 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinPrecision` | 0.8 | ratio | src/measure/staff/marks/accidental_scan.cpp:48 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinScore` | 0.85 | score | src/measure/staff/marks/accidental_scan.cpp:49 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinMargin` | 0.025 | score | src/measure/staff/marks/accidental_scan.cpp:50 | none |
-| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalRestOutscoreMargin` | 0.02 | score | src/measure/staff/marks/accidental_scan.cpp:53 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinCoverage` | 0.6 | ratio | src/measure/staff/marks/accidental_scan.cpp:50 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinPrecision` | 0.65 | ratio | src/measure/staff/marks/accidental_scan.cpp:51 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalProposalMinScore` | 0.68 | score | src/measure/staff/marks/accidental_scan.cpp:52 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinCoverage` | 0.8 | ratio | src/measure/staff/marks/accidental_scan.cpp:56 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinPrecision` | 0.8 | ratio | src/measure/staff/marks/accidental_scan.cpp:57 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinScore` | 0.85 | score | src/measure/staff/marks/accidental_scan.cpp:58 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalVerifyMinMargin` | 0.025 | score | src/measure/staff/marks/accidental_scan.cpp:59 | none |
+| `cal.ce.measure.staff.marks.accidental_scan.kAccidentalRestOutscoreMargin` | 0.02 | score | src/measure/staff/marks/accidental_scan.cpp:62 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMaxCenterDyDeg` | 0.3 | deg | src/measure/staff/marks/connector_scan.cpp:27 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMinChordDxDeg` | 0.2 | deg | src/measure/staff/marks/connector_scan.cpp:28 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` | 0.5 | ratio | src/measure/staff/marks/connector_scan.cpp:32 | comment_only |
@@ -901,7 +901,7 @@
 
 | rule_id | value | source | reason |
 |---|---|---|---|
-| `cal.ex.measure.staff.marks.accidental_scan.kNoKind` | `gm::kAccidentalCandidateKinds.size()` | src/measure/staff/marks/accidental_scan.cpp:223 | T22 accidental 候选 kind 哨兵 = kAccidentalCandidateKinds.size()（派生计数，非校准阈值） |
+| `cal.ex.measure.staff.marks.accidental_scan.kNoKind` | `gm::kAccidentalCandidateKinds.size()` | src/measure/staff/marks/accidental_scan.cpp:245 | T22 accidental 候选 kind 哨兵 = kAccidentalCandidateKinds.size()（派生计数，非校准阈值） |
 | `cal.ex.measure.staff.symbols.heads.kNoEvidence` | `static_cast<std::size_t>(-1)` | src/measure/staff/symbols/heads.cpp:41 | 证据下标哨兵值 |
 | `cal.ex.purify.deskew.rotate.kZeroAngleDeg` | `1e-6` | src/purify/deskew/rotate.cpp:17 | 数值保护 epsilon（角度≈0 不旋转） |
 | `cal.ex.purify.stitch.match.kFlatVariance` | `1e-6` | src/purify/stitch/match.cpp:15 | 数值保护 epsilon（方差≈0 判平） |
@@ -974,10 +974,10 @@
 | sr-052 | src/measure/staff/head/internal.hpp:63 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin` |
 | sr-053 | src/measure/staff/head/internal.hpp:68 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
 | sr-054 | src/measure/staff/head/verify.cpp:91 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-055 | src/measure/staff/marks/accidental_scan.cpp:126 | staff_gallery | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-056 | src/measure/staff/marks/accidental_scan.cpp:130 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-057 | src/measure/staff/marks/accidental_scan.cpp:132 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-058 | src/measure/staff/marks/accidental_scan.hpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-055 | src/measure/staff/marks/accidental_scan.cpp:135 | staff_gallery | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-056 | src/measure/staff/marks/accidental_scan.cpp:140 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-057 | src/measure/staff/marks/accidental_scan.cpp:142 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-058 | src/measure/staff/marks/accidental_scan.hpp:19 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-059 | src/measure/staff/marks/connector_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` |
 | sr-060 | src/measure/staff/marks/connector_scan.cpp:33 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio` |
 | sr-061 | src/measure/staff/marks/dot_scan.cpp:57 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
@@ -1006,9 +1006,9 @@
 | sr-084 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
 | sr-085 | src/measure/staff/symbols/staff_symbols_extra.cpp:79 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
 | sr-086 | src/measure/staff/symbols/stems_marks.cpp:29 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg` |
-| sr-087 | src/measure/staff/symbols/stems_marks.cpp:202 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-088 | src/measure/staff/symbols/stems_marks.cpp:275 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-089 | src/measure/staff/symbols/stems_marks.cpp:283 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-087 | src/measure/staff/symbols/stems_marks.cpp:201 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-088 | src/measure/staff/symbols/stems_marks.cpp:285 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-089 | src/measure/staff/symbols/stems_marks.cpp:293 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-090 | src/measure/tab/digits/candidates.cpp:34 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-091 | src/measure/tab/digits/candidates.cpp:40 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-092 | src/measure/tab/digits/candidates.cpp:97 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |

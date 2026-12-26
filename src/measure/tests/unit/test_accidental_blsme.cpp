@@ -57,8 +57,9 @@ TEST_CASE("accidental: BLSME 5 prototypes classify sharp/flat/natural at deg=17"
         const cv::Mat image =
             render_prototype(bank[static_cast<std::size_t>(index)], record.image_width_px_at_17,
                              record.image_height_px_at_17);
+        cv::Mat glyph_ink = image.clone();
         const std::vector<measure::Accidental> glyphs =
-            staff::find_accidental_glyphs(image, image.clone(), kDeg, 2, options.accidentals);
+            staff::find_accidental_glyphs(image, glyph_ink, kDeg, 2, options.accidentals);
         REQUIRE(glyphs.size() == 1);
         CHECK(glyphs.front().kind == expected);
         CHECK(glyphs.front().confidence >= 0.85);
@@ -80,7 +81,8 @@ TEST_CASE("accidental: eighth-rest glyph is rejected by flat-vs-rest gate",
         }
     }
     const measure::StaffSymbolOptions options;
+    cv::Mat glyph_ink = image.clone();
     const std::vector<measure::Accidental> glyphs =
-        staff::find_accidental_glyphs(image, image.clone(), kDeg, 2, options.accidentals);
+        staff::find_accidental_glyphs(image, glyph_ink, kDeg, 2, options.accidentals);
     CHECK(glyphs.empty());
 }

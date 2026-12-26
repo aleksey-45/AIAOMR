@@ -26,9 +26,11 @@ namespace aiaomr::measure {
 namespace detail::staff {
 
 Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& crop,
-                                               const StaffSymbolOptions& options) {
+                                               const StaffSymbolOptions& options,
+                                               const common::Image* image_override) {
     common::Image staff_scratch;
-    const common::Image& image = detail::staff_input(crop, staff_scratch);
+    const common::Image& image =
+        image_override != nullptr ? *image_override : detail::staff_input(crop, staff_scratch);
     if (image.empty()) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "measure/staff: empty crop image");
@@ -60,7 +62,7 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     const double deg = crop.deg;
     StaffSymbols result;
     result.index = crop.index;
-    const detail::staff::StaffInk ink =
+    detail::staff::StaffInk ink =
         detail::staff::prepare_staff_ink(crop, *staff_image, deg, options, result);
     const cv::Mat& ink_float = ink.ink_float;
     const cv::Mat& ink_full = ink.ink_full;
@@ -96,6 +98,9 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     result.counts.local_max = scan_stats.local_max;
     result.counts.verified = scan_stats.verified;
     result.counts.hollow_checked = scan_stats.hollow_checked;
+    // 白环豁免掩码只服务符头扫描（含和弦叠置重核），之后不再读取：提前释放，别让它与
+    // 符干/横梁/记号阶段的临时图叠加。
+    ink.ring_exemption.release();
     const auto t_post_start = std::chrono::steady_clock::now();
     // 线/间位置网格：五线内用真实线坐标，五线外用边缘间距外推（见 staff_grid）。
     const detail::staff::NoteGrid grid =
@@ -117,8 +122,21 @@ Result<StaffSymbols> read_staff_symbol_row(const skeleton::MeasureInput& crop,
                                            const skeleton::MeasureRow& row,
                                            const StaffSymbolOptions& options) {
     common::Image row_scratch;
-    skeleton::MeasureInput sub = detail::make_row_subcrop(crop, row, row_scratch);
-    return read_staff_symbols_single(sub, options);
+    const common::Image& row_image = detail::row_input(crop, row, row_scratch);
+    // 与 make_row_subcrop 同口径构造元数据/线位/排除区，但行图直接引用传参，不把 row.image
+    // 深拷进 sub.image（多行读取每行省一份整行 RGB 拷贝）。
+    skeleton::MeasureInput sub;
+    sub.index = crop.index;
+    sub.deg = crop.deg;
+    sub.box = row.box;
+    sub.staff_lines = row.lines;
+    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
+    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        sub.glyph_exclusions.push_back(
+            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
+    }
+    return read_staff_symbols_single(sub, options, &row_image);
 }
 
 } // namespace detail::staff

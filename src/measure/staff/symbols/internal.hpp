@@ -37,15 +37,18 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
                                        StaffSymbols& result);
 
 // 符头完成之后的符干/梁/符尾/临时记号/附点/连音弧；只消费 StaffInk，不再碰预处理。
+// ink 按可变引用传入：符干/横梁/附点/clean 各自用完 ink_rich/ink_float/dot_glyph_ink/
+// line_mask 后就地 release，避免这些整帧临时图拖到函数返回（并压着后续 marks 峰值）。
 void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
-                          const StaffSymbolOptions& options, const StaffInk& ink,
-                          StaffSymbols& result);
+                          const StaffSymbolOptions& options, StaffInk& ink, StaffSymbols& result);
 
 // 单行读取核心（T16）：crop 是单行裁片（legacy 整格单 staff 或 make_row_subcrop 的行子裁片）；
 // 不读 crop.rows、不合并。staff 符号在 staff_input(crop) 帧（legacy=目标 staff 子图；行子裁片=
-// 行图 row-local 帧）。
-common::Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& crop,
-                                                       const StaffSymbolOptions& options);
+// 行图 row-local 帧）。image_override 非空时作为输入图（行子裁片直接引用 row_input 的行图，
+// 不再把 row.image 深拷进 MeasureInput），crop 只提供元数据/线位/排除区。
+common::Result<StaffSymbols>
+read_staff_symbols_single(const skeleton::MeasureInput& crop, const StaffSymbolOptions& options,
+                          const common::Image* image_override = nullptr);
 
 // 逐行读取一个 kept staff 行（T16）：row 必须来自 crop.rows 且 is_symbol_staff_row；返回符号
 // 在该行 row-local 帧；不合并、不改其它行。失败原样返回 Error（阶段编排负责隔离非目标行）。

@@ -11,6 +11,7 @@
 #include "../internal.hpp"
 #include "../internal/row_frame.hpp"
 #include "../staff/symbols/internal.hpp"
+#include "parallel_cells.hpp"
 
 // T17：其它 kept staff 行的 staff-only 内容读取（不读 TAB、不合并、不触碰目标 TAB 链）。
 // 逐行读 symbols（row-local）与 rests（crop.image 帧）并透传 T15/T23 行元数据；不产出
@@ -50,26 +51,23 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::SkeletonResult& sk
         return *invalid;
     }
     StaffRowsReadResult result;
-    std::vector<skeleton::MeasureInput> crops;
+    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不再常驻：首循环逐格建
+    // staff 轻量投影、读完即弃，per-key 跨小节补检按对现建行子裁片（见下）。
     std::vector<skeleton::MeasureNeighbor> neighbors;
-    crops.reserve(count);
     neighbors.reserve(count > 1 ? count - 1 : 0);
-    for (std::size_t index = 0; index < count; ++index) {
-        crops.push_back(skeleton::measure_crop_input(skeleton.measures[index]));
-        if (index + 1 < count) {
-            neighbors.push_back(
-                skeleton::measure_neighbor(skeleton.measures[index], skeleton.measures[index + 1]));
-        }
+    for (std::size_t index = 0; index + 1 < count; ++index) {
+        neighbors.push_back(
+            skeleton::measure_neighbor(skeleton.measures[index], skeleton.measures[index + 1]));
     }
     // (track, staff) → 该行在各 cell 的 entries 位置（用于逐行跨小节 tie/slur）。
     std::map<std::pair<std::string, int>, std::vector<std::pair<std::size_t, std::size_t>>>
         entries_by_key;
     for (std::size_t index = 0; index < count; ++index) {
-        const skeleton::MeasureInput& crop = crops[index];
         // legacy 单 staff+TAB（rows 空）：无其它 kept 轨，目标链不变；rows 保持空。
-        if (crop.rows.empty()) {
+        if (skeleton.measures[index].rows.empty()) {
             continue;
         }
+        const skeleton::MeasureInput crop = detail::staff_crop_input(skeleton.measures[index]);
         const MeasureCellInput cell_input = cell_input_at(inputs, index);
         const bool skipped = cell_input.multi_rest_count > 1;
         for (const skeleton::MeasureRow& row : crop.rows) {
@@ -111,15 +109,14 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::SkeletonResult& sk
     for (const auto& item : entries_by_key) {
         const std::pair<std::string, int>& key = item.first;
         const auto& refs = item.second;
-        std::vector<skeleton::MeasureInput> row_crops(count);
         std::vector<StaffSymbols> row_symbols(count);
+        std::vector<const skeleton::MeasureRow*> rows_by_cell(count, nullptr);
         std::vector<std::size_t> positions(count, static_cast<std::size_t>(-1));
         for (const auto& ref : refs) {
             const std::size_t cell = ref.first;
             const std::size_t pos = ref.second;
-            const skeleton::MeasureInput& crop = crops[cell];
             const skeleton::MeasureRow* match = nullptr;
-            for (const skeleton::MeasureRow& row : crop.rows) {
+            for (const skeleton::MeasureRow& row : skeleton.measures[cell].rows) {
                 if (detail::is_symbol_staff_row(row) && row.track == key.first &&
                     row.staff == key.second) {
                     match = &row;
@@ -129,12 +126,33 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::SkeletonResult& sk
             if (match == nullptr) {
                 continue;
             }
-            common::Image scratch;
-            row_crops[cell] = detail::make_row_subcrop(crop, *match, scratch);
+            rows_by_cell[cell] = match;
             row_symbols[cell] = result.rows[pos].symbols;
             positions[cell] = pos;
         }
-        complete_cross_measure_connectors(row_crops, neighbors, row_symbols);
+        // 相邻对彼此独立、只写右格 connectors（左格 connectors 不参与去重）：每对在 worker 内
+        // 现建左右两格行子裁片（不再为每个 key 常驻全部 cell 的行图副本），逐对补检。
+        if (count >= 2) {
+            detail::parallel_for_cells(count - 1, [&](std::size_t pair) {
+                if (positions[pair] == static_cast<std::size_t>(-1) ||
+                    positions[pair + 1] == static_cast<std::size_t>(-1)) {
+                    return;
+                }
+                skeleton::MeasureInput pair_crops[2];
+                common::Image scratch[2];
+                for (int side = 0; side < 2; ++side) {
+                    const std::size_t cell = pair + static_cast<std::size_t>(side);
+                    const skeleton::MeasureRow& row = *rows_by_cell[cell];
+                    pair_crops[side] = detail::make_row_subcrop(
+                        detail::row_subcrop_parent(skeleton.measures[cell], row), row,
+                        scratch[side]);
+                }
+                complete_cross_measure_connectors(
+                    std::span<const skeleton::MeasureInput>(pair_crops),
+                    std::span<const skeleton::MeasureNeighbor>(neighbors).subspan(pair, 1),
+                    std::span<StaffSymbols>(row_symbols).subspan(pair, 2));
+            });
+        }
         for (std::size_t cell = 0; cell < count; ++cell) {
             if (positions[cell] != static_cast<std::size_t>(-1)) {
                 result.rows[positions[cell]].symbols.connectors =

@@ -216,15 +216,15 @@ std::vector<StaffRest> match_rest_class(const cv::Mat& binary, const std::vector
 } // namespace
 
 std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
-                                            const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                                            const StaffSymbols* symbols, cv::Mat ink_rich,
                                             const std::vector<Component>& components) {
     std::vector<StaffRest> rests;
     if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
         return rests;
     }
-    // 调用方传入的 hysteresis 墨图（强墨 + 连通弱墨）；这里只复制一份后擦已检出的
-    // 符头/符干/梁框，不修改共享基础墨图。
-    cv::Mat binary = ink_rich.clone();
+    // 调用方移交的可丢弃 hysteresis 墨图（强墨 + 连通弱墨）：原地擦已检出的符头/符干/梁框，
+    // 不再 clone 整帧（调用方此后不再读这张图）。
+    cv::Mat binary = std::move(ink_rich);
     // 匹配时保留谱线：模板是“纯谱线像素已擦除”的版本，目标里的谱线只会作为少量
     // 额外墨迹降低 precision（每格 2–3 行 × 模板宽），不改变形状判据；
     // 因此不需要在目标侧抹谱线，避免把跨线字形切坏。
@@ -350,9 +350,10 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
 }
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
-                          const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                          const StaffSymbols* symbols, cv::Mat ink_rich,
                           const std::vector<Component>& components) {
-    std::vector<StaffRest> templated = match_rest_templates(crop, symbols, ink_rich, components);
+    std::vector<StaffRest> templated =
+        match_rest_templates(crop, symbols, std::move(ink_rich), components);
     // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
     order_template_candidates(templated);
     merge_template_candidates(rests, templated);

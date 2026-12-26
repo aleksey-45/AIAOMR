@@ -35,36 +35,40 @@ using FlagMark = aiaomr::measure::FlagMark;
 using NoteHead = aiaomr::measure::NoteHead;
 using Stem = aiaomr::measure::Stem;
 
-common::Image concat_staff(const common::Image& left, const common::Image& right, int dy,
-                           int* right_top) {
-    if (left.empty() || right.empty() || left.channels != right.channels) {
-        return {};
-    }
+// 跨小节补检只需灰度图：左右 staff 图各自先转灰，再按 dy/top_pad 对齐、白底填 255 拼接。
+// 灰度化与白底都是逐像素运算，结果与旧「RGB 拼→灰」逐像素一致，但不再分配整张 RGB 拼接图。
+cv::Mat concat_gray(const cv::Mat& left, const cv::Mat& right, int dy, int* right_top) {
     const int top_pad = std::max(0, -dy);
     const int right_top_value = top_pad + dy;
     *right_top = right_top_value;
-    common::Image out;
-    out.width = left.width + right.width;
-    out.height = std::max(left.height + top_pad, right_top_value + right.height);
-    out.channels = left.channels;
-    out.pixels.assign(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) *
-                          static_cast<std::size_t>(out.channels),
-                      255);
-    const std::size_t dst_stride =
-        static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.channels);
-    const std::size_t left_stride =
-        static_cast<std::size_t>(left.width) * static_cast<std::size_t>(left.channels);
-    const std::size_t right_stride =
-        static_cast<std::size_t>(right.width) * static_cast<std::size_t>(right.channels);
-    const int left_top = top_pad;
-    for (int y = 0; y < left.height; ++y) {
-        std::memcpy(out.pixels.data() + static_cast<std::size_t>(left_top + y) * dst_stride,
-                    left.pixels.data() + static_cast<std::size_t>(y) * left_stride, left_stride);
+    cv::Mat out(std::max(left.rows + top_pad, right_top_value + right.rows), left.cols + right.cols,
+                CV_8UC1, cv::Scalar(255));
+    for (int y = 0; y < left.rows; ++y) {
+        std::memcpy(out.ptr<uint8_t>(top_pad + y), left.ptr<uint8_t>(y),
+                    static_cast<std::size_t>(left.cols));
     }
-    for (int y = 0; y < right.height; ++y) {
-        std::memcpy(out.pixels.data() + static_cast<std::size_t>(right_top_value + y) * dst_stride +
-                        left_stride,
-                    right.pixels.data() + static_cast<std::size_t>(y) * right_stride, right_stride);
+    for (int y = 0; y < right.rows; ++y) {
+        std::memcpy(out.ptr<uint8_t>(right_top_value + y) + left.cols, right.ptr<uint8_t>(y),
+                    static_cast<std::size_t>(right.cols));
+    }
+    return out;
+}
+
+// staff_input 的 RGB scratch 只活到转灰为止：返回灰度图与对齐/空图判定要用的原始宽度、通道。
+struct GrayStaff {
+    cv::Mat gray;
+    int width{0};
+    int channels{0};
+};
+
+GrayStaff gray_staff(const skeleton::MeasureInput& crop) {
+    common::Image scratch;
+    const common::Image& image = detail::staff_input(crop, scratch);
+    GrayStaff out;
+    out.width = image.width;
+    out.channels = image.channels;
+    if (!image.empty()) {
+        out.gray = detail::to_gray(image);
     }
     return out;
 }
@@ -157,10 +161,6 @@ cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput>
         symbols[index + 1].noteheads.empty()) {
         return appended;
     }
-    common::Image left_scratch;
-    common::Image right_scratch;
-    const common::Image& left_image = detail::staff_input(left_crop, left_scratch);
-    const common::Image& right_image = detail::staff_input(right_crop, right_scratch);
     const int dy = left_crop.staff_lines.empty() || right_crop.staff_lines.empty()
                        ? 0
                        : static_cast<int>(std::lround(left_crop.staff_lines.front() -
@@ -170,56 +170,74 @@ cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput>
                            kMaxLineShiftDeg * std::max(2.0, static_cast<double>(left_crop.deg))))) {
         return appended;
     }
-    int right_top = 0;
-    const common::Image combined = concat_staff(left_image, right_image, dy, &right_top);
-    if (combined.empty() || left_crop.staff_lines.size() < 2) {
+    if (left_crop.staff_lines.size() < 2) {
         return appended;
     }
     const double deg = left_crop.deg;
     if (!(deg > 0.0)) {
         return appended;
     }
-    const int left_top = std::max(0, -dy);
 
     const std::size_t left_count = symbols[index].noteheads.size();
+    int left_width = 0;
+    int right_top = 0;
+    cv::Mat clean;
     std::vector<NoteHead> heads;
-    heads.reserve(left_count + symbols[index + 1].noteheads.size());
-    append_shifted_heads(symbols[index].noteheads, 0, left_top, &heads);
-    append_shifted_heads(symbols[index + 1].noteheads, left_image.width, right_top, &heads);
-
     std::vector<Stem> stems;
-    append_shifted_stems(symbols[index].stems, 0, left_top, &stems);
-    append_shifted_stems(symbols[index + 1].stems, left_image.width, right_top, &stems);
     std::vector<BeamMark> beams;
-    append_shifted_beams(symbols[index].beams, 0, left_top, &beams);
-    append_shifted_beams(symbols[index + 1].beams, left_image.width, right_top, &beams);
     std::vector<FlagMark> flags;
-    append_shifted_flags(symbols[index].flags, 0, left_top, &flags);
-    append_shifted_flags(symbols[index + 1].flags, left_image.width, right_top, &flags);
+    {
+        // 灰度拼接与墨图只服务 clean_staff_marks；出完 clean 即释放，不再让 RGB 拼接图或
+        // 灰度图活到 detect_connectors。
+        cv::Mat ink_full;
+        {
+            cv::Mat gray;
+            {
+                const GrayStaff left = gray_staff(left_crop);
+                const GrayStaff right = gray_staff(right_crop);
+                if (left.gray.empty() || right.gray.empty() || left.channels != right.channels) {
+                    return appended;
+                }
+                left_width = left.width;
+                gray = concat_gray(left.gray, right.gray, dy, &right_top);
+            }
+            ink_full = detail::ink_mask(gray, detail::otsu_threshold(gray));
+        }
 
-    // 跨格补检只消费 Otsu 墨图，不读 float/rich/临时记号/白环；直接造同一张 ink_full，
-    // staff_lines 换到拼接图帧（左格抬到 left_top；不再构造整份 MeasureInput 深拷贝）。
-    std::vector<float> staff_lines = left_crop.staff_lines;
-    for (float& line : staff_lines) {
-        line += static_cast<float>(left_top);
+        const int left_top = std::max(0, -dy);
+        heads.reserve(left_count + symbols[index + 1].noteheads.size());
+        append_shifted_heads(symbols[index].noteheads, 0, left_top, &heads);
+        append_shifted_heads(symbols[index + 1].noteheads, left_width, right_top, &heads);
+
+        append_shifted_stems(symbols[index].stems, 0, left_top, &stems);
+        append_shifted_stems(symbols[index + 1].stems, left_width, right_top, &stems);
+        append_shifted_beams(symbols[index].beams, 0, left_top, &beams);
+        append_shifted_beams(symbols[index + 1].beams, left_width, right_top, &beams);
+        append_shifted_flags(symbols[index].flags, 0, left_top, &flags);
+        append_shifted_flags(symbols[index + 1].flags, left_width, right_top, &flags);
+
+        // 跨格补检只消费 Otsu 墨图，不读 float/rich/临时记号/白环；直接造同一张 ink_full，
+        // staff_lines 换到拼接图帧（左格抬到 left_top；不再构造整份 MeasureInput 深拷贝）。
+        std::vector<float> staff_lines = left_crop.staff_lines;
+        for (float& line : staff_lines) {
+            line += static_cast<float>(left_top);
+        }
+        clean = detail::staff::clean_staff_marks(ink_full, staff_lines, stems, beams, flags);
     }
-    const cv::Mat gray = detail::to_gray(combined);
-    const cv::Mat ink_full = detail::ink_mask(gray, detail::otsu_threshold(gray));
-    cv::Mat clean = detail::staff::clean_staff_marks(ink_full, staff_lines, stems, beams, flags);
     detail::staff::bridge_stem_gaps(clean, stems, deg);
     std::vector<ConnectorMark> found;
     detail::staff::detect_connectors(std::move(clean), deg, heads, connector_options, found);
     for (ConnectorMark connector : found) {
         if (!crosses_boundary(connector, left_count) ||
-            !(connector.box.x < left_image.width && connector.box.x1() > left_image.width)) {
+            !(connector.box.x < left_width && connector.box.x1() > left_width)) {
             continue;
         }
         // 跨小节 tie 的语义目标是右侧小节（tie_in）；挂到右格后 staff 记号的逐格
         // expected/actual 才能按同一 cell 对齐。坐标换算回右格 staff 图。
-        connector.box.x -= left_image.width;
+        connector.box.x -= left_width;
         connector.box.y -= right_top;
         for (common::PointF& point : connector.points) {
-            point.x -= static_cast<float>(left_image.width);
+            point.x -= static_cast<float>(left_width);
             point.y -= static_cast<float>(right_top);
         }
         if (connector.from_head >= static_cast<int>(left_count)) {

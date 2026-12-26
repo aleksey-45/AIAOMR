@@ -64,13 +64,13 @@ Features extract_features(const Component& component, const std::vector<float>& 
 std::span<const common::glyph_match::BinaryTemplate> rest_templates_for_deg(double deg);
 
 std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
-                                            const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                                            const StaffSymbols* symbols, cv::Mat ink_rich,
                                             const std::vector<Component>& components);
 
 // 把模板找到的四/八/十六/三十二分并入 rests：合并 guard 由 rest_decision 判定，
 // 这里只按 Decision 删除/追加；全/二结构法结果保持原样。
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
-                          const StaffSymbols* symbols, const cv::Mat& ink_rich,
+                          const StaffSymbols* symbols, cv::Mat ink_rich,
                           const std::vector<Component>& components);
 
 // 附点休止：只在已检出休止字形的右侧找小圆点；不整格扫描。

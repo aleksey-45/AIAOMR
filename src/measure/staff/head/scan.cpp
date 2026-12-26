@@ -503,10 +503,15 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     // 叠置 >=4 音时两个中间头互相占环、都还没 accepted：上一轮“只差白环”的空心候选先暂作
     // 邻头进下一轮豁免（同列互相阻塞的叠置空心和弦才能一起过）。
     std::vector<HeadEllipse> tentative;
+    // 豁免图首轮从 ring_exemption 拷一次；之后只看已接受/暂定邻头单调增长，复用它继续叠加
+    // （重画同一批椭圆幂等），省掉每轮一次整帧 clone。
+    cv::Mat exemption;
     while (!failed_solids.empty() && !hits.empty()) {
-        cv::Mat exemption = context.ring_exemption != nullptr
-                                ? context.ring_exemption->clone()
-                                : cv::Mat::zeros(context.ink.size(), CV_8U);
+        if (exemption.empty()) {
+            exemption = context.ring_exemption != nullptr && !context.ring_exemption->empty()
+                            ? context.ring_exemption->clone()
+                            : cv::Mat::zeros(context.ink.size(), CV_8U);
+        }
         add_head_occluders(exemption, hits, tentative);
         std::vector<FailedSolid> remaining;
         std::vector<std::pair<std::size_t, std::size_t>> erased_traces;

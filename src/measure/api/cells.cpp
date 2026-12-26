@@ -55,6 +55,23 @@ void append_row_placeholders(const skeleton::MeasureInput& crop, const skeleton:
     }
 }
 
+// 跨小节补检每对只用左右两格的 staff 帧（staff_input 口径）与 staff_lines/deg；逐对按需现建
+// 轻量投影，不再为全部小节常驻整份 MeasureInput。
+skeleton::MeasureInput cross_frame_input(const skeleton::MeasureCrop& crop) {
+    skeleton::MeasureInput input;
+    input.index = crop.index;
+    input.deg = crop.deg;
+    input.staff_lines = crop.staff_lines;
+    if (!crop.staff_image.empty()) {
+        input.staff_image = crop.staff_image;
+    } else if (!crop.staff_local_box.empty()) {
+        input.staff_image = common::crop_region(crop.image, crop.staff_local_box);
+    } else {
+        input.image = crop.image;
+    }
+    return input;
+}
+
 } // namespace
 
 Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
@@ -69,16 +86,13 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
     if (const auto invalid = detail::validate_target_rows(skeleton)) {
         return *invalid;
     }
-    std::vector<skeleton::MeasureInput> crops;
+    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不再常驻：逐格在 worker 内
+    // 建 staff 轻量投影、用完即弃，相邻对补检也按对现建（见下）。
     std::vector<skeleton::MeasureNeighbor> neighbors;
-    crops.reserve(count);
     neighbors.reserve(count > 1 ? count - 1 : 0);
-    for (std::size_t index = 0; index < count; ++index) {
-        crops.push_back(skeleton::measure_crop_input(skeleton.measures[index]));
-        if (index + 1 < count) {
-            neighbors.push_back(
-                skeleton::measure_neighbor(skeleton.measures[index], skeleton.measures[index + 1]));
-        }
+    for (std::size_t index = 0; index + 1 < count; ++index) {
+        neighbors.push_back(
+            skeleton::measure_neighbor(skeleton.measures[index], skeleton.measures[index + 1]));
     }
     StaffReadResult stage;
     stage.symbols.resize(count);
@@ -89,7 +103,7 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
     std::vector<double> cell_ms(count, 0.0);
     std::vector<uint8_t> timed(count, 0);
     detail::parallel_for_cells(count, [&](std::size_t index) {
-        const skeleton::MeasureInput& crop = crops[index];
+        const skeleton::MeasureInput crop = detail::staff_crop_input(skeleton.measures[index]);
         const MeasureCellInput cell_input = input_at(inputs, index);
         StaffSymbols item;
         item.index = crop.index;
@@ -152,8 +166,21 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         timed[index] = 1;
         stage.symbols[index] = std::move(item);
     });
-    // 相邻对显式传入：仅补目标行（旧契约）；其它行跨小节弧属 T17。
-    complete_cross_measure_connectors(crops, neighbors, stage.symbols);
+    // 相邻对显式传入：仅补目标行（旧契约）；其它行跨小节弧属 T17。每对只在 worker 内保留
+    // 左右两格 staff 帧投影；各对只读左右格非-connectors 字段与右格既有 connectors、只写
+    // 右格 connectors（左格 connectors 不参与），故按对并行调用与整体调用等价。
+    if (count >= 2) {
+        const std::span<StaffSymbols> symbols(stage.symbols);
+        detail::parallel_for_cells(count - 1, [&](std::size_t pair) {
+            const skeleton::MeasureInput pair_crops[2] = {
+                cross_frame_input(skeleton.measures[pair]),
+                cross_frame_input(skeleton.measures[pair + 1])};
+            complete_cross_measure_connectors(
+                std::span<const skeleton::MeasureInput>(pair_crops),
+                std::span<const skeleton::MeasureNeighbor>(neighbors).subspan(pair, 1),
+                symbols.subspan(pair, 2));
+        });
+    }
     stage.cell_ms.reserve(count);
     stage.failures.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {

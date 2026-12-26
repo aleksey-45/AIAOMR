@@ -21,15 +21,27 @@ constexpr int kCellHeight = 130;
 constexpr double kDeg = 20.0;
 const std::vector<float> kStaffLines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
 
+std::vector<float> staff_lines_with_offset(int offset) {
+    std::vector<float> lines;
+    lines.reserve(kStaffLines.size());
+    for (const float line : kStaffLines) {
+        lines.push_back(line + static_cast<float>(offset));
+    }
+    return lines;
+}
+
 // 左右两格的 staff 图：谱线 + 一个符头 + 一条跨格弧（弧跨 x=100 的格边界）。
-common::Image make_cell_image(int head_x, int head_y, bool draw_left, bool draw_right) {
+// y_shift 把谱线与弧整体下移，用来构造相邻 staff 行的纵向错位。
+common::Image make_cell_image(int head_x, int head_y, bool draw_left, bool draw_right,
+                              int y_shift = 0, int height = kCellHeight) {
     common::Image image;
     image.width = kCellWidth;
-    image.height = kCellHeight;
+    image.height = height;
     image.channels = 3;
-    image.pixels.assign(static_cast<std::size_t>(kCellWidth) * kCellHeight * 3, 255);
+    image.pixels.assign(static_cast<std::size_t>(kCellWidth) * static_cast<std::size_t>(height) * 3,
+                        255);
     const auto put = [&image](int x, int y) {
-        if (x < 0 || x >= kCellWidth || y < 0 || y >= kCellHeight) {
+        if (x < 0 || x >= kCellWidth || y < 0 || y >= image.height) {
             return;
         }
         uint8_t* pixel = image.pixel(x, y);
@@ -38,7 +50,7 @@ common::Image make_cell_image(int head_x, int head_y, bool draw_left, bool draw_
         pixel[2] = 0;
     };
     for (const float line : kStaffLines) {
-        const int y = static_cast<int>(std::lround(line));
+        const int y = static_cast<int>(std::lround(line)) + y_shift;
         for (int x = 0; x < kCellWidth; ++x) {
             put(x, y);
         }
@@ -53,14 +65,15 @@ common::Image make_cell_image(int head_x, int head_y, bool draw_left, bool draw_
         }
     }
     // 弧：全局 x 跨度 60..140（左格 60..99、右格 0..40），跨 x=100 的格边界；
-    // 两端在 y=72，中间上拱 6px（约 0.3deg），两端各贴一个符头。
+    // 两端在 y=72+y_shift，中间上拱 6px（约 0.3deg），两端各贴一个符头。
     for (int x = 0; x < kCellWidth; ++x) {
         const double global_x = draw_left ? static_cast<double>(x) : kCellWidth + x;
         if (global_x < 60.0 || global_x > 140.0) {
             continue;
         }
         const double t = (global_x - 60.0) / 80.0;
-        const double y = 72.0 - 6.0 * std::sin(3.14159265358979323846 * t);
+        const double y =
+            72.0 + static_cast<double>(y_shift) - 6.0 * std::sin(3.14159265358979323846 * t);
         put(x, static_cast<int>(std::lround(y)));
         put(x, static_cast<int>(std::lround(y)) + 1);
     }
@@ -158,4 +171,44 @@ TEST_CASE("cross measure: 不同系统的格不拼接", "[measure][staff][cross]
 
     CHECK(symbols[0].connectors.empty());
     CHECK(symbols[1].connectors.empty());
+}
+
+TEST_CASE("cross measure: 相邻 staff 行纵向错位时按 dy 对齐拼接", "[measure][staff][cross]") {
+    // 相邻两格 staff 行可以在格内不同纵向偏移：一格下移 10px 时 dy = ±10，拼接要把高的一格
+    // 抬 top_pad、另一格落到 right_top，弧在拼接图帧里才连得上；左右高度不同时拼接高度取
+    // 两者对齐后的较大值。右格走 local_box 现裁路径。
+    const auto check_shift = [](int left_shift, int right_shift, int left_height,
+                                int right_height) {
+        INFO("left_shift=" << left_shift << " right_shift=" << right_shift
+                           << " left_height=" << left_height << " right_height=" << right_height);
+        const common::Image left =
+            make_cell_image(60, 100 + left_shift, true, false, left_shift, left_height);
+        const common::Image right =
+            make_cell_image(40, 100 + right_shift, false, true, right_shift, right_height);
+        std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
+                                                    make_crop(right, 0, 0, kCellWidth, 1)};
+        crops[0].staff_lines = staff_lines_with_offset(left_shift);
+        crops[1].staff_lines = staff_lines_with_offset(right_shift);
+        crops[1].staff_image = {};
+        std::vector<measure::StaffSymbols> symbols(2);
+        symbols[0].noteheads = {make_head(60.0f, static_cast<float>(100 + left_shift))};
+        symbols[1].noteheads = {make_head(40.0f, static_cast<float>(100 + right_shift))};
+
+        const Projected projected = project(crops);
+        measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
+
+        REQUIRE(symbols[0].connectors.empty());
+        REQUIRE(symbols[1].connectors.size() == 1);
+        const measure::ConnectorMark& connector = symbols[1].connectors.front();
+        CHECK(connector.kind == "tie");
+        CHECK(connector.from_head == -1);
+        CHECK(connector.to_head == 0);
+        // 坐标换回右格 staff 图帧（弧在右格内 y≈72）。
+        CHECK(connector.box.y >= 0);
+        CHECK(connector.box.y + connector.box.height <= right_height);
+    };
+    check_shift(0, 10, kCellHeight, kCellHeight);      // dy=-10：左格抬 top_pad
+    check_shift(10, 0, kCellHeight, kCellHeight);      // dy=+10：右格落 right_top
+    check_shift(0, 10, kCellHeight, kCellHeight + 20); // 右格更高，拼接高度取右格
+    check_shift(10, 0, kCellHeight + 20, kCellHeight); // 左格更高，拼接高度取左格
 }

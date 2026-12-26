@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,14 @@ struct TemplateHit {
     double coverage{0.0};
     double precision{0.0};
     double score{0.0};
+};
+
+// 擦细加线时记录被清零的像素（含原值），函数返回前恢复：调用方的字形墨图是借用的工作图，
+// 附点仍要用未擦版本，避免为此再整帧 clone 一份。
+struct ErasedPixel {
+    int y{0};
+    int x{0};
+    uint8_t value{0};
 };
 
 // BLSME 临时记号模板门（T22，2026-12-23）：初值来自 T01 合成验证集（BLSME 5 字体×5 尺度×
@@ -126,7 +135,8 @@ double dy_limit(AccidentalKind kind, const StaffSymbolOptions::Accidentals& opti
 // ♯/♮ 与符头/符干连成一个大连通块、整块被尺寸闸拒掉（gallery bar76 的 ♯ 就是这样丢的）。
 // 这里只擦“长且薄”的横线：长度 >=1.3deg 且竖向厚度 <=2px；♯ 自己的横笔长度只有 ~0.8–1.1deg、
 // 厚度更大，不会被误删。
-void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_px) {
+void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_px,
+                              std::vector<ErasedPixel>& erased) {
     // 长度阈值按 deg 比例（1.3deg）；原 10px 下限改为“防 0”下限 2px（M-74）。
     const int min_len = std::max(2, static_cast<int>(std::lround(1.3 * deg)));
     // 谱线 run 上限用实测线厚；测不到时回退 0.2deg（约 3px@15deg）而不是固定 3px。
@@ -173,6 +183,7 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
             }
             for (int column = start; column < x; ++column) {
                 if (all_thin || removable[static_cast<std::size_t>(column - start)] != 0) {
+                    erased.push_back(ErasedPixel{y, column, row[column]});
                     row[column] = 0;
                 }
             }
@@ -182,14 +193,25 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_p
 
 } // namespace
 
-std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat glyph_ink, double deg,
-                                               int max_line_thickness_px,
+std::vector<Accidental> find_accidental_glyphs(const cv::Mat& binary, cv::Mat& glyph_ink,
+                                               double deg, int max_line_thickness_px,
                                                const StaffSymbolOptions::Accidentals& options) {
     std::vector<Accidental> glyphs;
     if (binary.empty() || deg <= 0.0) {
         return glyphs;
     }
-    remove_thin_ledger_lines(glyph_ink, deg, max_line_thickness_px);
+    std::vector<ErasedPixel> erased;
+    remove_thin_ledger_lines(glyph_ink, deg, max_line_thickness_px, erased);
+    // 作用域退出（含提前 return）时恢复被擦像素：调用方图保持原样，后续附点读未擦版本。
+    struct RestoreErased {
+        cv::Mat& ink;
+        const std::vector<ErasedPixel>& pixels;
+        ~RestoreErased() {
+            for (const ErasedPixel& pixel : pixels) {
+                ink.at<uint8_t>(pixel.y, pixel.x) = pixel.value;
+            }
+        }
+    } restore{glyph_ink, erased};
 
     // 连通域只需覆盖有墨的紧 bbox；空白边距不产生组件，裁掉后组件顺序/坐标不变。
     const common::Rect ink_bounds = ink_bounding_rect(glyph_ink);

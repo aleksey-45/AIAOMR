@@ -176,7 +176,13 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
     const StaffSymbols* symbols_in_crop = symbols;
     const int symbol_dx = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.x;
     if (symbols != nullptr && (symbol_dx != 0 || line_offset_y != 0)) {
-        symbols_scratch = *symbols;
+        // 休止读取只消费这四类几何（重叠否决用 noteheads/stems/accidentals，模板擦除用
+        // noteheads/stems/beams，模板排除用 accidentals）；不拷 flags/connectors/slides/
+        // traces 等大向量，避免整份 StaffSymbols 深拷。
+        symbols_scratch.noteheads = symbols->noteheads;
+        symbols_scratch.stems = symbols->stems;
+        symbols_scratch.beams = symbols->beams;
+        symbols_scratch.accidentals = symbols->accidentals;
         detail::shift_symbols_to_crop(symbols_scratch, symbol_dx, line_offset_y);
         symbols_in_crop = &symbols_scratch;
     }
@@ -209,9 +215,11 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         return data;
     }
     // 本格只做一次全图 Otsu：结构路径只用 gray，模板路径用 rich，附点用 full。
-    const detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(image));
+    detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(image));
     const std::vector<detail::rest::Component> components =
         detail::rest::find_components(ink.gray, lines, deg, thresholds);
+    // find_components 是 gray 的最后使用点；模板路径只用 rich、附点只用 full，提前释放 gray。
+    ink.gray.release();
 
     std::vector<StaffRest> rests;
     bool content_box_evidence_added = false;
@@ -269,8 +277,10 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         shifted_crop.staff_lines = lines;
         template_crop = &shifted_crop;
     }
-    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop, ink.ink_rich,
-                                       components);
+    // ink.ink_rich 只服务模板匹配（内部会擦已检出符号框），之后不再读：移交所有权就地擦，
+    // 免掉模板路径每格一次整帧 clone。
+    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop,
+                                       std::move(ink.ink_rich), components);
 
     // 整小节休止 guard/缺内容框回退由 rest decision 给出，这里只应用结果与诊断证据。
     for (StaffRest& rest : rests) {

@@ -116,6 +116,57 @@ inline skeleton::MeasureInput make_row_subcrop(const skeleton::MeasureInput& cro
     return sub;
 }
 
+// staff 阶段轻量投影（内存）：只复制 staff 读取路径实际消费的字段与图，不复制 tab_image/
+// slide_margin_*/tab_local_box/time_*/multi_rest_count。rows 原样保留（read_staff_cells/
+// read_measure_rows 按 rows.empty() 选 legacy/多行，且只遍历 is_symbol_staff_row 的行）。
+// 多行：仅当可读 staff 行缺 row.image（需按 row.local_box 从父图现裁）时才复制 image；
+// legacy 单行：按 staff_input 口径预裁为 staff_image（staff_image → staff_local_box 现裁 →
+// image），缺 staff_local_box 时保留整格 image 供 score_split_no_blank 的 band 兜底。
+inline skeleton::MeasureInput staff_crop_input(const skeleton::MeasureCrop& crop) {
+    skeleton::MeasureInput input;
+    input.index = crop.index;
+    input.deg = crop.deg;
+    input.staff_lines = crop.staff_lines;
+    input.tab_lines = crop.tab_lines;
+    input.glyph_exclusions = crop.glyph_exclusions;
+    input.rows = crop.rows;
+    if (!crop.rows.empty()) {
+        bool need_parent_image = false;
+        for (const skeleton::MeasureRow& row : crop.rows) {
+            if (is_symbol_staff_row(row) && row.image.empty()) {
+                need_parent_image = true;
+                break;
+            }
+        }
+        if (need_parent_image) {
+            input.image = crop.image;
+        }
+        return input;
+    }
+    if (!crop.staff_image.empty()) {
+        input.staff_image = crop.staff_image;
+    } else if (!crop.staff_local_box.empty()) {
+        input.staff_image = common::crop_region(crop.image, crop.staff_local_box);
+    } else {
+        input.image = crop.image;
+    }
+    return input;
+}
+
+// 跨小节行子裁片父投影：make_row_subcrop 只读 index/deg/glyph_exclusions 与 row.image
+// 缺图时的 parent.image；行图本身由 row 自带，不再为每格保留整份 MeasureInput。
+inline skeleton::MeasureInput row_subcrop_parent(const skeleton::MeasureCrop& crop,
+                                                 const skeleton::MeasureRow& row) {
+    skeleton::MeasureInput parent;
+    parent.index = crop.index;
+    parent.deg = crop.deg;
+    parent.glyph_exclusions = crop.glyph_exclusions;
+    if (row.image.empty()) {
+        parent.image = crop.image;
+    }
+    return parent;
+}
+
 // T16 阶段级目标校验（read_staff_cells/read_measure_cells 入口）：目标选择失败或目标行
 // track 与 meta.target_track 不一致 → 返回 Error（不猜、不回退合并）。legacy rows 空跳过。
 inline std::optional<common::Error> validate_target_rows(const skeleton::SkeletonResult& skeleton) {

@@ -156,8 +156,7 @@ std::vector<std::vector<int>> merge_staggered_chords(const std::vector<std::vect
 } // namespace
 
 void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
-                          const StaffSymbolOptions& options, const StaffInk& ink,
-                          StaffSymbols& result) {
+                          const StaffSymbolOptions& options, StaffInk& ink, StaffSymbols& result) {
     const cv::Mat& ink_full = ink.ink_full;
     const cv::Mat& ink_rich = ink.ink_rich;
     const std::vector<Accidental>& accidental_glyphs = ink.accidental_glyphs;
@@ -245,6 +244,8 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     result.timings.stems =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_stems_start)
             .count();
+    // 符干 fallback 是 ink_rich 的最后使用点；横梁/符尾/记号都不再读它。
+    ink.ink_rich.release();
 
     const auto t_beams_start = std::chrono::steady_clock::now();
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
@@ -255,6 +256,8 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     result.timings.beams =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();
+    // 浮点墨图只用于横梁灰度剖面分层；之后只剩二进制/字形图。
+    ink.ink_float.release();
     const auto t_flags_start = std::chrono::steady_clock::now();
     detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags,
                  ink.line_mask);
@@ -263,14 +266,21 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
             .count();
     // 小节内临时记号（♯/♭/♮）与附点：用预处理字形做关联，附点独立识别。
     detect_measure_signatures(ink.dot_glyph_ink, deg, options, result, accidental_glyphs);
+    // 附点字形图与临时记号字形列表到此用完（后续连音弧读的是 clean 图）。
+    ink.dot_glyph_ink.release();
+    ink.accidental_glyphs.clear();
     // staff 侧滑线先检，再把它从连音弧输入里抹掉：滑线与 slur 常在符头处粘连，
     // 不先分离会把整条弧的连通域撑粗，tie/slur 的厚度/填充率闸会误拒。
     const auto t_connectors_start = std::chrono::steady_clock::now();
     // 弧和滑线共用一次去谱线/符干/梁/尾的 clean，不再各自重建。
     cv::Mat mark_clean = clean_staff_marks(ink_full, crop.staff_lines, result.stems, result.beams,
                                            result.flags, &ink.line_mask);
+    // 纯谱线掩码只在 clean_staff_marks 里用一次；之后用不到，提前释放。
+    ink.line_mask.release();
     detect_staff_slides(ink_full, mark_clean, deg, result.noteheads, options.slides, result.slides,
                         result.accidentals);
+    // 单侧滑线延长是 ink_full 的最后使用点；桥接/擦滑线/连音弧都只用工作副本。
+    ink.ink_full.release();
     // 只抹滑线中心线窄带（不再整框擦）：弧常与滑线框重叠/穿过，整框擦会把 V/tenshi 的
     // legato 弧一起删掉。窄带厚度按滑线实测墨厚量级取 0.5deg，避免削到邻近的弧。
     cv::Mat connector_source = std::move(mark_clean); // 移交所有权，省一次整帧 clone
