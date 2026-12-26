@@ -59,6 +59,8 @@
 | T26（S25）unit id 唯一性 | 已完成 | `0a6ba725` | `check_units.duplicate_unit_ids` 记录首次出现位置并把后续同名单元判 invalid；`make_expected` 的 `iter_units`/`print_cells` 复用同一校验，重复时报错退出而不是静默取第一个；pytest 127 passed / 1 skipped（新增 `P/bass` 与 `P/piano` 同 id 用例）、`check_units --strict` ready=19 / dev-only=11、`make_expected --check` skeleton=16 / measure=16 / failed=0 |
 | T27（S27）review_inspect truth 映射 | 已完成 | `0e114b95` | `truth_bars` 同时尝试仓库根相对与单元语料目录相对 `truth.path`，并把顶层 `bars`/`measures` 归一化为同一索引数组（无 `index` 的条目跳过）；pytest 129 passed / 1 skipped（2 个新用例：单元相对 + `measures` 键、仓库根相对） |
 | T28（S28）review index 三元键 | 已完成 | `c580bb21` | C++ index 条目写入 `instrument`（取 recognition 观察）并按 `(class, instrument, id)` 查找/创建；assessment 重建根 index 时并入 C++ 写的 group index（三元键优先，其次唯一 `(class, id)`，语料 instrument 为准），`until=write` 不再退回默认阶段；cli 852 assertions / 42 cases、pytest 130 passed / 1 skipped；真实 `--until write --review` 运行验证 group index 含 `instrument` 与 `recognition..write` stages |
+| T29（S29）staff review 只画目标行 | 已完成 | `ae603a72` | `StaffStageResult` 新增 `rows`（`read_staff_cells` 的逐 kept staff 行），staff review 在多 staff 行时传入（单行/legacy 仍传 nullptr，行为不变；不写 `context.staff_rows`，保持 measure/write 的 T19B 语义）；cli 854 assertions / 43 cases（新增双谱表用例；修复前 `StaffStageResult` 没有 rows 字段） |
+| T30（S30）多 staff 单小节 review 坐标 | 已完成 | `f04bfd03` | `write_single_measure_review` 改为「底图决定偏移」：用 `staff_image` 时偏移 0，用整格 `crop.image`（多行，或 keep=false 无 `staff_image`）时按 `skeleton::staff_frame_offset` 平移；stems/accidentals/dots 一并走 `offset_rect`；cli 858 assertions / 44 cases；新增双行回归（未修复时墨迹落在未平移位置，已实测失败） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
