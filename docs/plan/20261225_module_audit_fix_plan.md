@@ -55,6 +55,7 @@
 | T18（S11）thin 门 | **未做（待 §3.4 决策）** | — | 删 px 宽度门 + 颜色判据相对噪声底需要 measured 分布与 C4 更新；V 语料 UI 线是否都是彩色仍未确认，按 goal 要求先停下报告 |
 | T23（S16）rest 输出框 | 已完成 | `6f81076d` | 整字形连通域路径改用 `best.x/y/w/h` 作 `StaffRest.box`（`x_ratio`/`line_index` 同源），组件 bbox 仅作候选来源；measure 12551 assertions / 123 cases；**评估对比**：assessment/P 24 单元无状态变化、休止/音符计数不变，13 单元 `rests_sha256` 变化、`seiza_ni_naretara` 的 tab_clear 违规框约 1px 位移、`plan_b` 的 `rest_tab_clear` 诊断 5→7（共 190 个输出休止，仍 fail）；**无专用回归**（「合并碎片后 bbox 大于模板」用例待补） |
 | T24（S19）header_cut 覆盖率口径 | 已完成 | `6fc27687` | 80% 行覆盖率改按本系统 boxes 并集 x 范围（夹在 content 内）计算，不再用整页 `page.content`；skeleton 6196 assertions / 71 cases；新增短 last-system 回归（未修复时 `row_cut_x=150,0`，已实测失败）；**评估对比**：assessment/P 24 单元无状态与计数变化，仅 `aitsura_zenin_dousoukai` audit warnings 182→183 + rests hash、`doukoukai` rests hash 变化 |
+| T25（S21）拍号几何门 | 已完成 | `b8b5575f` | `header_timesig_readable` 在模板读取前要求 `is_timesig_geometry`（`item.split` + 宽高带），不再让非 split 字形/调号簇只凭上下半片过数字模板门就被当拍号并终止 key 链；skeleton 6201 assertions / 72 cases；新增非 split 负例（未修复时返回 true，已实测）；**评估对比**：assessment/P 24 单元报告逐字段一致（无状态/指标/hash 变化） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
