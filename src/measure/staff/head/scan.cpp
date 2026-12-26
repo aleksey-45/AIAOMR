@@ -271,6 +271,23 @@ bool chord_member_between(const std::vector<Hit>& accepted, const cv::Rect& patc
     return above && below;
 }
 
+// 与已接受符头同和弦列（框相接）：x 方向错位不超过半个头宽之和，y 方向与某个已接受符头
+// 上下相接（间隙不超过一个头高）。D3：暂定邻头只允许这类候选进豁免区，避免与和弦无关的
+// ring 失败候选让整片剩余候选受益。
+bool adjacent_to_accepted(const std::vector<Hit>& accepted, const cv::Rect& patch_rect) {
+    const double cx = patch_rect.x + patch_rect.width / 2.0;
+    const double cy = patch_rect.y + patch_rect.height / 2.0;
+    for (const Hit& head : accepted) {
+        if (std::abs(head.cx - cx) > 0.5 * (patch_rect.width + head.width)) {
+            continue;
+        }
+        if (std::abs(head.cy - cy) <= patch_rect.height + head.height) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
                                 const cv::Rect& content, ScanBuffers& buffers) {
@@ -505,7 +522,8 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                   &hit, &exemption, &decision, chord_member)) {
                 remaining.push_back(failed);
                 if (failed.entry.group != TemplateGroup::kSolid &&
-                    std::string_view(decision.rule_id) == "head.gate.ring") {
+                    std::string_view(decision.rule_id) == "head.gate.ring" &&
+                    adjacent_to_accepted(hits, patch_rect)) {
                     const HeadEllipse ellipse{
                         patch_rect.x + patch_rect.width / 2.0,
                         patch_rect.y + patch_rect.height / 2.0, patch_rect.width, patch_rect.height,
