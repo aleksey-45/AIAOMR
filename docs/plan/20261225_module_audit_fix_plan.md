@@ -52,7 +52,7 @@
 | T20（S13）audit 漏 slide_pairs 弧 | 已完成 | `996b6cb2` | measure 12549 assertions / 122 cases；`build_symbol_shape` 补 pair 的斜线与 legato 弧 mask，`detected_symbol_count` 计入 `slide_pairs`；新增不依赖 fixture 的合成回归（4 断言） |
 | T22（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
 | T21（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
-| T18（S11）thin 门 | **待决策（实测 + 原型均已回：color-only 与 0.10deg 守卫都被数据否定）** | — | color-only：V 灰 1px 残边无法用颜色区分，净化后颜色分支 0 正（死代码）；0.10deg 全量守卫原型：V 不变但 P 7/24 单元大面积回归（deg 29–30.5 的 TAB 2px 真线被 3px 门丢）；变体 B「只 staff 门改 deg、TAB 2px 保留」：P/V 零回归。可选 B 或 ② 保持现状；详见 §3.4 回执与 `build/tmp/measure_color/report.md` |
+| T18（S11）thin 门 | 已完成（颜色提前落地；px 门保留——P 仍必需） | `4e9626ed` | purify `wipe_tint_overlays` 把强彩 UI 的浅色抗锯齿边一并抹白（da_shi p9 x=1701 由 185 灰变白）；V 6 单元与基线一致；试删 TAB 2px 门后 V 仍一致，但 P 回归（doukoukai/seiza/plan_b）且删 staff 3px 门 → gallery_without_tab pass→fail → 两道 px 门保留（实测否定「删 px 宽度门」）；purify 1124/52、skeleton 6205/73；frame_cleanup M→L |
 | T23（S16）rest 输出框 | 已完成 | `6f81076d` | 整字形连通域路径改用 `best.x/y/w/h` 作 `StaffRest.box`（`x_ratio`/`line_index` 同源），组件 bbox 仅作候选来源；measure 12551 assertions / 123 cases；**评估对比**：assessment/P 24 单元无状态变化、休止/音符计数不变，13 单元 `rests_sha256` 变化、`seiza_ni_naretara` 的 tab_clear 违规框约 1px 位移、`plan_b` 的 `rest_tab_clear` 诊断 5→7（共 190 个输出休止，仍 fail）；**无专用回归**（「合并碎片后 bbox 大于模板」用例待补） |
 | T24（S19）header_cut 覆盖率口径 | 已完成 | `6fc27687` | 80% 行覆盖率改按本系统 boxes 并集 x 范围（夹在 content 内）计算，不再用整页 `page.content`；skeleton 6196 assertions / 71 cases；新增短 last-system 回归（未修复时 `row_cut_x=150,0`，已实测失败）；**评估对比**：assessment/P 24 单元无状态与计数变化，仅 `aitsura_zenin_dousoukai` audit warnings 182→183 + rests hash、`doukoukai` rests hash 变化 |
 | T25（S21）拍号几何门 | 已完成 | `b8b5575f` | `header_timesig_readable` 在模板读取前要求 `is_timesig_geometry`（`item.split` + 宽高带），不再让非 split 字形/调号簇只凭上下半片过数字模板门就被当拍号并终止 key 链；skeleton 6201 assertions / 72 cases；新增非 split 负例（未修复时返回 true，已实测）；**评估对比**：assessment/P 24 单元报告逐字段一致（无状态/指标/hash 变化） |
@@ -285,6 +285,10 @@
   - 变体 B「只把 staff 3px 门换成 0.10deg，TAB 2px 保留」：P 24 单元与基线**逐字段一致**（0 changed units）；V 不变。patch 留 `build/tmp/t18_proto_variantB.patch`（未提交）。
   - 要同时丢掉 V 1px 残边（≤0.0625deg）并保住 deg30 的 2px 真线（≥0.0667deg），deg 阈值窗口只有 (0.0625, 0.0667] 的 0.004deg，过于脆弱、不建议。
   - 至此可选：**B（部分去 px：staff 门改 deg，TAB 2px 保留）** 或 **② 保持现状**；color-only 与 0.10deg 全量守卫均被数据否定。等用户拍板。
+- **「颜色提前」实测（2026-12-26，已提交 `4e9626ed`）**：用户提议「把颜色提前」→ 在 purify `wipe_tint_overlays` 的非噪声路径先认强彩暗像素（UI 核心），再把与其 8 邻接的 tint 像素（chroma≥min_chroma，含浅色抗锯齿边：da_shi p9 原帧 x=1713 RGB 153,162,185、chroma 32、minc 153）一并抹白（旧规则把它去色成 (185,185,185) 灰竖线）。净化页 da_shi p9 x=1701 变 255；V 6 单元 measures/status 与基线一致（160/69/120/121/131/83）。
+  - 在此之后**删 TAB 2px 门**：V 6 单元仍与基线一致（V 唯一 1px run 已消失）；**但 P 回归**（staff 门保留也如此）：doukoukai（tab_note_f1 0.545→0.234、fabrication 395→669）、seiza_ni_naretara（54 处差异）、plan_b（slide 72→71）、12 单元 hash 变化。
+  - **删 staff 3px 门**（连同 TAB 门）：gallery_without_tab pass→fail（heads missing=3）；恢复 staff 门后该单元恢复 → staff 门仍被需要。
+  - 结论：**两道 px 门在 P 上仍必需**；颜色提前只能消掉 V 的灰残边，不能替代宽度门。T18 收尾 = purify 颜色提前落地 + px 门保留（有 P 回归证据、原方向「删 px 宽度门」被实测否定）。
 
 **S20（`scan_line_binary`）保持原判**：那里的 px 是模板对齐搜索窗与 NMS 去重（绑在 1px Chebyshev 容差上，`glyph_match.hpp:112-132`），不是「UI vs 墨」的判别，颜色不适用。结论仍是机械量；由于新增 px 豁免会被 `--strict-evidence` 判违规（`check_calibration_registry.py:350-356`），本轮只补注释说明其机械性质与尺度依赖，不改名、不登记。
 
