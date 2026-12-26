@@ -45,6 +45,9 @@
 | §3.3（B10）Unknown→P 文字 | 已完成 | `f81427c5` | `to_purify_class` 注释 + `recognition_spec.md:61` 改为分层表述；`outline.md:80` 本就是 CLI 层，无需改 |
 | §3.6（D8）instrument 允许 unknown+clarinet | 已完成 | `47a4b8d3` | schema 已含 clarinet/unknown；`cli_units.py` 与 `check_units.py` 的 `INSTRUMENTS` 加 `unknown`；pytest 126 passed / 1 skipped、`check_units --strict` ready=19 / dev-only=11 |
 | §3.5（S26）删除 expected manifest | 已完成 | `2db49728`（+ 模板清单删除） | 删除 14 个已跟踪 `expected/manifest.json`、`_write_manifest` 写方与 `assessment.md` 的 sha256 要求；`make_expected --check` skeleton=16 / measure=16 / failed=0 |
+| T15（B7）rest 平移漏 accidentals | 已完成 | `af30aaa1`（与 T16 同提交） | measure 12545 assertions / 121 cases；`shift_symbols_to_crop` 同步平移 accidentals；**无专用回归**（需要带偏移 `staff_local_box` + 已接受临时记号的 fixture） |
+| T16（B8）目标行不可读回退 | 已完成 | `af30aaa1` | 声明目标不可读 → `E_MEASURE_FAILED`（新回归）；`validate_target_rows` 比对 `row.staff` 与 `meta.target_staff`；kletka `--until measure` 仍 exit 0（cells=65） |
+| T17（B9）head trace 下标 | 已完成 | `a38b9c32` | 存活候选的 `trace_begin` 按被擦区间下调；measure 全绿；**无专用回归**（需要 M74 紧邻和弦 fixture 上的 trace 身份断言） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -55,6 +58,8 @@
 - T10/T11：只改批量入口 `purify_pages`（与审计口径一致）；CLI 的 P 流式路径 `purify_append` 未改——它对空帧仍在入口报 `kImageInvalid`，且流式不存在「整批已成功页被丢弃」；若后续要让流式也限页，需同时处理 `purify_append` 里对 `sink.pages.back()` 的系统行重排。
 - T12：`write_review` 改走共享 `write_text_file`，并给该 helper 在写后补 `flush()` 再判流状态（否则缓冲写失败要到析构才暴露）。
 - §3.5（S26）：V 的 2 个本地 `expected/manifest.json`（`assessment/V` 为 ignored 本地语料）按「不改 `assessment/V`」保留未删；`_write_manifest` 已删，后续 `--freeze-measure` 不会再生成新的清单。
+- T15/T16 同在 `row_frame.hpp` 且一起验证，合并为一次提交；`src/measure/tests/unit/test_multi_staff_target.cpp` 291→313 行，`file_size_tiers` 由 S 改档 M。
+- 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）与 T17 的 trace 身份断言（M74 紧邻和弦 fixture）。
 
 ---
 
