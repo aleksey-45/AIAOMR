@@ -42,6 +42,9 @@
 | T14（S10）损坏数据退出码 | 已完成 | `bf8ea1d8` | 坏 JSON / 坏编码 / schema 不符 → `_DataError`/`UnitError`（退出码 2），不再落到 1/3 |
 | T6（S4）voice 2/3 校验 | 已完成 | `16fe8219` | assemble 1230 assertions / 70 cases；voice 2/3 的 `kEmpty`、带音符休止、时值缺口都进入诊断，文档结束 slide pending 覆盖四个声部 |
 | T5（S3）第二声部跨小节 tie | 已完成 | `f9cc4b62` | assemble 1235 assertions / 71 cases；新回归在未修复时 2 断言失败（已实测）；跨格载体改为按 voice 的 `PreviousNotes` |
+| §3.3（B10）Unknown→P 文字 | 已完成 | `f81427c5` | `to_purify_class` 注释 + `recognition_spec.md:61` 改为分层表述；`outline.md:80` 本就是 CLI 层，无需改 |
+| §3.6（D8）instrument 允许 unknown+clarinet | 已完成 | `47a4b8d3` | schema 已含 clarinet/unknown；`cli_units.py` 与 `check_units.py` 的 `INSTRUMENTS` 加 `unknown`；pytest 126 passed / 1 skipped、`check_units --strict` ready=19 / dev-only=11 |
+| §3.5（S26）删除 expected manifest | 已完成 | `2db49728`（+ 模板清单删除） | 删除 14 个已跟踪 `expected/manifest.json`、`_write_manifest` 写方与 `assessment.md` 的 sha256 要求；`make_expected --check` skeleton=16 / measure=16 / failed=0 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -51,6 +54,7 @@
 - T7：tie 布局从 `musicxml.cpp` 移到 `musicxml_plan.cpp`（writer 与诊断共用同一实现，避免两套规则）；新增的 notehead/slide/atomic/tie-unmatched 用例拆到 `src/writers/tests/unit/musicxml_marks_test.cpp`（`musicxml_test.cpp` 回到 L 档内，新文件登记 S 档）。
 - T10/T11：只改批量入口 `purify_pages`（与审计口径一致）；CLI 的 P 流式路径 `purify_append` 未改——它对空帧仍在入口报 `kImageInvalid`，且流式不存在「整批已成功页被丢弃」；若后续要让流式也限页，需同时处理 `purify_append` 里对 `sink.pages.back()` 的系统行重排。
 - T12：`write_review` 改走共享 `write_text_file`，并给该 helper 在写后补 `flush()` 再判流状态（否则缓冲写失败要到析构才暴露）。
+- §3.5（S26）：V 的 2 个本地 `expected/manifest.json`（`assessment/V` 为 ignored 本地语料）按「不改 `assessment/V`」保留未删；`_write_manifest` 已删，后续 `--freeze-measure` 不会再生成新的清单。
 
 ---
 
