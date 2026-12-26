@@ -67,6 +67,8 @@ struct Scope {
     std::string prefix;
     ScopeState state;
     ScopeState voice1_state; // staff 同谱表第二声部的跨小节 tie/slide 状态
+    ScopeState voice2_state; // 第三声部（GP7 投影支持 voice 0..3）
+    ScopeState voice3_state; // 第四声部
 };
 
 struct DiagnosticsState {
@@ -730,12 +732,14 @@ void validate_staff_measure(const ScoreDocument& document, Scope& scope, std::si
             }
         }
     } else {
-        // 同 staff 双声部：tie/slide 状态与 tick 合计都按 voice 分开，不把两个同时发生的
-        // 声部先后相加。voice0 继续用 scope.state，voice1 用 scope.voice1_state 跨小节保存。
-        ScopeState voice_state[2] = {scope.state, scope.voice1_state};
-        int voice_ticks[2] = {0, 0};
-        bool voice_present[2] = {false, false};
-        for (int voice = 0; voice < 2; ++voice) {
+        // 同 staff 多声部：tie/slide 状态与 tick 合计都按 voice 分开，不把同时发生的声部先后
+        // 相加。各 voice 的跨小节状态存在 scope.state / voice1..3_state（voice>3 不在 GP7
+        // 投影范围内，这里也不校验）。
+        ScopeState voice_state[4] = {scope.state, scope.voice1_state, scope.voice2_state,
+                                     scope.voice3_state};
+        int voice_ticks[4] = {0, 0, 0, 0};
+        bool voice_present[4] = {false, false, false, false};
+        for (int voice = 0; voice < 4; ++voice) {
             scope.state = voice_state[voice];
             for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
                 const Beat& beat = content.beats[beat_index];
@@ -752,10 +756,12 @@ void validate_staff_measure(const ScoreDocument& document, Scope& scope, std::si
         }
         scope.state = voice_state[0];
         scope.voice1_state = voice_state[1];
+        scope.voice2_state = voice_state[2];
+        scope.voice3_state = voice_state[3];
         bool any_mismatch = false;
         bool any_gap = false;
         bool any_overflow = false;
-        for (int voice = 0; voice < 2; ++voice) {
+        for (int voice = 0; voice < 4; ++voice) {
             if (voice_present[voice] && voice_ticks[voice] != bar_ticks && scope.diagnostics) {
                 any_mismatch = true;
                 if (voice_ticks[voice] < bar_ticks) {
@@ -913,28 +919,35 @@ ScoreValidation validate_track_document(const ScoreDocument& document,
     }
 
     // 3) 文档结束仍有 slideTo pending。
+    const auto report_pending = [&result](const Scope& scope) {
+        const ScopeState* states[4] = {&scope.state, &scope.voice1_state, &scope.voice2_state,
+                                       &scope.voice3_state};
+        for (const ScopeState* state : states) {
+            for (std::size_t index = 0; index < state->slide_pending_tab.size(); ++index) {
+                result.errors.push_back(scope.prefix + "slideTo 之后缺同弦后继音（文档结束）");
+            }
+            for (std::size_t index = 0; index < state->slide_pending_pitch.size(); ++index) {
+                result.errors.push_back(scope.prefix + "slideTo 之后缺同音高后继音（文档结束）");
+            }
+        }
+    };
     for (const int scope_index : selected) {
         Scope& scope = scopes[static_cast<std::size_t>(scope_index)];
-        for (std::size_t index = 0; index < scope.state.slide_pending_tab.size(); ++index) {
-            result.errors.push_back(scope.prefix + "slideTo 之后缺同弦后继音（文档结束）");
-        }
-        for (std::size_t index = 0; index < scope.state.slide_pending_pitch.size(); ++index) {
-            result.errors.push_back(scope.prefix + "slideTo 之后缺同音高后继音（文档结束）");
-        }
+        report_pending(scope);
         scope.state.slide_pending_tab.clear();
         scope.state.slide_pending_pitch.clear();
+        scope.voice1_state.slide_pending_tab.clear();
+        scope.voice1_state.slide_pending_pitch.clear();
+        scope.voice2_state.slide_pending_tab.clear();
+        scope.voice2_state.slide_pending_pitch.clear();
+        scope.voice3_state.slide_pending_tab.clear();
+        scope.voice3_state.slide_pending_pitch.clear();
     }
     for (std::size_t scope_index = 0; scope_index < scopes.size(); ++scope_index) {
         if (is_selected[scope_index]) {
             continue;
         }
-        Scope& scope = scopes[scope_index];
-        for (std::size_t index = 0; index < scope.state.slide_pending_tab.size(); ++index) {
-            result.errors.push_back(scope.prefix + "slideTo 之后缺同弦后继音（文档结束）");
-        }
-        for (std::size_t index = 0; index < scope.state.slide_pending_pitch.size(); ++index) {
-            result.errors.push_back(scope.prefix + "slideTo 之后缺同音高后继音（文档结束）");
-        }
+        report_pending(scopes[scope_index]);
     }
 
     result.incomplete_beats = diagnostics.incomplete_beats;

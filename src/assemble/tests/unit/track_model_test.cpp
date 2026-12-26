@@ -1,4 +1,5 @@
 // assemble T18A：canonical track/staff/pitch 模型、v2 JSON 往返、v1 迁移、缺席语义与校验。
+#include <algorithm>
 #include <optional>
 #include <span>
 #include <string>
@@ -736,4 +737,32 @@ TEST_CASE("assemble canonical: v2 坏 JSON 返回 E_WRITE", "[assemble][track][j
         const auto parsed = assemble::from_json(extra);
         REQUIRE(parsed.ok());
     }
+}
+
+TEST_CASE("assemble canonical: voice 2/3 也按声部校验（kEmpty/带音符休止/时值）",
+          "[assemble][track][validate][voice]") {
+    // 目标 bass 第 1 小节追加 voice 2/3 的拍：kEmpty 必须计入 incomplete_beats，带音符的休止
+    // 必须报 error，voice 时值不足必须记 duration lossy（此前只校验 voice 0/1）。
+    assemble::ScoreDocument document = canonical_document();
+    std::vector<assemble::Beat>& beats = document.tracks[1].measures[0].staves[0].beats;
+    assemble::Beat empty;
+    empty.duration = assemble::DurationValue::kQuarter;
+    empty.kind = assemble::BeatKind::kEmpty;
+    empty.voice = 2;
+    beats.push_back(empty);
+    assemble::Beat bad_rest = rest_beat();
+    bad_rest.voice = 3;
+    bad_rest.notes.push_back(tab_note(1, 0, 40, -2));
+    beats.push_back(bad_rest);
+
+    const assemble::ScoreValidation validation = assemble::validate_score(document);
+    CHECK(validation.incomplete_beats == 1);
+    CHECK(std::any_of(validation.errors.begin(), validation.errors.end(),
+                      [](const std::string& error) {
+                          return error.find("rest beat 不应带音符") != std::string::npos;
+                      }));
+    CHECK(std::any_of(validation.lossy_reasons.begin(), validation.lossy_reasons.end(),
+                      [](const assemble::LossyReason& reason) {
+                          return reason.code == "duration_sum_mismatch";
+                      }));
 }
