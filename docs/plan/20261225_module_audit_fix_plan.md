@@ -33,12 +33,15 @@
 | T3（S24）清单路径逃逸 | 已完成 | `a28e2c0c` | pytest 121 passed / 1 skipped；`check_units --strict` ready=19 / dev-only=11；真实语料 discover 30 单元 |
 | T4（B2）GP7 默认校验范围 | 已完成 | `242ce5c1` | writers 405 assertions / 26 cases、assemble 1212 / 68 全过；新回归在未修复时 3/4 断言失败（已实测） |
 | B3（§3.1）MusicXML 真编码 | 已完成 | `33e48a5a` | writers 429 assertions / 28 cases 全过；notehead/slide 的元素顺序、属性与取值按 MusicXML XSD 内容模型逐项核对；kletka 真实 `.musicxml` 写出 exit 0 |
+| T8（S7）MusicXML 原子落盘 | 已完成 | `cd01cd11` | 临时文件被目录占住时写失败且既有目标保持原样；成功时覆盖并清掉临时文件 |
+| T7（S6）MusicXML tie 前驱 | 已完成 | `62eca015` | writers 446 assertions / 30 cases 全过；未配对 tie 记 `tie_unmatched` lossy，strict 拒绝且不落盘 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
 - T3：`check_units.py` 不跨包 import（health 解释器是系统 Python，无 numpy/PIL），改为与 `core/unit_paths.py` 同口径的本地副本，并在测试里直接加载脚本验证。
 - T4：默认路径选中目标轨**全部 staff**（目标 staff 保持无 prefix 的旧文案与顺序），与 `writers::resolve_write_tracks` 的默认写出范围一致。
 - B3：`musicxml_plan.cpp` 因新增滑音布局 378→504 行，`tools/file_size_tiers.py` 由 M 改档 L（职责仍是「写前规划 + 诊断」，按改档处理而非拆分）；完整文档 XSD 校验未做（music21 自带 XSD 引用 `xml:lang` 未 import，lxml 无法加载 schema），改为按 XSD 内容模型核对 `note` 子元素顺序、`notehead`/`slide` 属性与取值。
+- T7：tie 布局从 `musicxml.cpp` 移到 `musicxml_plan.cpp`（writer 与诊断共用同一实现，避免两套规则）；新增的 notehead/slide/atomic/tie-unmatched 用例拆到 `src/writers/tests/unit/musicxml_marks_test.cpp`（`musicxml_test.cpp` 回到 L 档内，新文件登记 S 档）。
 
 ---
 
