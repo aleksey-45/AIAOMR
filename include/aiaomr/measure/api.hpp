@@ -735,11 +735,14 @@ struct CellFailure {
 
 // A2：audit 是否执行。kNotRequested=产品路径不要求；kSkippedMultiRest=多小节休止格按
 // 契约跳过（audit 记 audit_skipped_multi_rest）；kSkippedCellFailure=TAB 整格失败未到
-// audit；kExecuted/kFailed=audit_measure 已执行并成功/返回 Error（cell.audit 有值）。
+// audit；kSkippedMissingInputs=调用方没给该格 staff 符号（audit 记 audit_inputs_missing，
+// 不能拿空符号跑完再标 kExecuted）；kExecuted/kFailed=audit_measure 已执行并成功/返回
+// Error（cell.audit 有值）。
 enum class CellAuditState {
     kNotRequested,
     kSkippedMultiRest,
     kSkippedCellFailure,
+    kSkippedMissingInputs,
     kExecuted,
     kFailed,
 };

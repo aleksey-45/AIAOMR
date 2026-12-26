@@ -266,12 +266,17 @@ Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleto
                                       "multi-rest cell: staff/TAB not read by contract",
                                       std::nullopt});
             cell.audit_state = CellAuditState::kSkippedMultiRest;
+        } else if (options.run_audit && symbols == nullptr) {
+            // D1：调用方没给该格 staff 符号时不能用空符号跑 audit（会把整格 staff 墨迹算成
+            // residual 并标 kExecuted）；显式跳过并记 warning。
+            audit.warnings.push_back({"audit_inputs_missing",
+                                      "staff symbols not provided for this cell: audit skipped",
+                                      std::nullopt});
+            cell.audit_state = CellAuditState::kSkippedMissingInputs;
         } else if (options.run_audit) {
-            static const StaffSymbols kEmptySymbols;
             const auto started = std::chrono::steady_clock::now();
             auto audit_result =
-                audit_measure(crop, *cell.measure, *cell.rests,
-                              symbols != nullptr ? *symbols : kEmptySymbols, options.audit);
+                audit_measure(crop, *cell.measure, *cell.rests, *symbols, options.audit);
             cell.audit_ms = elapsed_ms(started);
             if (audit_result) {
                 audit = audit_result.take();

@@ -73,7 +73,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/common/tests/test_main.cpp",
         "src/common/tests/unit/review_write_test.cpp",
         "src/common/tests/unit/json_value_test.cpp",
-        "src/measure/api/cells.cpp",
         "src/measure/api/row_cells.cpp",
         "src/measure/api/crop_input.cpp",
         "src/measure/api/internal.hpp",
@@ -312,6 +311,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp7/zip.cpp",
     ),
     "M": (
+        "src/measure/api/cells.cpp",
         "src/skeleton/tests/unit/header_cut_first_note_test.cpp",
         "src/measure/staff/rest/rest_candidates.cpp",
         "src/measure/tests/unit/test_multi_staff_target.cpp",

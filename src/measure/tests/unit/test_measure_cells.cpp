@@ -194,9 +194,12 @@ TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非
     CHECK(json.at("measures").at(0).at("abstain").is_null());
     CHECK(json.at("measures").at(0).at("warnings").at(0).at("code") == "tab_row_missing");
 
-    // audit 仍按 run_audit 调度：无 TAB 行不是整格失败，不能跳过审计。
+    // audit 仍按 run_audit 调度：无 TAB 行不是整格失败，不能跳过审计（该格 staff 符号已给）。
     options.run_audit = true;
-    const auto audited = measure::read_measure_cells(skeleton, inputs, options);
+    measure::StaffSymbols staff;
+    staff.index = 1;
+    const std::vector<measure::StaffSymbols> staff_symbols{staff};
+    const auto audited = measure::read_measure_cells(skeleton, inputs, options, staff_symbols);
     REQUIRE(audited.ok());
     const measure::MeasureCell& audited_cell = audited.value().cells.front();
     REQUIRE(audited_cell.audit.has_value());
@@ -216,7 +219,12 @@ TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/du
     }
     measure::MeasureCellsOptions options;
     options.run_audit = true;
-    const auto read = measure::read_measure_cells(skeleton, inputs, options);
+    measure::StaffSymbols staff1;
+    staff1.index = 1;
+    measure::StaffSymbols staff2;
+    staff2.index = 2;
+    const std::vector<measure::StaffSymbols> staff_symbols{staff1, staff2};
+    const auto read = measure::read_measure_cells(skeleton, inputs, options, staff_symbols);
     REQUIRE(read.ok());
     const measure::MeasureResult& result = read.value();
     REQUIRE(result.cells.size() == 2);
@@ -404,4 +412,21 @@ TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，p
     REQUIRE(stage.rows[0].symbols.noteheads.size() == 1);
     CHECK(has_head_near(stage.rows[0].symbols, 70.0, 70.0)); // 其它轨也 row-local
     CHECK(stage.rows[1].symbols.noteheads.size() == target_symbols.noteheads.size());
+}
+
+TEST_CASE("D1 read_measure_cells: 缺该格 staff 符号时 audit 显式跳过并记 audit_inputs_missing",
+          "[measure][cells][audit]") {
+    const skeleton::SkeletonResult skeleton = make_skeleton(4, {make_crop(1)});
+    const std::vector<measure::MeasureCellInput> inputs = {input_of(skeleton.measures.front())};
+    measure::MeasureCellsOptions options;
+    options.run_audit = true;
+    // 不传 staff_symbols：不能用空符号跑 audit 再标 kExecuted（回归）。
+    const auto read = measure::read_measure_cells(skeleton, inputs, options);
+    REQUIRE(read.ok());
+    const measure::MeasureCell& cell = read.value().cells.front();
+    CHECK(cell.audit_state == measure::CellAuditState::kSkippedMissingInputs);
+    REQUIRE(cell.audit.has_value());
+    REQUIRE(cell.audit->warnings.size() == 1);
+    CHECK(cell.audit->warnings[0].code == "audit_inputs_missing");
+    CHECK(cell.failures.empty());
 }
