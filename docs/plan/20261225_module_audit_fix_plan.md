@@ -53,6 +53,7 @@
 | T22（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
 | T21（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
 | T18（S11）thin 门 | **未做（待 §3.4 决策）** | — | 删 px 宽度门 + 颜色判据相对噪声底需要 measured 分布与 C4 更新；V 语料 UI 线是否都是彩色仍未确认，按 goal 要求先停下报告 |
+| T23（S16）rest 输出框 | 已完成 | `6f81076d` | 整字形连通域路径改用 `best.x/y/w/h` 作 `StaffRest.box`（`x_ratio`/`line_index` 同源），组件 bbox 仅作候选来源；measure 12551 assertions / 123 cases；**评估对比**：assessment/P 24 单元无状态变化、休止/音符计数不变，13 单元 `rests_sha256` 变化、`seiza_ni_naretara` 的 tab_clear 违规框约 1px 位移、`plan_b` 的 `rest_tab_clear` 诊断 5→7（共 190 个输出休止，仍 fail）；**无专用回归**（「合并碎片后 bbox 大于模板」用例待补） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -64,7 +65,7 @@
 - T12：`write_review` 改走共享 `write_text_file`，并给该 helper 在写后补 `flush()` 再判流状态（否则缓冲写失败要到析构才暴露）。
 - §3.5（S26）：V 的 2 个本地 `expected/manifest.json`（`assessment/V` 为 ignored 本地语料）按「不改 `assessment/V`」保留未删；`_write_manifest` 已删，后续 `--freeze-measure` 不会再生成新的清单。
 - T15/T16 同在 `row_frame.hpp` 且一起验证，合并为一次提交；`src/measure/tests/unit/test_multi_staff_target.cpp` 291→313 行，`file_size_tiers` 由 S 改档 M。
-- 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）、T17 的 trace 身份断言（M74 紧邻和弦 fixture）、T22 的「更便宜非 tie 读法」合成回归与真实语料 connector 计数前后对比。
+- 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）、T17 的 trace 身份断言（M74 紧邻和弦 fixture）、T22 的「更便宜非 tie 读法」合成回归与真实语料 connector 计数前后对比、T23 的「合并碎片后 bbox 大于模板」用例。
 - T21（S14）会触碰 TAB 判定，按承诺先做了改动前后的语料对比再提交；证据留在 `build/tmp/t20_before/report.json`、`build/tmp/t20_after/report.json` 与 `build/tmp/t20_diff.txt`（生成物，不入库）。`tab_slides.cpp` 的 `gray_of` 是文件内静态副本，未单独加测试，由同一改动与 `plan_b` 滑音计数对比覆盖。
 - 进度表编号更正：S12/S13/S14/S15 对应 §2 的 T19/T20/T21/T22（此前误记为 T18/T19/T20/T21；T18 是 S11 thin 门，仍未做）。
 
