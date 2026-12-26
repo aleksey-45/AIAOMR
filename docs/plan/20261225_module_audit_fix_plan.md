@@ -63,6 +63,7 @@
 | T30（S30）多 staff 单小节 review 坐标 | 已完成 | `f04bfd03` | `write_single_measure_review` 改为「底图决定偏移」：用 `staff_image` 时偏移 0，用整格 `crop.image`（多行，或 keep=false 无 `staff_image`）时按 `skeleton::staff_frame_offset` 平移；stems/accidentals/dots 一并走 `offset_rect`；cli 858 assertions / 44 cases；新增双行回归（未修复时墨迹落在未平移位置，已实测失败） |
 | T31（S31）小写 `--class` | 已完成 | `84c7cb50` | `run_command` 在任何事件/阶段之前把解析成功的 `--class` 归一化为 `"P"/"V"/"S"`（`auto` 原样、非法值仍退出 3）：`run.started` 不再写原始小写，流式净化对 `p` 也生效；cli 862 assertions / 45 cases；新增 `run_cli` 用例（未修复时事件含 `"class":"p"`，已实测失败） |
 | T32（S32）`--measure-index` 静默忽略 | 已完成 | `98fc9bd2` | 单小节 staff review 图移出「staff 为 final stage」分支：`review` 开启 + review-level full + 给了 index 就写（staff/measure/write 都会跑 staff 阶段），help 同步声明适用阶段；cli 864 assertions / 46 cases；新增 `--until measure` 用例（修复前不写图） |
+| T33（S33）`json_value<int>` 越界 | 已完成 | `cba22dd6` | 整数改走 `json_integer`/`json_unsigned`（64 位读 + `numeric_limits` 校验）：`json_value` 越界回退 fallback，`row_spec_from_json`/`row_plan_from_json` 的 `transpose_semitones` 越界报 input error；范围逻辑放 `src/common/json.cpp`，公共头保持 261/270 非空行；common 32 assertions / 4 cases（新增 INT_MAX+1 / INT_MIN-1 / uint64 边界用例）、recognition 360 / 29（新增越界移调用例），其余层全绿 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -79,6 +80,7 @@
 - 进度表编号更正：S12/S13/S14/S15 对应 §2 的 T19/T20/T21/T22（此前误记为 T18/T19/T20/T21；T18 是 S11 thin 门，仍未做）。
 - `src/skeleton/tests/unit/header_cut_first_note_test.cpp` 291→330 行，`file_size_tiers` 由 S 改档 M。
 - 校准 registry：本会话的源码行号漂移（`tab_slides.cpp` 的 `gray_of` 重写、purify 注释）导致 `check_calibration_registry --strict-evidence` 出现 9 项锚点/计数失败，已用 `tools/calibration_registry.py --build` 重建（`b007e4ff`），未改任何阈值或证据值；重建后 `--strict-evidence` PASS。
+- T33：一次 `clang-format -i include/aiaomr/common/api.hpp` 把整文件重排（+40 非空行、越过公共头预算 270），已 `git checkout` 还原后只保留最小改动（+13/−2，261/270）；此后不再对整文件跑 clang-format，只保证改动行 format-clean。
 
 ---
 
