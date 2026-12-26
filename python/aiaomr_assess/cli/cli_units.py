@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.exe import default_exe
+from ..core.unit_paths import UnitPathError, resolve_unit_path
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -182,10 +183,21 @@ def discover(selected: set[str] | None = None,
                     raise UnitError(
                         f"重复 unit id {unit_id!r}: "
                         f"{other.cls}/{other.instrument}/{other.unit_id} 与 {rel}")
+                # manifest 路径只允许落在单元目录内（绝对路径/`..`/软链接逃逸一律拒绝）。
+                try:
+                    images = [resolve_unit_path(directory, rel_img)
+                              for rel_img in manifest.get("images", [])]
+                    truth = manifest.get("truth")
+                    if isinstance(truth, dict) and truth.get("path"):
+                        resolve_unit_path(directory, truth["path"])
+                    staff_truth = manifest.get("staff_truth")
+                    if isinstance(staff_truth, dict) and staff_truth.get("truth"):
+                        resolve_unit_path(directory, staff_truth["truth"])
+                except UnitPathError as exc:
+                    raise UnitError(f"{rel}: manifest 路径越出单元目录: {exc}") from exc
                 unit = Unit(cls=cls, instrument=instrument, unit_id=unit_id,
                             path=directory, manifest=manifest,
-                            images=[directory / rel_img
-                                    for rel_img in manifest.get("images", [])])
+                            images=images)
                 seen[unit_id] = unit
                 if manifest.get("truth") is None and not include_dev_only:
                     continue

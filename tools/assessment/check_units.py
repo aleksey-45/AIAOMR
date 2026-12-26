@@ -6,7 +6,7 @@ import argparse
 import json
 import zipfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSMENT = ROOT / "assessment"
@@ -24,6 +24,26 @@ class Result:
 def ascii_rel(path: Path) -> bool:
     rel = path.as_posix()
     return all(ord(ch) < 128 for ch in rel)
+
+
+def unit_path(unit: Path, rel: object) -> Path:
+    """校验并返回 `unit / rel`；越界（绝对路径/`..`/软链接逃逸）抛 ValueError。
+
+    与 python/aiaomr_assess/core/unit_paths.py 同口径；health 解释器可能没有评估包依赖，
+    这里刻意不跨包 import。
+    """
+    if not isinstance(rel, str) or not rel:
+        raise ValueError("path must be a non-empty string")
+    posix = PurePosixPath(rel)
+    windows = PureWindowsPath(rel)
+    if posix.is_absolute() or windows.is_absolute() or windows.drive:
+        raise ValueError(f"absolute path not allowed: {rel}")
+    if ".." in posix.parts or ".." in windows.parts:
+        raise ValueError(f"'..' not allowed: {rel}")
+    root = unit.resolve()
+    if root not in (unit / rel).resolve().parents:
+        raise ValueError(f"path escapes unit directory: {rel}")
+    return unit / rel
 
 
 def check_unit(unit: Path) -> Result:
@@ -70,7 +90,10 @@ def check_unit(unit: Path) -> Result:
     if not isinstance(images, list) or not images:
         return Result(name, "incomplete", "no images")
     for rel in images:
-        p = unit / rel
+        try:
+            p = unit_path(unit, rel)
+        except ValueError as exc:
+            return Result(name, "invalid", f"bad image path: {exc}")
         if not p.is_file():
             return Result(name, "invalid", f"missing image {rel}")
     truth = data.get("truth")
@@ -78,7 +101,10 @@ def check_unit(unit: Path) -> Result:
         return Result(name, "dev-only", "truth=null")
     if not isinstance(truth, dict) or truth.get("type") not in {"gp", "json"}:
         return Result(name, "invalid", "bad truth")
-    truth_path = unit / truth.get("path", "")
+    try:
+        truth_path = unit_path(unit, truth.get("path", ""))
+    except ValueError as exc:
+        return Result(name, "invalid", f"bad truth path: {exc}")
     if not truth_path.is_file():
         return Result(name, "invalid", f"missing truth {truth_path}")
     if truth["type"] == "gp":
