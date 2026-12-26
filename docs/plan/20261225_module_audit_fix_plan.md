@@ -64,6 +64,7 @@
 | T31（S31）小写 `--class` | 已完成 | `84c7cb50` | `run_command` 在任何事件/阶段之前把解析成功的 `--class` 归一化为 `"P"/"V"/"S"`（`auto` 原样、非法值仍退出 3）：`run.started` 不再写原始小写，流式净化对 `p` 也生效；cli 862 assertions / 45 cases；新增 `run_cli` 用例（未修复时事件含 `"class":"p"`，已实测失败） |
 | T32（S32）`--measure-index` 静默忽略 | 已完成 | `98fc9bd2` | 单小节 staff review 图移出「staff 为 final stage」分支：`review` 开启 + review-level full + 给了 index 就写（staff/measure/write 都会跑 staff 阶段），help 同步声明适用阶段；cli 864 assertions / 46 cases；新增 `--until measure` 用例（修复前不写图） |
 | T33（S33）`json_value<int>` 越界 | 已完成 | `cba22dd6` | 整数改走 `json_integer`/`json_unsigned`（64 位读 + `numeric_limits` 校验）：`json_value` 越界回退 fallback，`row_spec_from_json`/`row_plan_from_json` 的 `transpose_semitones` 越界报 input error；范围逻辑放 `src/common/json.cpp`，公共头保持 261/270 非空行；common 32 assertions / 4 cases（新增 INT_MAX+1 / INT_MIN-1 / uint64 边界用例）、recognition 360 / 29（新增越界移调用例），其余层全绿 |
+| T34（S34）row_ownership 两行空隙 | 已完成 | `b2fd0263` | `shared_band` 改半开边界（上行 `hi = mid`、下行 `lo = mid + 1`），每个 y 恰好归一行；crop 框余量在切分点裁到 `mid + 1`（相邻框仍不重叠，本行越过中点的自身墨迹不裁）；purify 1124 assertions / 52 cases；新增「兜底块每个像素至少在一行 crop」回归（未修复时 62 px 丢失，已实测）；**评估对比**：assessment/P 24 单元 `--until measure` 前后报告逐字段一致 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
