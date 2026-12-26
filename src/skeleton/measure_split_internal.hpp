@@ -16,14 +16,9 @@
 namespace aiaomr::skeleton::detail {
 
 // staff 带竖线 run：多 staff 行时用整组系统带；贯穿带断线时退回“每行同一 x 都有竖线”的交集。
-// thin_right_candidates（可空）：被 thin 过滤删掉、但覆盖与 core 门均已通过的 ≥2px run 追加到
-// 这里，仅供右缘补线用（不计入普通 run 选择/内部线计数）。单 staff 带 thin 门为 3px：对比度/缩放
-// 让真末小节线的右缘只剩 2 列深墨时（contrast-0.90×0.70、dpi-200×1.40 的 sys7/sys11），末线被
-// thin 过滤删掉后 TAB 带又没有右端线，右缘补线就没有候选；保留这类“仅 width<3 被删”的 run 可让
-// split_extend_runs_to_right_edge 仍能补回末格。1px run 不入候选（UI 细竖线不补、不当右缘锚）。
+// T18：thin 宽度门统一为 2px（只丢 1px 细线）；原“右缘补线候选”（被 3px 门删掉的 ≥2px run）已删。
 std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& system, int x0, int x1,
-                                       double cut, const SkeletonThresholds& thresholds,
-                                       std::vector<Run>* thin_right_candidates = nullptr);
+                                       double cut, const SkeletonThresholds& thresholds);
 
 struct TabBandRuns {
     std::vector<Run> runs;

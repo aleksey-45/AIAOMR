@@ -291,7 +291,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/unit/multi_staff_target_test.cpp",
         "src/skeleton/tests/unit/multi_staff_track_matrix_test.cpp",
         "src/skeleton/tests/unit/key_signature_timeline_test.cpp",
-        "src/skeleton/tests/unit/measure_split_thin_right_edge_test.cpp",
         "src/skeleton/tests/unit/measure_split_staff_bands_test.cpp",
         "src/skeleton/tests/unit/measure_m21_repeat_boundary_test.cpp",
         "src/skeleton/tests/unit/multirest_test.cpp",
