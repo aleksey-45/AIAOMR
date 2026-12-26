@@ -72,7 +72,6 @@
 | T45（D6）负八度 | 已完成 | `836e4df5` | MusicXML（`musicxml_plan.cpp` 诊断）与 GP7（`gpif.cpp` 投影）都加八度 0..9 校验并 fail loud（`E_WRITE`）；不改 common 的 `midi 0..127` 语义；writers 458 assertions / 32 cases（新增两条用 `pitch_from_midi(12, 7)` 的 B#-1 用例，断言报错且不落盘） |
 | T46（D7）非目标行 abstain | 已完成 | `6d50e60c` | 非目标 staff 行的 rest abstain 不再静默隐藏：画行级框（skeleton `MeasureRow.box` 页面帧）并带 `A row<index>:<reason>` 标签，不重复整格框；cli 866 assertions / 46 cases（多行用例新增 abstain 断言） |
 | T42（D3）暂定邻头 | 已完成 | `6dd3daa3` | 暂定邻头（`head.gate.ring` 被拒的空心候选）只允许「与已接受符头同和弦列」的候选（x 错位 ≤ 半个头宽之和、y 间隙 ≤ 一个头高），与和弦无关的 ring 失败不再扩大豁免区；measure 12701 assertions / 125 cases（紧邻和弦回收 fixture 不变）、assessment/P 24 单元前后报告一致 |
-| T41（D2）错位和弦并组 | **未做（待决策）** | — | 按计划「两簇各自锚定同一 stem，否则不并组」实现后 **5 个既有和弦用例失败**（M56 六个 4 头组变 3 头、合成错位三音和弦 3→2 等），即在真实裁片上丢并组；assessment/P 24 单元 `--until measure` 报告无变化。已还原改动，等决策：①保持现状并记录限制 ②接受召回损失并更新 5 个用例 ③改为「共享符干必须同时附着两簇的符头」的中间方案 |
 | T44（D5）TAB 弦数 1..7 | 已完成 | `566f821f` | canonical 校验的 per-string 状态机改为按 `header.string_count` 覆盖全部弦；legacy 校验的 8 槽定长数组改为 map/set 并按同一上界（1..7 行为不变）；assemble 1251 assertions / 73 cases（新增 canonical 与 legacy 的 8 弦用例：跨弦 tie 成立、同拍同弦重复被检出），writers 458 / 32 不变 |
 | T43（D4）band 外加线音符 | 已完成（取方案②：记录限制） | `41efdd97` | 按计划的备选路径：契约（`row_ownership.hpp`）、装饰判定注释与 `row_ledger_band_test.cpp` 均写明「只收与 band 连通的 band 外加线音符；与 band 无连通的无符干全音符等按装饰处理、不进裁片」；纯注释、无行为变化，purify 1124 assertions / 52 cases。方案①（放行 `ledger_residual`/`pure_ledger`/厚符头证据）需要「加线音符 vs 装饰」的 measured 判别依据（装饰文字/括线同样有短横 run），未擅自引入 |
 
@@ -92,6 +91,8 @@
 - `src/skeleton/tests/unit/header_cut_first_note_test.cpp` 291→330 行，`file_size_tiers` 由 S 改档 M。
 - 校准 registry：本会话的源码行号漂移（`tab_slides.cpp` 的 `gray_of` 重写、purify 注释）导致 `check_calibration_registry --strict-evidence` 出现 9 项锚点/计数失败，已用 `tools/calibration_registry.py --build` 重建（`b007e4ff`），未改任何阈值或证据值；重建后 `--strict-evidence` PASS。
 - T33：一次 `clang-format -i include/aiaomr/common/api.hpp` 把整文件重排（+40 非空行、越过公共头预算 270），已 `git checkout` 还原后只保留最小改动（+13/−2，261/270）；此后不再对整文件跑 clang-format，只保证改动行 format-clean。
+- T41（D2）错位和弦并组：**用户决定删除该任务**（认为审计「共享符干不构成独立附着证据」的理由不成立）。`stems_marks.cpp` 的 `can_merge_staggered` 保持现状，不改判定、不补「一簇无 stem」负例；T41 从 §2 与进度表移除。
+- T35/T36（S17/S18 阈值）与 T18（S11 颜色判据）改为**先派发实际测量**（子代理做只测量的调查，报告写到 `build/tmp/measure_thresholds/report.md`、`build/tmp/measure_color/report.md`，生成物不入库），测量结果回来后再决定是否改阈值/登记 C4。
 
 ---
 
@@ -161,7 +162,6 @@
 | 任务 | 位置 | 推荐动作 |
 |---|---|---|
 | T40（D1）audit 缺 `staff_symbols` | `src/measure/api/cells.cpp:269-274`、`include/aiaomr/measure/api.hpp:822-825` | 缺输入时显式跳过并记 `audit_inputs_missing` warning，不标 `kExecuted` |
-| T41（D2）错位和弦并组 | `src/measure/staff/symbols/stems_marks.cpp:107-126` | 要求两簇各自锚定同一 stem，否则不并组；补「一簇无 stem 且旁边有独立 stemmed note」负例 |
 | T42（D3）暂定邻头 | `src/measure/staff/head/scan.cpp:488-523` | 仅当暂定候选与已接受 hits 同和弦列（同 stem/相邻音级/框相接）才进入豁免 |
 | T43（D4）band 外加线音符 | `src/purify/crop/row_ownership.cpp:613-621` | 改为基于特征的装饰判定（先放行 `ledger_residual`/`pure_ledger`/厚符头证据）；若设计上只处理连通音符，则在契约与测试注释中写明已知限制 |
 | T44（D5）TAB 弦数 1..7 | `src/assemble/layout/tracks/validate.cpp:528-540,636-647`、`src/assemble/layout/validate.cpp:41-75` | **已定：按 `string_count` 动态覆盖全部弦**——tie/slide 状态与同拍同弦去重不再硬编码 1..7，与 GP7 投影（按 `tuning.size()`）一致；补 8 弦 TAB 回归（跨弦 tie 成立、同拍同弦重复被检出） |
