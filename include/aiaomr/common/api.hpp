@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -127,6 +128,11 @@ Rect clamp(const Rect& rect, int max_width, int max_height);
 Json rect_to_json(const Rect& rect);
 Json rect_size_to_json(const Rect& rect);
 
+// 整数 JSON 值按 64 位安全读取（nlohmann 的 get<T>() 对越界值直接 static_cast，会静默截断）：
+// 非整数或越界返回 nullopt。
+std::optional<std::int64_t> json_integer(const Json& value, std::int64_t min, std::int64_t max);
+std::optional<std::uint64_t> json_unsigned(const Json& value, std::uint64_t max);
+
 // 配置键读取：严格类型（bool/int/double/string 之间不隐式转换），缺键/类型不符/异常
 // 一律返回 fallback。所有层 config.cpp 共用这一份，避免副本语义漂移。
 template <typename T>
@@ -144,8 +150,13 @@ T json_value(const Json& table, const char* key, T fallback) {
             return fallback;
         }
     } else if constexpr (std::is_integral_v<T>) {
-        if (!value.is_number_integer()) {
-            return fallback;
+        if constexpr (std::is_signed_v<T>) {
+            const auto raw =
+                json_integer(value, std::numeric_limits<T>::min(), std::numeric_limits<T>::max());
+            return raw.has_value() ? static_cast<T>(*raw) : fallback;
+        } else {
+            const auto raw = json_unsigned(value, std::numeric_limits<T>::max());
+            return raw.has_value() ? static_cast<T>(*raw) : fallback;
         }
     } else {
         if (!value.is_number()) {

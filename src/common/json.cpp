@@ -6,6 +6,39 @@
 
 namespace aiaomr::common {
 
+std::optional<std::int64_t> json_integer(const Json& value, std::int64_t min, std::int64_t max) {
+    if (!value.is_number_integer()) {
+        return std::nullopt;
+    }
+    if (value.is_number_unsigned()) {
+        const std::uint64_t raw = value.get<std::uint64_t>();
+        if (raw > static_cast<std::uint64_t>(max)) {
+            return std::nullopt;
+        }
+        return static_cast<std::int64_t>(raw);
+    }
+    const std::int64_t raw = value.get<std::int64_t>();
+    if (raw < min || raw > max) {
+        return std::nullopt;
+    }
+    return raw;
+}
+
+std::optional<std::uint64_t> json_unsigned(const Json& value, std::uint64_t max) {
+    if (!value.is_number_integer()) {
+        return std::nullopt;
+    }
+    if (value.is_number_unsigned()) {
+        const std::uint64_t raw = value.get<std::uint64_t>();
+        return raw > max ? std::optional<std::uint64_t>{} : std::optional<std::uint64_t>{raw};
+    }
+    const std::int64_t raw = value.get<std::int64_t>();
+    if (raw < 0 || static_cast<std::uint64_t>(raw) > max) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint64_t>(raw);
+}
+
 Result<Json> parse_json_file(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
@@ -57,4 +90,4 @@ Result<void> write_json_file(const std::filesystem::path& path, const Json& json
     return write_text_file(path, write_json_string(json, pretty) + "\n");
 }
 
-}  // namespace aiaomr::common
+} // namespace aiaomr::common

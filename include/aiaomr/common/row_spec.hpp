@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -132,6 +134,26 @@ inline Result<std::string> required_string(const Json& json, const char* key) {
     return json[key].get<std::string>();
 }
 
+// get<int>() 对越界整数直接 static_cast（4294967296 → 0）：按 64 位读并校验 int 范围，
+// 非整数或越界都返回 nullopt（调用方报 row plan 错误，不静默截断）。
+inline std::optional<int> int_in_range(const Json& value) {
+    if (!value.is_number_integer()) {
+        return std::nullopt;
+    }
+    if (value.is_number_unsigned()) {
+        const std::uint64_t raw = value.get<std::uint64_t>();
+        if (raw > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+            return std::nullopt;
+        }
+        return static_cast<int>(raw);
+    }
+    const std::int64_t raw = value.get<std::int64_t>();
+    if (raw < std::numeric_limits<int>::min() || raw > std::numeric_limits<int>::max()) {
+        return std::nullopt;
+    }
+    return static_cast<int>(raw);
+}
+
 } // namespace row_spec_detail
 
 // 行计划 JSON（profile/cache 共用；schema 见 schemas/recognition/profile.schema.json）。
@@ -217,10 +239,12 @@ inline Result<RowSpec> row_spec_from_json(const Json& json) {
         row.target = json["target"].get<bool>();
     }
     if (json.contains("transpose_semitones")) {
-        if (!json["transpose_semitones"].is_number_integer()) {
-            return row_plan_error("row plan: field 'transpose_semitones' must be an integer");
+        const std::optional<int> transpose = int_in_range(json["transpose_semitones"]);
+        if (!transpose.has_value()) {
+            return row_plan_error(
+                "row plan: field 'transpose_semitones' must be an integer within the int range");
         }
-        row.transpose_semitones = json["transpose_semitones"].get<int>();
+        row.transpose_semitones = *transpose;
     }
     return row;
 }
@@ -469,11 +493,13 @@ inline Result<RowPlan> row_plan_from_json(const Json& json) {
                 item.target = entry["target"].get<bool>();
             }
             if (entry.contains("transpose_semitones")) {
-                if (!entry["transpose_semitones"].is_number_integer()) {
+                const std::optional<int> transpose = int_in_range(entry["transpose_semitones"]);
+                if (!transpose.has_value()) {
                     return row_plan_error(
-                        "instruments: field 'transpose_semitones' must be an integer");
+                        "instruments: field 'transpose_semitones' must be an integer within the "
+                        "int range");
                 }
-                item.transpose_semitones = entry["transpose_semitones"].get<int>();
+                item.transpose_semitones = *transpose;
             }
             if (entry.contains("drop")) {
                 if (!entry["drop"].is_boolean()) {

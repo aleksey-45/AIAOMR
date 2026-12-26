@@ -408,3 +408,19 @@ TEST_CASE("explicit instrument→staves rejects invalid structure without defaul
         {common::InstrumentEntry{"d", Instrument::kDrums, {}, false, std::nullopt}}});
     rejected(common::InstrumentPlan{});
 }
+
+TEST_CASE("RowPlan JSON: transpose_semitones 越界整数报错，不静默截断", "[recognition][row_spec]") {
+    // 回归：get<int>() 对 4294967296 直接 static_cast 成 0，越界值会被当成合法移调。
+    const common::Json row =
+        common::Json::parse(R"({"kind": "staff", "transpose_semitones": 4294967296})");
+    CHECK_FALSE(common::row_spec_from_json(row).ok());
+    const common::Json instruments = common::Json::parse(
+        R"({"instruments": [{"instrument": "bass", "transpose_semitones": 4294967296}]})");
+    CHECK_FALSE(common::row_plan_from_json(instruments).ok());
+    // 边界内仍可解析。
+    const common::Json in_range =
+        common::Json::parse(R"({"kind": "staff", "transpose_semitones": -12})");
+    const auto parsed = common::row_spec_from_json(in_range);
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().transpose_semitones == -12);
+}
