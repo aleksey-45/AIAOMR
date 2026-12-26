@@ -133,6 +133,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
             }
             if (rendered) {
                 if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                       context.review_instrument(),
                                                        review_stages_through(ReviewStage::kStaff));
                     !indexed) {
                     record_review_failure(context, "staff", "index", indexed.error().message);
@@ -315,9 +316,9 @@ int run_measure_stage(PipelineContext& context) {
             } else {
                 context.review_stats.total_ms += rendered.value().total_ms;
                 context.review_stats.pages += rendered.value().pages;
-                if (auto indexed =
-                        update_review_index(context.review_index_root, run, context.song,
-                                            review_stages_through(ReviewStage::kMeasure));
+                if (auto indexed = update_review_index(
+                        context.review_index_root, run, context.song, context.review_instrument(),
+                        review_stages_through(ReviewStage::kMeasure));
                     !indexed) {
                     record_review_failure(context, "measure", "index", indexed.error().message);
                 }
@@ -409,8 +410,8 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         } else {
             std::vector<std::string> stages = review_stages_through(ReviewStage::kMeasure);
             stages.emplace_back("write");
-            if (auto indexed =
-                    update_review_index(context.review_index_root, run, context.song, stages);
+            if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                   context.review_instrument(), stages);
                 !indexed) {
                 record_review_failure(context, "write", "index", indexed.error().message);
             }

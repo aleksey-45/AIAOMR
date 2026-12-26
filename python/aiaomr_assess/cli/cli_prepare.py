@@ -180,10 +180,30 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
         index["degraded"] = list(report.get("degraded") or [])
     existing = index.get("units") if isinstance(index.get("units"), list) else []
     by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+    by_class_id: dict[tuple[str, str], list[dict[str, Any]]] = {}
+
+    def _remember(item: Any) -> None:
+        if not (isinstance(item, dict) and item.get("id")):
+            return
+        triple = (str(item.get("class")), str(item.get("instrument")), str(item.get("id")))
+        by_key[triple] = item
+        by_class_id.setdefault((triple[0], triple[2]), []).append(item)
+
     for item in existing:
-        if isinstance(item, dict) and item.get("id"):
-            by_key[(str(item.get("class")), str(item.get("instrument")),
-                    str(item.get("id")))] = item
+        _remember(item)
+    # C++ 写的 group index（<review-root>/<class>/index.json）也并入：per-unit stages 由 C++ 增量
+    # 写（直到 write），只看根 index 会在重建时退回默认阶段，丢掉 staff/measure/write。
+    for group in ("P", "V", "S", "single"):
+        group_path = Path(review_root) / group / "index.json"
+        if not group_path.is_file():
+            continue
+        try:
+            group_index = json.loads(group_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        group_units = group_index.get("units") if isinstance(group_index, dict) else None
+        for item in group_units or []:
+            _remember(item)
     stages = (["recognition", "purify", "skeleton", "measure"]
               if report.get("until") == "measure"
               else ["recognition", "purify", "skeleton"])
@@ -195,6 +215,12 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
             continue
         seen.add(key)
         item = dict(by_key.get(key) or {})
+        if not item:
+            # C++ 侧 instrument 来自 recognition 观察，可能与语料 instrument 不同：三元键不中时
+            # 按唯一的 (class, id) 复用（同名不同 instrument 已被 check_units 判 invalid）。
+            candidates = by_class_id.get((key[0], key[2]), [])
+            if len(candidates) == 1:
+                item = dict(candidates[0])
         item["class"] = unit.get("class")
         item["instrument"] = unit.get("instrument")
         item["id"] = unit.get("id")

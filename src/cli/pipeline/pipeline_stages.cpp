@@ -325,6 +325,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                 context.review_stats.total_ms += rendered.value().total_ms;
                 context.review_stats.pages += rendered.value().pages;
                 if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                       context.review_instrument(),
                                                        review_stages_through(ReviewStage::kPurify));
                     !indexed) {
                     record_review_failure(context, "purify", "index", indexed.error().message);
@@ -390,9 +391,9 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
             } else {
                 context.review_stats.total_ms += rendered.value().total_ms;
                 context.review_stats.pages += rendered.value().pages;
-                if (auto indexed =
-                        update_review_index(context.review_index_root, run, context.song,
-                                            review_stages_through(ReviewStage::kSkeleton));
+                if (auto indexed = update_review_index(
+                        context.review_index_root, run, context.song, context.review_instrument(),
+                        review_stages_through(ReviewStage::kSkeleton));
                     !indexed) {
                     record_review_failure(context, "skeleton", "index", indexed.error().message);
                 }

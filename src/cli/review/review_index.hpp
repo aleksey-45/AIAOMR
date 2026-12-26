@@ -28,8 +28,9 @@ const char* review_stage_layer(ReviewStage stage);
 std::vector<std::string> review_stages_through(ReviewStage stage);
 
 // 写/更新 review index：失败返回错误（调用方记 review_errors 并发 review.write_failed）。
+// per-unit 键是 (class, instrument, id)：同一 class 下不同 instrument 可以有同名单元。
 common::Result<void> update_review_index(const std::filesystem::path& root, const RunOptions& run,
-                                         const std::string& entry_id,
+                                         const std::string& entry_id, const std::string& instrument,
                                          const std::vector<std::string>& stages);
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

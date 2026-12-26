@@ -105,7 +105,7 @@ std::vector<std::string> review_stages_through(ReviewStage stage) {
 }
 
 common::Result<void> update_review_index(const fs::path& root, const RunOptions& run,
-                                         const std::string& entry_id,
+                                         const std::string& entry_id, const std::string& instrument,
                                          const std::vector<std::string>& stages) {
     const fs::path index_path = root / "index.json";
     fs::path lock_path = index_path;
@@ -136,7 +136,8 @@ common::Result<void> update_review_index(const fs::path& root, const RunOptions&
     }
     Json* target = nullptr;
     for (auto& unit : index["units"]) {
-        if (unit.value("class", "") == run.review_group && unit.value("id", "") == entry_id) {
+        if (unit.value("class", "") == run.review_group && unit.value("id", "") == entry_id &&
+            unit.value("instrument", "") == instrument) {
             target = &unit;
             break;
         }
@@ -144,6 +145,7 @@ common::Result<void> update_review_index(const fs::path& root, const RunOptions&
     if (target == nullptr) {
         Json created;
         created["class"] = run.review_group;
+        created["instrument"] = instrument;
         created["id"] = entry_id;
         created["stages"] = Json::array();
         index["units"].push_back(created);

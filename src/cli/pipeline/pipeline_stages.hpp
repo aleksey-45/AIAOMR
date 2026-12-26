@@ -51,6 +51,11 @@ struct PipelineContext {
     // index 落盘目录：review_root/<group>。assessment 与 single 各一份，互不覆盖。
     std::filesystem::path review_index_root;
     std::vector<recognition::ImageProfile> profiles;
+    // review index 的 instrument 键：取 recognition 观察（--class 提示时为 stub/默认乐器）。
+    std::string review_instrument() const {
+        return profiles.empty() ? std::string{}
+                                : std::string(common::instrument_name(profiles.front().instrument));
+    }
     purify::PurifiedSet purified;
     std::optional<skeleton::SkeletonResult> skeleton;
     std::vector<measure::StaffSymbols> staff_symbols;

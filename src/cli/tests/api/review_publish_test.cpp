@@ -111,27 +111,33 @@ TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[c
     run.review_name = "demo";
     run.review = true;
 
-    REQUIRE(
-        aiaomr::cli::update_review_index(root, run, "song_a", {"recognition", "purify", "skeleton"})
-            .ok());
-    REQUIRE(aiaomr::cli::update_review_index(root, run, "song_b",
+    REQUIRE(aiaomr::cli::update_review_index(root, run, "song_a", "bass",
+                                             {"recognition", "purify", "skeleton"})
+                .ok());
+    REQUIRE(aiaomr::cli::update_review_index(root, run, "song_b", "bass",
                                              {"recognition", "purify", "skeleton", "measure"})
                 .ok());
+    // 同 class 同 id 不同 instrument：三元键各占一条，不合并 stages。
+    REQUIRE(aiaomr::cli::update_review_index(root, run, "song_a", "piano", {"recognition"}).ok());
     const auto parsed = common::parse_json_file(root / "index.json");
     REQUIRE(parsed.ok());
     const auto& index = parsed.value();
     CHECK(index["schema_version"] == 1);
-    REQUIRE(index["units"].size() == 2);
+    REQUIRE(index["units"].size() == 3);
     CHECK(index["units"][0]["id"] == "song_a");
+    CHECK(index["units"][0]["instrument"] == "bass");
     CHECK(index["units"][0]["stages"].size() == 3);
     CHECK(index["units"][1]["id"] == "song_b");
     CHECK(index["units"][1]["stages"].size() == 4);
+    CHECK(index["units"][2]["id"] == "song_a");
+    CHECK(index["units"][2]["instrument"] == "piano");
+    CHECK(index["units"][2]["stages"].size() == 1);
 
     SECTION("index.json 被目录占用时写失败可见") {
         ScratchDir broken("cli_review_publish_tmp/index_blocked");
         fs::create_directories(broken / "index.json");
         const auto failed =
-            aiaomr::cli::update_review_index(broken, run, "song_a", {"recognition"});
+            aiaomr::cli::update_review_index(broken, run, "song_a", "bass", {"recognition"});
         REQUIRE_FALSE(failed.ok());
         CHECK(failed.error().code == common::ErrorCode::kToolError);
     }

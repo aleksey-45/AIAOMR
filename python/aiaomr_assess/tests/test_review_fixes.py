@@ -122,3 +122,25 @@ def test_update_review_index_summary(tmp_path: Path) -> None:
     assert measure["tab_tie_notes"]["status"] == "record"
     assert measure["tab_tie_notes"]["observed"] == "fail"
     assert measure["truth_conflicts"] == [47, 51]
+
+
+def test_update_review_index_summary_merges_cpp_group_index(tmp_path: Path) -> None:
+    """C++ 写的 group index（<review-root>/<class>/index.json）的 stages 必须并入根 index 重建，
+    否则 until=write 重建后会退回默认阶段，丢掉 staff/measure/write。"""
+    review_root = tmp_path / "review" / "ts"
+    (review_root / "P").mkdir(parents=True)
+    (review_root / "P" / "index.json").write_text(json.dumps({
+        "schema_version": 1,
+        "units": [{"class": "P", "instrument": "unknown", "id": "kletka",
+                   "stages": ["recognition", "purify", "skeleton", "staff", "measure", "write"]}],
+    }, ensure_ascii=False), encoding="utf-8")
+    report = {
+        "until": "write", "run_name": "ts", "generated_at": "now", "exit_code": 0,
+        "summary": {"units": 1, "pass": 1},
+        "units": [{"class": "P", "instrument": "bass", "id": "kletka", "status": "pass"}],
+    }
+    path = cli._update_review_index_summary(review_root, report)
+    index = json.loads(path.read_text(encoding="utf-8"))
+    unit = index["units"][0]
+    assert unit["instrument"] == "bass"  # 语料 instrument 为准
+    assert unit["stages"] == ["recognition", "purify", "skeleton", "staff", "measure", "write"]
