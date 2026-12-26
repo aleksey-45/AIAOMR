@@ -1,7 +1,7 @@
 # 2026-12-25 模块审计修复计划
 
 - 依据：[20261225_module_audit.md](../reports/20261225_module_audit.md)（52 条发现：阻断 10 / 建议 34 / 需讨论 8）
-- 基线：HEAD `035dd893` + 当前并行 WIP；**本轮只写计划，未改任何代码/测试/配置**
+- 基线：审计时的 `035dd893` + 并行 WIP 已合并为 v0.5.1，实施基线为 HEAD `c8fc942a`（工作树干净）
 - 纪律：一次一事、Conventional Commits、最小变更；不改 `archive/`、truth 与原图；`outline.md` 仅在 B10 需要时按授权修改；生成物只写 `build/tmp/` 或 `assessment/review/`
 - 前置：**先让当前并行 WIP 落地并重跑基线**（C++ 8 套件、pytest、health 7/7、`git diff --check`），再按本计划分批提交
 
@@ -23,6 +23,22 @@
 | 其余全部条目 | 认可，执行 | §2、§4 |
 
 **决策已全部收齐**，无待确认项；实施前只需跑批次 0 基线。
+
+### 1.1 执行进度
+
+| 任务 | 状态 | 提交 | 验证 |
+|---|---|---|---|
+| T1（B1）review 清理 song 校验 | 已完成 | `6b400bea` | `aiaomr_cli_tests` 839 assertions 全过；端到端 `--song ...`/`a.`/`NUL` 退出 3 且未删除任何文件 |
+| T2（B5）协议脚本默认输出 | 已完成 | `43ca1259` | 默认值改 `build/tmp/c3/results`；`sensitivity.py --result docs/archive/...` 运行期被拒且未写归档 |
+| T3（S24）清单路径逃逸 | 已完成 | `a28e2c0c` | pytest 121 passed / 1 skipped；`check_units --strict` ready=19 / dev-only=11；真实语料 discover 30 单元 |
+| T4（B2）GP7 默认校验范围 | 已完成 | `242ce5c1` | writers 405 assertions / 26 cases、assemble 1212 / 68 全过；新回归在未修复时 3/4 断言失败（已实测） |
+| B3（§3.1）MusicXML 真编码 | 已完成 | `33e48a5a` | writers 429 assertions / 28 cases 全过；notehead/slide 的元素顺序、属性与取值按 MusicXML XSD 内容模型逐项核对；kletka 真实 `.musicxml` 写出 exit 0 |
+
+实施中相对原计划的调整：
+- T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
+- T3：`check_units.py` 不跨包 import（health 解释器是系统 Python，无 numpy/PIL），改为与 `core/unit_paths.py` 同口径的本地副本，并在测试里直接加载脚本验证。
+- T4：默认路径选中目标轨**全部 staff**（目标 staff 保持无 prefix 的旧文案与顺序），与 `writers::resolve_write_tracks` 的默认写出范围一致。
+- B3：`musicxml_plan.cpp` 因新增滑音布局 378→504 行，`tools/file_size_tiers.py` 由 M 改档 L（职责仍是「写前规划 + 诊断」，按改档处理而非拆分）；完整文档 XSD 校验未做（music21 自带 XSD 引用 `xml:lang` 未 import，lxml 无法加载 schema），改为按 XSD 内容模型核对 `note` 子元素顺序、`notehead`/`slide` 属性与取值。
 
 ---
 
