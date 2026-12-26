@@ -162,3 +162,11 @@ mtime 2026-12-25T19:36:01，最终 exe `b182a093…` mtime 2026-12-25T20:16:15�
   但本环境 concurrent WIP 下未做干净旧/新二进制 A/B profile，不承诺墙钟倍数。
 - 符头模板、head 决策表、threshold gates 未改；没有清 flag/排除符尾/按 V 特判。
 - 未做人工逐格全量复核所有 P/V；仅全量自动 review + 单元/真值回归。
+
+## 5. 后续同步（2026-12-26）
+
+- 头文件契约已同步为等比配方：`include/aiaomr/common/glyph_templates/clef_acc_templates.hpp`
+  的物理尺寸注释不再写逐轴 `(lround(width_deg*deg), lround(height_deg*deg))`，改为「宽高共用同一
+  scale = deg * 0.5 * (width_deg/src.width + height_deg/src.height)」并指向本报告。
+- 补了 deg 锁定 API 的直接测试（`src/measure/tests/unit/test_glyph_match.cpp`）：9 个原型在
+  deg = 8/16/20/33.3 下尺寸符合配方、宽高比与源一致、重复调用命中同一缓存、非法 deg 返回空。
