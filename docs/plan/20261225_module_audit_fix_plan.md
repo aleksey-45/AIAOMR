@@ -48,6 +48,7 @@
 | T15（B7）rest 平移漏 accidentals | 已完成 | `af30aaa1`（与 T16 同提交） | measure 12545 assertions / 121 cases；`shift_symbols_to_crop` 同步平移 accidentals；**无专用回归**（需要带偏移 `staff_local_box` + 已接受临时记号的 fixture） |
 | T16（B8）目标行不可读回退 | 已完成 | `af30aaa1` | 声明目标不可读 → `E_MEASURE_FAILED`（新回归）；`validate_target_rows` 比对 `row.staff` 与 `meta.target_staff`；kletka `--until measure` 仍 exit 0（cells=65） |
 | T17（B9）head trace 下标 | 已完成 | `a38b9c32` | 存活候选的 `trace_begin` 按被擦区间下调；measure 全绿；**无专用回归**（需要 M74 紧邻和弦 fixture 上的 trace 身份断言） |
+| T18（S12）`string_count` 越界 | 已完成 | `533695c9` | recognition 356 assertions / 28 cases、cli 847 / 42 全过；`>12` 在配置期报 `E_CONFIG_ERROR`，4..12 写 hint、1..3 仍忽略 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
