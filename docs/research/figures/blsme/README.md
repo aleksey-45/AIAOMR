@@ -1,21 +1,30 @@
-# BLSME 模板材料
+# BLSME 研究图与原型材料
 
-本目录是**留档的论文/报告材料**，由 `tools/font_templates.py` 从 BLSME 字体生成；原始字体与可复现输出仍在 `build/tmp/font_study/`。
+本目录是 BLSME（Bravura、Leland、Sebastian、Finale Maestro、Finale Engraver 五个 SIL OFL
+字体）论文/报告的**留档副本**：只包含派生字形图、统计原型与清单，**不包含字体二进制**，也不包含
+真实页面裁图。原始字体与可复现输出在 `build/tmp/font_study/`（gitignore）；字体来源与版本记录在
+各 suite 的 `manifest.json` / `README.md`。
 
-- `blsme_templates_contact_sheet.png`：5 个字体 + 17 个统计模板总览；B=Bravura、L=Leland、S=Sebastian、M=Finale Maestro、E=Finale Engraver，缩写标在模板下方表示该簇来源。
-- `manifest.json`：逐类 K、簇成员、in-set/LOO NCC、silhouette、原型文件映射。
-- `prototypes/*.png`：17 个 mean 原型（黑墨白底，128×128）。
+这里按 suite 分目录，每个 suite 自带 `README.md`、`manifest.json`、`prototypes/` 与 contact sheet：
 
-来源与许可：
+| suite | 内容 | 模板 | 生成入口 |
+|---|---|---:|---|
+| [`head_rest/`](head_rest/README.md) | 符头 solid/half/whole + 休止 quarter/eighth/16th/32nd（2026-12-22） | 17 个 mean 原型 | `tools/font_templates.py`（head-rest） |
+| [`clef_acc/`](clef_acc/README.md) | 谱号 treble/bass + 临时记号 sharp/flat/natural（T01，2026-12-23） | 9 个 mean 原型 | `tools/font_templates.py --suite clef-acc` |
+| [`timesig_digits/`](timesig_digits/README.md) | 拍号数字 `timeSig0`–`timeSig9`（2026-12-26） | 每数字 2 个 mean 原型（K=2），共 20 个 | `tools/font_timesig_digits.py` |
 
-- Bravura、Leland、Sebastian、Finale Maestro、Finale Engraver 均为 SIL OFL 1.1 字体；本目录只包含派生字形图与统计量，不包含字体二进制。
-- GPBravura 属 Bravura 家族（GP8 渲染参考），不单独计为字体设计；GP8 的记谱证据见 [font_matrix_study.md](../../font_matrix_study.md)。
-- 生成方法、未验证项与复现命令见 [BLSME 模板生成报告](../../../archive/reports/20261222_blsme_template_generation.md)。
+## 来源与许可
 
-注意：这些是 glyph-level、clean、闭集 BLSME 的模板材料；B1 已将其接入产品（`fc8f084`，head 3 proposal + 6 verifier、rest 4 proposal + 7 verifier-only）。候选池/负例/退化验证与已知风险见 [B1 结果](../../../archive/reports/20261222_blsme_b1_result.md)。
+- Bravura、Leland、Sebastian、Finale Maestro、Finale Engraver 均为 SIL OFL 1.1；字体文件本身
+  不进入仓库，也不分发。本目录只含由字形派生的灰度图、统计量与文字说明。
+- Bravura（含 GPBravura/GP8）与其余四种为 5 个独立字体设计；GPBravura 属 Bravura 家族，不作为
+  第六种设计。详见 [font_matrix_study.md](../../font_matrix_study.md)。
 
-## 谱号/临时记号（T01，2026-12-23）
+## 相关报告
 
-- `clef_acc/`：BLSME 9 个谱号/临时记号原型（treble 2、bass 2、sharp 1、flat 2、natural 2；K=2/2/1/2/2）的留档副本，含 `manifest.json`、9 个 mean 原型、contact sheet、合成验证集精简分布 `validation_digest.json`。
-- 生成/导出链：`tools/font_templates.py --suite clef-acc`、`tools/font_template_export.py --suite clef-acc`；产品数据 `include/aiaomr/common/glyph_templates/clef_acc_template_data.inc` + 解码头 `clef_acc_templates.hpp`。
-- 本目录的 18 个 head/rest 材料和 `manifest.json` 保持不变；谱号/临时记号的闭集/LOO、合成验证集范围与限制见 [T01 报告](../../../archive/reports/20261223_t01_blsme_assets.md)。
+- [BLSME 模板生成报告（head/rest）](../../../archive/reports/20261222_blsme_template_generation.md)
+- [BLSME B1 实现结果](../../../archive/reports/20261222_blsme_b1_result.md)
+- [T01 clef/acc 资产报告](../../../archive/reports/20261223_t01_blsme_assets.md)
+- [2026-12-26 拍号数字原型报告](../../../reports/20261226_blsme_timesig_digits.md)
+
+所有结果都是 glyph-level、clean、闭集 BLSME 的统计材料；不是整页准确率或未见字体泛化证明。
