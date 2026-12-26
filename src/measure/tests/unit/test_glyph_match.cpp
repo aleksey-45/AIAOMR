@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -322,4 +323,50 @@ TEST_CASE("glyph_match: clef/acc binary bank native, verify and scaled candidate
     CHECK(gm::match_binary_bank_at(gm::binary_view(flat_canvas, width, height),
                                    std::span<const gm::ClefAccKind>(), 0, 0, 3, 3)
               .kind == -1);
+}
+
+TEST_CASE("glyph_match: clef/acc deg 锁定原型按等比配方缩放、缓存稳定、非法 deg 为空",
+          "[measure][glyph_match][deg]") {
+    const auto& records = gt::clef_acc_prototypes();
+    const auto base = gm::clef_acc_binary_prototypes();
+    REQUIRE(base.size() == static_cast<std::size_t>(gt::kClefAccPrototypeCount));
+    const auto expected_size = [&](std::size_t index, double deg, int src_w, int src_h) {
+        const double scale =
+            deg * 0.5 * (records[index].width_deg / src_w + records[index].height_deg / src_h);
+        return std::pair{std::max(1, static_cast<int>(std::lround(src_w * scale))),
+                         std::max(1, static_cast<int>(std::lround(src_h * scale)))};
+    };
+    for (const double deg : {8.0, 16.0, 20.0, 33.3}) {
+        const auto bank = gm::clef_acc_binary_prototypes_for_deg(deg);
+        REQUIRE(bank.size() == base.size());
+        for (std::size_t index = 0; index < bank.size(); ++index) {
+            const auto [width, height] =
+                expected_size(index, deg, base[index].width, base[index].height);
+            CHECK(bank[index].width == width);
+            CHECK(bank[index].height == height);
+            // 等比：宽高比与源一致（只差取整误差）。
+            CHECK(std::abs(static_cast<double>(bank[index].width) * base[index].height -
+                           static_cast<double>(bank[index].height) * base[index].width) <=
+                  static_cast<double>(std::max(base[index].width, base[index].height)));
+        }
+        // 重复调用命中同一缓存：指针与尺寸稳定。
+        const auto again = gm::clef_acc_binary_prototypes_for_deg(deg);
+        REQUIRE(again.size() == bank.size());
+        CHECK(again.data() == bank.data());
+    }
+    // soft 侧同一配方。
+    const auto soft_base = gm::clef_acc_soft_prototypes();
+    const auto soft = gm::clef_acc_soft_prototypes_for_deg(16.0);
+    REQUIRE(soft.size() == soft_base.size());
+    for (std::size_t index = 0; index < soft.size(); ++index) {
+        const auto [width, height] =
+            expected_size(index, 16.0, soft_base[index].width, soft_base[index].height);
+        CHECK(soft[index].width == width);
+        CHECK(soft[index].height == height);
+    }
+    // 非法 deg：空 span（不缓存、不崩）。
+    CHECK(gm::clef_acc_binary_prototypes_for_deg(0.0).empty());
+    CHECK(gm::clef_acc_binary_prototypes_for_deg(-5.0).empty());
+    CHECK(gm::clef_acc_binary_prototypes_for_deg(std::numeric_limits<double>::quiet_NaN()).empty());
+    CHECK(gm::clef_acc_soft_prototypes_for_deg(0.0).empty());
 }
