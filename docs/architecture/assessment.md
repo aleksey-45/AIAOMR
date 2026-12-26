@@ -16,7 +16,7 @@ assessment/<P|V|S>/<instrument>/<song_ascii>/
   manifest.json
   images/                   # 必需；按文件名自然序
   truth/<song>.gp           # 或 truth/<song>.json
-  expected/                 # 可选：冻结逐层期望 + manifest.json(sha256)
+  expected/                 # 可选：冻结逐层期望
     recognition/profile.json  purify/page_001.png  skeleton/skeleton.json  measure/measure.json
   notes.md                  # 可选人工说明
 ```
@@ -58,7 +58,7 @@ unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖�
 1. `manifest.json` 符合 `schemas/assessment/manifest.schema.json`（手维护；`check_units.py` 只校验可执行子集）；class/instrument 与目录一致；unit id 全局唯一；位置必须是 `assessment/<class>/<instrument>/<unit>/`。
 2. 每个 `images[]` 存在、可解码、尺寸记录一致。
 3. `truth` 路径存在；`.gp` 由纯 Python GP7 reader（ZIP + GPIF XML）解析通过；`truth.json` 每小节 tick 自洽。
-4. `expected/` 若存在，文件齐全且 sha256 记入 `expected/manifest.json`。
+4. `expected/` 若存在，文件齐全（不再写 `expected/manifest.json` sha256：已删除，无消费方）。
 5. 路径全 ASCII，无软链接逃逸/密钥/隐私；`source.license` 与 `source.origin_name` 非空。
 
 ## 2. 脚本与文件
@@ -169,7 +169,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ### 3.5 重新冻结 expected
 
-1. 跑目标层 `--dump` 导出；2. 人工看 `dump/` 确认无回归；3. `python tools/assessment/make_expected.py --freeze-measure [--unit <id>]` 写 `expected/measure.json` 并更新 `expected/manifest.json` sha256（skeleton 不自动改写，人工更新后可 `--check` 对账）；4. `expected_version` +1 并写变更理由；5. 未经人工确认不得自动覆盖 expected。
+1. 跑目标层 `--dump` 导出；2. 人工看 `dump/` 确认无回归；3. `python tools/assessment/make_expected.py --freeze-measure [--unit <id>]` 写 `expected/measure.json`（skeleton 不自动改写，人工更新后可 `--check` 对账）；4. `expected_version` +1 并写变更理由；5. 未经人工确认不得自动覆盖 expected。
 
 ### 3.5.1 签名子项与 per-track/staff expected（T03/T30，2026-12-23）
 

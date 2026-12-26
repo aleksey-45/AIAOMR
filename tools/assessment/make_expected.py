@@ -11,13 +11,12 @@
   rest/note/tie、ticks_per_beat、truth_scope、展开小节数）；有错误返回 1。
 - `--print-cells`：打印 truth 按 display_model 换算出的显示格，用于人工复核 expected。
 - `--freeze-measure`：从 truth + 已冻结的 skeleton expected（display_model/truth_scope/
-  class）生成/覆盖 expected/measure.json，并更新 expected/manifest.json 的 sha256。
+  class）生成/覆盖 expected/measure.json。
   这是唯一会写 expected 的入口；skeleton expected 不会被自动改写。
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -148,20 +147,6 @@ def print_cells(unit_name: str) -> int:
     return 0
 
 
-def _write_manifest(unit: Path) -> None:
-    expected_dir = unit / "expected"
-    files: dict[str, str] = {}
-    for name in ("skeleton.json", "measure.json"):
-        path = expected_dir / name
-        if path.is_file():
-            files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    (expected_dir / "manifest.json").write_text(json.dumps({
-        "schema_version": 1,
-        "expected_version": 1,
-        "files": files,
-    }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
 def freeze_measure(unit_id: str | None) -> int:
     units = iter_units(unit_id, need_skeleton=True)
     if not units:
@@ -186,7 +171,6 @@ def freeze_measure(unit_id: str | None) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
-        _write_manifest(unit)
         scope = payload["truth_scope"]
         print(f"wrote measure/{unit.name}: cells={len(payload['cells'])} "
               f"expanded={scope['sum_multi_rest']} notes={scope['note_count']} "
