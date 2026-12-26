@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "swan_lake_waltz",
+  "display_name": "Swan Lake Act 1 Waltz — Clarinet in B♭ 1/2 (transposed)",
+  "class": "P",
+  "instrument": "clarinet",
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "SWAN LAKE Act 1 Waltz CL transpose.pdf",
+    "license": "internal-only",
+    "notes": "外部 PDF（SWAN LAKE Act 1 Waltz CL transpose.pdf，sha256 1b5184b865c8a4ac32db494ea617ff4ab0c73a967a1242f6ef89235fa8906aec）；4 页 Letter 600dpi 渲染（5100×6600）；无 TAB、无 GP truth；仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png"
+  ],
+  "truth": null,
+  "instruments": "clarinet:staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。Cl. B♭ 1 2，单 staff per system；原 PDF 4 页。"
+}

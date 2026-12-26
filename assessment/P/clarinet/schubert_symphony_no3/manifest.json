@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "schubert_symphony_no3",
+  "display_name": "Symphony No. 3 in D Major, D.200 — Clarinetto I",
+  "class": "P",
+  "instrument": "clarinet",
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "单簧管 1, 2 (A, C) - Symphony No.3, D.200 (Schubert, Franz).pdf",
+    "license": "internal-only",
+    "notes": "外部 PDF（单簧管 1, 2 (A, C) - Symphony No.3, D.200 (Schubert, Franz).pdf，sha256 29994cd88588de9e2dafc0afe8fb10ca55762b7f1f82b7aac4c73259e0a87aa4）；12 页 9×12in 600dpi 渲染（5400×7200）；无 TAB、无 GP truth；仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png",
+    "images/page_008.png",
+    "images/page_009.png",
+    "images/page_010.png",
+    "images/page_011.png",
+    "images/page_012.png"
+  ],
+  "truth": null,
+  "instruments": "clarinet:staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。Clarinetto I，单 staff per system；原 PDF 12 页。"
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "rosen_aus_dem_sueden",
+  "display_name": "Rosen aus dem Süden Walzer — B♭ Clarinet 1/2",
+  "class": "P",
+  "instrument": "clarinet",
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "Rosen aus dem Süden Walzer_ Cl bflat.pdf",
+    "license": "internal-only",
+    "notes": "外部 PDF（Rosen aus dem Süden Walzer_ Cl bflat.pdf，sha256 7247ef35afa4022f9d1719c424406ccb7aa0284b8993465c4b100892b0f71800）；9 页 Letter 600dpi 渲染（5100×6600）；无 TAB、无 GP truth；仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png",
+    "images/page_008.png",
+    "images/page_009.png"
+  ],
+  "truth": null,
+  "instruments": "clarinet:staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。B♭ Cl 1 2（Transcribed by GZR），单 staff per system；原 PDF 9 页。"
+}
