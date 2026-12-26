@@ -57,6 +57,8 @@
 | T24（S19）header_cut 覆盖率口径 | 已完成 | `6fc27687` | 80% 行覆盖率改按本系统 boxes 并集 x 范围（夹在 content 内）计算，不再用整页 `page.content`；skeleton 6196 assertions / 71 cases；新增短 last-system 回归（未修复时 `row_cut_x=150,0`，已实测失败）；**评估对比**：assessment/P 24 单元无状态与计数变化，仅 `aitsura_zenin_dousoukai` audit warnings 182→183 + rests hash、`doukoukai` rests hash 变化 |
 | T25（S21）拍号几何门 | 已完成 | `b8b5575f` | `header_timesig_readable` 在模板读取前要求 `is_timesig_geometry`（`item.split` + 宽高带），不再让非 split 字形/调号簇只凭上下半片过数字模板门就被当拍号并终止 key 链；skeleton 6201 assertions / 72 cases；新增非 split 负例（未修复时返回 true，已实测）；**评估对比**：assessment/P 24 单元报告逐字段一致（无状态/指标/hash 变化） |
 | T26（S25）unit id 唯一性 | 已完成 | `0a6ba725` | `check_units.duplicate_unit_ids` 记录首次出现位置并把后续同名单元判 invalid；`make_expected` 的 `iter_units`/`print_cells` 复用同一校验，重复时报错退出而不是静默取第一个；pytest 127 passed / 1 skipped（新增 `P/bass` 与 `P/piano` 同 id 用例）、`check_units --strict` ready=19 / dev-only=11、`make_expected --check` skeleton=16 / measure=16 / failed=0 |
+| T27（S27）review_inspect truth 映射 | 已完成 | `0e114b95` | `truth_bars` 同时尝试仓库根相对与单元语料目录相对 `truth.path`，并把顶层 `bars`/`measures` 归一化为同一索引数组（无 `index` 的条目跳过）；pytest 129 passed / 1 skipped（2 个新用例：单元相对 + `measures` 键、仓库根相对） |
+| T28（S28）review index 三元键 | 已完成 | `c580bb21` | C++ index 条目写入 `instrument`（取 recognition 观察）并按 `(class, instrument, id)` 查找/创建；assessment 重建根 index 时并入 C++ 写的 group index（三元键优先，其次唯一 `(class, id)`，语料 instrument 为准），`until=write` 不再退回默认阶段；cli 852 assertions / 42 cases、pytest 130 passed / 1 skipped；真实 `--until write --review` 运行验证 group index 含 `instrument` 与 `recognition..write` stages |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
