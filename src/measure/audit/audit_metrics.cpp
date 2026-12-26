@@ -60,6 +60,7 @@ int detected_symbol_count(const StaffSymbols& symbols, const RestData& rests,
         static_cast<int>(symbols.noteheads.size()) + static_cast<int>(symbols.stems.size()) +
         static_cast<int>(symbols.beams.size()) + static_cast<int>(symbols.flags.size()) +
         static_cast<int>(symbols.connectors.size()) + static_cast<int>(symbols.slides.size()) +
+        static_cast<int>(symbols.slide_pairs.size()) +
         static_cast<int>(symbols.accidentals.size()) + static_cast<int>(symbols.dots.size()) +
         static_cast<int>(rests.rests.size());
     for (const Evidence& evidence : data.evidence) {

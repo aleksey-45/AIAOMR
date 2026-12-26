@@ -244,6 +244,30 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, cons
             fill_rect(symbol, offset_rect(slide.box, staff_offset_x, staff_offset_y), 0);
         }
     }
+    // 已融合的 pair slide：斜线与（legato 的）连音弧都要进 mask。弧几何在 slide_fusion 里移入
+    // pair.arc_* 并从 connectors 删除，只 mask connectors/slides 会把弧墨迹算成 residual。
+    for (const StaffSlidePair& pair : symbols.slide_pairs) {
+        std::vector<common::PointF> slide_points;
+        slide_points.reserve(pair.slide_points.size());
+        for (const common::PointF& point : pair.slide_points) {
+            slide_points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                                  point.y + static_cast<float>(staff_offset_y)});
+        }
+        polyline_mask(symbol, slide_points, 2);
+        if (slide_points.size() < 2) {
+            fill_rect(symbol, offset_rect(pair.slide_box, staff_offset_x, staff_offset_y), 0);
+        }
+        std::vector<common::PointF> arc_points;
+        arc_points.reserve(pair.arc_points.size());
+        for (const common::PointF& point : pair.arc_points) {
+            arc_points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                                point.y + static_cast<float>(staff_offset_y)});
+        }
+        polyline_mask(symbol, arc_points, 2);
+        if (arc_points.size() < 2 && pair.arc_box.has_value()) {
+            fill_rect(symbol, offset_rect(*pair.arc_box, staff_offset_x, staff_offset_y), 0);
+        }
+    }
     for (const Accidental& accidental : symbols.accidentals) {
         // 临时记号用实际 ink 轮廓不可得：用紧 bbox（证据框本身贴合字形）。
         fill_rect(symbol, offset_rect(accidental.box, staff_offset_x, staff_offset_y), 0);

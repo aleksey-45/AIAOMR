@@ -151,3 +151,56 @@ TEST_CASE("audit: rejected evidence 不进 mask，清除后指标不变（night_
     }
     CHECK(checked > 0);
 }
+
+TEST_CASE("audit: 已融合 pair slide 的弧墨迹进 symbol mask（不进 residual）",
+          "[measure][audit][slide_pair]") {
+    // 合成最小裁片（不依赖 fixture）：白底 + 一段弧形墨迹；symbols 只保留 slide_pairs
+    // （slide_fusion 已把弧从 connectors 删除），验证弧墨迹不再计入 residual。
+    skeleton::MeasureInput crop;
+    crop.index = 1;
+    crop.deg = 20.0f;
+    crop.box = common::Rect{0, 0, 200, 120};
+    crop.image.width = 200;
+    crop.image.height = 120;
+    crop.image.channels = 1;
+    crop.image.pixels.assign(200 * 120, 245);
+    crop.staff_lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
+    const auto arc_y = [](int x) {
+        return 60 + static_cast<int>(std::lround(
+                        8.0 * std::sin(static_cast<double>(x - 60) / 80.0 * 3.14159265358979)));
+    };
+    for (int x = 60; x <= 140; ++x) {
+        crop.image.row(arc_y(x))[x] = 30;
+        crop.image.row(arc_y(x) + 1)[x] = 30;
+    }
+    measure::MeasureData data;
+    data.index = 1;
+    measure::RestData rests;
+    rests.index = 1;
+    measure::StaffSymbols symbols;
+    symbols.index = 1;
+    measure::StaffSlidePair pair;
+    pair.kind = measure::StaffSlidePairKind::kLegatoSlide;
+    pair.from_head = 0;
+    pair.to_head = 1;
+    pair.slide_box = common::Rect{60, 50, 80, 30};
+    pair.slide_points = {common::PointF{60.0f, 60.0f}, common::PointF{140.0f, 60.0f}};
+    pair.arc_box = common::Rect{60, 50, 80, 30};
+    for (int x = 60; x <= 140; x += 2) {
+        pair.arc_points.push_back(
+            common::PointF{static_cast<float>(x), static_cast<float>(arc_y(x))});
+    }
+    symbols.slide_pairs.push_back(pair);
+
+    const auto with_pair =
+        measure::audit_measure(crop, data, rests, symbols, measure::AuditOptions{});
+    REQUIRE(with_pair);
+    measure::StaffSymbols empty_symbols;
+    empty_symbols.index = 1;
+    const auto without =
+        measure::audit_measure(crop, data, rests, empty_symbols, measure::AuditOptions{});
+    REQUIRE(without);
+    CHECK(with_pair.value().metrics.residual_ink_pixels <
+          without.value().metrics.residual_ink_pixels);
+    CHECK(with_pair.value().metrics.symbol_ink_pixels > without.value().metrics.symbol_ink_pixels);
+}
