@@ -6,13 +6,13 @@
 ## 1. 当前覆盖（真实计数）
 
 - thresholds（skeleton）：8/8 组、136/136 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，114 键为层内常量）。
-- measure 阈值结构（第二阶段）：4/4 结构、14/14 组、136/136 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，127 键为结构默认值）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
+- measure 阈值结构（第二阶段）：4/4 结构、14/14 组、138/138 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，129 键为结构默认值）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
 - constexpr：扫描 326 条声明 / 317 个唯一名；登记阈值候选 218 条（216 名），豁免 108 条（格式不变量 43、运行限制 53、机械像素 7、哨兵/保护 5），未分类 0。
-- 样本引用：177 行（src 152 + include api 25；含样本名 58 行 = src 48 + api 10）；映射 46 行 → 36 条规则（constexpr + measure 阈值字段/组）；未映射 131 行（原因见 §7）。
-- 证据：measured 2 / comment_only 34 / none 454（skeleton 136 + measure 136 + constexpr 218 = 490 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- 规则分类（490 条：**decision 428** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
-- status：calibrated 2 / comment_evidence 34 / uncalibrated 454；owner 已认领 113 / unassigned 377；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
-- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 490 条中 calibrated 2 / comment_only 34 / uncalibrated 454；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 0 条（其中 decision px 0 条）+ px 豁免 17 条、`px_threshold_manifest.json` legacy 58 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
+- 样本引用：180 行（src 153 + include api 27；含样本名 58 行 = src 48 + api 10）；映射 48 行 → 38 条规则（constexpr + measure 阈值字段/组）；未映射 132 行（原因见 §7）。
+- 证据：measured 2 / comment_only 36 / none 454（skeleton 136 + measure 138 + constexpr 218 = 492 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
+- 规则分类（492 条：**decision 430** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
+- status：calibrated 2 / comment_evidence 36 / uncalibrated 454；owner 已认领 115 / unassigned 377；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 492 条中 calibrated 2 / comment_only 36 / uncalibrated 454；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 0 条（其中 decision px 0 条）+ px 豁免 17 条、`px_threshold_manifest.json` legacy 58 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
 - 未覆盖 / 下一阶段：B6 rescue budget/trace、legacy 证据补齐（见 `docs/archive/review/20261214_audit_evidence/calibration/admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真谱面单元 P4/V1，S 暂缺；遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout 计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。
 
 ## 2. 冻结口径
@@ -41,11 +41,11 @@
 
 ### 2.4 样本引用
 
-同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 177 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
+同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 180 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/archive/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 325、样本引用 152（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+1 constexpr、+25 样本引用），故为 326/177；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 136 字段），不混入 136/8。
+`docs/archive/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 325、样本引用 153（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+1 constexpr、+27 样本引用），故为 326/180；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 138 字段），不混入 136/8。
 
 ## 3. 字段与状态
 
@@ -54,7 +54,7 @@
 - `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure 结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 `cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。
 - `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry 回写代码）。
 - `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。
-- `selection_method`：`unrecorded` 377 / 已记录 113；`owner`：`unassigned` 377 / 已认领 113；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
+- `selection_method`：`unrecorded` 377 / 已记录 115；`owner`：`unassigned` 377 / 已认领 115；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
 - `repro`：`python tools/check_calibration_registry.py`（校验命令）。
 
 ## 4. thresholds（SkeletonThresholds，8 组 / 136 键）
@@ -253,16 +253,16 @@
 | `cal.th.count.bar_max_glyph_ratio` | `bar_max_glyph_ratio` | 0.02 | ratio | — | api.hpp:563 | 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam） |
 | `cal.th.count.bar_row_pad_deg` | `bar_row_pad_deg` | 0.1 | deg | — | api.hpp:564 | 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg） |
 
-## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 136 字段）
+## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 138 字段）
 
 源码：`include/aiaomr/measure/api.hpp`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 `[measure.rests]` 配置键；`RestThresholds` 无按类型槽位。组级规则不计入证据计数（§1）；字段级与组级 `evidence` 均如实记录注释映射。
 
 | structure | kind | groups | fields | config_exposed | unregistered | source |
 |---|---|---|---|---|---|---|
 | `measure::AuditOptions` | options_with_thresholds | 1 | 1 | 0 | 0 | api.hpp:409 |
-| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 106 | 0 | 0 | api.hpp:422 |
-| `measure::RestThresholds` | thresholds | 1 | 9 | 9 | 0 | api.hpp:630 |
-| `measure::MeasureThresholds` | thresholds | 4 | 20 | 0 | 0 | api.hpp:659 |
+| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 108 | 0 | 0 | api.hpp:422 |
+| `measure::RestThresholds` | thresholds | 1 | 9 | 9 | 0 | api.hpp:637 |
+| `measure::MeasureThresholds` | thresholds | 4 | 20 | 0 | 0 | api.hpp:666 |
 
 ### 5.1 AuditOptions（1 组 / 1 字段）
 
@@ -276,7 +276,7 @@
 |---|---|---|---|---|---|---|
 | `cal.mt.audit_options.min_uncovered_ratio` | `min_uncovered_ratio` | 0.06 | ratio | — | api.hpp:410 | uncovered_ink warning 阈值 |
 
-### 5.2 StaffSymbolOptions（8 组 / 106 字段）
+### 5.2 StaffSymbolOptions（8 组 / 108 字段）
 
 结构记录 `cal.mst.staff_symbols`（include/aiaomr/measure/api.hpp:422；kind=options_with_thresholds）。说明：符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
 
@@ -311,7 +311,7 @@
 | `cal.mt.staff_symbols.stems.attach_gap_deg` | `attach_gap_deg` | 0.45 | deg | — | api.hpp:446 | 带中心到符头椭圆顶点的最大 x 距离 |
 | `cal.mt.staff_symbols.stems.gap_deg` | `gap_deg` | 0.15 | deg | — | api.hpp:448 | 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。 |
 
-#### 5.2.3 beams（20 键，层内常量）
+#### 5.2.3 beams（22 键，层内常量）
 
 组规则 `cal.mt.group.staff_symbols.beams`（include/aiaomr/measure/api.hpp:453；evidence=none）。说明：横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
 
@@ -323,196 +323,198 @@
 | `cal.mt.staff_symbols.beams.slope_tol` | `slope_tol` | 0.25 | ratio | — | api.hpp:457 | 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按梁厚放大 |
 | `cal.mt.staff_symbols.beams.thickness_min_deg` | `thickness_min_deg` | 0.25 | deg | — | api.hpp:460 | thickness_min/max_deg 是初始厚度门；≥4 个梁厚样本时 adaptive 会覆盖： min 可降到 0.5×量得厚度，max 可升到 1.1×量得厚度。 |
 | `cal.mt.staff_symbols.beams.thickness_max_deg` | `thickness_max_deg` | 0.8 | deg | — | api.hpp:463 | 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
-| `cal.mt.staff_symbols.beams.thickness_min_ratio` | `thickness_min_ratio` | 1.5 | ratio | — | api.hpp:464 | 梁厚/符干宽下限；只卡“梁比符干还薄” |
-| `cal.mt.staff_symbols.beams.max_stack_gap_deg` | `max_stack_gap_deg` | 0.6 | deg | — | api.hpp:465 | 同一 stem 柱上相邻梁层之间允许的最大间隙 |
-| `cal.mt.staff_symbols.beams.max_layers` | `max_layers` | 3 | count | — | api.hpp:466 | 最多梁层数；pair 扫描与层计数/灰度补层共用 |
-| `cal.mt.staff_symbols.beams.attach_tol_deg` | `attach_tol_deg` | 0.15 | deg | — | api.hpp:468 | 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, orphan_tol_deg) 且跳过 y 门。 |
-| `cal.mt.staff_symbols.beams.attach_band_deg` | `attach_band_deg` | 0.5 | deg | — | api.hpp:469 | 非源 stem 自由端到梁中心线的 y 容差 |
-| `cal.mt.staff_symbols.beams.orphan_tol_deg` | `orphan_tol_deg` | 0.25 | deg | — | api.hpp:472 | 源 stem x 容差下限 + 无主 band 的源 stem 救援容差；0.25deg≈4.25px@deg17， 对应梁墨从符干右侧起画、x0 右移约 3–4px（pair.cpp assign_stems）。 |
-| `cal.mt.staff_symbols.beams.max_pair_gap_deg` | `max_pair_gap_deg` | 15.0 | deg | — | api.hpp:474 | 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。 |
-| `cal.mt.staff_symbols.beams.min_pair_gap_deg` | `min_pair_gap_deg` | 0.06 | deg | — | api.hpp:476 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
-| `cal.mt.staff_symbols.beams.stem_width_min_deg` | `stem_width_min_deg` | 0.08 | deg | — | api.hpp:479 | stem 框宽/deg 统一夹在该区间：pair 用两端框宽，adaptive/merge 用全格框宽中位； stem_px>=1 自带 1px AA 下限，默认 [0.08,0.15]。 |
-| `cal.mt.staff_symbols.beams.stem_width_max_deg` | `stem_width_max_deg` | 0.15 | deg | — | api.hpp:480 | — |
-| `cal.mt.staff_symbols.beams.max_column_gap_deg` | `max_column_gap_deg` | 0.25 | deg | — | api.hpp:481 | pair 分列与 merge 的最大列间隙 |
-| `cal.mt.staff_symbols.beams.min_layer_width_deg` | `min_layer_width_deg` | 0.15 | deg | — | api.hpp:484 | build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位间距（至少 2px）。 |
-| `cal.mt.staff_symbols.beams.thickness_layer_tolerance` | `thickness_layer_tolerance` | 0.2 | ratio | — | api.hpp:485 | 层归属：偏离该 stem 中位厚度的比例上限 |
-| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:488 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 10 个 dev 单元 3583 band 中 无边际贡献，已删）。 |
+| `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` | `on_staff_line_tol_deg` | 0.1 | deg | — | api.hpp:466 | 贴谱线判定：run 中心到任一谱线 y 的距离上限（deg）。实测谱线行厚中位 0.05deg、 p95 0.118deg，0.10deg≈2× 中位线厚，覆盖光栅/AA。 |
+| `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` | `on_staff_line_thin_ratio` | 1.0 | ratio | — | api.hpp:470 | 贴谱线细 run 丢弃：垂直厚度 < 本比例 × thickness_min_deg（×slope_factor）的贴线 run 不入层。实测真梁 1.08–2.35×（p50 2.0×）、on-line accepted 无 <1.0×；被丢的 0.5–1.0× 带是 1–14px 跨线竖片（未成梁），关掉此门合成 M27 丢第二层梁。 |
+| `cal.mt.staff_symbols.beams.thickness_min_ratio` | `thickness_min_ratio` | 1.5 | ratio | — | api.hpp:471 | 梁厚/符干宽下限；只卡“梁比符干还薄” |
+| `cal.mt.staff_symbols.beams.max_stack_gap_deg` | `max_stack_gap_deg` | 0.6 | deg | — | api.hpp:472 | 同一 stem 柱上相邻梁层之间允许的最大间隙 |
+| `cal.mt.staff_symbols.beams.max_layers` | `max_layers` | 3 | count | — | api.hpp:473 | 最多梁层数；pair 扫描与层计数/灰度补层共用 |
+| `cal.mt.staff_symbols.beams.attach_tol_deg` | `attach_tol_deg` | 0.15 | deg | — | api.hpp:475 | 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, orphan_tol_deg) 且跳过 y 门。 |
+| `cal.mt.staff_symbols.beams.attach_band_deg` | `attach_band_deg` | 0.5 | deg | — | api.hpp:476 | 非源 stem 自由端到梁中心线的 y 容差 |
+| `cal.mt.staff_symbols.beams.orphan_tol_deg` | `orphan_tol_deg` | 0.25 | deg | — | api.hpp:479 | 源 stem x 容差下限 + 无主 band 的源 stem 救援容差；0.25deg≈4.25px@deg17， 对应梁墨从符干右侧起画、x0 右移约 3–4px（pair.cpp assign_stems）。 |
+| `cal.mt.staff_symbols.beams.max_pair_gap_deg` | `max_pair_gap_deg` | 15.0 | deg | — | api.hpp:481 | 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。 |
+| `cal.mt.staff_symbols.beams.min_pair_gap_deg` | `min_pair_gap_deg` | 0.06 | deg | — | api.hpp:483 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
+| `cal.mt.staff_symbols.beams.stem_width_min_deg` | `stem_width_min_deg` | 0.08 | deg | — | api.hpp:486 | stem 框宽/deg 统一夹在该区间：pair 用两端框宽，adaptive/merge 用全格框宽中位； stem_px>=1 自带 1px AA 下限，默认 [0.08,0.15]。 |
+| `cal.mt.staff_symbols.beams.stem_width_max_deg` | `stem_width_max_deg` | 0.15 | deg | — | api.hpp:487 | — |
+| `cal.mt.staff_symbols.beams.max_column_gap_deg` | `max_column_gap_deg` | 0.25 | deg | — | api.hpp:488 | pair 分列与 merge 的最大列间隙 |
+| `cal.mt.staff_symbols.beams.min_layer_width_deg` | `min_layer_width_deg` | 0.15 | deg | — | api.hpp:491 | build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位间距（至少 2px）。 |
+| `cal.mt.staff_symbols.beams.thickness_layer_tolerance` | `thickness_layer_tolerance` | 0.2 | ratio | — | api.hpp:492 | 层归属：偏离该 stem 中位厚度的比例上限 |
+| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:495 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 10 个 dev 单元 3583 band 中 无边际贡献，已删）。 |
 
 #### 5.2.4 flags（16 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.flags`（include/aiaomr/measure/api.hpp:497；evidence=none）。说明：符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。 max_len/max_width 是 ROI 搜索边界；其余是接受阈值（原 flag_internal/scan/bays 的 constexpr/字面量迁入）。机械光栅 floor、根搜索 pad、bay margin、barrier 半径、细横线 run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
+组规则 `cal.mt.group.staff_symbols.flags`（include/aiaomr/measure/api.hpp:504；evidence=none）。说明：符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。 max_len/max_width 是 ROI 搜索边界；其余是接受阈值（原 flag_internal/scan/bays 的 constexpr/字面量迁入）。机械光栅 floor、根搜索 pad、bay margin、barrier 半径、细横线 run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.flags.max_len_deg` | `max_len_deg` | 4.0 | deg | — | api.hpp:498 | ROI：从 stem 自由端向符头方向的最大纵向长度 |
-| `cal.mt.staff_symbols.flags.max_width_deg` | `max_width_deg` | 1.5 | deg | — | api.hpp:499 | ROI：从 stem 右侧向外的最大横向宽度 |
-| `cal.mt.staff_symbols.flags.min_root_area_deg2` | `min_root_area_deg2` | 0.015 | deg^2 | — | api.hpp:500 | 根部连通块面积下限（0.015×17²≈4.3px²） |
-| `cal.mt.staff_symbols.flags.min_ink_area_deg2` | `min_ink_area_deg2` | 0.042 | deg^2 | — | api.hpp:501 | 拆钩总墨量 / bay 计数入口面积下限 |
-| `cal.mt.staff_symbols.flags.min_group_area_deg2` | `min_group_area_deg2` | 0.028 | deg^2 | — | api.hpp:502 | 清理谱线后总墨量 / 拆钩后每组墨量下限 |
-| `cal.mt.staff_symbols.flags.min_box_deg` | `min_box_deg` | 0.24 | deg | — | api.hpp:503 | ROI/根块/bay 最小边长（0.24×17≈4.1px） |
-| `cal.mt.staff_symbols.flags.min_glyph_width_deg` | `min_glyph_width_deg` | 0.55 | deg | — | api.hpp:504 | 符尾清理后 bbox 最小宽 |
-| `cal.mt.staff_symbols.flags.min_glyph_height_deg` | `min_glyph_height_deg` | 0.9 | deg | — | api.hpp:505 | 符尾清理后 bbox 最小高 |
-| `cal.mt.staff_symbols.flags.bay_thickness_min_deg` | `bay_thickness_min_deg` | 0.18 | deg | — | api.hpp:506 | 钩间白区厚度下限 |
-| `cal.mt.staff_symbols.flags.bay_thickness_max_deg` | `bay_thickness_max_deg` | 0.6 | deg | — | api.hpp:507 | 钩间白区厚度上限 |
-| `cal.mt.staff_symbols.flags.bay_mask_max_thickness_deg` | `bay_mask_max_thickness_deg` | 0.18 | deg | — | api.hpp:508 | bay 屏障中可穿越细横线厚度上限 |
-| `cal.mt.staff_symbols.flags.min_barrier_thickness_deg` | `min_barrier_thickness_deg` | 0.06 | deg | — | api.hpp:509 | bay 围栏厚度下限 |
-| `cal.mt.staff_symbols.flags.bay_min_area_deg2` | `bay_min_area_deg2` | 0.04 | deg^2 | — | api.hpp:510 | bay 面积下限 |
-| `cal.mt.staff_symbols.flags.bay_max_area_fraction` | `bay_max_area_fraction` | 0.55 | ratio | — | api.hpp:511 | bay 面积 / bbox 上限 |
-| `cal.mt.staff_symbols.flags.bay_min_contact_ratio` | `bay_min_contact_ratio` | 0.1 | ratio | — | api.hpp:512 | 接触像素 / 周长下限 |
-| `cal.mt.staff_symbols.flags.bay_min_barrier_count` | `bay_min_barrier_count` | 3 | count | — | api.hpp:513 | 围栏厚度均值的接触点数量下限 |
+| `cal.mt.staff_symbols.flags.max_len_deg` | `max_len_deg` | 4.0 | deg | — | api.hpp:505 | ROI：从 stem 自由端向符头方向的最大纵向长度 |
+| `cal.mt.staff_symbols.flags.max_width_deg` | `max_width_deg` | 1.5 | deg | — | api.hpp:506 | ROI：从 stem 右侧向外的最大横向宽度 |
+| `cal.mt.staff_symbols.flags.min_root_area_deg2` | `min_root_area_deg2` | 0.015 | deg^2 | — | api.hpp:507 | 根部连通块面积下限（0.015×17²≈4.3px²） |
+| `cal.mt.staff_symbols.flags.min_ink_area_deg2` | `min_ink_area_deg2` | 0.042 | deg^2 | — | api.hpp:508 | 拆钩总墨量 / bay 计数入口面积下限 |
+| `cal.mt.staff_symbols.flags.min_group_area_deg2` | `min_group_area_deg2` | 0.028 | deg^2 | — | api.hpp:509 | 清理谱线后总墨量 / 拆钩后每组墨量下限 |
+| `cal.mt.staff_symbols.flags.min_box_deg` | `min_box_deg` | 0.24 | deg | — | api.hpp:510 | ROI/根块/bay 最小边长（0.24×17≈4.1px） |
+| `cal.mt.staff_symbols.flags.min_glyph_width_deg` | `min_glyph_width_deg` | 0.55 | deg | — | api.hpp:511 | 符尾清理后 bbox 最小宽 |
+| `cal.mt.staff_symbols.flags.min_glyph_height_deg` | `min_glyph_height_deg` | 0.9 | deg | — | api.hpp:512 | 符尾清理后 bbox 最小高 |
+| `cal.mt.staff_symbols.flags.bay_thickness_min_deg` | `bay_thickness_min_deg` | 0.18 | deg | — | api.hpp:513 | 钩间白区厚度下限 |
+| `cal.mt.staff_symbols.flags.bay_thickness_max_deg` | `bay_thickness_max_deg` | 0.6 | deg | — | api.hpp:514 | 钩间白区厚度上限 |
+| `cal.mt.staff_symbols.flags.bay_mask_max_thickness_deg` | `bay_mask_max_thickness_deg` | 0.18 | deg | — | api.hpp:515 | bay 屏障中可穿越细横线厚度上限 |
+| `cal.mt.staff_symbols.flags.min_barrier_thickness_deg` | `min_barrier_thickness_deg` | 0.06 | deg | — | api.hpp:516 | bay 围栏厚度下限 |
+| `cal.mt.staff_symbols.flags.bay_min_area_deg2` | `bay_min_area_deg2` | 0.04 | deg^2 | — | api.hpp:517 | bay 面积下限 |
+| `cal.mt.staff_symbols.flags.bay_max_area_fraction` | `bay_max_area_fraction` | 0.55 | ratio | — | api.hpp:518 | bay 面积 / bbox 上限 |
+| `cal.mt.staff_symbols.flags.bay_min_contact_ratio` | `bay_min_contact_ratio` | 0.1 | ratio | — | api.hpp:519 | 接触像素 / 周长下限 |
+| `cal.mt.staff_symbols.flags.bay_min_barrier_count` | `bay_min_barrier_count` | 3 | count | — | api.hpp:520 | 围栏厚度均值的接触点数量下限 |
 
 #### 5.2.5 slides（13 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.slides`（include/aiaomr/measure/api.hpp:519；evidence=none）。说明：五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联； 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
+组规则 `cal.mt.group.staff_symbols.slides`（include/aiaomr/measure/api.hpp:526；evidence=none）。说明：五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联； 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:520 | 斜线与水平线的夹角下限（staff/TAB 统一 10°–75°） |
-| `cal.mt.staff_symbols.slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:521 | 夹角上限（更陡的是符干/小节线） |
-| `cal.mt.staff_symbols.slides.min_length_deg` | `min_length_deg` | 0.45 | deg | — | api.hpp:522 | 斜线最小跨度 |
-| `cal.mt.staff_symbols.slides.pair_min_length_deg` | `pair_min_length_deg` | 1.5 | deg | — | api.hpp:525 | 符头对之间的 slide 线最小跨度：实测真 pair（v4/tenshi）1.9–2.8deg；弧端/♯ 残片 这类假 pair 候选 ≤1.3deg。单侧斜线仍用 min_length_deg。 |
-| `cal.mt.staff_symbols.slides.min_fill` | `min_fill` | 0.04 | ratio | — | api.hpp:526 | 外接框填充率下限（排除点状噪声） |
-| `cal.mt.staff_symbols.slides.max_fill` | `max_fill` | 0.38 | ratio | — | api.hpp:527 | 填充率上限（实心字形/圆点） |
-| `cal.mt.staff_symbols.slides.max_thickness_deg` | `max_thickness_deg` | 0.35 | deg | — | api.hpp:528 | 面积/跨度得到的平均厚度上限 |
-| `cal.mt.staff_symbols.slides.max_residual_deg` | `max_residual_deg` | 0.12 | deg | — | api.hpp:529 | 连通域到拟合直线的最大垂距（排除弯弧） |
-| `cal.mt.staff_symbols.slides.merge_gap_deg` | `merge_gap_deg` | 0.7 | deg | — | api.hpp:530 | 被谱线切断的同一直线段合并间隙 |
-| `cal.mt.staff_symbols.slides.merge_angle_tol_deg` | `merge_angle_tol_deg` | 8.0 | deg | — | api.hpp:531 | 合并时的方向一致性容差 |
-| `cal.mt.staff_symbols.slides.head_gap_x_deg` | `head_gap_x_deg` | 3.0 | deg | — | api.hpp:532 | 端点 x 距符头框的水平上限 |
-| `cal.mt.staff_symbols.slides.head_gap_y_deg` | `head_gap_y_deg` | 2.0 | deg | — | api.hpp:533 | 端点 y 距符头框的垂直上限 |
-| `cal.mt.staff_symbols.slides.head_overlap_max` | `head_overlap_max` | 0.35 | ratio | — | api.hpp:534 | 斜线框与符头框重叠上限（超过=符头笔画） |
+| `cal.mt.staff_symbols.slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:527 | 斜线与水平线的夹角下限（staff/TAB 统一 10°–75°） |
+| `cal.mt.staff_symbols.slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:528 | 夹角上限（更陡的是符干/小节线） |
+| `cal.mt.staff_symbols.slides.min_length_deg` | `min_length_deg` | 0.45 | deg | — | api.hpp:529 | 斜线最小跨度 |
+| `cal.mt.staff_symbols.slides.pair_min_length_deg` | `pair_min_length_deg` | 1.5 | deg | — | api.hpp:532 | 符头对之间的 slide 线最小跨度：实测真 pair（v4/tenshi）1.9–2.8deg；弧端/♯ 残片 这类假 pair 候选 ≤1.3deg。单侧斜线仍用 min_length_deg。 |
+| `cal.mt.staff_symbols.slides.min_fill` | `min_fill` | 0.04 | ratio | — | api.hpp:533 | 外接框填充率下限（排除点状噪声） |
+| `cal.mt.staff_symbols.slides.max_fill` | `max_fill` | 0.38 | ratio | — | api.hpp:534 | 填充率上限（实心字形/圆点） |
+| `cal.mt.staff_symbols.slides.max_thickness_deg` | `max_thickness_deg` | 0.35 | deg | — | api.hpp:535 | 面积/跨度得到的平均厚度上限 |
+| `cal.mt.staff_symbols.slides.max_residual_deg` | `max_residual_deg` | 0.12 | deg | — | api.hpp:536 | 连通域到拟合直线的最大垂距（排除弯弧） |
+| `cal.mt.staff_symbols.slides.merge_gap_deg` | `merge_gap_deg` | 0.7 | deg | — | api.hpp:537 | 被谱线切断的同一直线段合并间隙 |
+| `cal.mt.staff_symbols.slides.merge_angle_tol_deg` | `merge_angle_tol_deg` | 8.0 | deg | — | api.hpp:538 | 合并时的方向一致性容差 |
+| `cal.mt.staff_symbols.slides.head_gap_x_deg` | `head_gap_x_deg` | 3.0 | deg | — | api.hpp:539 | 端点 x 距符头框的水平上限 |
+| `cal.mt.staff_symbols.slides.head_gap_y_deg` | `head_gap_y_deg` | 2.0 | deg | — | api.hpp:540 | 端点 y 距符头框的垂直上限 |
+| `cal.mt.staff_symbols.slides.head_overlap_max` | `head_overlap_max` | 0.35 | ratio | — | api.hpp:541 | 斜线框与符头框重叠上限（超过=符头笔画） |
 
 #### 5.2.6 connectors（11 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.connectors`（include/aiaomr/measure/api.hpp:541；evidence=comment_only: staff_gallery）。说明：连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头； 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定： 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
+组规则 `cal.mt.group.staff_symbols.connectors`（include/aiaomr/measure/api.hpp:548；evidence=comment_only: staff_gallery）。说明：连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头； 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定： 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.connectors.head_x_tol_deg` | `head_x_tol_deg` | 0.9 | deg | — | api.hpp:542 | 端点 x 距符头中心的上限 |
-| `cal.mt.staff_symbols.connectors.head_y_tol_deg` | `head_y_tol_deg` | 6.0 | deg | — | api.hpp:545 | 端点 y 距符头中心的上限：GP8 的 slur/legato 长弧常画在符干/横梁上方，端点可高出 符头中心 5–6deg（v4 bar25 实测 ~5.7deg）；x 仍贴同一符头列（head_x/edge_tol）约束。 |
-| `cal.mt.staff_symbols.connectors.min_span_deg` | `min_span_deg` | 0.8 | deg | — | api.hpp:546 | 两符头/弧的最小水平跨度 |
-| `cal.mt.staff_symbols.connectors.max_span_deg` | `max_span_deg` | 40.0 | deg | — | api.hpp:550 | 最大水平跨度：整小节/半小节长 slur 与 GP8 legato 长弧可横跨 4–8 个符头； v4 stress 实测 legato 弧跨度 13.8deg、整小节 slur 约 28deg，故上限放到 40deg （> 小节宽度上限，仍由端点贴符头/厚度/bow/平滑性门约束，不靠跨度截断长弧）。 |
-| `cal.mt.staff_symbols.connectors.max_height_deg` | `max_height_deg` | 6.0 | deg | — | api.hpp:554 | 弧外接框高上限：GP8 长 legato 弧/整小节 slur 明显高于短连音弧；v4 stress 实测 legato 弧高约 4.4deg、整小节 slur 约 5–6deg，放到 6.0deg（仍远小于谱表/符干高， 由 bow/厚度/轨迹平滑/端点贴符头约束，不靠高度截断长弧）。 |
-| `cal.mt.staff_symbols.connectors.min_thickness_deg` | `min_thickness_deg` | 0.08 | deg | — | api.hpp:555 | 弧厚度下限（逐列墨迹数的中位） |
-| `cal.mt.staff_symbols.connectors.max_thickness_deg` | `max_thickness_deg` | 0.3 | deg | — | api.hpp:556 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
-| `cal.mt.staff_symbols.connectors.fill_max` | `fill_max` | 0.45 | ratio | — | api.hpp:557 | 外接框填充率上限（细弧 vs 实心字形） |
-| `cal.mt.staff_symbols.connectors.edge_tol_deg` | `edge_tol_deg` | 1.0 | deg | — | api.hpp:558 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
-| `cal.mt.staff_symbols.connectors.min_bow_deg` | `min_bow_deg` | 0.06 | deg | — | api.hpp:559 | 弧顶偏离两端连线的下限（排除直线/谱线） |
-| `cal.mt.staff_symbols.connectors.max_point_step_deg` | `max_point_step_deg` | 0.2 | deg | — | api.hpp:563 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。连音弧一定是平滑弧线，实测真弧 逐列跳变 ≤0.07deg（staff_gallery 8 条 TP），而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的 2 条 FP）；0.20deg 留 3 倍余量，不收紧 span/端点参数。 |
+| `cal.mt.staff_symbols.connectors.head_x_tol_deg` | `head_x_tol_deg` | 0.9 | deg | — | api.hpp:549 | 端点 x 距符头中心的上限 |
+| `cal.mt.staff_symbols.connectors.head_y_tol_deg` | `head_y_tol_deg` | 6.0 | deg | — | api.hpp:552 | 端点 y 距符头中心的上限：GP8 的 slur/legato 长弧常画在符干/横梁上方，端点可高出 符头中心 5–6deg（v4 bar25 实测 ~5.7deg）；x 仍贴同一符头列（head_x/edge_tol）约束。 |
+| `cal.mt.staff_symbols.connectors.min_span_deg` | `min_span_deg` | 0.8 | deg | — | api.hpp:553 | 两符头/弧的最小水平跨度 |
+| `cal.mt.staff_symbols.connectors.max_span_deg` | `max_span_deg` | 40.0 | deg | — | api.hpp:557 | 最大水平跨度：整小节/半小节长 slur 与 GP8 legato 长弧可横跨 4–8 个符头； v4 stress 实测 legato 弧跨度 13.8deg、整小节 slur 约 28deg，故上限放到 40deg （> 小节宽度上限，仍由端点贴符头/厚度/bow/平滑性门约束，不靠跨度截断长弧）。 |
+| `cal.mt.staff_symbols.connectors.max_height_deg` | `max_height_deg` | 6.0 | deg | — | api.hpp:561 | 弧外接框高上限：GP8 长 legato 弧/整小节 slur 明显高于短连音弧；v4 stress 实测 legato 弧高约 4.4deg、整小节 slur 约 5–6deg，放到 6.0deg（仍远小于谱表/符干高， 由 bow/厚度/轨迹平滑/端点贴符头约束，不靠高度截断长弧）。 |
+| `cal.mt.staff_symbols.connectors.min_thickness_deg` | `min_thickness_deg` | 0.08 | deg | — | api.hpp:562 | 弧厚度下限（逐列墨迹数的中位） |
+| `cal.mt.staff_symbols.connectors.max_thickness_deg` | `max_thickness_deg` | 0.3 | deg | — | api.hpp:563 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
+| `cal.mt.staff_symbols.connectors.fill_max` | `fill_max` | 0.45 | ratio | — | api.hpp:564 | 外接框填充率上限（细弧 vs 实心字形） |
+| `cal.mt.staff_symbols.connectors.edge_tol_deg` | `edge_tol_deg` | 1.0 | deg | — | api.hpp:565 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
+| `cal.mt.staff_symbols.connectors.min_bow_deg` | `min_bow_deg` | 0.06 | deg | — | api.hpp:566 | 弧顶偏离两端连线的下限（排除直线/谱线） |
+| `cal.mt.staff_symbols.connectors.max_point_step_deg` | `max_point_step_deg` | 0.2 | deg | — | api.hpp:570 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。连音弧一定是平滑弧线，实测真弧 逐列跳变 ≤0.07deg（staff_gallery 8 条 TP），而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的 2 条 FP）；0.20deg 留 3 倍余量，不收紧 span/端点参数。 |
 
 #### 5.2.7 accidentals（16 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.accidentals`（include/aiaomr/measure/api.hpp:568；evidence=none）。说明：小节内临时记号：连通域候选 → ♯/♭/♮ 模板匹配 → 关联右侧符头。
+组规则 `cal.mt.group.staff_symbols.accidentals`（include/aiaomr/measure/api.hpp:575；evidence=none）。说明：小节内临时记号：连通域候选 → ♯/♭/♮ 模板匹配 → 关联右侧符头。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.accidentals.width_min_deg` | `width_min_deg` | 0.3 | deg | — | api.hpp:569 | — |
-| `cal.mt.staff_symbols.accidentals.width_max_deg` | `width_max_deg` | 1.6 | deg | — | api.hpp:570 | — |
-| `cal.mt.staff_symbols.accidentals.height_min_deg` | `height_min_deg` | 1.45 | deg | — | api.hpp:571 | — |
-| `cal.mt.staff_symbols.accidentals.height_max_deg` | `height_max_deg` | 3.2 | deg | — | api.hpp:572 | — |
-| `cal.mt.staff_symbols.accidentals.area_min_deg2` | `area_min_deg2` | 0.03 | deg^2 | — | api.hpp:573 | — |
-| `cal.mt.staff_symbols.accidentals.aspect_min` | `aspect_min` | 0.15 | ratio | — | api.hpp:574 | — |
-| `cal.mt.staff_symbols.accidentals.aspect_max` | `aspect_max` | 0.9 | ratio | — | api.hpp:575 | — |
-| `cal.mt.staff_symbols.accidentals.coverage_min` | `coverage_min` | 0.82 | ratio | — | api.hpp:576 | — |
-| `cal.mt.staff_symbols.accidentals.precision_min` | `precision_min` | 0.78 | score | — | api.hpp:577 | — |
-| `cal.mt.staff_symbols.accidentals.score_min` | `score_min` | 0.86 | score | — | api.hpp:578 | — |
-| `cal.mt.staff_symbols.accidentals.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:579 | 第一名与第二名模板分之差下限 |
-| `cal.mt.staff_symbols.accidentals.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.45 | deg | — | api.hpp:580 | — |
-| `cal.mt.staff_symbols.accidentals.flat_dy_max_deg` | `flat_dy_max_deg` | 0.8 | deg | — | api.hpp:581 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
-| `cal.mt.staff_symbols.accidentals.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:582 | 临时记号右缘到符头中心的最大距离 |
-| `cal.mt.staff_symbols.accidentals.notehead_overlap_max` | `notehead_overlap_max` | 0.4 | ratio | — | api.hpp:583 | 与符头框重叠比例超过则不候选 |
-| `cal.mt.staff_symbols.accidentals.flat_bottom_offset_deg` | `flat_bottom_offset_deg` | 0.35 | deg | — | api.hpp:584 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
+| `cal.mt.staff_symbols.accidentals.width_min_deg` | `width_min_deg` | 0.3 | deg | — | api.hpp:576 | — |
+| `cal.mt.staff_symbols.accidentals.width_max_deg` | `width_max_deg` | 1.6 | deg | — | api.hpp:577 | — |
+| `cal.mt.staff_symbols.accidentals.height_min_deg` | `height_min_deg` | 1.45 | deg | — | api.hpp:578 | — |
+| `cal.mt.staff_symbols.accidentals.height_max_deg` | `height_max_deg` | 3.2 | deg | — | api.hpp:579 | — |
+| `cal.mt.staff_symbols.accidentals.area_min_deg2` | `area_min_deg2` | 0.03 | deg^2 | — | api.hpp:580 | — |
+| `cal.mt.staff_symbols.accidentals.aspect_min` | `aspect_min` | 0.15 | ratio | — | api.hpp:581 | — |
+| `cal.mt.staff_symbols.accidentals.aspect_max` | `aspect_max` | 0.9 | ratio | — | api.hpp:582 | — |
+| `cal.mt.staff_symbols.accidentals.coverage_min` | `coverage_min` | 0.82 | ratio | — | api.hpp:583 | — |
+| `cal.mt.staff_symbols.accidentals.precision_min` | `precision_min` | 0.78 | score | — | api.hpp:584 | — |
+| `cal.mt.staff_symbols.accidentals.score_min` | `score_min` | 0.86 | score | — | api.hpp:585 | — |
+| `cal.mt.staff_symbols.accidentals.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:586 | 第一名与第二名模板分之差下限 |
+| `cal.mt.staff_symbols.accidentals.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.45 | deg | — | api.hpp:587 | — |
+| `cal.mt.staff_symbols.accidentals.flat_dy_max_deg` | `flat_dy_max_deg` | 0.8 | deg | — | api.hpp:588 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
+| `cal.mt.staff_symbols.accidentals.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:589 | 临时记号右缘到符头中心的最大距离 |
+| `cal.mt.staff_symbols.accidentals.notehead_overlap_max` | `notehead_overlap_max` | 0.4 | ratio | — | api.hpp:590 | 与符头框重叠比例超过则不候选 |
+| `cal.mt.staff_symbols.accidentals.flat_bottom_offset_deg` | `flat_bottom_offset_deg` | 0.35 | deg | — | api.hpp:591 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
 
 #### 5.2.8 dots（13 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.dots`（include/aiaomr/measure/api.hpp:589；evidence=none）。说明：附点：小圆点候选，按“符头右侧、同空间中心”关联；线上音符的附点在线上方间。
+组规则 `cal.mt.group.staff_symbols.dots`（include/aiaomr/measure/api.hpp:596；evidence=none）。说明：附点：小圆点候选，按“符头右侧、同空间中心”关联；线上音符的附点在线上方间。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.dots.width_min_deg` | `width_min_deg` | 0.12 | deg | — | api.hpp:590 | — |
-| `cal.mt.staff_symbols.dots.width_max_deg` | `width_max_deg` | 0.62 | deg | — | api.hpp:591 | — |
-| `cal.mt.staff_symbols.dots.height_min_deg` | `height_min_deg` | 0.12 | deg | — | api.hpp:592 | — |
-| `cal.mt.staff_symbols.dots.height_max_deg` | `height_max_deg` | 0.62 | deg | — | api.hpp:593 | — |
-| `cal.mt.staff_symbols.dots.area_min_deg2` | `area_min_deg2` | 0.01 | deg^2 | — | api.hpp:594 | — |
-| `cal.mt.staff_symbols.dots.area_max_deg2` | `area_max_deg2` | 0.3 | deg^2 | — | api.hpp:595 | — |
-| `cal.mt.staff_symbols.dots.aspect_min` | `aspect_min` | 0.55 | ratio | — | api.hpp:596 | — |
-| `cal.mt.staff_symbols.dots.aspect_max` | `aspect_max` | 1.8 | ratio | — | api.hpp:597 | — |
-| `cal.mt.staff_symbols.dots.notehead_dx_min_deg` | `notehead_dx_min_deg` | 0.75 | deg | — | api.hpp:598 | 附点中心相对符头中心的最小水平距离 |
-| `cal.mt.staff_symbols.dots.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:599 | 临时记号右缘到符头中心的最大距离 |
-| `cal.mt.staff_symbols.dots.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.4 | deg | — | api.hpp:600 | — |
-| `cal.mt.staff_symbols.dots.line_dot_offset_deg` | `line_dot_offset_deg` | 0.5 | deg | — | api.hpp:601 | 线上音符：附点在线上方的空间中心 |
-| `cal.mt.staff_symbols.dots.max_dots_per_note` | `max_dots_per_note` | 2 | count | — | api.hpp:602 | — |
+| `cal.mt.staff_symbols.dots.width_min_deg` | `width_min_deg` | 0.12 | deg | — | api.hpp:597 | — |
+| `cal.mt.staff_symbols.dots.width_max_deg` | `width_max_deg` | 0.62 | deg | — | api.hpp:598 | — |
+| `cal.mt.staff_symbols.dots.height_min_deg` | `height_min_deg` | 0.12 | deg | — | api.hpp:599 | — |
+| `cal.mt.staff_symbols.dots.height_max_deg` | `height_max_deg` | 0.62 | deg | — | api.hpp:600 | — |
+| `cal.mt.staff_symbols.dots.area_min_deg2` | `area_min_deg2` | 0.01 | deg^2 | — | api.hpp:601 | — |
+| `cal.mt.staff_symbols.dots.area_max_deg2` | `area_max_deg2` | 0.3 | deg^2 | — | api.hpp:602 | — |
+| `cal.mt.staff_symbols.dots.aspect_min` | `aspect_min` | 0.55 | ratio | — | api.hpp:603 | — |
+| `cal.mt.staff_symbols.dots.aspect_max` | `aspect_max` | 1.8 | ratio | — | api.hpp:604 | — |
+| `cal.mt.staff_symbols.dots.notehead_dx_min_deg` | `notehead_dx_min_deg` | 0.75 | deg | — | api.hpp:605 | 附点中心相对符头中心的最小水平距离 |
+| `cal.mt.staff_symbols.dots.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:606 | 临时记号右缘到符头中心的最大距离 |
+| `cal.mt.staff_symbols.dots.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.4 | deg | — | api.hpp:607 | — |
+| `cal.mt.staff_symbols.dots.line_dot_offset_deg` | `line_dot_offset_deg` | 0.5 | deg | — | api.hpp:608 | 线上音符：附点在线上方的空间中心 |
+| `cal.mt.staff_symbols.dots.max_dots_per_note` | `max_dots_per_note` | 2 | count | — | api.hpp:609 | — |
 
 ### 5.3 RestThresholds（1 组 / 9 字段）
 
-结构记录 `cal.mst.rest_thresholds`（include/aiaomr/measure/api.hpp:630；kind=thresholds）。说明：休止全局阈值：结构候选、碎片合并与辅助门。长度单位为五线间距 deg。 whole/half 是线位锚定的小矩形（矩形门在 rest_decision.hpp）；四分/八分/十六/三十二分走 模板匹配（模板门在 rest_template_match.cpp）。休止不再有按类型展开的配置槽位。
+结构记录 `cal.mst.rest_thresholds`（include/aiaomr/measure/api.hpp:637；kind=thresholds）。说明：休止全局阈值：结构候选、碎片合并与辅助门。长度单位为五线间距 deg。 whole/half 是线位锚定的小矩形（矩形门在 rest_decision.hpp）；四分/八分/十六/三十二分走 模板匹配（模板门在 rest_template_match.cpp）。休止不再有按类型展开的配置槽位。
 
 #### 5.3.1 global（9 键，TOML 可配）
 
-组规则 `cal.mt.group.rest_thresholds.global`（include/aiaomr/measure/api.hpp:631；evidence=none）。
+组规则 `cal.mt.group.rest_thresholds.global`（include/aiaomr/measure/api.hpp:638；evidence=none）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.rest_thresholds.global.band_pad_deg` | `band_pad_deg` | 0.5 | deg | `measure.rests.band_pad_deg` | api.hpp:632 | — |
-| `cal.mt.rest_thresholds.global.merge_overlap` | `merge_overlap` | 0.35 | ratio | `measure.rests.merge_overlap` | api.hpp:633 | — |
-| `cal.mt.rest_thresholds.global.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `measure.rests.merge_gap_deg` | api.hpp:634 | — |
-| `cal.mt.rest_thresholds.global.min_area_deg2` | `min_area_deg2` | 0.02 | deg^2 | `measure.rests.min_area_deg2` | api.hpp:635 | — |
-| `cal.mt.rest_thresholds.global.min_width_deg` | `min_width_deg` | 0.35 | deg | `measure.rests.min_width_deg` | api.hpp:636 | — |
-| `cal.mt.rest_thresholds.global.max_width_deg` | `max_width_deg` | 1.7 | deg | `measure.rests.max_width_deg` | api.hpp:637 | — |
-| `cal.mt.rest_thresholds.global.min_height_deg` | `min_height_deg` | 0.18 | deg | `measure.rests.min_height_deg` | api.hpp:638 | — |
-| `cal.mt.rest_thresholds.global.max_height_deg` | `max_height_deg` | 3.6 | deg | `measure.rests.max_height_deg` | api.hpp:639 | — |
-| `cal.mt.rest_thresholds.global.tab_pad_deg` | `tab_pad_deg` | 0.55 | deg | `measure.rests.tab_pad_deg` | api.hpp:640 | — |
+| `cal.mt.rest_thresholds.global.band_pad_deg` | `band_pad_deg` | 0.5 | deg | `measure.rests.band_pad_deg` | api.hpp:639 | — |
+| `cal.mt.rest_thresholds.global.merge_overlap` | `merge_overlap` | 0.35 | ratio | `measure.rests.merge_overlap` | api.hpp:640 | — |
+| `cal.mt.rest_thresholds.global.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `measure.rests.merge_gap_deg` | api.hpp:641 | — |
+| `cal.mt.rest_thresholds.global.min_area_deg2` | `min_area_deg2` | 0.02 | deg^2 | `measure.rests.min_area_deg2` | api.hpp:642 | — |
+| `cal.mt.rest_thresholds.global.min_width_deg` | `min_width_deg` | 0.35 | deg | `measure.rests.min_width_deg` | api.hpp:643 | — |
+| `cal.mt.rest_thresholds.global.max_width_deg` | `max_width_deg` | 1.7 | deg | `measure.rests.max_width_deg` | api.hpp:644 | — |
+| `cal.mt.rest_thresholds.global.min_height_deg` | `min_height_deg` | 0.18 | deg | `measure.rests.min_height_deg` | api.hpp:645 | — |
+| `cal.mt.rest_thresholds.global.max_height_deg` | `max_height_deg` | 3.6 | deg | `measure.rests.max_height_deg` | api.hpp:646 | — |
+| `cal.mt.rest_thresholds.global.tab_pad_deg` | `tab_pad_deg` | 0.55 | deg | `measure.rests.tab_pad_deg` | api.hpp:647 | — |
 
 ### 5.4 MeasureThresholds（4 组 / 20 字段）
 
-结构记录 `cal.mst.measure_thresholds`（include/aiaomr/measure/api.hpp:659；kind=thresholds）。说明：算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖； 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。
+结构记录 `cal.mst.measure_thresholds`（include/aiaomr/measure/api.hpp:666；kind=thresholds）。说明：算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖； 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。
 
 #### 5.4.1 tab_digits（10 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.tab_digits`（include/aiaomr/measure/api.hpp:661；evidence=none）。说明：tab_digits.cpp：TAB 数字块扫描与弦号分配。
+组规则 `cal.mt.group.measure_thresholds.tab_digits`（include/aiaomr/measure/api.hpp:668；evidence=none）。说明：tab_digits.cpp：TAB 数字块扫描与弦号分配。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.tab_digits.band_pad_deg` | `band_pad_deg` | 0.5 | deg | — | api.hpp:662 | tab_lines 带上下各放宽（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_width_min_deg` | `block_width_min_deg` | 0.25 | deg | — | api.hpp:664 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 数字块宽带下限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_width_max_deg` | `block_width_max_deg` | 0.8 | deg | — | api.hpp:665 | 数字块宽带上限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_height_min_deg` | `block_height_min_deg` | 0.68 | deg | — | api.hpp:666 | 数字块高带下限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_height_max_deg` | `block_height_max_deg` | 1.0 | deg | — | api.hpp:667 | 数字块高带上限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_min_area_deg2` | `block_min_area_deg2` | 0.03 | deg^2 | — | api.hpp:668 | 数字块面积下限（弦距^2） |
-| `cal.mt.measure_thresholds.tab_digits.glyph_gap_deg` | `glyph_gap_deg` | 0.35 | deg | — | api.hpp:669 | 同块多字形合并的最大间隙（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.string_center_max_deg` | `string_center_max_deg` | 0.5 | deg | — | api.hpp:670 | 块中心离最近弦线超过该值不判弦号（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.slide_height_ratio` | `slide_height_ratio` | 0.82 | ratio | — | api.hpp:671 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
-| `cal.mt.measure_thresholds.tab_digits.slide_width_ratio` | `slide_width_ratio` | 0.9 | ratio | — | api.hpp:672 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
+| `cal.mt.measure_thresholds.tab_digits.band_pad_deg` | `band_pad_deg` | 0.5 | deg | — | api.hpp:669 | tab_lines 带上下各放宽（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_width_min_deg` | `block_width_min_deg` | 0.25 | deg | — | api.hpp:671 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 数字块宽带下限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_width_max_deg` | `block_width_max_deg` | 0.8 | deg | — | api.hpp:672 | 数字块宽带上限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_height_min_deg` | `block_height_min_deg` | 0.68 | deg | — | api.hpp:673 | 数字块高带下限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_height_max_deg` | `block_height_max_deg` | 1.0 | deg | — | api.hpp:674 | 数字块高带上限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_min_area_deg2` | `block_min_area_deg2` | 0.03 | deg^2 | — | api.hpp:675 | 数字块面积下限（弦距^2） |
+| `cal.mt.measure_thresholds.tab_digits.glyph_gap_deg` | `glyph_gap_deg` | 0.35 | deg | — | api.hpp:676 | 同块多字形合并的最大间隙（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.string_center_max_deg` | `string_center_max_deg` | 0.5 | deg | — | api.hpp:677 | 块中心离最近弦线超过该值不判弦号（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.slide_height_ratio` | `slide_height_ratio` | 0.82 | ratio | — | api.hpp:678 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
+| `cal.mt.measure_thresholds.tab_digits.slide_width_ratio` | `slide_width_ratio` | 0.9 | ratio | — | api.hpp:679 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
 
 #### 5.4.2 tab_slides（7 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.tab_slides`（include/aiaomr/measure/api.hpp:677；evidence=none）。说明：tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
+组规则 `cal.mt.group.measure_thresholds.tab_slides`（include/aiaomr/measure/api.hpp:684；evidence=none）。说明：tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.tab_slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:678 | 斜线角度下限（更小是弦线；staff/TAB 统一 10°–75°） |
-| `cal.mt.measure_thresholds.tab_slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:679 | 斜线角度上限（更大是小节线/符干） |
-| `cal.mt.measure_thresholds.tab_slides.min_length_deg` | `min_length_deg` | 0.5 | deg | — | api.hpp:680 | 最短斜线长度；Hough 也用它做 minLineLength |
-| `cal.mt.measure_thresholds.tab_slides.max_link_gap_deg` | `max_link_gap_deg` | 1.2 | deg | — | api.hpp:681 | 斜线到数字块的最大水平间隙 |
-| `cal.mt.measure_thresholds.tab_slides.max_center_dy_deg` | `max_center_dy_deg` | 1.5 | deg | — | api.hpp:682 | 斜线中心与数字块中心的最大纵向偏差 |
-| `cal.mt.measure_thresholds.tab_slides.self_overlap` | `self_overlap` | 0.5 | ratio | — | api.hpp:683 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
-| `cal.mt.measure_thresholds.tab_slides.hough_gap_deg` | `hough_gap_deg` | 0.2 | deg | — | api.hpp:684 | Hough 断线间隙（也是 Hough 投票阈值系数） |
+| `cal.mt.measure_thresholds.tab_slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:685 | 斜线角度下限（更小是弦线；staff/TAB 统一 10°–75°） |
+| `cal.mt.measure_thresholds.tab_slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:686 | 斜线角度上限（更大是小节线/符干） |
+| `cal.mt.measure_thresholds.tab_slides.min_length_deg` | `min_length_deg` | 0.5 | deg | — | api.hpp:687 | 最短斜线长度；Hough 也用它做 minLineLength |
+| `cal.mt.measure_thresholds.tab_slides.max_link_gap_deg` | `max_link_gap_deg` | 1.2 | deg | — | api.hpp:688 | 斜线到数字块的最大水平间隙 |
+| `cal.mt.measure_thresholds.tab_slides.max_center_dy_deg` | `max_center_dy_deg` | 1.5 | deg | — | api.hpp:689 | 斜线中心与数字块中心的最大纵向偏差 |
+| `cal.mt.measure_thresholds.tab_slides.self_overlap` | `self_overlap` | 0.5 | ratio | — | api.hpp:690 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
+| `cal.mt.measure_thresholds.tab_slides.hough_gap_deg` | `hough_gap_deg` | 0.2 | deg | — | api.hpp:691 | Hough 断线间隙（也是 Hough 投票阈值系数） |
 
 #### 5.4.3 glyphs（2 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.glyphs`（include/aiaomr/measure/api.hpp:689；evidence=none）。说明：tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
+组规则 `cal.mt.group.measure_thresholds.glyphs`（include/aiaomr/measure/api.hpp:696；evidence=none）。说明：tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.glyphs.accept_min` | `accept_min` | 0.75 | score | — | api.hpp:690 | 模板分下限（0..1） |
-| `cal.mt.measure_thresholds.glyphs.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:691 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
+| `cal.mt.measure_thresholds.glyphs.accept_min` | `accept_min` | 0.75 | score | — | api.hpp:697 | 模板分下限（0..1） |
+| `cal.mt.measure_thresholds.glyphs.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:698 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
 
 #### 5.4.4 columns（1 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.columns`（include/aiaomr/measure/api.hpp:696；evidence=none）。说明：columns（装配）：同列判定与列内去重。
+组规则 `cal.mt.group.measure_thresholds.columns`（include/aiaomr/measure/api.hpp:703；evidence=none）。说明：columns（装配）：同列判定与列内去重。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.columns.chord_gap_deg` | `chord_gap_deg` | 0.5 | deg | — | api.hpp:697 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
+| `cal.mt.measure_thresholds.columns.chord_gap_deg` | `chord_gap_deg` | 0.5 | deg | — | api.hpp:704 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
 
 ## 6. constexpr 自动分类
 
@@ -550,8 +552,8 @@
 | `cal.ce.measure.audit.internal.kBeamMaskPadDeg` | 0.1 | deg | src/measure/audit/internal.hpp:27 | none |
 | `cal.ce.measure.audit.internal.kMaskSuspiciousSymbolRatio` | 0.6 | ratio | src/measure/audit/internal.hpp:29 | none |
 | `cal.ce.measure.audit.internal.kMaskSuspiciousTotalRatio` | 0.9 | ratio | src/measure/audit/internal.hpp:30 | none |
-| `cal.ce.measure.staff.beam.scan.kPeak` | 0.55 | score | src/measure/staff/beam/scan.cpp:424 | none |
-| `cal.ce.measure.staff.beam.scan.kValley` | 0.72 | score | src/measure/staff/beam/scan.cpp:425 | none |
+| `cal.ce.measure.staff.beam.scan.kPeak` | 0.55 | score | src/measure/staff/beam/scan.cpp:427 | none |
+| `cal.ce.measure.staff.beam.scan.kValley` | 0.72 | score | src/measure/staff/beam/scan.cpp:428 | none |
 | `cal.ce.measure.staff.cross_measure.kCrossSpanFactorRatio` | 2.0 | ratio | src/measure/staff/cross_measure.cpp:27 | none |
 | `cal.ce.measure.staff.cross_measure.kAdjacencyTolDeg` | 1.2 | deg | src/measure/staff/cross_measure.cpp:29 | none |
 | `cal.ce.measure.staff.cross_measure.kMaxLineShiftDeg` | 4.0 | deg | src/measure/staff/cross_measure.cpp:30 | none |
@@ -904,7 +906,7 @@
 | `cal.ex.purify.stitch.match.kFlatVariance` | `1e-6` | src/purify/stitch/match.cpp:15 | 数值保护 epsilon（方差≈0 判平） |
 | `cal.ex.purify.stitch.row.row_pairing.kInf` | `1 << 20` | src/purify/stitch/row/row_pairing.cpp:233 | 页序匹配代价哨兵值（无穷大） |
 
-## 7. 样本引用映射（177 行）
+## 7. 样本引用映射（180 行）
 
 未映射原因分布：
 
@@ -912,7 +914,7 @@
 |---|---|
 | api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） | 15 |
 | 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） | 80 |
-| 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） | 34 |
+| 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） | 35 |
 | 注释块紧随 constexpr 豁免项（非阈值候选） | 2 |
 
 | id | source | sample_names | tags | mapping / reason |
@@ -920,180 +922,183 @@
 | sr-001 | include/aiaomr/measure/api.hpp:383 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-002 | include/aiaomr/measure/api.hpp:427 | da_shi | cell_bar, sample_name | attached_comment: `cal.mt.staff_symbols.noteheads.off_staff_tol_deg` |
 | sr-003 | include/aiaomr/measure/api.hpp:461 | yuai | measured, sample_name | attached_comment: `cal.mt.staff_symbols.beams.thickness_max_deg` |
-| sr-004 | include/aiaomr/measure/api.hpp:523 | — | measured | attached_comment: `cal.mt.staff_symbols.slides.pair_min_length_deg` |
-| sr-005 | include/aiaomr/measure/api.hpp:539 | staff_gallery | sample_name | attached_comment: `cal.mt.group.staff_symbols.connectors` |
-| sr-006 | include/aiaomr/measure/api.hpp:544 | — | cell_bar, measured | attached_comment: `cal.mt.staff_symbols.connectors.head_y_tol_deg` |
-| sr-007 | include/aiaomr/measure/api.hpp:548 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_span_deg` |
-| sr-008 | include/aiaomr/measure/api.hpp:551 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_height_deg` |
-| sr-009 | include/aiaomr/measure/api.hpp:560 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-010 | include/aiaomr/measure/api.hpp:561 | staff_gallery | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-011 | include/aiaomr/measure/api.hpp:562 | parade | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-012 | include/aiaomr/purify/api.hpp:111 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-013 | include/aiaomr/purify/api.hpp:112 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-014 | include/aiaomr/purify/api.hpp:115 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-015 | include/aiaomr/purify/api.hpp:156 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-016 | include/aiaomr/skeleton/api.hpp:247 | — | m_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-017 | include/aiaomr/skeleton/api.hpp:420 | night_dancer | measured, sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-018 | include/aiaomr/skeleton/api.hpp:423 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-019 | include/aiaomr/skeleton/api.hpp:424 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-020 | include/aiaomr/skeleton/api.hpp:430 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-021 | include/aiaomr/skeleton/api.hpp:439 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-022 | include/aiaomr/skeleton/api.hpp:450 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-023 | include/aiaomr/skeleton/api.hpp:454 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-024 | include/aiaomr/skeleton/api.hpp:457 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-025 | include/aiaomr/skeleton/api.hpp:458 | parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-026 | src/assemble/layout/rhythm_events.cpp:307 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-027 | src/assemble/layout/rhythm_events.cpp:363 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-028 | src/assemble/layout/rhythm_events.cpp:393 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-029 | src/common/image.cpp:159 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-030 | src/measure/api/internal.hpp:24 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-031 | src/measure/api/internal.hpp:58 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-032 | src/measure/api/tab_slide_binding.cpp:10 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-033 | src/measure/api/tab_slide_binding.cpp:11 | — | cell_bar | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-034 | src/measure/api/tab_slide_binding.cpp:44 | — | cell_bar, m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-035 | src/measure/audit/audit.cpp:1 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-036 | src/measure/audit/audit.cpp:2 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-037 | src/measure/audit/audit_metrics.cpp:101 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-038 | src/measure/staff/beam/scan.cpp:270 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-039 | src/measure/staff/beam/scan.cpp:271 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-040 | src/measure/staff/head/candidate.cpp:57 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-041 | src/measure/staff/head/hollow.cpp:34 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-042 | src/measure/staff/head/hollow.cpp:36 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-043 | src/measure/staff/head/hollow.cpp:37 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-044 | src/measure/staff/head/internal.hpp:19 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHalfHoleRatioMin` |
-| sr-045 | src/measure/staff/head/internal.hpp:26 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageMin` |
-| sr-046 | src/measure/staff/head/internal.hpp:27 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageMin` |
-| sr-047 | src/measure/staff/head/internal.hpp:41 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageCheckMin` |
-| sr-048 | src/measure/staff/head/internal.hpp:42 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageCheckMin` |
-| sr-049 | src/measure/staff/head/internal.hpp:63 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin` |
-| sr-050 | src/measure/staff/head/internal.hpp:68 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
-| sr-051 | src/measure/staff/head/verify.cpp:91 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-052 | src/measure/staff/marks/accidental_scan.cpp:126 | staff_gallery | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-053 | src/measure/staff/marks/accidental_scan.cpp:130 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-054 | src/measure/staff/marks/accidental_scan.cpp:132 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-055 | src/measure/staff/marks/accidental_scan.hpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-056 | src/measure/staff/marks/connector_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` |
-| sr-057 | src/measure/staff/marks/connector_scan.cpp:33 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio` |
-| sr-058 | src/measure/staff/marks/dot_scan.cpp:57 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
-| sr-059 | src/measure/staff/marks/slide_fusion.cpp:24 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_fusion.kSameInkToleranceDeg` |
-| sr-060 | src/measure/staff/marks/slide_fusion.cpp:74 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-061 | src/measure/staff/marks/slide_fusion.cpp:75 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-062 | src/measure/staff/marks/slide_lines.cpp:27 | — | cell_bar | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-063 | src/measure/staff/marks/slide_lines.cpp:152 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-064 | src/measure/staff/marks/slide_lines.hpp:15 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_lines.kSlideResidualPercentileRatio` |
-| sr-065 | src/measure/staff/marks/slide_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_scan.kSingleExtendDeg` |
-| sr-066 | src/measure/staff/marks/slide_scan.cpp:32 | night_dancer | measured, sample_name | attached_comment: `cal.ce.measure.staff.marks.slide_scan.kPairFaceGapDeg` |
-| sr-067 | src/measure/staff/rest/rest_candidates.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
-| sr-068 | src/measure/staff/rest/rest_candidates.cpp:21 | kletka | sample_name | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
-| sr-069 | src/measure/staff/rest/rest_candidates.cpp:61 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-070 | src/measure/staff/rest/rest_candidates.cpp:276 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-071 | src/measure/staff/rest/rest_dots.cpp:16 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-072 | src/measure/staff/rest/rest_template.cpp:108 | — | measured | attached_comment: `cal.ce.measure.staff.rest.rest_template.kRestVerifyMinCoverage` |
-| sr-073 | src/measure/staff/staff_common.hpp:26 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-074 | src/measure/staff/staff_common.hpp:37 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-075 | src/measure/staff/staff_common.hpp:47 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-076 | src/measure/staff/staff_grid.cpp:17 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-077 | src/measure/staff/symbols/flag_bays.cpp:208 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-078 | src/measure/staff/symbols/flag_scan.cpp:106 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-079 | src/measure/staff/symbols/flag_scan.cpp:242 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-080 | src/measure/staff/symbols/staff_symbols_extra.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
-| sr-081 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
-| sr-082 | src/measure/staff/symbols/staff_symbols_extra.cpp:79 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
-| sr-083 | src/measure/staff/symbols/stems_marks.cpp:29 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg` |
-| sr-084 | src/measure/staff/symbols/stems_marks.cpp:202 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-085 | src/measure/staff/symbols/stems_marks.cpp:275 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-086 | src/measure/staff/symbols/stems_marks.cpp:283 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-087 | src/measure/tab/digits/candidates.cpp:34 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-088 | src/measure/tab/digits/candidates.cpp:40 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-089 | src/measure/tab/digits/candidates.cpp:97 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-090 | src/measure/tab/digits/candidates.cpp:138 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-091 | src/measure/tab/tab_digits.cpp:8 | hanabi | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-092 | src/measure/tab/tab_glyphs.cpp:25 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-093 | src/measure/tab/tab_glyphs.hpp:26 | — | measured | attached_comment: `cal.ce.measure.tab.tab_glyphs.kMuteOverDigitMarginMin` |
-| sr-094 | src/measure/tab/tab_slides.cpp:105 | old_man_and_sea | cell_bar, measured, sample_name | attached_comment: `cal.ce.measure.tab.tab_slides.kHoughMinLengthRatio` |
-| sr-095 | src/measure/tab/tab_slides.cpp:386 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-096 | src/measure/tab/tab_slides.cpp:466 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-097 | src/measure/tab/tab_slides.hpp:36 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-098 | src/purify/api.cpp:135 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-099 | src/purify/api.cpp:215 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-100 | src/purify/api.cpp:261 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-101 | src/purify/api.cpp:331 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-102 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-103 | src/purify/p_flow.cpp:22 | — | measured | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
-| sr-104 | src/purify/p_flow.cpp:29 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-105 | src/purify/p_flow.hpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-106 | src/purify/page_finalize.cpp:242 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-107 | src/purify/stitch/cut_plan.hpp:5 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-108 | src/purify/stitch/overlap.hpp:43 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-109 | src/purify/stitch/system.cpp:81 | yuai | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-110 | src/purify/stitch/system/band_metrics.cpp:130 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-111 | src/purify/stitch/system/pages.cpp:113 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-112 | src/purify/stitch/system/seam_dedupe.cpp:40 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-113 | src/purify/stitch/system/sequence.cpp:325 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-114 | src/purify/system/detect.cpp:183 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-115 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-116 | src/purify/system/detect/band_spacing.cpp:45 | kletka | sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
-| sr-117 | src/purify/system/detect/band_spacing.cpp:47 | kletka, old_man_and_sea, staff_gallery | measured, sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
-| sr-118 | src/purify/system/detect/band_spacing.cpp:157 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-119 | src/purify/system/detect/band_spacing.cpp:248 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-120 | src/purify/system/detect/band_spacing.cpp:334 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-121 | src/purify/video/frame_cleanup.cpp:31 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
-| sr-122 | src/purify/video/frame_cleanup.cpp:213 | da_shi, hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-123 | src/purify/video/frame_cleanup.cpp:214 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-124 | src/purify/video/music_roi.cpp:71 | hanabi | sample_name | attached_comment: `cal.ce.purify.video.music_roi.kLineRowFraction` |
-| sr-125 | src/purify/video/stitch_plan.cpp:27 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-126 | src/purify/video/ui_trim.cpp:100 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-127 | src/skeleton/api/measure_cell_rows.cpp:11 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-128 | src/skeleton/api/measure_cell_rows.cpp:465 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-129 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
-| sr-130 | src/skeleton/crop.cpp:112 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-131 | src/skeleton/measure_split.cpp:18 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
-| sr-132 | src/skeleton/measure_split.cpp:20 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
-| sr-133 | src/skeleton/measure_split.cpp:160 | staff_gallery | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-134 | src/skeleton/measure_split.cpp:163 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-135 | src/skeleton/measure_split.cpp:170 | staff_gallery | sample_name | attached_comment: `cal.ce.skeleton.measure_split.kAboveStaffMinArmDeg` |
-| sr-136 | src/skeleton/measure_split.cpp:171 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kAboveStaffMinArmDeg` |
-| sr-137 | src/skeleton/meta/key_match.cpp:225 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-138 | src/skeleton/meta/key_match.cpp:397 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-139 | src/skeleton/meta/key_match.cpp:529 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-140 | src/skeleton/meta/key_match.cpp:530 | parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-141 | src/skeleton/meta/meta.cpp:70 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-142 | src/skeleton/meta/meta.cpp:80 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-143 | src/skeleton/meta/meta.cpp:107 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-144 | src/skeleton/meta/meta_shared.cpp:165 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-145 | src/skeleton/meta/meta_shared.cpp:198 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-146 | src/skeleton/meta/meta_shared.cpp:235 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-147 | src/skeleton/meta/meta_shared.cpp:492 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-148 | src/skeleton/meta/meta_shared.cpp:615 | hanabi, parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-149 | src/skeleton/meta/signature_helpers.cpp:264 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-150 | src/skeleton/meta/signature_helpers.cpp:377 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-151 | src/skeleton/meta/signature_helpers.cpp:410 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-152 | src/skeleton/meta/signature_helpers.cpp:418 | night_dancer | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-153 | src/skeleton/meta/signature_helpers.cpp:459 | parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-154 | src/skeleton/meta/stacked_digits.cpp:104 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-155 | src/skeleton/system/common.hpp:90 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-156 | src/skeleton/system/line_ink.cpp:28 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-157 | src/skeleton/system/line_ink.cpp:43 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-158 | src/skeleton/system/line_ink.cpp:343 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-159 | src/skeleton/system/marks/barlines.cpp:54 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-160 | src/skeleton/system/marks/marks.cpp:107 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-161 | src/skeleton/system/preprocess.cpp:287 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-162 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-163 | src/skeleton/system/printed/chain.cpp:13 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-164 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
-| sr-165 | src/skeleton/system/printed/count_bar.cpp:14 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-166 | src/skeleton/system/printed/count_bar.cpp:63 | da_shi | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-167 | src/skeleton/system/printed/count_bar.cpp:85 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
-| sr-168 | src/skeleton/system/printed/count_bar.cpp:92 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
-| sr-169 | src/skeleton/system/printed/count_bar.cpp:93 | hanabi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
-| sr-170 | src/skeleton/system/printed/count_bar.cpp:143 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-171 | src/skeleton/system/printed/count_bar.cpp:187 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
-| sr-172 | src/skeleton/system/printed/internal.hpp:8 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-173 | src/skeleton/system/printed/number.cpp:112 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-174 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-175 | src/skeleton/system/printed/number_match.cpp:14 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-176 | src/skeleton/system/printed/number_tokens.cpp:201 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-177 | src/writers/musicxml_plan.cpp:12 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-004 | include/aiaomr/measure/api.hpp:464 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` |
+| sr-005 | include/aiaomr/measure/api.hpp:468 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` |
+| sr-006 | include/aiaomr/measure/api.hpp:530 | — | measured | attached_comment: `cal.mt.staff_symbols.slides.pair_min_length_deg` |
+| sr-007 | include/aiaomr/measure/api.hpp:546 | staff_gallery | sample_name | attached_comment: `cal.mt.group.staff_symbols.connectors` |
+| sr-008 | include/aiaomr/measure/api.hpp:551 | — | cell_bar, measured | attached_comment: `cal.mt.staff_symbols.connectors.head_y_tol_deg` |
+| sr-009 | include/aiaomr/measure/api.hpp:555 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_span_deg` |
+| sr-010 | include/aiaomr/measure/api.hpp:558 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_height_deg` |
+| sr-011 | include/aiaomr/measure/api.hpp:567 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-012 | include/aiaomr/measure/api.hpp:568 | staff_gallery | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-013 | include/aiaomr/measure/api.hpp:569 | parade | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-014 | include/aiaomr/purify/api.hpp:111 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-015 | include/aiaomr/purify/api.hpp:112 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-016 | include/aiaomr/purify/api.hpp:115 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-017 | include/aiaomr/purify/api.hpp:156 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-018 | include/aiaomr/skeleton/api.hpp:247 | — | m_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-019 | include/aiaomr/skeleton/api.hpp:420 | night_dancer | measured, sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-020 | include/aiaomr/skeleton/api.hpp:423 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-021 | include/aiaomr/skeleton/api.hpp:424 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-022 | include/aiaomr/skeleton/api.hpp:430 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-023 | include/aiaomr/skeleton/api.hpp:439 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-024 | include/aiaomr/skeleton/api.hpp:450 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-025 | include/aiaomr/skeleton/api.hpp:454 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-026 | include/aiaomr/skeleton/api.hpp:457 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-027 | include/aiaomr/skeleton/api.hpp:458 | parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-028 | src/assemble/layout/rhythm_events.cpp:307 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-029 | src/assemble/layout/rhythm_events.cpp:363 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-030 | src/assemble/layout/rhythm_events.cpp:393 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-031 | src/common/image.cpp:159 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-032 | src/measure/api/internal.hpp:24 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-033 | src/measure/api/internal.hpp:58 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-034 | src/measure/api/tab_slide_binding.cpp:10 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-035 | src/measure/api/tab_slide_binding.cpp:11 | — | cell_bar | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-036 | src/measure/api/tab_slide_binding.cpp:44 | — | cell_bar, m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-037 | src/measure/audit/audit.cpp:1 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-038 | src/measure/audit/audit.cpp:2 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-039 | src/measure/audit/audit_metrics.cpp:101 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-040 | src/measure/staff/beam/scan.cpp:272 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-041 | src/measure/staff/beam/scan.cpp:273 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-042 | src/measure/staff/beam/scan.cpp:274 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-043 | src/measure/staff/head/candidate.cpp:57 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-044 | src/measure/staff/head/hollow.cpp:34 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-045 | src/measure/staff/head/hollow.cpp:36 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-046 | src/measure/staff/head/hollow.cpp:37 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-047 | src/measure/staff/head/internal.hpp:19 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHalfHoleRatioMin` |
+| sr-048 | src/measure/staff/head/internal.hpp:26 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageMin` |
+| sr-049 | src/measure/staff/head/internal.hpp:27 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageMin` |
+| sr-050 | src/measure/staff/head/internal.hpp:41 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageCheckMin` |
+| sr-051 | src/measure/staff/head/internal.hpp:42 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageCheckMin` |
+| sr-052 | src/measure/staff/head/internal.hpp:63 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin` |
+| sr-053 | src/measure/staff/head/internal.hpp:68 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
+| sr-054 | src/measure/staff/head/verify.cpp:91 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-055 | src/measure/staff/marks/accidental_scan.cpp:126 | staff_gallery | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-056 | src/measure/staff/marks/accidental_scan.cpp:130 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-057 | src/measure/staff/marks/accidental_scan.cpp:132 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-058 | src/measure/staff/marks/accidental_scan.hpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-059 | src/measure/staff/marks/connector_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMinCenterlineHeightRatio` |
+| sr-060 | src/measure/staff/marks/connector_scan.cpp:33 | — | measured | attached_comment: `cal.ce.measure.staff.marks.connector_scan.kMaxTrajectoryVariationRatio` |
+| sr-061 | src/measure/staff/marks/dot_scan.cpp:57 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
+| sr-062 | src/measure/staff/marks/slide_fusion.cpp:24 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_fusion.kSameInkToleranceDeg` |
+| sr-063 | src/measure/staff/marks/slide_fusion.cpp:74 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-064 | src/measure/staff/marks/slide_fusion.cpp:75 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-065 | src/measure/staff/marks/slide_lines.cpp:27 | — | cell_bar | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-066 | src/measure/staff/marks/slide_lines.cpp:152 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-067 | src/measure/staff/marks/slide_lines.hpp:15 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_lines.kSlideResidualPercentileRatio` |
+| sr-068 | src/measure/staff/marks/slide_scan.cpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.marks.slide_scan.kSingleExtendDeg` |
+| sr-069 | src/measure/staff/marks/slide_scan.cpp:32 | night_dancer | measured, sample_name | attached_comment: `cal.ce.measure.staff.marks.slide_scan.kPairFaceGapDeg` |
+| sr-070 | src/measure/staff/rest/rest_candidates.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
+| sr-071 | src/measure/staff/rest/rest_candidates.cpp:21 | kletka | sample_name | attached_comment: `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` |
+| sr-072 | src/measure/staff/rest/rest_candidates.cpp:61 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-073 | src/measure/staff/rest/rest_candidates.cpp:276 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-074 | src/measure/staff/rest/rest_dots.cpp:16 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-075 | src/measure/staff/rest/rest_template.cpp:108 | — | measured | attached_comment: `cal.ce.measure.staff.rest.rest_template.kRestVerifyMinCoverage` |
+| sr-076 | src/measure/staff/staff_common.hpp:26 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-077 | src/measure/staff/staff_common.hpp:37 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-078 | src/measure/staff/staff_common.hpp:47 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-079 | src/measure/staff/staff_grid.cpp:17 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-080 | src/measure/staff/symbols/flag_bays.cpp:208 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-081 | src/measure/staff/symbols/flag_scan.cpp:106 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-082 | src/measure/staff/symbols/flag_scan.cpp:242 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-083 | src/measure/staff/symbols/staff_symbols_extra.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
+| sr-084 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
+| sr-085 | src/measure/staff/symbols/staff_symbols_extra.cpp:79 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
+| sr-086 | src/measure/staff/symbols/stems_marks.cpp:29 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.stems_marks.kSlideEraseHalfWidthDeg` |
+| sr-087 | src/measure/staff/symbols/stems_marks.cpp:202 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-088 | src/measure/staff/symbols/stems_marks.cpp:275 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-089 | src/measure/staff/symbols/stems_marks.cpp:283 | — | cell_bar | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-090 | src/measure/tab/digits/candidates.cpp:34 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-091 | src/measure/tab/digits/candidates.cpp:40 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-092 | src/measure/tab/digits/candidates.cpp:97 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-093 | src/measure/tab/digits/candidates.cpp:138 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-094 | src/measure/tab/tab_digits.cpp:8 | hanabi | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-095 | src/measure/tab/tab_glyphs.cpp:25 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-096 | src/measure/tab/tab_glyphs.hpp:26 | — | measured | attached_comment: `cal.ce.measure.tab.tab_glyphs.kMuteOverDigitMarginMin` |
+| sr-097 | src/measure/tab/tab_slides.cpp:105 | old_man_and_sea | cell_bar, measured, sample_name | attached_comment: `cal.ce.measure.tab.tab_slides.kHoughMinLengthRatio` |
+| sr-098 | src/measure/tab/tab_slides.cpp:386 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-099 | src/measure/tab/tab_slides.cpp:466 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-100 | src/measure/tab/tab_slides.hpp:36 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-101 | src/purify/api.cpp:135 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-102 | src/purify/api.cpp:215 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-103 | src/purify/api.cpp:261 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-104 | src/purify/api.cpp:331 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-105 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-106 | src/purify/p_flow.cpp:22 | — | measured | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
+| sr-107 | src/purify/p_flow.cpp:29 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-108 | src/purify/p_flow.hpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-109 | src/purify/page_finalize.cpp:242 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-110 | src/purify/stitch/cut_plan.hpp:5 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-111 | src/purify/stitch/overlap.hpp:43 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-112 | src/purify/stitch/system.cpp:81 | yuai | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-113 | src/purify/stitch/system/band_metrics.cpp:130 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-114 | src/purify/stitch/system/pages.cpp:113 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-115 | src/purify/stitch/system/seam_dedupe.cpp:40 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-116 | src/purify/stitch/system/sequence.cpp:325 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-117 | src/purify/system/detect.cpp:183 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-118 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-119 | src/purify/system/detect/band_spacing.cpp:45 | kletka | sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
+| sr-120 | src/purify/system/detect/band_spacing.cpp:47 | kletka, old_man_and_sea, staff_gallery | measured, sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
+| sr-121 | src/purify/system/detect/band_spacing.cpp:157 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-122 | src/purify/system/detect/band_spacing.cpp:248 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-123 | src/purify/system/detect/band_spacing.cpp:334 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-124 | src/purify/video/frame_cleanup.cpp:31 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
+| sr-125 | src/purify/video/frame_cleanup.cpp:213 | da_shi, hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-126 | src/purify/video/frame_cleanup.cpp:214 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-127 | src/purify/video/music_roi.cpp:71 | hanabi | sample_name | attached_comment: `cal.ce.purify.video.music_roi.kLineRowFraction` |
+| sr-128 | src/purify/video/stitch_plan.cpp:27 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-129 | src/purify/video/ui_trim.cpp:100 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-130 | src/skeleton/api/measure_cell_rows.cpp:11 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-131 | src/skeleton/api/measure_cell_rows.cpp:465 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-132 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
+| sr-133 | src/skeleton/crop.cpp:112 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-134 | src/skeleton/measure_split.cpp:18 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
+| sr-135 | src/skeleton/measure_split.cpp:20 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kBarlineStrokeMinWidthDeg` |
+| sr-136 | src/skeleton/measure_split.cpp:160 | staff_gallery | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-137 | src/skeleton/measure_split.cpp:163 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-138 | src/skeleton/measure_split.cpp:170 | staff_gallery | sample_name | attached_comment: `cal.ce.skeleton.measure_split.kAboveStaffMinArmDeg` |
+| sr-139 | src/skeleton/measure_split.cpp:171 | — | measured | attached_comment: `cal.ce.skeleton.measure_split.kAboveStaffMinArmDeg` |
+| sr-140 | src/skeleton/meta/key_match.cpp:225 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-141 | src/skeleton/meta/key_match.cpp:397 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-142 | src/skeleton/meta/key_match.cpp:529 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-143 | src/skeleton/meta/key_match.cpp:530 | parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-144 | src/skeleton/meta/meta.cpp:70 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-145 | src/skeleton/meta/meta.cpp:80 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-146 | src/skeleton/meta/meta.cpp:107 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-147 | src/skeleton/meta/meta_shared.cpp:165 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-148 | src/skeleton/meta/meta_shared.cpp:198 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-149 | src/skeleton/meta/meta_shared.cpp:235 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-150 | src/skeleton/meta/meta_shared.cpp:492 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-151 | src/skeleton/meta/meta_shared.cpp:615 | hanabi, parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-152 | src/skeleton/meta/signature_helpers.cpp:264 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-153 | src/skeleton/meta/signature_helpers.cpp:377 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-154 | src/skeleton/meta/signature_helpers.cpp:410 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-155 | src/skeleton/meta/signature_helpers.cpp:418 | night_dancer | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-156 | src/skeleton/meta/signature_helpers.cpp:459 | parade | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-157 | src/skeleton/meta/stacked_digits.cpp:104 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-158 | src/skeleton/system/common.hpp:90 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-159 | src/skeleton/system/line_ink.cpp:28 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-160 | src/skeleton/system/line_ink.cpp:43 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-161 | src/skeleton/system/line_ink.cpp:343 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-162 | src/skeleton/system/marks/barlines.cpp:54 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-163 | src/skeleton/system/marks/marks.cpp:107 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-164 | src/skeleton/system/preprocess.cpp:287 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-165 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-166 | src/skeleton/system/printed/chain.cpp:13 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-167 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
+| sr-168 | src/skeleton/system/printed/count_bar.cpp:14 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-169 | src/skeleton/system/printed/count_bar.cpp:63 | da_shi | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-170 | src/skeleton/system/printed/count_bar.cpp:85 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
+| sr-171 | src/skeleton/system/printed/count_bar.cpp:92 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
+| sr-172 | src/skeleton/system/printed/count_bar.cpp:93 | hanabi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` |
+| sr-173 | src/skeleton/system/printed/count_bar.cpp:143 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-174 | src/skeleton/system/printed/count_bar.cpp:187 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
+| sr-175 | src/skeleton/system/printed/internal.hpp:8 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-176 | src/skeleton/system/printed/number.cpp:112 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-177 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-178 | src/skeleton/system/printed/number_match.cpp:14 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-179 | src/skeleton/system/printed/number_tokens.cpp:201 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-180 | src/writers/musicxml_plan.cpp:12 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 
 ## 8. 未覆盖 / 豁免 / 风险
 

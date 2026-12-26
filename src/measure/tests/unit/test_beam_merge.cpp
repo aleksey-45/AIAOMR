@@ -207,12 +207,39 @@ TEST_CASE("beam: 贴着谱线的部分第二层梁不被谱线细 run 挤掉", "
         stem.box = common::Rect{x - 1, kStemTop, 2, kStemBottom - kStemTop};
         stems.push_back(stem);
     }
+    const std::vector<measure::Stem> base_stems = stems;
     std::vector<measure::BeamMark> beams;
     detail::detect_beams(binary, 30.0, std::vector<float>{118.0f}, stems,
                          measure::StaffSymbolOptions::Beams{}, beams);
     REQUIRE(beams.size() == 2);
     CHECK(stems[0].beam_layers == 1);
     CHECK(stems[1].beam_layers == 2);
+
+    // T35：贴线细 run 门是具名 options，默认 1.0×/0.10deg 即原行为。比例降到 0.5×（=预筛下界）、
+    // 或 tol=0（谱线不在判线容差内）都会让 4px 谱线 run 入层，把第二层挤掉（1 条梁）。
+    const auto beam_count = [&](const measure::StaffSymbolOptions::Beams& options) {
+        std::vector<measure::Stem> variant_stems = base_stems;
+        std::vector<measure::BeamMark> variant_beams;
+        detail::detect_beams(binary, 30.0, std::vector<float>{118.0f}, variant_stems, options,
+                             variant_beams);
+        return variant_beams.size();
+    };
+    CHECK(beam_count(measure::StaffSymbolOptions::Beams{}) == 2);
+    {
+        measure::StaffSymbolOptions::Beams options;
+        options.on_staff_line_thin_ratio = 0.5;
+        CHECK(beam_count(options) == 1);
+    }
+    {
+        measure::StaffSymbolOptions::Beams options;
+        options.on_staff_line_thin_ratio = 0.75;
+        CHECK(beam_count(options) == 2);
+    }
+    {
+        measure::StaffSymbolOptions::Beams options;
+        options.on_staff_line_tol_deg = 0.0;
+        CHECK(beam_count(options) == 1);
+    }
 }
 
 // Beams::max_layers 必须真正约束 pair 扫描：4 层分离梁（每层 5px、层间 5px 空白）在默认 options

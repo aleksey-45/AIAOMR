@@ -2491,6 +2491,37 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "1.0deg >= previous header pad .7deg and covers descender strokes with margin"
         ),
     },
+    # 2026-12-26 T35（S17）：beam 贴谱线细 run 门从内联字面量提升为具名 options，值不变。
+    # 实测见 build/tmp/measure_thresholds/report.md §4-5（5 单元 / 361 格 / 869 梁）。
+    "cal.mt.staff_symbols.beams.on_staff_line_tol_deg": {
+        "owner": "measure.staff.beam",
+        "selection_method": "geometric_staff_line_raster_band_plus_measured_beam_run_separation",
+        "derivation": (
+            "T35 on-staff-line tolerance: beam scan treats a run as staff-line ink when "
+            "|run center y - staff line y| <= 0.10deg (was an inline literal). Measured 5 "
+            "bass units / 361 cells / 869 beams (staff_gallery, kletka, night_dancer, "
+            "old_man_and_sea, hanabi; deg 17-30.5): raster staff line row thickness median "
+            "0.050deg, p95 0.118deg -> 0.10deg is ~2x median line thickness and covers "
+            "anti-aliasing. Only gates the on-line thin-run check, not the thickness gate."
+        ),
+    },
+    "cal.mt.staff_symbols.beams.on_staff_line_thin_ratio": {
+        "owner": "measure.staff.beam",
+        "selection_method": (
+            "measured_beam_thickness_vs_on_line_thin_run_separation_plus_m27_regression"
+        ),
+        "derivation": (
+            "T35 on-staff-line thin-run gate: a run thinner than ratio*thickness_min_deg "
+            "(x slope_factor) lying on a staff line is skipped. 1.0x (was inline) keeps the "
+            "0.5-1.0x band discarded. Measured 5 units / 361 cells / 869 beams: real beam "
+            "thickness 1.08-2.35x thickness_min (p50 2.0x), 0 on-line accepted columns "
+            "<1.0x; skipped 0.5-1.0x runs are 124 columns / 92 segments of 1-14px "
+            "(<=0.475deg) vertical slivers vs shortest beam length 0.765deg; gate-off "
+            "changes 0 of 869 beams (3 hanabi beams +1px only); synthetic M27 test loses "
+            "the second beam layer when the gate is off or at 0.5x. 0.75x-1.0x is not "
+            "distinguishable on the sample; 1.0x kept (same anchor as thickness_min_deg)."
+        ),
+    },
 }
 
 

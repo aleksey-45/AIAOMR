@@ -51,6 +51,8 @@
 | `slope_tol` | double | 0.25 | ratio | — | include/aiaomr/measure/api.hpp:434 | 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按梁厚放大 |
 | `thickness_min_deg` | double | 0.25 | deg | — | include/aiaomr/measure/api.hpp:437 | thickness_min/max_deg 是初始厚度门；≥4 个梁厚样本时 adaptive 会覆盖： min 可降到 0.5×量得厚度，max 可升到 1.1×量得厚度。 |
 | `thickness_max_deg` | double | 0.8 | deg | — | include/aiaomr/measure/api.hpp:440 | 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
+| `on_staff_line_tol_deg` | double | 0.1 | deg | — | include/aiaomr/measure/api.hpp:466 | 贴谱线判定：run 中心到任一谱线 y 的距离上限（实测谱线行厚中位 0.05deg、p95 0.118deg，0.10deg≈2× 中位线厚） |
+| `on_staff_line_thin_ratio` | double | 1.0 | ratio | — | include/aiaomr/measure/api.hpp:470 | 贴谱线细 run 丢弃：垂直厚度 < 本比例 × thickness_min_deg 的贴线 run 不入层（实测 on-line accepted 无 <1.0×；0.5–1.0× 带是 1–14px 跨线短竖片） |
 | `thickness_min_ratio` | double | 1.5 | ratio | — | include/aiaomr/measure/api.hpp:441 | 梁厚/符干宽下限；只卡“梁比符干还薄” |
 | `max_stack_gap_deg` | double | 0.6 | deg | — | include/aiaomr/measure/api.hpp:442 | 同一 stem 柱上相邻梁层之间允许的最大间隙 |
 | `max_layers` | int | 3 | count | — | include/aiaomr/measure/api.hpp:443 | 最多梁层数；pair 扫描与层计数/灰度补层共用 |

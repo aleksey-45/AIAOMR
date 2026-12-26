@@ -61,6 +61,9 @@ struct Params {
     double orphan_tol_px{0.0};
     double min_ink_coverage{0.0};
     double stem_width_deg{0.0};
+    // 贴谱线细 run 门（T35）：判线容差（deg）与细 run 厚度比例（×thickness_min；1.0=原行为）。
+    double on_staff_line_tol_deg{0.0};
+    double on_staff_line_thin_ratio{0.0};
     // 行内谱线 y（row-local）：识别贴着梁的细 run 是谱线而不是梁层。
     std::vector<float> staff_lines;
 };

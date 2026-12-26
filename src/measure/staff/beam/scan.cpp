@@ -138,6 +138,8 @@ Params make_params(const std::vector<Stem>& stems, double deg,
     p.slope_tol = options.slope_tol;
     p.thickness_min_px = std::max(1.0, options.thickness_min_deg * deg);
     p.thickness_max_px = std::max(p.thickness_min_px, options.thickness_max_deg * deg);
+    p.on_staff_line_tol_deg = options.on_staff_line_tol_deg;
+    p.on_staff_line_thin_ratio = options.on_staff_line_thin_ratio;
     p.thickness_min_ratio = options.thickness_min_ratio;
     p.thickness_layer_tolerance = options.thickness_layer_tolerance;
     p.attach_tol_px = options.attach_tol_deg * deg;
@@ -269,16 +271,17 @@ void scan_pair(const cv::Mat& binary, const std::vector<Stem>& stems, int left, 
     // 梁厚门槛以下贴着谱线的细 run 是谱线本身：斜梁/部分第二层梁压住谱线时，谱线 run
     // 会被当成 layer0 把真梁挤到下一层并稀释中位厚（M5/M27/M45/M57 实测）。只跳过压在
     // 已知谱线上的细 run；梁端收尖的细 run（M10 bottom 实测 6–7px）仍计入以保住 x 覆盖。
+    // 判线容差与厚度比例是具名 options（T35 实测支持 1.0×：on-line accepted 无 <1.0× 列）。
     const auto on_staff_line = [&p](int top, int bottom) {
         const float center = 0.5f * static_cast<float>(top + bottom);
         for (const float line : p.staff_lines) {
-            if (std::abs(center - line) <= 0.10 * p.deg) {
+            if (std::abs(center - line) <= p.on_staff_line_tol_deg * p.deg) {
                 return true;
             }
         }
         return false;
     };
-    const double thin_limit = p.thickness_min_px * slope_factor;
+    const double thin_limit = p.thickness_min_px * slope_factor * p.on_staff_line_thin_ratio;
 
     std::vector<std::vector<Column>> layers(static_cast<std::size_t>(p.max_layers));
     const int x_start = static_cast<int>(std::floor(std::min(a_stem.x, b_stem.x)));

@@ -461,6 +461,13 @@ struct StaffSymbolOptions {
         // 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg），
         // 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。
         double thickness_max_deg{0.80};
+        // 贴谱线判定：run 中心到任一谱线 y 的距离上限（deg）。实测谱线行厚中位 0.05deg、
+        // p95 0.118deg，0.10deg≈2× 中位线厚，覆盖光栅/AA。
+        double on_staff_line_tol_deg{0.10};
+        // 贴谱线细 run 丢弃：垂直厚度 < 本比例 × thickness_min_deg（×slope_factor）的贴线 run
+        // 不入层。实测真梁 1.08–2.35×（p50 2.0×）、on-line accepted 无 <1.0×；被丢的 0.5–1.0×
+        // 带是 1–14px 跨线竖片（未成梁），关掉此门合成 M27 丢第二层梁。
+        double on_staff_line_thin_ratio{1.0};
         double thickness_min_ratio{1.5}; // 梁厚/符干宽下限；只卡“梁比符干还薄”
         double max_stack_gap_deg{0.6};   // 同一 stem 柱上相邻梁层之间允许的最大间隙
         int max_layers{3};               // 最多梁层数；pair 扫描与层计数/灰度补层共用
