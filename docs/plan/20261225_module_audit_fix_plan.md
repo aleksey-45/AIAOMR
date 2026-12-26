@@ -38,6 +38,8 @@
 | T9（S5）越界 ending/barline/repeat | 已完成 | `86e5a130` | assemble 1224 assertions / 69 cases；越界目标记 `repeat_close_unmatched` / `barline_unmatched` / `ending_range_invalid`，界内部分照常落位 |
 | T10（S1）+ T11（S2）P 批量非法帧与 `max_pages` | 已完成 | `50190bd5` | purify 1121 assertions / 51 cases；合法-非法-合法产 2 页 + `frame_invalid`；全非法仍 `E_PURIFY_FAILED`；`max_pages=1` 只产 1 页 + `max_pages_exceeded` |
 | T12（S8）`write_review` 写失败 | 已完成 | `269ad4bc` | common 23 assertions / 3 cases；annotations 写失败返回 `kToolError` |
+| T13（S9）dev-only 缺图仍 pass | 已完成 | `187fa9a0` | pytest 125 passed / 1 skipped；缺图返回 `status="error"` + `smoke.ok=False` 并列出缺失文件 |
+| T14（S10）损坏数据退出码 | 已完成 | `bf8ea1d8` | 坏 JSON / 坏编码 / schema 不符 → `_DataError`/`UnitError`（退出码 2），不再落到 1/3 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
