@@ -332,7 +332,11 @@ def _prepare_skeleton(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
                                                        truth_loader.TruthSource]]:
     prepared: list[tuple[Unit, dict[str, Any], truth_loader.TruthSource]] = []
     for unit in units:
-        expected = expected_loader.load_expected(unit.path)
+        try:
+            expected = expected_loader.load_expected(unit.path)
+        except (expected_loader.ExpectedError, OSError, ValueError) as exc:
+            # 坏 JSON / 坏编码 / schema 不符都是数据错误（退出码 2），不能漏成未捕获异常。
+            raise _DataError(f"{unit.cls}/{unit.unit_id}: expected 读取失败: {exc}") from exc
         if expected is None:
             continue  # 无 expected：该模式退回 purify smoke
         truth_rel = (expected.get("truth") or {}).get("path")
@@ -347,7 +351,8 @@ def _prepare_skeleton(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
         try:
             truth_source = truth_loader.load_truth(truth_path)
             errors = expected_loader.validate_expected(expected, truth_source)
-        except (expected_loader.ExpectedError, truth_loader.TruthError) as exc:
+        except (expected_loader.ExpectedError, truth_loader.TruthError, OSError,
+                ValueError) as exc:
             raise _DataError(f"{unit.cls}/{unit.unit_id}: {exc}") from exc
         if errors:
             raise _DataError(f"{unit.cls}/{unit.unit_id} expected 与 truth 对账失败: "
@@ -360,7 +365,11 @@ def _prepare_measure(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
                                                       measure_truth_loader.MeasureTruth]]:
     prepared: list[tuple[Unit, dict[str, Any], measure_truth_loader.MeasureTruth]] = []
     for unit in units:
-        expected = measure_expected_loader.load_measure_expected(unit.path)
+        try:
+            expected = measure_expected_loader.load_measure_expected(unit.path)
+        except (measure_expected_loader.MeasureExpectedError, OSError, ValueError) as exc:
+            raise _DataError(
+                f"{unit.cls}/{unit.unit_id}: expected/measure 读取失败: {exc}") from exc
         if expected is None:
             continue
         truth_path = _truth_path_or_raise(unit)
@@ -371,7 +380,7 @@ def _prepare_measure(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
             measure_truth = measure_truth_loader.load_measure_truth(truth_path)
             errors = measure_expected_loader.validate_measure_expected(expected, measure_truth)
         except (measure_expected_loader.MeasureExpectedError,
-                measure_truth_loader.MeasureTruthError) as exc:
+                measure_truth_loader.MeasureTruthError, OSError, ValueError) as exc:
             raise _DataError(f"{unit.cls}/{unit.unit_id}: {exc}") from exc
         if errors:
             raise _DataError(f"{unit.cls}/{unit.unit_id} expected/measure 与 truth 对账失败: "

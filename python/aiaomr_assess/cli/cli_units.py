@@ -155,7 +155,7 @@ def discover(selected: set[str] | None = None,
                 rel = f"{cls}/{instrument}/{directory.name}"
                 try:
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError) as exc:
+                except (OSError, ValueError) as exc:  # JSONDecodeError/UnicodeDecodeError 皆 ValueError
                     raise UnitError(f"{rel}: manifest.json 无法读取: {exc}") from exc
                 if not isinstance(manifest, dict):
                     raise UnitError(f"{rel}: manifest.json 顶层必须是对象")
