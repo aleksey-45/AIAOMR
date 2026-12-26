@@ -101,3 +101,23 @@ def test_check_units_marks_escaping_paths_invalid(
         result = module.check_unit(unit)
         assert result.status == "invalid", result
         assert "path" in result.detail
+
+
+def test_check_units_flags_duplicate_unit_ids(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_check_units()
+    monkeypatch.setattr(module, "ASSESSMENT", tmp_path / "assessment")
+    _write_unit(tmp_path, "twin")
+    second = tmp_path / "assessment" / "P" / "piano" / "twin"
+    (second / "images").mkdir(parents=True)
+    (second / "images" / "page_001.png").write_bytes(b"png")
+    (second / "truth").mkdir()
+    (second / "truth" / "twin.json").write_text("{}", encoding="utf-8")
+    (second / "manifest.json").write_text(
+        json.dumps(_manifest("twin", instrument="piano"), ensure_ascii=False), encoding="utf-8")
+    _units, errors = module.iter_units()
+    duplicates = [result for result in errors if "duplicate unit id" in result.detail]
+    assert len(duplicates) == 1
+    assert duplicates[0].unit == "twin"
+    assert duplicates[0].status == "invalid"
+    assert "P/bass/twin" in duplicates[0].detail

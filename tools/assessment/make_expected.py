@@ -23,11 +23,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from aiaomr_assess.core import expected as expected_loader
 from aiaomr_assess.measure import measure_expected as measure_expected_loader
 from aiaomr_assess.measure import measure_truth as measure_truth_loader
 from aiaomr_assess.truth import truth as truth_loader
+from check_units import duplicate_unit_ids
 
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")
@@ -59,6 +61,11 @@ def iter_units(unit_id: str | None, *, need_skeleton: bool = True) -> list[Path]
                         and not measure_expected_loader.expected_measure_path(unit).is_file()):
                     continue
                 units.append(unit)
+    duplicates = duplicate_unit_ids(units)
+    if duplicates:
+        for result in duplicates:
+            print(f"FAIL {result.unit}: {result.detail}", file=sys.stderr)
+        return []
     return units
 
 
@@ -117,18 +124,21 @@ def _check_measure(unit: Path) -> int:
 
 
 def print_cells(unit_name: str) -> int:
-    unit = None
+    matches: list[Path] = []
     for cls in CLASSES:
         for instrument in INSTRUMENTS:
             candidate = ASSESSMENT / cls / instrument / unit_name
             if candidate.is_dir():
-                unit = candidate
-                break
-        if unit is not None:
-            break
-    if unit is None:
+                matches.append(candidate)
+    if not matches:
         print(f"unknown unit: {unit_name}", file=sys.stderr)
         return 1
+    duplicates = duplicate_unit_ids(matches)
+    if duplicates:
+        for result in duplicates:
+            print(f"FAIL {result.unit}: {result.detail}", file=sys.stderr)
+        return 1
+    unit = matches[0]
     expected = expected_loader.load_expected(unit)
     if expected is None:
         print(f"missing expected: {expected_loader.expected_path(unit)}", file=sys.stderr)

@@ -129,6 +129,20 @@ def check_unit(unit: Path) -> Result:
     return Result(name, "ready")
 
 
+def duplicate_unit_ids(units: list[Path]) -> list[Result]:
+    """unit id 必须全局唯一：同名单元（不同 class/instrument）会让 `--case`/`--unit` 与
+    make_expected 按 id 解析时静默取第一个，必须判 invalid 并指出首次出现位置。"""
+    first_seen: dict[str, Path] = {}
+    errors: list[Result] = []
+    for unit in units:
+        first = first_seen.setdefault(unit.name, unit)
+        if first is not unit:
+            errors.append(Result(
+                unit.name, "invalid",
+                f"duplicate unit id; first at {first.relative_to(ASSESSMENT).as_posix()}"))
+    return errors
+
+
 def iter_units() -> tuple[list[Path], list[Result]]:
     units: list[Path] = []
     layout_errors: list[Result] = []
@@ -143,7 +157,7 @@ def iter_units() -> tuple[list[Path], list[Result]]:
                     "unknown instrument directory; expected <class>/<instrument>/<unit>"))
                 continue
             units.extend(sorted(p for p in instrument_dir.iterdir() if p.is_dir()))
-    return units, layout_errors
+    return units, layout_errors + duplicate_unit_ids(units)
 
 
 def main() -> int:
