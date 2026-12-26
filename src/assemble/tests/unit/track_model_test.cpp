@@ -766,3 +766,38 @@ TEST_CASE("assemble canonical: voice 2/3 也按声部校验（kEmpty/带音符�
                           return reason.code == "duration_sum_mismatch";
                       }));
 }
+
+TEST_CASE("assemble canonical: 8 弦 TAB 的跨弦 tie 与同拍同弦重复按 string_count 覆盖",
+          "[assemble][track][validate][strings]") {
+    const auto has_error = [](const assemble::ScoreValidation& validation, const char* needle) {
+        return std::any_of(
+            validation.errors.begin(), validation.errors.end(),
+            [needle](const std::string& error) { return error.find(needle) != std::string::npos; });
+    };
+    const std::vector<int> tuning8 = {28, 33, 38, 43, 48, 53, 57, 62};
+
+    // 跨弦 tie：string 8 普通音 → 同弦同品 tie 必须成立（硬编码 1..7 时会报找不到前音）。
+    assemble::ScoreDocument tie_doc = canonical_document();
+    assemble::Track& tie_track = tie_doc.tracks[1];
+    tie_track.header.string_count = 8;
+    tie_track.header.tuning = tuning8;
+    std::vector<assemble::Beat>& tie_beats = tie_track.measures[0].staves[0].beats;
+    tie_beats[0] = note_beat(assemble::DurationValue::kQuarter, {tab_note(8, 5, 79, -2)});
+    tie_beats[1] = note_beat(assemble::DurationValue::kQuarter, {tab_note(8, 5, 79, -2)});
+    tie_beats[1].notes[0].kind = assemble::NoteKind::kTie;
+    sync_target_projection(tie_doc);
+    const assemble::ScoreValidation tie_validation = assemble::validate_score(tie_doc);
+    CHECK_FALSE(has_error(tie_validation, "tie 找不到同弦前一个音"));
+
+    // 同拍同弦重复：string 8 两个音必须被检出。
+    assemble::ScoreDocument dup_doc = canonical_document();
+    assemble::Track& dup_track = dup_doc.tracks[1];
+    dup_track.header.string_count = 8;
+    dup_track.header.tuning = tuning8;
+    std::vector<assemble::Beat>& dup_beats = dup_track.measures[0].staves[0].beats;
+    dup_beats[0] = note_beat(assemble::DurationValue::kQuarter,
+                             {tab_note(8, 5, 79, -2), tab_note(8, 7, 81, -2)});
+    sync_target_projection(dup_doc);
+    const assemble::ScoreValidation dup_validation = assemble::validate_score(dup_doc);
+    CHECK(has_error(dup_validation, "同拍同弦重复"));
+}

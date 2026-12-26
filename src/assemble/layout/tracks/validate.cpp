@@ -527,7 +527,8 @@ void validate_note(const Note& note, const std::string& where, const TrackHeader
     if (has_tab) {
         const int string = note.tab->string;
         const int fret = note.tab->fret;
-        const bool tracked = string >= 1 && string <= 7;
+        // D5：按 string_count 动态覆盖全部弦（不再硬编码 1..7；与 GP7 投影按 tuning.size() 一致）。
+        const bool tracked = string >= 1 && string <= header.string_count;
         if (tracked) {
             if (scope.state.slide_pending_tab.count(string) != 0) {
                 if (note.kind == NoteKind::kDead) {
@@ -635,7 +636,7 @@ int validate_beat(const Beat& beat, const std::string& where, const TrackHeader&
     std::set<int> seen_pitches;
     for (const Note& note : beat.notes) {
         const bool has_tab = note.tab.has_value();
-        if (has_tab && note.tab->string >= 1 && note.tab->string <= 7) {
+        if (has_tab && note.tab->string >= 1 && note.tab->string <= header.string_count) {
             const int string = note.tab->string;
             if (!seen_strings.insert(string).second) {
                 errors.push_back(where + ": 同拍同弦重复（目标格式不允许）");
@@ -650,7 +651,7 @@ int validate_beat(const Beat& beat, const std::string& where, const TrackHeader&
         validate_note(note, where, header, staff_index, scope, errors);
         if (has_tab) {
             const int string = note.tab->string;
-            if (string >= 1 && string <= 7) {
+            if (string >= 1 && string <= header.string_count) {
                 if (note.kind == NoteKind::kTie) {
                     const auto previous = scope.state.last_fret.find(string);
                     if (previous != scope.state.last_fret.end() &&

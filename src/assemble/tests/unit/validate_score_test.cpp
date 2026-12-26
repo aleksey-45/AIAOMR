@@ -4,6 +4,8 @@
 #include <utility>
 #include <vector>
 
+#include <algorithm>
+
 #include "aiaomr/assemble/api.hpp"
 #include "catch_amalgamated.hpp"
 
@@ -81,4 +83,32 @@ TEST_CASE("assemble validate: slur 端点越界/倒序/零长度由 validate_sco
     CHECK(validation.errors[0] == "measure 1: slur 范围非法（from_beat=0, to_beat=4，beats=4）");
     CHECK(validation.errors[1] == "measure 1: slur 范围非法（from_beat=2, to_beat=1，beats=4）");
     CHECK(validation.errors[2] == "measure 1: slur 范围非法（from_beat=1, to_beat=1，beats=4）");
+}
+
+TEST_CASE("assemble validate: 8 弦 TAB 的 tie 前驱与同拍同弦重复按 string_count 覆盖（legacy）",
+          "[assemble][validate][strings]") {
+    const auto has_error = [](const assemble::ScoreValidation& validation, const char* needle) {
+        return std::any_of(
+            validation.errors.begin(), validation.errors.end(),
+            [needle](const std::string& error) { return error.find(needle) != std::string::npos; });
+    };
+    const std::vector<int> tuning8 = {28, 33, 38, 43, 48, 53, 57, 62};
+
+    assemble::ScoreDocument tie_doc = valid_model_document();
+    tie_doc.header.string_count = 8;
+    tie_doc.header.tuning = tuning8;
+    tie_doc.measures[0].beats[0] = quarter_note(8, 5);
+    tie_doc.measures[0].beats[1] = quarter_note(8, 5);
+    tie_doc.measures[0].beats[1].notes[0].kind = assemble::NoteKind::kTie;
+    const assemble::ScoreValidation tie_validation = assemble::validate_score(tie_doc);
+    CHECK_FALSE(has_error(tie_validation, "tie 找不到同弦前一个音"));
+
+    assemble::ScoreDocument dup_doc = valid_model_document();
+    dup_doc.header.string_count = 8;
+    dup_doc.header.tuning = tuning8;
+    assemble::Beat duplicate = quarter_note(8, 5);
+    duplicate.notes.push_back(assemble::Note{8, 7, assemble::NoteKind::kNormal, false, {}});
+    dup_doc.measures[0].beats[0] = duplicate;
+    const assemble::ScoreValidation dup_validation = assemble::validate_score(dup_doc);
+    CHECK(has_error(dup_validation, "同拍同弦重复"));
 }

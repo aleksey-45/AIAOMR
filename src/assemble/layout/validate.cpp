@@ -1,7 +1,8 @@
 #include "validate.hpp"
 
-#include <array>
 #include <cstddef>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,17 +39,17 @@ struct ValidationState {
     int incomplete_beats = 0;
     bool source_index_known = false;
     int previous_source_index = 0;
-    // 弦号 1..7 -> 上一拍（或上一小节末拍）同弦音的品；-1 = 无。
+    // 弦号（1..header.string_count）-> 上一拍（或上一小节末拍）同弦音的品；缺键 = 无。
     // tie 只能接紧邻的前一拍：休止/空拍清空，dead 不写入；跨小节不清空。
-    std::array<int, 8> last_fret;
+    std::map<int, int> last_fret;
     // slideTo 之后必须出现同弦后继音；休止/空拍/文档结束仍有 pending → 写入错误。
-    std::array<bool, 8> slide_pending{};
+    std::set<int> slide_pending;
 };
 
 // 单音符校验：弦号/品位范围、同拍同弦唯一性与 tie 前驱；next_fret 收集可续 tie 的音。
 void validate_note(const Note& note, const std::string& where, const ScoreHeader& header,
-                   const std::array<int, 8>& last_fret, std::array<int, 8>& next_fret,
-                   std::array<bool, 8>& seen_strings, ValidationState& state,
+                   const std::map<int, int>& last_fret, std::map<int, int>& next_fret,
+                   std::set<int>& seen_strings, ValidationState& state,
                    std::vector<std::string>& errors) {
     if (note.string < 1 || note.string > header.string_count) {
         errors.push_back(where + ": 弦号 " + std::to_string(note.string) + " 越界");
@@ -56,20 +57,22 @@ void validate_note(const Note& note, const std::string& where, const ScoreHeader
     if (note.fret < 0 || note.fret > header.fret_count) {
         errors.push_back(where + ": 品位 " + std::to_string(note.fret) + " 越界");
     }
-    if (note.string >= 1 && note.string <= 7) {
-        if (seen_strings[note.string]) {
+    // D5：按 string_count 动态覆盖全部弦（旧实现硬编码 1..7，8 弦及以上的 tie/slide/同拍同弦
+    // 完全不校验，与 GP7 投影按 tuning.size() 的口径不一致）。
+    const bool tracked = note.string >= 1 && note.string <= header.string_count;
+    if (tracked) {
+        if (!seen_strings.insert(note.string).second) {
             errors.push_back(where + ": 同拍同弦重复（目标格式不允许）");
         }
-        seen_strings[note.string] = true;
-        if (state.slide_pending[note.string]) {
+        if (state.slide_pending.count(note.string) != 0) {
             if (note.kind == NoteKind::kDead) {
                 errors.push_back(where + ": slideTo 的同弦后继音是死音，无法作为滑音终点");
             }
-            state.slide_pending[note.string] = false;
+            state.slide_pending.erase(note.string);
         }
         for (const SlideKind slide : note.slides) {
             if (slide == SlideKind::kShiftSlideTo || slide == SlideKind::kLegatoSlideTo) {
-                state.slide_pending[note.string] = true;
+                state.slide_pending.insert(note.string);
             }
         }
     }
@@ -80,18 +83,18 @@ void validate_note(const Note& note, const std::string& where, const ScoreHeader
         if (!note.slides.empty()) {
             errors.push_back(where + ": tie 不能带滑音");
         }
-        const int previous = (note.string >= 1 && note.string <= 7) ? last_fret[note.string] : -1;
-        if (previous < 0) {
+        const auto previous = tracked ? last_fret.find(note.string) : last_fret.end();
+        if (previous == last_fret.end()) {
             errors.push_back(where + ": tie 找不到同弦前一个音");
-        } else if (previous != note.fret) {
+        } else if (previous->second != note.fret) {
             errors.push_back(where + ": tie 的品与前一个音不一致");
-        } else if (note.string >= 1 && note.string <= 7) {
+        } else if (tracked) {
             // 延续链：下一拍同弦同品还能再接一个 tie。
             next_fret[note.string] = note.fret;
         }
     } else if (note.kind == NoteKind::kDead) {
         // dead 不作前驱：本拍不写入该弦，下一拍同弦 tie 视为找不到前音。
-    } else if (note.string >= 1 && note.string <= 7) {
+    } else if (tracked) {
         next_fret[note.string] = note.fret;
     }
 }
@@ -109,13 +112,11 @@ int validate_beat(const Beat& beat, const std::string& where, const ScoreHeader&
         if (!beat.notes.empty()) {
             errors.push_back(where + ": rest beat 不应带音符");
         }
-        state.last_fret.fill(-1); // 休止切断 tie 链
-        for (int string = 1; string <= 7; ++string) {
-            if (state.slide_pending[static_cast<std::size_t>(string)]) {
-                errors.push_back(where + ": slideTo 之后缺同弦后继音（被休止打断）");
-            }
+        state.last_fret.clear(); // 休止切断 tie 链
+        for (const int string : state.slide_pending) {
+            errors.push_back(where + ": slideTo 之后缺同弦后继音（被休止打断）");
         }
-        state.slide_pending.fill(false);
+        state.slide_pending.clear();
         return ticks;
     }
     if (beat.kind == BeatKind::kEmpty) {
@@ -128,13 +129,11 @@ int validate_beat(const Beat& beat, const std::string& where, const ScoreHeader&
         } else {
             warnings.push_back(where + ": 空占位 beat（" + beat.text + "）");
         }
-        state.last_fret.fill(-1); // 空拍（没读出来）不能作 tie 前驱
-        for (int string = 1; string <= 7; ++string) {
-            if (state.slide_pending[static_cast<std::size_t>(string)]) {
-                errors.push_back(where + ": slideTo 之后缺同弦后继音（被空拍打断）");
-            }
+        state.last_fret.clear(); // 空拍（没读出来）不能作 tie 前驱
+        for (const int string : state.slide_pending) {
+            errors.push_back(where + ": slideTo 之后缺同弦后继音（被空拍打断）");
         }
-        state.slide_pending.fill(false);
+        state.slide_pending.clear();
         return ticks;
     }
     if (beat.notes.empty()) {
@@ -143,13 +142,12 @@ int validate_beat(const Beat& beat, const std::string& where, const ScoreHeader&
     if (!beat.text.empty()) {
         warnings.push_back(where + ": beat text 标记（" + beat.text + "）");
     }
-    std::array<int, 8> next_fret;
-    next_fret.fill(-1);
-    std::array<bool, 8> seen_strings{};
+    std::map<int, int> next_fret;
+    std::set<int> seen_strings;
     for (const Note& note : beat.notes) {
         validate_note(note, where, header, state.last_fret, next_fret, seen_strings, state, errors);
     }
-    state.last_fret = next_fret;
+    state.last_fret = std::move(next_fret);
     return ticks;
 }
 
@@ -273,15 +271,12 @@ ScoreValidation validate_score(const ScoreDocument& document) {
         result.errors.push_back("measures 超过 10000，疑似装配错误");
     }
     ValidationState state;
-    state.last_fret.fill(-1);
     for (std::size_t measure_index = 0; measure_index < document.measures.size(); ++measure_index) {
         validate_measure(document.measures[measure_index], static_cast<int>(measure_index) + 1,
                          document.header, state, result.errors, result.warnings);
     }
-    for (int string = 1; string <= 7; ++string) {
-        if (state.slide_pending[static_cast<std::size_t>(string)]) {
-            result.errors.push_back("slideTo 之后缺同弦后继音（文档结束）");
-        }
+    for (const int string : state.slide_pending) {
+        result.errors.push_back("slideTo 之后缺同弦后继音（文档结束）");
     }
     result.incomplete_beats = state.incomplete_beats;
     append_lossy_reasons(state, result.lossy_reasons);
