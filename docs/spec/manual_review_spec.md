@@ -58,7 +58,10 @@
   `instrument`（`report.units` 的每个 unit 都带 instrument）。
 - review 清理（P0-1）：`--review` 时目标固定为 `<review-root>/<group>/<song>`；先校验 group 白名单、
   root 受控、song 为安全单段且目标是受控根严格子路径，任何一步失败按参数错误（退出码 3）且不删除
-  任何内容；清理失败只 warning，不阻断主流程。review 写/复制/index 失败（A9）不阻断主产物，但会
+  任何内容；清理失败只 warning，不阻断主流程。song 的「安全单段」还要求**落盘后仍等于自身**：
+  拒绝尾随点/空格（Windows 解析时会剥离，`...` 会落到 group 目录本身）、Windows 设备名
+  （CON/PRN/AUX/NUL/COM1–9/LPT1–9，含带扩展名形式）与 `* ? < > | "`；解析后的目标必须仍是
+  `<root>/<group>/<song>`。review 写/复制/index 失败（A9）不阻断主产物，但会
   进事件与退出码（见 §0.3）。Python 侧 `review_root_for`/`_clean` 同约束
   （只删已知生成入口或 `<root>/<class>/<unit>` 形式的单元目录）。
 

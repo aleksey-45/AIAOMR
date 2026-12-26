@@ -1,6 +1,7 @@
 #pragma once
 
 // CLI 参数与入口：只用 public API，不读层内 DTO 字段。
+#include <cctype>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -190,6 +191,46 @@ inline bool is_safe_path_segment(std::string_view text) {
     return true;
 }
 
+// Windows 解析路径时会剥掉分量的尾随点/空格，并把 CON/NUL/COM1… 当设备而不是目录：
+// `...` 会落到父目录、`<group>/<song>.` 等价于 `<group>/<song>`。song 必须是"落盘后仍等于
+// 自身"的单段，否则 remove_all 的实际目标会偏离 <root>/<group>/<song>（`--song ...` 会删掉
+// 整个 group）。通配符与 <>|" 本身不能作 Windows 文件名，一并拒绝。
+inline bool is_safe_song_segment(std::string_view text) {
+    if (!is_safe_path_segment(text)) {
+        return false;
+    }
+    for (const unsigned char ch : text) {
+        if (ch == '*' || ch == '?' || ch == '<' || ch == '>' || ch == '|' || ch == '"') {
+            return false;
+        }
+    }
+    if (text.back() == '.' || text.back() == ' ') {
+        return false;
+    }
+    static constexpr std::string_view kReservedDevices[] = {
+        "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+        "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
+    const std::string_view stem = text.substr(0, text.find('.'));
+    for (const std::string_view device : kReservedDevices) {
+        if (stem.size() != device.size()) {
+            continue;
+        }
+        bool same = true;
+        for (std::size_t index = 0; index < stem.size(); ++index) {
+            const char upper =
+                static_cast<char>(std::toupper(static_cast<unsigned char>(stem[index])));
+            if (upper != device[index]) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace review_path_detail
 
 inline bool is_valid_review_group(std::string_view group) {
@@ -250,7 +291,7 @@ inline bool is_safe_review_unit_path(const std::filesystem::path& review_root,
         }
         return false;
     }
-    if (!is_safe_path_segment(song)) {
+    if (!is_safe_song_segment(song)) {
         if (error != nullptr) {
             *error = "review song name is not a safe single path segment: " + song;
         }
@@ -264,7 +305,17 @@ inline bool is_safe_review_unit_path(const std::filesystem::path& review_root,
         }
         return false;
     }
-    const std::filesystem::path target = normalize_path(root / group / song);
+    // 解析后必须仍是 <root>/<group>/<song>：weakly_canonical 一旦把 song 折叠掉（尾随点、
+    // 设备名等），清理目标就不再是单个单元。
+    const std::filesystem::path group_dir = normalize_path(root / group);
+    const std::filesystem::path target = normalize_path(group_dir / song);
+    if (target.parent_path() != group_dir || target.filename().string() != song) {
+        if (error != nullptr) {
+            *error =
+                "review cleanup target does not resolve to <review-root>/<group>/<song>: " + song;
+        }
+        return false;
+    }
     if (!is_strict_descendant(target, root)) {
         if (error != nullptr) {
             *error = "review cleanup target must be a strict subpath of --review-root";

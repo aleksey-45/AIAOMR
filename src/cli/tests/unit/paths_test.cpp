@@ -211,7 +211,12 @@ TEST_CASE("P0-1: review 清理只删受控根下的单元，危险目标不删�
         rejects_root(base.string());
         rejects_root((base / "assessment").string());
         rejects_root((base / "assessment" / "P").string());
-        for (const char* song : {"..", ".", "a/b", "a\\b", "", "x:y"}) {
+        for (const char* song :
+             {"..", ".", "a/b", "a\\b", "", "x:y",
+              // Windows 会剥掉尾随点/空格：`...` 落到 group 目录本身。
+              "...", "....", "a.", "a ",
+              // 设备名不能作目录名；通配符与 <>|" 不是合法 Windows 文件名。
+              "NUL", "con", "COM1", "nul.txt", "a*b", "a?b", "a|b", "a\"b", "a<b", "a>b"}) {
             std::string why;
             INFO(song);
             CHECK_FALSE(aiaomr::cli::clean_review_unit(review_root, "P", song, base, &why));
@@ -220,6 +225,14 @@ TEST_CASE("P0-1: review 清理只删受控根下的单元，危险目标不删�
         CHECK(fs::exists(review_root / "P" / "song" / "old.json"));
         CHECK(fs::exists(review_root / "other" / "keep" / "keep.txt"));
         CHECK(fs::exists(base / "assessment" / "P" / "keep" / "keep.txt"));
+    }
+
+    SECTION("合法 song：内部点号不受影响，只删该单元") {
+        REQUIRE(write_text(review_root / "P" / "song.v2" / "old.json", "old"));
+        CHECK(aiaomr::cli::clean_review_unit(review_root, "P", "song.v2", base, &error));
+        CHECK_FALSE(fs::exists(review_root / "P" / "song.v2"));
+        CHECK(fs::exists(review_root / "P" / "song" / "old.json"));
+        CHECK(fs::exists(review_root / "P" / "other_song" / "keep.txt"));
     }
 
     SECTION("合法目标：只删 <review_root>/<group>/<song>，同根/语料/其它单元保留") {
