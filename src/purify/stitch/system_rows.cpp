@@ -35,8 +35,10 @@ std::uint16_t line_id_mask(int count) {
 bool RowAssembler::collect() {
     frames.clear();
     frames.reserve(images.size());
+    const int declared_staff_rows =
+        options.declared_staff_lines > 0 ? options.declared_staff_lines / kStaffLineCount : 0;
     for (std::size_t index = 0; index < images.size(); ++index) {
-        FrameBands bands = extract_bands_structured(images[index]);
+        FrameBands bands = extract_bands_structured(images[index], declared_staff_rows);
         if (!bands.ok) {
             PurifyWarning warning;
             warning.code = "system_stitch_failed";
@@ -62,6 +64,16 @@ bool RowAssembler::collect() {
     grays.assign(frames.size(), GrayImage{});
     gray_ready.assign(frames.size(), false);
 
+    // 纯 staff 页（无 TAB：钢琴双谱表等）：完整行 = 一个 system 的 staff 块 ≥2。判据只在
+    // 全帧没有任何 TAB 证据时启用，带 TAB 的 V 页（bass 等）行为不变。
+    bool pure_staff_page = options.declared_tab_strings == 0;
+    for (const FrameBands& frame : frames) {
+        for (const SystemBand& band : frame.bands) {
+            if (band.tab_lines > 0) {
+                pure_staff_page = false;
+            }
+        }
+    }
     // 1) 收集完整行与帧顶/帧底切半的 partial 行。
     complete_rows.clear();
     bottom_fragments.clear();
@@ -71,7 +83,7 @@ bool RowAssembler::collect() {
         const int frame_height = images[frame_index].height;
         for (std::size_t band_index = 0; band_index < frame.bands.size(); ++band_index) {
             const SystemBand& band = frame.bands[band_index];
-            if (band_is_complete_row(band)) {
+            if (band_is_complete_row(band, pure_staff_page)) {
                 complete_rows.push_back(RowRef{frame_index, band_index});
                 continue;
             }

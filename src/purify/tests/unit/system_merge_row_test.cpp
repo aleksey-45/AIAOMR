@@ -98,3 +98,74 @@ TEST_CASE("stitch_domain 显式分派：ordered_sequence 走旧路径、video_ro
     const StitchOutput auto_shuffled = run_stitch_domain(shuffled, StitchDomain::kVideoRow);
     CHECK(count_warnings(auto_shuffled, "row_mode_packed") == 1);
 }
+
+namespace {
+
+// 纯 staff 双谱表系统（钢琴）：上谱表 5 线 + 下谱表 5 线（块间隔 > block_gap），无 TAB。
+// variant 改变音符/小节线位置，让各系统内容互不相同。
+void paint_piano_system(Image& image, int top, int variant) {
+    for (int line = 0; line < kStaffLines; ++line) {
+        paint_line(image, top + line * kStaffSpacing);       // treble
+        paint_line(image, top + 110 + line * kStaffSpacing); // bass
+    }
+    const int bass_bottom = top + 110 + (kStaffLines - 1) * kStaffSpacing;
+    for (int note = 0; note < 12; ++note) {
+        const int x = 60 + (note * 149 + variant * 197) % 460;
+        const int y = top + (note * 11 + variant * 7) % 90;
+        paint_dark(image, x, y, 12, 9);
+        paint_dark(image, x + 6, y - 12, 2, 12);
+    }
+    for (int bar = 0; bar < 4; ++bar) {
+        const int x = 90 + (bar * 131 + variant * 61) % 420;
+        paint_dark(image, x, top - 8, 2, bass_bottom - top + 16);
+    }
+}
+
+} // namespace
+
+// V 钢琴（纯 staff 双谱表）：行模式按声明 2 行 staff 分带，不退回“间距分组”把整帧并一条带；
+// 无 TAB 也要算完整行；跨帧重复行按内容去重；输出行序 = 首次出现（帧序）。
+TEST_CASE("row mode: 纯 staff 双谱表按声明分带、去重并按帧序输出", "[purify][system][row][piano]") {
+    Image canvas = blank_page(kWidth, 1400);
+    const int tops[] = {40, 330, 620, 910};
+    for (int index = 0; index < 4; ++index) {
+        paint_piano_system(canvas, tops[index], index);
+    }
+    const Image upper = crop_rows(canvas, 0, 800);   // 系统 0/1/2
+    const Image lower = crop_rows(canvas, 500, 900); // 系统 2（重叠）/3
+
+    PurifyOptions options;
+    options.detect_systems = true;
+    options.stitch_domain = StitchDomain::kVideoRow;
+    options.declared_staff_lines = 2 * kStaffLines; // 钢琴 2 行 staff
+    options.declared_tab_strings = 0;
+    const std::vector<Mask> masks;
+    const aiaomr::purify::detail::StitchOutput out =
+        stitch_systems(std::vector<Image>{upper, lower}, masks, options);
+    REQUIRE_FALSE(out.pages.empty());
+    CHECK(count_warnings(out, "row_mode_packed") == 1);
+    CHECK(count_warnings(out, "row_duplicate_dropped") == 1);
+    int rows = 0;
+    for (const aiaomr::purify::detail::StitchedPage& page : out.pages) {
+        // 打包页仍按声明的 2 行 staff 复检行结构（默认检测参数会把纯 staff 页并成一条带）。
+        const aiaomr::purify::detail::FrameBands packed =
+            aiaomr::purify::detail::extract_bands_structured(page.image, 2);
+        REQUIRE(packed.ok);
+        for (const SystemBand& band : packed.bands) {
+            ++rows;
+            CHECK(band.staff_lines == 5);
+            CHECK(band.tab_lines == 0);
+            CHECK(band.blocks.size() == 2);
+        }
+    }
+    CHECK(rows == 4);
+    // 行序 = 首次出现序（帧 0 的三个系统在前，帧 1 只补系统 3）；sources 序列可读。
+    bool ordered = false;
+    for (const PurifyWarning& warning : out.warnings) {
+        if (warning.code == "row_assembly_report" &&
+            warning.message.find("sources=f0b0,f0b1,f1b0,f1b1") != std::string::npos) {
+            ordered = true;
+        }
+    }
+    CHECK(ordered);
+}

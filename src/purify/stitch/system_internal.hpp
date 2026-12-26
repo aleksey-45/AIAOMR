@@ -119,7 +119,9 @@ FrameBands extract_bands(const common::Image& image);
 // V 截图帧顶常切在 TAB 区域，比例 gap 会把“上一行残 TAB + 下一行 staff”错配成一条带；
 // 结构判定按块内线距区分 staff≈1.0s / TAB≈1.5s，只把 staff 块与紧随其后的 TAB 块配对，
 // 孤立 TAB 块单独成带（也就是被帧顶切剩的下半行）。至少 1 个带即 ok=true。
-FrameBands extract_bands_structured(const common::Image& image);
+// declared_staff_rows > 0：纯 staff 页（无 TAB）每 system 的 staff 行数（如钢琴 2），
+// 用于按声明把线块分组成 system band；0=未声明（旧行为）。
+FrameBands extract_bands_structured(const common::Image& image, int declared_staff_rows = 0);
 
 // 两个匹配缩略图（同宽、尺寸可不同）的归一化互相关；取公共行数从顶部对齐，
 // 内部先缩到固定宽度。任一方空白/过小返回 -1。

@@ -112,7 +112,8 @@ std::vector<SystemBand> bands_from_centers(const GrayImage& gray, const std::vec
         std::size_t per_system = 0;
         if (params.declared_staff_rows > 0 &&
             usable_count >= static_cast<std::size_t>(params.declared_staff_rows) &&
-            usable_count % static_cast<std::size_t>(params.declared_staff_rows) == 0) {
+            (usable_count % static_cast<std::size_t>(params.declared_staff_rows) == 0 ||
+             params.group_staff_rows_partial)) {
             per_system = static_cast<std::size_t>(params.declared_staff_rows);
         }
         std::vector<const TypedBlock*> pending;

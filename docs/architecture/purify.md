@@ -126,6 +126,7 @@ frames -> ui_mask(每帧) -> frame_order -> dedupe -> stitch -> page(s)
   掩码覆盖超过阈值（默认 40%）→ 该帧降权并 warning。
 - 帧序：优先用识别层的行框/图像内容匹配（重叠带 NCC），不依赖时间戳。
 - 去重：连续帧重叠率 >0.98 时丢后一帧。
+- 行模式（`stitch_domain=video_row`）：逐帧按 declared staff 行数（`declared_staff_rows` = `declared_staff_lines/5`）把 staff 线块成组为 system band（纯 staff 页如钢琴 2 行/系统也支持；块数不整除时余块单独成带留给 partial 覆盖），完整行判据 = staff 块 ≥2 且无 TAB 证据（有 TAB 依旧 staff 5 线 + TAB ≥3 弦）；跨帧同内容行按 NCC 去重；行序 = 首次出现（帧序）。
 - 拼接：按重叠带做垂直拼接；接缝放在空白行（投影谷底），避免切字。重叠带内没有空白行时（`seam_no_gap`）取重叠带中点——最低墨行常是谱表间缝里仍穿过谱号/符干尾的行（V 钢琴实测：切在 treble 谱号下缘 → 谱号读不出）；中点落在谱线带内、两侧帧谱线连续，接缝不可见。
 - 重叠不足（默认 <0.05）→ 不拼，输出多页并 warning。
 

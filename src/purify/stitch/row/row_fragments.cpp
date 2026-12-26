@@ -59,7 +59,12 @@ bool merged_row_has_number_strip(const GrayImage& sample, int merged_height, lon
     return number_row_strip_ink_present(sample, top_strip, top_ink);
 }
 
-bool band_is_complete_row(const SystemBand& band) {
+bool band_is_complete_row(const SystemBand& band, bool pure_staff_page) {
+    if (pure_staff_page) {
+        // 纯 staff 页（如钢琴双谱表）：一个 system 的 staff 块 ≥2 才算完整行；帧边切剩的
+        // 单块带（只有 treble 或只有 bass）留给 partial / 覆盖逻辑。
+        return band.staff_lines >= kRowCompleteStaffLines && band.blocks.size() >= 2;
+    }
     return band.staff_lines >= kRowCompleteStaffLines && band.tab_lines >= kRowMinTabLines;
 }
 

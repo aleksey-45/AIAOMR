@@ -145,10 +145,13 @@ FrameBands extract_bands(const common::Image& image) {
     return result;
 }
 
-FrameBands extract_bands_structured(const common::Image& image) {
+FrameBands extract_bands_structured(const common::Image& image, int declared_staff_rows) {
     FrameBands result;
     const GrayImage gray = to_gray(image);
-    result.bands = detect_system_bands_by_spacing(gray, SystemDetectParams{});
+    SystemDetectParams params;
+    params.declared_staff_rows = declared_staff_rows;
+    params.group_staff_rows_partial = declared_staff_rows > 0;
+    result.bands = detect_system_bands_by_spacing(gray, params);
     if (result.bands.empty()) {
         return result;
     }

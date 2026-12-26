@@ -73,7 +73,7 @@ std::string hex8(std::uint32_t value);
 bool number_row_strip_ink_present(const GrayImage& sample, int strip_rows, long ink);
 bool number_row_not_clipped(const SystemBand& band, double staff_spacing);
 bool merged_row_has_number_strip(const GrayImage& sample, int merged_height, long top_ink);
-bool band_is_complete_row(const SystemBand& band);
+bool band_is_complete_row(const SystemBand& band, bool pure_staff_page = false);
 
 // 行内容/号行去重：结构一致 + 内容 NCC + 号行 NCC，每组保留更完整的一版。
 std::vector<RowCandidate>

@@ -725,9 +725,9 @@
 | `cal.ce.purify.stitch.system.seam_projection.kContentBlankRun` | 6 | count | src/purify/stitch/system/seam_projection.cpp:21 | none |
 | `cal.ce.purify.stitch.system_internal.kRowDupContentNcc` | 0.9 | score | src/purify/stitch/system_internal.hpp:22 | none |
 | `cal.ce.purify.stitch.system_internal.kRowDupNumberNcc` | 0.82 | score | src/purify/stitch/system_internal.hpp:23 | none |
-| `cal.ce.purify.system.detect.kMinRowFraction` | 0.25 | ratio | src/purify/system/detect.cpp:189 | none |
-| `cal.ce.purify.system.detect.kRelativeRowFraction` | 0.75 | ratio | src/purify/system/detect.cpp:190 | none |
-| `cal.ce.purify.system.detect.kMinResidualRows` | 40 | count | src/purify/system/detect.cpp:191 | none |
+| `cal.ce.purify.system.detect.kMinRowFraction` | 0.25 | ratio | src/purify/system/detect.cpp:190 | none |
+| `cal.ce.purify.system.detect.kRelativeRowFraction` | 0.75 | ratio | src/purify/system/detect.cpp:191 | none |
+| `cal.ce.purify.system.detect.kMinResidualRows` | 40 | count | src/purify/system/detect.cpp:192 | none |
 | `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` | 0.05 | ratio | src/purify/system/detect/band_spacing.cpp:51 | measured |
 | `cal.ce.purify.system.detect.internal.kDarkThreshold` | 170.0 | luma8 | src/purify/system/detect/internal.hpp:20 | none |
 | `cal.ce.purify.video.frame_cleanup.kMinChroma` | 8 | chroma8 | src/purify/video/frame_cleanup.cpp:27 | none |
@@ -1037,7 +1037,7 @@
 | sr-115 | src/purify/stitch/system/pages.cpp:113 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-116 | src/purify/stitch/system/seam_dedupe.cpp:40 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-117 | src/purify/stitch/system/sequence.cpp:325 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-118 | src/purify/system/detect.cpp:183 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-118 | src/purify/system/detect.cpp:184 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-119 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-120 | src/purify/system/detect/band_spacing.cpp:45 | kletka | sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
 | sr-121 | src/purify/system/detect/band_spacing.cpp:47 | kletka, old_man_and_sea, staff_gallery | measured, sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |

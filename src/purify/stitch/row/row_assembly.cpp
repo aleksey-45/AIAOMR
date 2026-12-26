@@ -27,39 +27,17 @@ void RowAssembler::dedupe_and_order() {
     std::vector<double> duplicate_nccs;
     rows = dedupe_rows(frames, candidates, out.warnings, nullptr, &duplicate_pairs, &duplicate_nccs,
                        prior.staff_spacing);
-    // 输出行是否有号行：单帧行用号行条墨迹率（FragmentInfo.number_ink），
-    // 合并行用样本顶部 1/4 条带的墨迹率；不再用“任意一个墨点”判定。
-    // 行序：内容键全局排序——行内容 hash + 线数/竖线序列/弦距结构证据，与输入帧序无关；
-    // 同内容行已在上游去重，key 相同则保持稳定相对位置（无号行不因排序丢上下文）。
-    const auto row_content_key = [&](const RowCandidate& row) {
-        const GrayImage& sample = row.merged ? row.sample : frames[row.frame].samples[row.band];
-        std::string key = hex8(content_hash_bytes(sample.pixels));
-        key += "|" + std::to_string(sample.width) + "x" + std::to_string(sample.height);
-        const SystemBand& band = frames[row.frame].bands[row.band];
-        key += "|s" + std::to_string(band.staff_lines) + "t" + std::to_string(band.tab_lines);
-        key += row.merged ? "|m" : "|c";
-        return key;
-    };
-    // 预算 key 再排序，避免比较器里 O(n log n) 次重复扫全图像素。
-    std::vector<std::string> content_keys;
-    content_keys.reserve(rows.size());
-    for (const RowCandidate& row : rows) {
-        content_keys.push_back(row_content_key(row));
-    }
-    std::vector<std::size_t> order(rows.size());
-    for (std::size_t index = 0; index < order.size(); ++index) {
-        order[index] = index;
-    }
-    std::stable_sort(order.begin(), order.end(),
-                     [&content_keys](std::size_t left, std::size_t right) {
-                         return content_keys[left] < content_keys[right];
+    // 行序：按首次出现（帧, 带）升序——即输入帧顺序（V 截图按 top_to_bottom 捕获）；去重后
+    // 同一行保留先出现的代表。原先按内容 hash 排序（与帧序无关），但 skeleton 的印刷号重排
+    // （system_sort_printed）默认关闭、纯 staff V 页的印刷号也读不出 → 输出行序会被打乱。
+    // 改为首次出现序：输入帧有序时（V 常规捕获）页内/跨页行序就是阅读顺序。
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const RowCandidate& left, const RowCandidate& right) {
+                         if (left.frame != right.frame) {
+                             return left.frame < right.frame;
+                         }
+                         return left.band < right.band;
                      });
-    std::vector<RowCandidate> sorted_rows;
-    sorted_rows.reserve(rows.size());
-    for (const std::size_t index : order) {
-        sorted_rows.push_back(std::move(rows[index]));
-    }
-    rows = std::move(sorted_rows);
     for (std::size_t index = 0; index < duplicate_pairs.size(); ++index) {
         const RowRef& dropped = duplicate_pairs[index].first;
         const RowRef& kept = duplicate_pairs[index].second;

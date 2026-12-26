@@ -38,6 +38,10 @@ struct SystemDetectParams {
     // 无 TAB 页的纯 staff 声明行数（每 system 的 staff 行数）；0=未声明。只在页内没有任何 TAB
     // 块时生效：staff 块数能整除它则每 K 块成一条系统，否则退回相邻块间距分组。
     int declared_staff_rows{0};
+    // 行模式（row mode）在纯 staff 页：staff 块数不能被 declared_staff_rows 整除时，仍按
+    // 声明行数成组（余块单独成带，留给 partial/覆盖逻辑），而不是退回“间距分组”把整帧并成
+    // 一条带。布局路径保持 false（不整除时不猜）。
+    bool group_staff_rows_partial{false};
     double spacing_cluster_upper_ratio{1.35};  // 估 s 时 [base, ratio×base] 内的 gap 参与中位数
     int min_spacing_gap_count{3};           // 估 s 的直方图最小计数（staff 块 4 gap、TAB 块 3 gap）
     int staff_evidence_min_lines{5};        // 页内有 ≥5 线的 staff 候选才相信 1.0s 块是 staff

@@ -50,7 +50,7 @@ unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖�
 - `id`/目录名匹配 `^[a-z][a-z0-9_]*$`；`display_name` 可中文；`source.origin_name` 必填真实标题（UTF-8）。
 - `class ∈ {P,V,S}` 且与 class 父目录大小写一致；`instrument` 与 instrument 父目录一致且属于 `{bass,piano,guitar,clarinet}`；禁止另建小写目录。`strings` 4..12，缺省由 truth tuning 推导。
 - `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。`instruments`（可选）是 CLI `--instruments` 原值（如 piano 双谱表 `piano:staff,staff*`、clarinet 单谱表 `clarinet:staff*`），与 `rows` 互斥，harness 原样传 `--instruments`；无 TAB 的钢琴/单簧管单元用它指定目标谱表。
-- `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频（如 `V/bass/da_shi_sui_xiong_kou`）必须 `video_row`，其余 V 用 `ordered_sequence`，P 可省略。未知值退出 2。
+- `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频用 `video_row`（如 `V/piano/cut_your_rings`；行模式现支持无 TAB 的纯 staff 双谱表帧），其余 V 用 `ordered_sequence`（V/bass 6 个），P 可省略。未知值退出 2。
 - `expected_version` 每次重冻 expected 递增。
 
 ### 1.2 单元验收（check unit）
