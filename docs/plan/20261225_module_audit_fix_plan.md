@@ -74,6 +74,7 @@
 | T42（D3）暂定邻头 | 已完成 | `6dd3daa3` | 暂定邻头（`head.gate.ring` 被拒的空心候选）只允许「与已接受符头同和弦列」的候选（x 错位 ≤ 半个头宽之和、y 间隙 ≤ 一个头高），与和弦无关的 ring 失败不再扩大豁免区；measure 12701 assertions / 125 cases（紧邻和弦回收 fixture 不变）、assessment/P 24 单元前后报告一致 |
 | T41（D2）错位和弦并组 | **未做（待决策）** | — | 按计划「两簇各自锚定同一 stem，否则不并组」实现后 **5 个既有和弦用例失败**（M56 六个 4 头组变 3 头、合成错位三音和弦 3→2 等），即在真实裁片上丢并组；assessment/P 24 单元 `--until measure` 报告无变化。已还原改动，等决策：①保持现状并记录限制 ②接受召回损失并更新 5 个用例 ③改为「共享符干必须同时附着两簇的符头」的中间方案 |
 | T44（D5）TAB 弦数 1..7 | 已完成 | `566f821f` | canonical 校验的 per-string 状态机改为按 `header.string_count` 覆盖全部弦；legacy 校验的 8 槽定长数组改为 map/set 并按同一上界（1..7 行为不变）；assemble 1251 assertions / 73 cases（新增 canonical 与 legacy 的 8 弦用例：跨弦 tie 成立、同拍同弦重复被检出），writers 458 / 32 不变 |
+| T43（D4）band 外加线音符 | 已完成（取方案②：记录限制） | `41efdd97` | 按计划的备选路径：契约（`row_ownership.hpp`）、装饰判定注释与 `row_ledger_band_test.cpp` 均写明「只收与 band 连通的 band 外加线音符；与 band 无连通的无符干全音符等按装饰处理、不进裁片」；纯注释、无行为变化，purify 1124 assertions / 52 cases。方案①（放行 `ledger_residual`/`pure_ledger`/厚符头证据）需要「加线音符 vs 装饰」的 measured 判别依据（装饰文字/括线同样有短横 run），未擅自引入 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
