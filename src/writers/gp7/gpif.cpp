@@ -529,6 +529,16 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                                     out_note.concert =
                                         *common::pitch_from_midi(out_note.sounding, key_fifths);
                                 }
+                                // pitch_valid 只管 midi 0..127；GPIF 的 octave 限 0..9
+                                // （如 pitch_from_midi(12, 7) 的 B#-1），越界 fail loud。
+                                if (out_note.transposed.octave < 0 ||
+                                    out_note.transposed.octave > 9 || out_note.concert.octave < 0 ||
+                                    out_note.concert.octave > 9) {
+                                    return common::make_error(
+                                        common::ErrorCode::kWriteFailed,
+                                        "track '" + header.id + "': measure " +
+                                            std::to_string(number) + ": 写谱/实音八度越界（0..9）");
+                                }
                                 out_beat.notes.push_back(std::move(out_note));
                             }
                         }

@@ -339,6 +339,32 @@ TEST_CASE("writers musicxml: 缺 written_pitch 返回 E_WRITE 不编造音高",
     CHECK_FALSE(fs::exists(path));
 }
 
+TEST_CASE("writers musicxml: 写谱八度越界（0..9）返回 E_WRITE", "[writers][musicxml][pitch]") {
+    ScratchDir dir("writers_musicxml_octave");
+    const assemble::KeySignature c_major{0, true};
+    assemble::Note note = tab_note(1, 3, 43, 0);
+    // B#-1：common::pitch_valid 只管 midi 0..127（通过），但 MusicXML <octave> 限 0..9。
+    note.written_pitch = common::pitch_from_midi(12, 7);
+    REQUIRE(note.written_pitch.has_value());
+    REQUIRE(note.written_pitch->octave == -1);
+    std::vector<assemble::TrackMeasure> measures;
+    measures.push_back(
+        present_measure(1, c_major, {note_beat(kQuarter, {note}), rest_beat(kHalf), rest_beat()}));
+    assemble::Track track =
+        make_tab_track("bass", "Bass", {28, 33, 38, 43}, c_major, std::move(measures));
+    assemble::ScoreDocument document;
+    document.measures = {shared_measure(1)};
+    document.tracks = {std::move(track)};
+    document.target = assemble::TargetRef{"bass", 0};
+
+    const fs::path path = dir / "octave.musicxml";
+    const auto result = writers::write_musicxml(document, path);
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+    CHECK(result.error().message.find("八度") != std::string::npos);
+    CHECK_FALSE(fs::exists(path));
+}
+
 TEST_CASE("writers musicxml: 结构非法 beat 返回 E_WRITE", "[writers][musicxml][error]") {
     ScratchDir dir("writers_musicxml_bad_beat");
     SECTION("normal beat 没有音符") {

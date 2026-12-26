@@ -493,6 +493,14 @@ Diagnostics collect_diagnostics(const assemble::ScoreDocument& document,
                                 note_where + ": 缺 written_pitch（MusicXML 不编造音高）");
                         } else if (!common::pitch_valid(*note.written_pitch)) {
                             diagnostics.errors.push_back(note_where + ": written_pitch 非法");
+                        } else if (note.written_pitch->octave < 0 ||
+                                   note.written_pitch->octave > 9) {
+                            // pitch_valid 只管 midi 0..127；MusicXML XSD 的 <octave> 限 0..9
+                            // （如 pitch_from_midi(12, 7) 的 B#-1），越界必须 fail loud。
+                            diagnostics.errors.push_back(
+                                note_where + ": written_pitch 八度 " +
+                                std::to_string(note.written_pitch->octave) +
+                                " 越界（MusicXML 限 0..9）");
                         }
                     }
                 }

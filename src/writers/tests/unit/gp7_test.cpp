@@ -386,6 +386,33 @@ TEST_CASE("writers gp7: 双谱表写谱 key 冲突降级为 key_conflict lossy�
     }
 }
 
+TEST_CASE("writers gp7: 写谱/实音八度越界（0..9）返回 E_WRITE", "[writers][gp7][pitch]") {
+    ScratchDir dir("writers_gp7_octave");
+    const assemble::KeySignature c_major{0, true};
+    assemble::Note note = staff_note(60, 0);
+    // B#-1：common::pitch_valid 只管 midi 0..127（通过），但 GPIF octave 限 0..9。
+    note.written_pitch = common::pitch_from_midi(12, 7);
+    REQUIRE(note.written_pitch.has_value());
+    REQUIRE(note.written_pitch->octave == -1);
+    std::vector<assemble::TrackMeasure> measures;
+    measures.push_back(
+        present_measure(1, c_major, {note_beat(kQuarter, {note}), rest_beat(kHalf), rest_beat()}));
+    assemble::ScoreDocument document;
+    document.header.title = "GP7 octave";
+    document.header.tempo = 120;
+    document.measures = {shared_measure(1)};
+    document.tracks = {make_staff_track("lead", "Lead", common::Instrument::kVocal, 0, c_major,
+                                        std::move(measures))};
+    document.target = assemble::TargetRef{"lead", 0};
+
+    const fs::path path = dir / "octave.gp";
+    const auto result = writers::write_gp7(document, path);
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().code == common::ErrorCode::kWriteFailed);
+    CHECK(result.error().message.find("八度") != std::string::npos);
+    CHECK_FALSE(fs::exists(path));
+}
+
 TEST_CASE("writers gp7: 默认写出整条目标轨时，非目标 staff 的空拍计入 incomplete/lossy",
           "[writers][gp7][two-staff][lossy]") {
     ScratchDir dir("writers_gp7_two_staff_target");
