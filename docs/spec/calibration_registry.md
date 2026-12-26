@@ -538,7 +538,7 @@
 
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
-| `cal.ce.common.glyph_match.binary_f1.kResponseMargin` | 0.0001 | score | src/common/glyph_match/binary_f1.cpp:261 | none |
+| `cal.ce.common.glyph_match.binary_f1.kResponseMargin` | 0.0001 | score | src/common/glyph_match/binary_f1.cpp:265 | none |
 
 #### 6.1 measure（108 条）
 
