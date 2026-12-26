@@ -420,7 +420,8 @@ void append_measures(const skeleton::SkeletonResult& skeleton,
 }
 
 // 收尾 lossy：顺序与旧实现一致（反复默认 → 反复开始丢失 → 多余 MeasureData → 拍号默认）。
-void report_assembly_losses(const BarlinePlan& plan, const std::set<int>& display_indices,
+void report_assembly_losses(const BarlinePlan& plan, const std::map<int, int>& alternative,
+                            const std::set<int>& display_indices,
                             const std::map<int, const measure::MeasureData*>& data_by_index,
                             const MeasureLoopState& state, LayoutResult& result) {
     if (state.repeat_close_defaulted > 0) {
@@ -440,6 +441,30 @@ void report_assembly_losses(const BarlinePlan& plan, const std::set<int>& displa
         add_lossy(result, "repeat_open_lost",
                   "反复开始写到显示格 " + std::to_string(display) +
                       "，该格不存在（末格右缘/越界），未写出");
+    }
+    // 反复结束 / 双终小节线 / ending 落到不存在的显示格时同样不能静默丢（append_measures 只按
+    // crop.index 查表，越界项永远查不到）。
+    for (const auto& [display, times] : plan.repeat_close) {
+        if (display_indices.count(display) != 0) {
+            continue;
+        }
+        add_lossy(result, "repeat_close_unmatched",
+                  "反复结束写到显示格 " + std::to_string(display) + "，该格不存在（越界），未写出");
+    }
+    for (const auto& [display, style] : plan.barline_style) {
+        if (display_indices.count(display) != 0) {
+            continue;
+        }
+        add_lossy(result, "barline_unmatched",
+                  "小节线样式写到显示格 " + std::to_string(display) +
+                      "，该格不存在（越界），未写出");
+    }
+    for (const auto& [display, mask] : alternative) {
+        if (display_indices.count(display) != 0) {
+            continue;
+        }
+        add_lossy(result, "ending_range_invalid",
+                  "ending 覆盖显示格 " + std::to_string(display) + "，该格不存在（越界），未写出");
     }
     for (const auto& [display, data] : data_by_index) {
         if (data->index != 0 && display_indices.count(display) == 0) {
@@ -501,7 +526,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
     MeasureLoopState state;
     append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state, target_meta);
-    report_assembly_losses(plan, display_indices, data_by_index, state, result);
+    report_assembly_losses(plan, alternative, display_indices, data_by_index, state, result);
 
     // canonical track 容器（T18B）：目标投影已完整；补 Note 写谱音高/TAB 并按 T15 行元数据
     // 构建全部 Track/Staff/TrackMeasure；非目标轨内容由 T17 填（present 占位为空 beats）。

@@ -254,6 +254,28 @@ TEST_CASE("writers assemble: 末格/右缘反复开始不静默丢", "[writers][
     }
 }
 
+TEST_CASE("writers assemble: 越界的反复结束/小节线/ending 不静默丢", "[writers][assemble][lossy]") {
+    skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2), make_crop(3)});
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{5, skeleton::BarlineKind::kRepeatEnd, skeleton::BarlineSide::kEnd});
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{4, skeleton::BarlineKind::kDouble, skeleton::BarlineSide::kEnd});
+    skeleton.meta.endings.push_back(skeleton::EndingMark{2, 4, 1});
+
+    const auto layout = assemble_for(skeleton, {1, 2, 3});
+    REQUIRE(layout.ok());
+    CHECK(has_lossy_code(layout.value(), "repeat_close_unmatched"));
+    CHECK(has_lossy_code(layout.value(), "barline_unmatched"));
+    CHECK(has_lossy_code(layout.value(), "ending_range_invalid"));
+    // 界内部分照常落位：显示格 2/3 仍带 ending 位掩码。
+    CHECK(layout.value().document.measures[1].repeat_alternative != 0);
+    CHECK(layout.value().document.measures[2].repeat_alternative != 0);
+    for (const assemble::Measure& measure : layout.value().document.measures) {
+        CHECK(measure.repeat_close == -1);
+        CHECK(measure.barline == assemble::BarlineStyle::kSingle);
+    }
+}
+
 TEST_CASE("writers assemble: 缺拍号按 4/4 写出并标 lossy", "[writers][assemble][lossy]") {
     skeleton::SkeletonResult skeleton = skeleton_with({make_crop(1), make_crop(2)});
     skeleton.meta.time_signatures.clear(); // skeleton 什么拍号都没读出来
