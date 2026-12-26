@@ -418,3 +418,33 @@ TEST_CASE("purify API: RowPlan 绑定缺失页显式 warning", "[purify][api][sy
     CHECK(has_warning(result.value(), "row_plan_binding_missing"));
     CHECK(result.value().pages.front().systems.empty());
 }
+
+TEST_CASE("purify API: P 批量跳过非法帧并遵守 max_pages", "[purify][api][batch]") {
+    const recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
+    SECTION("合法-非法-合法：坏帧跳过并记 frame_invalid，其余页照常产出") {
+        std::vector<common::Image> frames{make_score_page(), common::Image{}, make_score_page()};
+        const auto result = purify::purify(
+            std::span<const common::Image>(frames.data(), frames.size()), profile, base_options());
+        REQUIRE(result.ok());
+        CHECK(result.value().pages.size() == 2);
+        CHECK(result.value().report.dropped_frames == 1);
+        CHECK(has_warning(result.value(), "frame_invalid"));
+    }
+    SECTION("全部非法：返回错误而不是空集") {
+        std::vector<common::Image> frames{common::Image{}, common::Image{}};
+        const auto result = purify::purify(
+            std::span<const common::Image>(frames.data(), frames.size()), profile, base_options());
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().code == common::ErrorCode::kPurifyFailed);
+    }
+    SECTION("max_pages=1：只产 1 页并记 max_pages_exceeded") {
+        std::vector<common::Image> frames{make_score_page(), make_score_page()};
+        purify::PurifyOptions options = base_options();
+        options.max_pages = 1;
+        const auto result = purify::purify(
+            std::span<const common::Image>(frames.data(), frames.size()), profile, options);
+        REQUIRE(result.ok());
+        CHECK(result.value().pages.size() == 1);
+        CHECK(has_warning(result.value(), "max_pages_exceeded"));
+    }
+}

@@ -9,6 +9,7 @@
 #include "deskew/estimate.hpp"
 #include "deskew/rotate.hpp"
 #include "internal/image_ops.hpp"
+#include "internal/page_ops.hpp"
 #include "normalize/color.hpp"
 #include "normalize/denoise.hpp"
 #include "normalize/orientation.hpp"
@@ -363,11 +364,36 @@ Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
                                  const PurifyOptions& options) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kP;
+    const int max_pages = effective_max_pages(options.max_pages);
+    bool truncated = false;
     for (std::size_t index = 0; index < frames.size(); ++index) {
+        if (static_cast<int>(set.pages.size()) >= max_pages) {
+            truncated = true;
+            break;
+        }
+        // 与 V/S 同口径：非法帧跳过并记 frame_invalid，不让一帧坏数据丢掉整批已成功的页。
+        if (auto valid = common::validate_image(frames[index]); !valid) {
+            add_warning(set.report.warnings, "frame_invalid",
+                        "invalid frame " + std::to_string(index) +
+                            " skipped: " + valid.error().message,
+                        std::nullopt);
+            ++set.report.dropped_frames;
+            continue;
+        }
         auto appended = append_clean_page(set, frames[index], options);
         if (!appended) {
             return appended.error();
         }
+    }
+    if (truncated) {
+        add_warning(set.report.warnings, "max_pages_exceeded",
+                    "output pages reached max_pages=" + std::to_string(max_pages) +
+                        "; remaining input frames not processed",
+                    std::nullopt);
+    }
+    if (!frames.empty() && set.pages.empty()) {
+        return common::make_error(common::ErrorCode::kPurifyFailed,
+                                  "no valid frame produced a page");
     }
     set.report.input_frames = static_cast<int>(frames.size());
     set.report.output_pages = static_cast<int>(set.pages.size());
