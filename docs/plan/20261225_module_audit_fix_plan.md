@@ -48,10 +48,11 @@
 | T15（B7）rest 平移漏 accidentals | 已完成 | `af30aaa1`（与 T16 同提交） | measure 12545 assertions / 121 cases；`shift_symbols_to_crop` 同步平移 accidentals；**无专用回归**（需要带偏移 `staff_local_box` + 已接受临时记号的 fixture） |
 | T16（B8）目标行不可读回退 | 已完成 | `af30aaa1` | 声明目标不可读 → `E_MEASURE_FAILED`（新回归）；`validate_target_rows` 比对 `row.staff` 与 `meta.target_staff`；kletka `--until measure` 仍 exit 0（cells=65） |
 | T17（B9）head trace 下标 | 已完成 | `a38b9c32` | 存活候选的 `trace_begin` 按被擦区间下调；measure 全绿；**无专用回归**（需要 M74 紧邻和弦 fixture 上的 trace 身份断言） |
-| T18（S12）`string_count` 越界 | 已完成 | `533695c9` | recognition 356 assertions / 28 cases、cli 847 / 42 全过；`>12` 在配置期报 `E_CONFIG_ERROR`，4..12 写 hint、1..3 仍忽略 |
-| T19（S13）audit 漏 slide_pairs 弧 | 已完成 | `996b6cb2` | measure 12549 assertions / 122 cases；`build_symbol_shape` 补 pair 的斜线与 legato 弧 mask，`detected_symbol_count` 计入 `slide_pairs`；新增不依赖 fixture 的合成回归（4 断言） |
-| T21（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
-| T20（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
+| T19（S12）`string_count` 越界 | 已完成 | `533695c9` | recognition 356 assertions / 28 cases、cli 847 / 42 全过；`>12` 在配置期报 `E_CONFIG_ERROR`，4..12 写 hint、1..3 仍忽略 |
+| T20（S13）audit 漏 slide_pairs 弧 | 已完成 | `996b6cb2` | measure 12549 assertions / 122 cases；`build_symbol_shape` 补 pair 的斜线与 legato 弧 mask，`detected_symbol_count` 计入 `slide_pairs`；新增不依赖 fixture 的合成回归（4 断言） |
+| T22（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
+| T21（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
+| T18（S11）thin 门 | **未做（待 §3.4 决策）** | — | 删 px 宽度门 + 颜色判据相对噪声底需要 measured 分布与 C4 更新；V 语料 UI 线是否都是彩色仍未确认，按 goal 要求先停下报告 |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -63,8 +64,9 @@
 - T12：`write_review` 改走共享 `write_text_file`，并给该 helper 在写后补 `flush()` 再判流状态（否则缓冲写失败要到析构才暴露）。
 - §3.5（S26）：V 的 2 个本地 `expected/manifest.json`（`assessment/V` 为 ignored 本地语料）按「不改 `assessment/V`」保留未删；`_write_manifest` 已删，后续 `--freeze-measure` 不会再生成新的清单。
 - T15/T16 同在 `row_frame.hpp` 且一起验证，合并为一次提交；`src/measure/tests/unit/test_multi_staff_target.cpp` 291→313 行，`file_size_tiers` 由 S 改档 M。
-- 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）、T17 的 trace 身份断言（M74 紧邻和弦 fixture）、T21 的「更便宜非 tie 读法」合成回归与真实语料 connector 计数前后对比。
-- T20 会触碰 TAB 判定，按承诺先做了改动前后的语料对比再提交；证据留在 `build/tmp/t20_before/report.json`、`build/tmp/t20_after/report.json` 与 `build/tmp/t20_diff.txt`（生成物，不入库）。`tab_slides.cpp` 的 `gray_of` 是文件内静态副本，未单独加测试，由同一改动与 `plan_b` 滑音计数对比覆盖。
+- 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）、T17 的 trace 身份断言（M74 紧邻和弦 fixture）、T22 的「更便宜非 tie 读法」合成回归与真实语料 connector 计数前后对比。
+- T21（S14）会触碰 TAB 判定，按承诺先做了改动前后的语料对比再提交；证据留在 `build/tmp/t20_before/report.json`、`build/tmp/t20_after/report.json` 与 `build/tmp/t20_diff.txt`（生成物，不入库）。`tab_slides.cpp` 的 `gray_of` 是文件内静态副本，未单独加测试，由同一改动与 `plan_b` 滑音计数对比覆盖。
+- 进度表编号更正：S12/S13/S14/S15 对应 §2 的 T19/T20/T21/T22（此前误记为 T18/T19/T20/T21；T18 是 S11 thin 门，仍未做）。
 
 ---
 
