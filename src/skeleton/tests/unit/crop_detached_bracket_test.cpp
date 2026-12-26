@@ -101,3 +101,22 @@ TEST_CASE("crop: previous-system bracket above box is not swallowed", "[skeleton
     CHECK(expanded.y == 298);
     CHECK(expanded.y > 202);
 }
+
+// T36：分离长横线门 = 内容格宽 × kDetachedLineMinRunRatio(0.5)，整数 floor 语义。宽 700：
+// 349px 拒（0.4986）、350px 收（0.500）；奇数宽 701：350px（0.4993）仍收。0.5 由实测正负
+// 分布分离支撑（正例 0.573–0.932、非括线 max 0.385），不是纯几何下界。
+TEST_CASE("crop: detached line gate boundary at half cell width", "[skeleton][crop]") {
+    const auto expanded_y1 = [](const common::Rect& box, int run_px) {
+        detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
+        draw_horizontal(gray, 355, 372, 250, 420);
+        for (const int x : {240, 650}) {
+            draw_horizontal(gray, 422, 459, x, x + 3);
+        }
+        draw_horizontal(gray, 460, 462, 120, 120 + run_px);
+        return detail::expand_box_to_ink(gray, box, 12.0, kDeg, kPageH, kCut, 0, 560).y1();
+    };
+    CHECK(expanded_y1(common::Rect{100, 100, 700, 300}, 349) == 402);
+    CHECK(expanded_y1(common::Rect{100, 100, 700, 300}, 350) >= 463);
+    CHECK(expanded_y1(common::Rect{100, 100, 701, 300}, 349) == 402);
+    CHECK(expanded_y1(common::Rect{100, 100, 701, 300}, 350) >= 463);
+}

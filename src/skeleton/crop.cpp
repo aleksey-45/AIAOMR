@@ -12,7 +12,10 @@ namespace {
 
 // 远隔 >1deg 空白的下一团墨只认“横括线横线”（仅向下）：8va/踏板括线在 staff 下方常与
 // 符梁隔开一段空白，竖 tick 又稀疏（每行仅几像素），普通墨量门到不了横线。横线本身是连续
-// 长横 run；page1 全部底部括线在格内占格宽 71%–94%（QA_FINDINGS.md），故取格宽一半为下界。
+// 长横 run。T36 实测 10 单元/42 页/794 格：54 个被接收对象全是带 tick 的括线（run/格宽
+// 0.573–0.932），非括线最大 0.385（宽弧），0.4–0.57 无对象 → 取 0.5 落在分离带内。
+constexpr double kDetachedLineMinRunRatio = 0.5;
+
 // 相对格宽、无绝对 px；普通符梁/连线隔着 1deg 空白不会出现。
 bool row_has_long_horizontal_run(const Gray& gray, int x0, int x1, int y, double cut, int min_run) {
     int run = 0;
@@ -115,7 +118,9 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     // 下方括线：gap 超限后不立即 break，继续向下扫到 bottom_limit（邻系统 hard limit），只在
     // 遇到连续长横 run 时接收并恢复普通扫描。不向上放宽：上一系统挂在系统间 gap 里的括线不能
     // 被当前系统吸进来。
-    const int detached_line_min_run = std::max(2, (x1 - x0) / 2);
+    // 2px 是光栅机械 floor，不参与判定；int((x1-x0)*0.5) 与整数 (x1-x0)/2 逐值等价（floor）。
+    const int detached_line_min_run =
+        std::max(2, static_cast<int>((x1 - x0) * kDetachedLineMinRunRatio));
     int y0 = box.y;
     int gap = 0;
     for (int y = box.y - 1; y >= top_limit; --y) {

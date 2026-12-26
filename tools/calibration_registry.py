@@ -2522,6 +2522,25 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "distinguishable on the sample; 1.0x kept (same anchor as thickness_min_deg)."
         ),
     },
+    # 2026-12-26 T36（S18）：crop 分离长横线门 50% 命名（整数 floor 语义不变）。
+    # 实测见 build/tmp/measure_thresholds/report.md §6（10 单元 / 42 页 / 794 格）。
+    "cal.ce.skeleton.crop.kDetachedLineMinRunRatio": {
+        "owner": "skeleton.crop",
+        "selection_method": "measured_bracket_vs_detached_run_ratio_separation",
+        "derivation": (
+            "T36 detached bottom-bracket line gate: after the gap exceeds kGapRows, a row is "
+            "accepted only when its longest dark run >= cell width * ratio (was inline "
+            "(x1-x0)/2; int truncation identical). Measured 10 units / 42 pages / 794 cells "
+            "(deg 17-30.5): 44,519 gap-exceeded rows -> 609 detached objects; 54 accepted "
+            "objects are all tick-ended horizontal brackets (3-4px thick; ratio 0.573-0.932, "
+            "p25 0.715, p50 0.861), non-bracket max 0.385 (wide slur arc, plan_b p11 c168), "
+            "next 0.264 (viii p1 c58), nothing in [0.4, 0.57) -> 0.50 lies in the separation "
+            "band (0.385..0.573). Clean pages only (dump review footer excluded); thick "
+            "solid bars also exceed 0.5 and are not separated by ratio alone (future "
+            "structural guard, not implemented). Not a pure geometric derivation; empirical "
+            "separation."
+        ),
+    },
 }
 
 
