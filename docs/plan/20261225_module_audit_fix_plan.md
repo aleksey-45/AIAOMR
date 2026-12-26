@@ -280,6 +280,11 @@
 - P 侧：3 单元 430 条 staff run 里 `width<3` 的 80 条**全在小节框内部（符干）**，0 条是真小节线（真线 3–5px = 0.125–0.2deg）。
 - 备选（实测支持）：**deg 相对宽度守卫** `kThinRunMinWidthDeg ≈ 0.095–0.10deg` 替换 2px/3px 门——V 1px 残边 0.049–0.0625deg、2px 真线最小 0.105deg、P 真小节线 0.125–0.2deg → 0.10 能丢残边、保全部 2px 真线；不新增 px。颜色判据可另按相对噪声底相对化（`min=max(8,(9f+1)/2)`、`strong=max(60,2min)`，干净页等价旧 60/170；删 4 条 px legacy 58→54），但它在 V 上仍是 0 正，解决不了灰残边。
 - **决策点**：① 接受「deg 相对宽度守卫替换 px 门」（偏离 §3.4 的 color-only，但满足 policy 且修掉唯一回归）② 保留 px 门不动、记录限制 ③ 仍按原方向 color-only（已知会 da_shi +1 小节，不推荐）。待用户拍板。
+- **原型实测（2026-12-26，未提交；临时改 `measure_split.cpp` 的 `thin_filter_min_width` 两处字面量后跑全量）**：
+  - 变体 ①「staff 3px / TAB 2px 都换成 `round(0.10deg × deg)`」：V 6 单元逐项不变（da_shi 160 等）；**P 24 单元有 7 个大面积回归**（black_shout、doukoukai、eternal_flame、moujiki_natsu（pending→fail）、parade_yorushika、seiza_ni_naretara、tenkyuu）：它们在 deg 29–30.5 下 TAB 2px 真小节线 = 0.066–0.069deg < 0.10 → 被 3px 门丢掉 → 小节切分错乱（moujiki 156→144 小节；tab_note_f1 大面积跌、fabrication 飙升）。**0.10deg 守卫对 TAB 带不可行**。
+  - 变体 B「只把 staff 3px 门换成 0.10deg，TAB 2px 保留」：P 24 单元与基线**逐字段一致**（0 changed units）；V 不变。patch 留 `build/tmp/t18_proto_variantB.patch`（未提交）。
+  - 要同时丢掉 V 1px 残边（≤0.0625deg）并保住 deg30 的 2px 真线（≥0.0667deg），deg 阈值窗口只有 (0.0625, 0.0667] 的 0.004deg，过于脆弱、不建议。
+  - 至此可选：**B（部分去 px：staff 门改 deg，TAB 2px 保留）** 或 **② 保持现状**；color-only 与 0.10deg 全量守卫均被数据否定。等用户拍板。
 
 **S20（`scan_line_binary`）保持原判**：那里的 px 是模板对齐搜索窗与 NMS 去重（绑在 1px Chebyshev 容差上，`glyph_match.hpp:112-132`），不是「UI vs 墨」的判别，颜色不适用。结论仍是机械量；由于新增 px 豁免会被 `--strict-evidence` 判违规（`check_calibration_registry.py:350-356`），本轮只补注释说明其机械性质与尺度依赖，不改名、不登记。
 
