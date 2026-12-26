@@ -398,3 +398,21 @@ TEST_CASE("stacked digits: 1px sliver does not turn 1/4 into 11/4 (plan_b regres
     CHECK(searched->beat_type == 4);
     check_same_best(band, item, kDeg, thresholds);
 }
+
+TEST_CASE("header timesig readable: 非 split 字形即使模板可读也不算拍号",
+          "[skeleton][stacked-digits][header]") {
+    const skeleton::SkeletonThresholds thresholds;
+    const DigitStamp digit = stamp_digit(four_canvas(), 24, 27);
+    detail::InkBand band = make_stacked_band(digit, 6);
+    detail::HeaderItem item = make_item(band);
+    const int middle_y = kBandOriginY + 27; // 上下数字之间的空行缝
+    const std::vector<float> lines = {
+        static_cast<float>(middle_y - 32), static_cast<float>(middle_y - 16),
+        static_cast<float>(middle_y), static_cast<float>(middle_y + 16),
+        static_cast<float>(middle_y + 32)};
+    CHECK(detail::header_timesig_readable(band, item, lines, kDeg, thresholds));
+    // 调号簇/正文字形：上下半片同样过数字模板门，但不是 split 拍号几何（回归：曾只查模板）。
+    detail::HeaderItem unsplit = item;
+    unsplit.split = false;
+    CHECK_FALSE(detail::header_timesig_readable(band, unsplit, lines, kDeg, thresholds));
+}

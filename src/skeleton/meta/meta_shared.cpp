@@ -535,6 +535,11 @@ bool header_timesig_readable(const InkBand& band, const HeaderItem& item,
     if (band.empty() || deg <= 0.0 || lines.size() < 2 || item.run.width() <= 0) {
         return false;
     }
+    // 模板可读性不能绕过几何门：非 split 字形/调号簇只要上下半片过数字模板门就会被当拍号并
+    // 终止 key 链。保留 split + 宽高带检查（与 is_timesig_geometry 同口径）。
+    if (!is_timesig_geometry(item, deg, thresholds)) {
+        return false;
+    }
     const int middle = lines.size() >= 3
                            ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                            : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
