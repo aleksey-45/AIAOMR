@@ -166,6 +166,59 @@ int wipe_tint_overlays(common::Image& image) {
             }
         }
     } else {
+        // T18（颜色提前）：强彩暗像素（播放头/进度条）的抗锯齿边是 chroma 不够 strong 的 tint
+        // 像素（da_shi p9 原帧 x=1713 RGB 153,162,185：chroma 32、minc 153）——旧规则把它
+        // 去色成 (185,185,185) 灰竖线，skeleton 去掉 thin 宽度门后会把它当小节线。颜色证据
+        // wipe 之后就没了，故这里先把与强彩像素 8 邻接的 tint 像素一并抹白（不去色）。
+        const int width = image.width;
+        const int height = image.height;
+        std::vector<uint8_t> strong_dark(total, 0);
+        for (const std::size_t offset : tint_candidates) {
+            const uint8_t* pixel = image.pixels.data() + offset;
+            const int minc = std::min({pixel[0], pixel[1], pixel[2]});
+            const int chroma = std::max({pixel[0], pixel[1], pixel[2]}) - minc;
+            if (minc < kMinBright && chroma >= strong_chroma) {
+                strong_dark[offset / 3] = 1;
+            }
+        }
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const std::size_t idx = static_cast<std::size_t>(y) * width + x;
+                if (strong_dark[idx] != 0) {
+                    continue;
+                }
+                const uint8_t* pixel = image.pixels.data() + idx * 3;
+                const int minc = std::min({pixel[0], pixel[1], pixel[2]});
+                const int chroma = std::max({pixel[0], pixel[1], pixel[2]}) - minc;
+                if (chroma < min_chroma) {
+                    continue;
+                }
+                bool adjacent = false;
+                for (int dy = -1; dy <= 1 && !adjacent; ++dy) {
+                    const int ny = y + dy;
+                    if (ny < 0 || ny >= height) {
+                        continue;
+                    }
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int nx = x + dx;
+                        if (nx < 0 || nx >= width) {
+                            continue;
+                        }
+                        if (strong_dark[static_cast<std::size_t>(ny) * width + nx] != 0) {
+                            adjacent = true;
+                            break;
+                        }
+                    }
+                }
+                if (adjacent) {
+                    uint8_t* fringe = image.pixels.data() + idx * 3;
+                    fringe[0] = 255;
+                    fringe[1] = 255;
+                    fringe[2] = 255;
+                    ++wiped;
+                }
+            }
+        }
         for (const std::size_t offset : tint_candidates) {
             wipe_pixel(image.pixels.data() + offset, nullptr);
         }
