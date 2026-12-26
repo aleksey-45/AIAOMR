@@ -58,7 +58,8 @@ struct ImageProfile {
 - `schema_version` 当前为 `"3"`。v2→v3 增 `row_plan` 字段：旧 `"1"`/`"2"` 输入**一律拒绝**
   （profile 校验失败、旧缓存当 miss、旧 prompt 资产加载报 `E_CONFIG_ERROR`），不做就地升级。
   理由：旧 profiles 没有有效行计划，静默补行会掩盖未同步的 prompt/缓存/下游读取方。
-- `Unknown` 只表示判不出；不能当 P 用。
+- `Unknown` 只表示判不出；识别层不把 Unknown 当 P 用（CLI 要求显式 `--class`）。purify 公共 API
+  对 Unknown 按 P 兜底（`to_purify_class`），直接调用 purify 的调用方需自行保证已分类。
 
 ## 2. API
 

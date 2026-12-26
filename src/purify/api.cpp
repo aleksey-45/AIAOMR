@@ -22,7 +22,8 @@
 namespace aiaomr::purify {
 namespace {
 
-// 输入尺度下限（task-82）：抽样行投影估计谱线间距（原图像素）；失败返回 0。
+// 输入类别 → purify 流程类别。Unknown 按 P 兜底是刻意的公共 API 行为：CLI 侧由 --class /
+// recognition 守卫（未知类别不会走到这里），直接调用 purify 的调用方需自行保证已分类。
 
 PurifyClass to_purify_class(recognition::InputClass cls) {
     switch (cls) {
