@@ -51,6 +51,7 @@
 | T18（S12）`string_count` 越界 | 已完成 | `533695c9` | recognition 356 assertions / 28 cases、cli 847 / 42 全过；`>12` 在配置期报 `E_CONFIG_ERROR`，4..12 写 hint、1..3 仍忽略 |
 | T19（S13）audit 漏 slide_pairs 弧 | 已完成 | `996b6cb2` | measure 12549 assertions / 122 cases；`build_symbol_shape` 补 pair 的斜线与 legato 弧 mask，`detected_symbol_count` 计入 `slide_pairs`；新增不依赖 fixture 的合成回归（4 断言） |
 | T21（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
+| T20（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
@@ -63,6 +64,7 @@
 - §3.5（S26）：V 的 2 个本地 `expected/manifest.json`（`assessment/V` 为 ignored 本地语料）按「不改 `assessment/V`」保留未删；`_write_manifest` 已删，后续 `--freeze-measure` 不会再生成新的清单。
 - T15/T16 同在 `row_frame.hpp` 且一起验证，合并为一次提交；`src/measure/tests/unit/test_multi_staff_target.cpp` 291→313 行，`file_size_tiers` 由 S 改档 M。
 - 覆盖缺口（待补）：T15 的专用回归（偏移 staff 子图 + 已接受临时记号 + 休止候选）、T17 的 trace 身份断言（M74 紧邻和弦 fixture）、T21 的「更便宜非 tie 读法」合成回归与真实语料 connector 计数前后对比。
+- T20 会触碰 TAB 判定，按承诺先做了改动前后的语料对比再提交；证据留在 `build/tmp/t20_before/report.json`、`build/tmp/t20_after/report.json` 与 `build/tmp/t20_diff.txt`（生成物，不入库）。`tab_slides.cpp` 的 `gray_of` 是文件内静态副本，未单独加测试，由同一改动与 `plan_b` 滑音计数对比覆盖。
 
 ---
 
