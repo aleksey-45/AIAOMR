@@ -23,7 +23,7 @@ DEFAULT_EXE = default_exe()
 CLASSES = ("P", "V", "S")
 
 
-INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet", "unknown")
 
 
 UNTIL_CHOICES = ("purify", "skeleton", "measure")

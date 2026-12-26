@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")
-INSTRUMENTS = ("bass", "piano", "guitar", "clarinet")
+INSTRUMENTS = ("bass", "piano", "guitar", "clarinet", "unknown")
 
 
 @dataclass

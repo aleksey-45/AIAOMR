@@ -152,3 +152,17 @@ def test_source_kind_reads_nested_manifest(tmp_path: Path) -> None:
         {"class": "P", "id": "parade", "instrument": "piano"}, tmp_path) == "scan"
     assert report_c6._source_kind({"class": "P", "id": "parade"}, tmp_path) == "scan"
     assert report_c6._source_kind({"class": "P", "id": "absent"}, tmp_path) == "unknown"
+
+
+def test_discover_accepts_unknown_and_clarinet_instruments(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # D8：schema 已允许 instrument=unknown/clarinet；发现与静态检查的 INSTRUMENTS 必须同步。
+    monkeypatch.setattr(cli_units, "ASSESSMENT", tmp_path / "assessment")
+    _write_unit(tmp_path, "P", "unknown", "mystery")
+    _write_unit(tmp_path, "P", "clarinet", "viii_get_together")
+    units = cli_units.discover(include_dev_only=True)
+    assert sorted(unit.unit_id for unit in units) == ["mystery", "viii_get_together"]
+    # 其它未知 instrument 目录仍被拒（退出码 2 的数据错误）。
+    _write_unit(tmp_path, "P", "drums", "beat")
+    with pytest.raises(cli_units.UnitError, match="未知 instrument"):
+        cli_units.discover()
