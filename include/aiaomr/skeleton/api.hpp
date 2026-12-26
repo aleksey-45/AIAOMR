@@ -472,7 +472,8 @@ struct SkeletonThresholds {
         double timesig_event_bottom_pad_deg{1.0};
         // CP5-B：拍号上下半片各自的最小墨宽（deg）。真 4/4/2/4 数字半片墨宽约 0.8–1.1deg；
         // go_go m43 首音（符干+符头列 run）被误读 1/4 时上半片仅符干 ~0.13deg → 拒。0.45
-        // 取二者之间；窄数字 "1" 可能低于此门（已知限制，1/4 拍号样本未测）。
+        // 取二者之间。P0 起同一门也约束多位数每个数字 run（旧接受读贡献 run 最窄 1.15deg）：
+        // plan_b sys1 真 "1" 右侧 1px 竖线碎片会拆成 11/4，滤掉后读回 1/4。
         double timesig_half_min_width_deg{0.45};
         double change_digit_accept{0.80}; // 系统内拍号变更事件：数字模板分下限（0..1）
         bool operator==(const Header&) const = default;
@@ -486,7 +487,7 @@ struct SkeletonThresholds {
         double boundary_tol_deg{0.8};        // 线簇中心到 box 右缘的容差（deg）
         double thick_line_deg{0.35};         // 粗线（终止线）厚度下限（deg）
         double text_digit_accept{0.75};      // 印刷小号数字模板分下限（0..1）
-        double beat_type_digit_accept{0.75}; // 拍号数字模板分下限（0..1）
+        double beat_type_digit_accept{0.87}; // 拍号数字 verify 分下限（BLSME 产品空间库，P0 标定）
         double stroke_peak_ratio{0.60};      // 竖笔列投影峰值比例（0..1）
         double stroke_merge_deg{0.1};        // 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg）
         double stroke_min_width_deg{0.06};   // 竖笔宽度带（deg）

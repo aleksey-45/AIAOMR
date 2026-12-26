@@ -19,6 +19,7 @@
 #include "../../internal/image.hpp"
 #include "../../internal/system_detect.hpp"
 #include "../../system/common.hpp"
+#include "../../system/timesig_digits.hpp"
 #include "../support.hpp"
 
 namespace common = aiaomr::common;
@@ -146,7 +147,9 @@ InkBox draw_sharp(detail::Gray& gray, const std::vector<float>& lines, int x0, d
 
 // 用拍号数字模板画 4/4：上下同形对齐；数字墨迹高宽比 0.889 与模板一致。
 InkBox draw_four_four(detail::Gray& gray, double mid_y, int x0, int half) {
-    const detail::GlyphCanvas four = detail::digit_templates().beat_type[1];
+    const detail::TimesigDigitBank& bank = detail::timesig_digit_bank();
+    const detail::GlyphCanvas four =
+        bank.candidates[bank.begin[4] + detail::kTimesigProposalCandidate];
     InkBox src;
     src.x0 = detail::GlyphCanvas::kWidth;
     src.y0 = detail::GlyphCanvas::kHeight;

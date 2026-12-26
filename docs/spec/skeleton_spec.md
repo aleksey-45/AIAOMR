@@ -123,7 +123,7 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | `api/page.cpp` | 页级 system 消费 | 只消费 purify `systems[]`（band/deg/rows 直接用；±2 px 行线精修见 §3.3）；不做整页行检测/配对；页面 `systems` 为空记 `skeleton_systems_missing` 并跳过 |
 | `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run（与 marks 共用 `internal/barline_evidence` 的扫描/细线过滤/聚簇/圆点连通域）；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切；右缘补线以系统自身竖线证据右端（两带 run 的 max(last)，含被 thin 过滤删掉但覆盖/core 已过的 ≥2px staff run）为基，不取整页内容框右端 |
 | `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
-| `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板（含第二套字体模板，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
+| `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 产品空间 BLSME 数字库（无旧模板 fallback，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
 | `system/marks.cpp` | P0 结构记号 | 小节线覆盖 ≥0.85 五线带（与 split 共用 `internal/barline_evidence`；带/覆盖含等号/列间隙/簇间距/圆点窗为显式参数）、成对细线间距/粗细分类；反复 `|:`/`:|` 圆点在第 2/3 间；`xN` 文字模板（高 0.45–1.80deg）；ending 括号（宽 ≥5deg、离谱顶 ≥1.2deg、端点钩）；navigation 只记录、低置信只 warning。**边界归属**：`|:` 在分格边界时归**右侧格左缘**（`side=start`），`:|` 归**本格右缘**（`side=end`）；左缘与右缘用独立槽位，避免被同格普通单线覆盖 |
 | `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg；系统首格弱锚定先按“号底边 gap 与同系统已读号中位值最接近”选、再按模板分（只有首格有号时才退回纯模板分），避免谱面上方标题/文字碎片读成的假数字抢号；**字号带 P/V 共用**：数字高/deg ∈ [0.60,1.00]（页级 cut；浅灰兜底 0.35–1.40，见下；长宽比/面积/模板分闸不变）；多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 仅保留局部灰度/粘连拆分等成像域参数；休止粗条扫描**包含谱线行**（粗条常压在线上，单根线只有 1 行会被厚度闸挡掉） |
 | `crop/crop.cpp` | 小节裁片框、边界装饰裁切、header 裁除 | 横向裁边界（像素搜索 + BarlineMark 补足反复记号宽度）；纵向先按墨迹团把超高音符/符梁扩进框内（上下各 <=12 deg，允许 <=6 行空白），再外扩 `crop_margin_deg` |
@@ -167,9 +167,11 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
   模板分低于 `header.change_digit_accept` 丢弃（宁缺勿滥），判不准不硬判。
 - 系统末 `[末格右缘 − 4deg, 末格右缘]` 的 courtesy 拍号记 `source=courtesy`，只作提示、不改本系统。
 - 多位数字（12/8）支持：先按列间隙拆 1–2 位；笔画相连时取中部墨量最少列切分；几何放宽到宽 ≤3.5deg、高 ≤5.5deg。
-- 拍号数字匹配三套模板取最高分：主 beat_type（2/4）、text（0–9）、**备选字体**（MuseScore/GP8 实测提取，
-  1/2/3/4/5/6/8）。备选模板只影响拍号数字，不用于印刷号。上述模板与计数软模板统一为
-  `common::GlyphTemplate`（16×24；raw/dilate1/2 在匹配侧派生），解码走 `common::decode_glyph_template`。
+- 拍号数字匹配用产品空间 **BLSME 数字库**（`system/timesig_digits`：BLSME 五字体 timeSig0–9 均值原型，
+  16×24 产品画布，每数字 K=2，候选 0=proposal）：10 个 proposal 打分选最佳数字 → 只验证该数字的 K 个候选，
+  verify 分 ≥ `marks.beat_type_digit_accept` 才接受；**无旧 beat_type/备选字体模板 fallback**。多位数字的
+  每个 run 须 ≥ `header.timesig_half_min_width_deg`（1px 碎片不再拆出假数字）。印刷号仍用 text 模板与
+  计数软模板（`common::GlyphTemplate`/`decode_glyph_template`，16×24）；拍号 BLSME 库不走该编码。
 - 输出：`meta.time_sig_events[] = {measure, page, system, row_index, box, beats, beat_type, source, confidence}`；
   跨行按 (measure, 值, x±0.4deg) 去重，同格不同值记 `time_signature_row_conflict`。
 - 合理性闸：分母只接受 2/4/8/16/32、分子 1–32，其余视为噪声字形误配。

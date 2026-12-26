@@ -17,6 +17,7 @@
 #include "../../internal/image.hpp"
 #include "../../internal/system_detect.hpp"
 #include "../../system/common.hpp"
+#include "../../system/timesig_digits.hpp"
 #include "../support.hpp"
 
 namespace common = aiaomr::common;
@@ -144,7 +145,9 @@ InkBox draw_digit(detail::Gray& gray, const detail::GlyphCanvas& canvas, int x0,
 // 4/4：上下两个 4 对齐叠放（每个数字墨迹高宽比 0.889 与模板一致，digit_canvas 等比归一化
 // 才能匹配），整字形落在拍号几何带内且数字模板可读；返回拍号墨迹右缘。
 int draw_four_four(detail::Gray& gray, double mid_y, double deg, int x0, int half) {
-    const detail::GlyphCanvas four = detail::digit_templates().beat_type[1];
+    const detail::TimesigDigitBank& bank = detail::timesig_digit_bank();
+    const detail::GlyphCanvas four =
+        bank.candidates[bank.begin[4] + detail::kTimesigProposalCandidate];
     const int width = static_cast<int>(std::lround(half * 0.889));
     const int mid = static_cast<int>(std::lround(mid_y));
     const InkBox top = draw_digit(gray, four, x0, mid - 1 - half, width, half);

@@ -45,6 +45,12 @@
 - 字体版本：Bravura 1.38、Leland 0.80、Sebastian 1.400、Finale Maestro 2.7、
   Finale Engraver 1.4；文件 SHA-256 与来源链接在 `manifest.json`。
 
+> **产品空间另建的 bank（2026-12-26 晚）**：产品匹配用的是 binary→16×24
+> `INTER_AREA`→Gaussian σ=0.8 的候选画布，与此处 128×128 alpha 口径不同。按产品空间
+> 重算后 K=2 全数字最差 NCC 为 .970–.994（2/4/7 的 128 口径弱值不适用于产品库），且每数字
+> 2 候选中候选 0 为 proposal、候选 1 为 verifier-only；实际产品库与阈值证据见
+> [2026-12-26 拍号数字重构报告](../../../../reports/20261226_timesig_blsme_refactor.md)。
+
 ## 复现与范围
 
 ```powershell

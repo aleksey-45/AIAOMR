@@ -98,7 +98,7 @@
 | `boundary_tol_deg` | double | 0.8 | deg | — | include/aiaomr/skeleton/api.hpp:374 | 线簇中心到 box 右缘的容差（deg） |
 | `thick_line_deg` | double | 0.35 | deg | — | include/aiaomr/skeleton/api.hpp:375 | 粗线（终止线）厚度下限（deg） |
 | `text_digit_accept` | double | 0.75 | score | — | include/aiaomr/skeleton/api.hpp:376 | 印刷小号数字模板分下限（0..1） |
-| `beat_type_digit_accept` | double | 0.75 | score | — | include/aiaomr/skeleton/api.hpp:377 | 拍号数字模板分下限（0..1） |
+| `beat_type_digit_accept` | double | 0.87 | score | — | include/aiaomr/skeleton/api.hpp:377 | 拍号数字 verify 分下限（BLSME 产品空间库；P0 真候选标定） |
 | `stroke_peak_ratio` | double | 0.6 | ratio | — | include/aiaomr/skeleton/api.hpp:378 | 竖笔列投影峰值比例（0..1） |
 | `stroke_merge_deg` | double | 0.1 | deg | — | include/aiaomr/skeleton/api.hpp:379 | 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg） |
 | `stroke_min_width_deg` | double | 0.06 | deg | — | include/aiaomr/skeleton/api.hpp:380 | 竖笔宽度带（deg） |

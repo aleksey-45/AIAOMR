@@ -1,5 +1,7 @@
 #include "stacked_digits.hpp"
 
+#include "../system/timesig_digits.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -97,6 +99,19 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band,
                                                            int x1, int y0, int y1, double deg,
                                                            const SkeletonThresholds& thresholds) {
     std::vector<std::pair<int, int>> runs = profile.column_runs(x0, x1, y0, y1);
+    // 每个数字 run 也是数字级宽块：至少与数字半区同宽（timesig_half_min_width_deg）。plan_b
+    // sys1 真 “1” 右侧的 1px 竖线碎片会把一个 1 拆成两个 run、读成 11/4；滤掉窄 run 后
+    // 只剩真数字（P0 实测：旧接受读的贡献 run 最窄 1.15deg，0.45 余量充足）。
+    const double min_run_deg = thresholds.header.timesig_half_min_width_deg;
+    const auto drop_narrow_runs = [&]() {
+        runs.erase(std::remove_if(runs.begin(), runs.end(),
+                                  [&](const std::pair<int, int>& run) {
+                                      return static_cast<double>(run.second - run.first + 1) / deg <
+                                             min_run_deg;
+                                  }),
+                   runs.end());
+    };
+    drop_narrow_runs();
     if (runs.size() == 1) {
         const int width = x1 - x0 + 1;
         const bool wide = width >= static_cast<int>(std::lround(1.3 * deg));
@@ -104,7 +119,7 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band,
             // 先按单个数字试一次（宽的单个数字可能只是字宽，不是多位数）。
             const auto whole_canvas = digit_canvas(band, profile, x0, x1 + 1, y0, y1);
             if (whole_canvas) {
-                const auto whole_digit = match_beat_type_canvas(*whole_canvas, thresholds);
+                const auto whole_digit = match_timesig_canvas(*whole_canvas, thresholds);
                 if (whole_digit.first.has_value()) {
                     return std::make_pair(*whole_digit.first, whole_digit.second);
                 }
@@ -124,6 +139,7 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band,
                 runs.clear();
                 runs.emplace_back(x0, split_col - 1);
                 runs.emplace_back(split_col + 1, x1);
+                drop_narrow_runs();
             }
         }
     }
@@ -137,7 +153,7 @@ std::optional<std::pair<int, double>> match_number_in_band(const InkBand& band,
         if (!canvas) {
             return std::nullopt;
         }
-        const auto digit = match_beat_type_canvas(*canvas, thresholds);
+        const auto digit = match_timesig_canvas(*canvas, thresholds);
         if (!digit.first.has_value()) {
             return std::nullopt;
         }

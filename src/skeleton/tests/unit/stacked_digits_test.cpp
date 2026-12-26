@@ -14,6 +14,7 @@
 #include "../../meta/meta_internal.hpp"
 #include "../../meta/stacked_digits.hpp"
 #include "../../system/common.hpp"
+#include "../../system/timesig_digits.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
@@ -24,6 +25,17 @@ constexpr int kBandOriginX = 100;
 constexpr int kBandOriginY = 200;
 constexpr double kDeg = 16.0;
 constexpr std::uint8_t kInk = 1;
+
+// 合成带用的数字形状：BLSME 数字 4 的 proposal 原型（16x24 产品空间 mean）。
+detail::GlyphCanvas four_canvas() {
+    const detail::TimesigDigitBank& bank = detail::timesig_digit_bank();
+    return bank.candidates[bank.begin[4] + detail::kTimesigProposalCandidate];
+}
+
+detail::GlyphCanvas digit_canvas(int digit) {
+    const detail::TimesigDigitBank& bank = detail::timesig_digit_bank();
+    return bank.candidates[bank.begin[digit] + detail::kTimesigProposalCandidate];
+}
 
 struct DigitStamp {
     int width{0};
@@ -102,6 +114,26 @@ detail::InkBand make_stacked_band(const DigitStamp& digit, int gap_rows) {
         }
     }
     return band;
+}
+
+detail::InkBand make_blank_band(int width, int height) {
+    detail::InkBand band;
+    band.origin_x = kBandOriginX;
+    band.origin_y = kBandOriginY;
+    band.width = width;
+    band.height = height;
+    band.bits.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+    return band;
+}
+
+void place_stamp(detail::InkBand& band, const DigitStamp& stamp, int x, int y) {
+    for (int row = 0; row < stamp.height; ++row) {
+        for (int column = 0; column < stamp.width; ++column) {
+            band.bits[static_cast<std::size_t>(y + row) * band.width +
+                      static_cast<std::size_t>(x + column)] =
+                stamp.bits[static_cast<std::size_t>(row) * stamp.width + column];
+        }
+    }
 }
 
 detail::HeaderItem make_item(const detail::InkBand& band) {
@@ -236,7 +268,7 @@ TEST_CASE("band ink profile: projection equals direct scans", "[skeleton][stacke
 
 TEST_CASE("stacked digits: blank-gap splits match exhaustive split enumeration",
           "[skeleton][stacked-digits]") {
-    const detail::GlyphCanvas four = detail::digit_templates().beat_type[1];
+    const detail::GlyphCanvas four = four_canvas();
     const DigitStamp digit = stamp_digit(four, 24, 27);
     const skeleton::SkeletonThresholds thresholds;
     for (const int gap : {1, 2, 3, 4, 6, 8, 12}) {
@@ -255,7 +287,7 @@ TEST_CASE("stacked digits: blank-gap splits match exhaustive split enumeration",
 
 TEST_CASE("stacked digits: pruning matches exhaustive on perturbed row patterns",
           "[skeleton][stacked-digits]") {
-    const detail::GlyphCanvas four = detail::digit_templates().beat_type[1];
+    const detail::GlyphCanvas four = four_canvas();
     const DigitStamp digit = stamp_digit(four, 24, 27);
     const skeleton::SkeletonThresholds thresholds;
     std::mt19937 rng(424242);
@@ -282,7 +314,7 @@ TEST_CASE("stacked digits: pruning matches exhaustive on perturbed row patterns"
 
 TEST_CASE("stacked digits: line-geometry rows are blank for both readers",
           "[skeleton][stacked-digits]") {
-    const detail::GlyphCanvas four = detail::digit_templates().beat_type[1];
+    const detail::GlyphCanvas four = four_canvas();
     const DigitStamp digit = stamp_digit(four, 24, 27);
     const skeleton::SkeletonThresholds thresholds;
     detail::InkBand band = make_stacked_band(digit, 5);
@@ -301,4 +333,68 @@ TEST_CASE("stacked digits: line-geometry rows are blank for both readers",
         CHECK(glyph.beat_type == other.beat_type);
         CHECK(glyph.confidence == other.confidence);
     }
+}
+
+TEST_CASE("stacked digits: two-digit numerator reads 12/8", "[skeleton][stacked-digits]") {
+    const skeleton::SkeletonThresholds thresholds;
+    const DigitStamp one = stamp_digit(digit_canvas(1), 13, 27);
+    const DigitStamp two = stamp_digit(digit_canvas(2), 20, 27);
+    const DigitStamp eight = stamp_digit(digit_canvas(8), 22, 27);
+    constexpr int kHalfHeight = 27;
+    constexpr int kGapRows = 5;
+    detail::InkBand band = make_blank_band(36, kHalfHeight * 2 + kGapRows);
+    place_stamp(band, one, 0, 0);
+    place_stamp(band, two, 16, 0);
+    place_stamp(band, eight, 7, kHalfHeight + kGapRows);
+    const detail::HeaderItem item = make_item(band);
+    const std::optional<detail::TimesigGlyph> best =
+        detail::read_stacked_timesig(band, item, kDeg, thresholds);
+    REQUIRE(best.has_value());
+    CHECK(best->digits_ok);
+    CHECK(best->beats == 12);
+    CHECK(best->beat_type == 8);
+    CHECK(best->confidence > thresholds.header.change_digit_accept);
+    check_same_best(band, item, kDeg, thresholds);
+}
+
+TEST_CASE("stacked digits: 1px sliver does not turn 1/4 into 11/4 (plan_b regression)",
+          "[skeleton][stacked-digits]") {
+    const skeleton::SkeletonThresholds thresholds;
+    const DigitStamp one = stamp_digit(digit_canvas(1), 33, 59);
+    const DigitStamp four = stamp_digit(four_canvas(), 48, 59);
+    constexpr int kHalfHeight = 59;
+    constexpr int kGapRows = 5;
+    constexpr int kBandWidth = 51;
+    detail::InkBand band = make_blank_band(kBandWidth, kHalfHeight * 2 + kGapRows);
+    place_stamp(band, one, 0, 0);
+    place_stamp(band, four, 1, kHalfHeight + kGapRows);
+    // plan_b sys1 的碎裂形态：真 "1" 右侧空一列后有一根 1px 宽、2 行高的竖线碎片。
+    band.bits[static_cast<std::size_t>(20) * kBandWidth + 34] = kInk;
+    band.bits[static_cast<std::size_t>(21) * kBandWidth + 34] = kInk;
+    const detail::HeaderItem item = make_item(band);
+    const int middle_y = kBandOriginY + kHalfHeight; // header 式固定分割：在空行缝上
+
+    // 无 run 最小宽门时：33px 的 1 与 1x2 碎片各读成 1 → 11/4（conf .879 > 0.80，会被接受）。
+    skeleton::SkeletonThresholds ungated = thresholds;
+    ungated.header.timesig_half_min_width_deg = 0.0;
+    const detail::TimesigGlyph before =
+        detail::read_timesig_glyph(band, item, middle_y, kDeg, ungated);
+    REQUIRE(before.digits_ok);
+    CHECK(before.beats == 11);
+    CHECK(before.beat_type == 4);
+    CHECK(before.confidence > ungated.header.change_digit_accept);
+
+    // 默认门（timesig_half_min_width_deg=0.45deg）滤掉 1px 碎片：单个 1 → 1/4。
+    const detail::TimesigGlyph best =
+        detail::read_timesig_glyph(band, item, middle_y, kDeg, thresholds);
+    REQUIRE(best.digits_ok);
+    CHECK(best.beats == 1);
+    CHECK(best.beat_type == 4);
+    CHECK(best.confidence > thresholds.header.change_digit_accept);
+    const std::optional<detail::TimesigGlyph> searched =
+        detail::read_stacked_timesig(band, item, kDeg, thresholds);
+    REQUIRE(searched.has_value());
+    CHECK(searched->beats == 1);
+    CHECK(searched->beat_type == 4);
+    check_same_best(band, item, kDeg, thresholds);
 }

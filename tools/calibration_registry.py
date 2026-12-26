@@ -2438,7 +2438,27 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
         "derivation": (
             "CP5-C: true 4/4 and 2/4 digit halves ink width 0.8-1.1deg (aitsura 4/4 run "
             "w1.73,h3.80 at deg30); false note+stem half width 0.13deg (go_go m43 / seiza "
-            "m61 content); 0.45deg sits between with margin"
+            "m61 content); 0.45deg sits between with margin. P0 (2026-12-26) also applies "
+            "the same floor to each multi-digit run: contributing runs of old-accepted reads "
+            "are >=1.15deg (12/8 \"1\" 34px@29.5; plan_b 1/4 \"1\" 33px@36=.92deg), while "
+            "the 1px sliver (0.028deg) is filtered so 1/4 is not split into 11/4"
+        ),
+    },
+    "cal.th.marks.beat_type_digit_accept": {
+        "owner": "skeleton.meta.timesig",
+        "selection_method": "p0_real_candidate_verify_score_separation",
+        "derivation": (
+            "P0 BLSME timesig bank (2026-12-26; 16 base_dump units, 92,958 calls, 78,046 "
+            "unique canvases): product-space K=2 bank; 86 labeled true-digit canvases "
+            "(70 GP truth + 16 known-explicit; 4 units have no GP truth) have min verify "
+            "score 0.87004, median 0.9726; 30,865 hard negatives (old best>=0.60) accept "
+            "at 0.87 = 434 best-only (441 full-scan; 1.4%) vs old 19-template @0.75 = 3,372 "
+            "(10.9%); 0.86 -> 830 best-only FP, 0.88 -> 270 best-only FP but drops 8 positives "
+            "and truth coverage 34->30. 0.87 is the max threshold keeping 86/86 positives; read "
+            "replay preserves 110/110 old accepted reads (113 with 0.45deg run gate, "
+            "plan_b sys1 1/4 recovered, truth 35/35). P0 report: "
+            "build/tmp/perf_opt/timesig_bank/p0/report.md. Real-candidate derived, not an "
+            "independent multiscale measured calibration."
         ),
     },
     "cal.th.header.key_cluster_stem_min_width_deg": {
