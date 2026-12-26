@@ -278,7 +278,11 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
     std::vector<int> voice_ticks(static_cast<std::size_t>(voice_count), 0);
     std::vector<std::vector<Note>> voice_previous(static_cast<std::size_t>(voice_count));
     if (voiced) {
-        voice_previous[0] = state.previous_notes;
+        // 各 voice 从跨格载体恢复自己的链（此前只有 voice 0 能接上一格）。
+        for (int voice = 0; voice < voice_count; ++voice) {
+            voice_previous[static_cast<std::size_t>(voice)] =
+                state.previous[static_cast<std::size_t>(voice)];
+        }
     }
     // 孤儿列按 x 与事件交错写出：默认四分音符、保序；不再整列丢弃。
     const auto emit_orphan = [&](std::size_t slot) {
@@ -361,7 +365,14 @@ void place_event_beats(CellRhythmState& state, double tolerance) {
     }
     if (voiced) {
         state.tick = voice_ticks[0];
+        for (int voice = 0; voice < voice_count; ++voice) {
+            state.previous[static_cast<std::size_t>(voice)] =
+                voice_previous[static_cast<std::size_t>(voice)];
+        }
         state.previous_notes = voice_previous[0];
+    } else {
+        // 单声部：孤儿列/事件对工作链的修改要回写跨格载体。
+        state.previous[0] = state.previous_notes;
     }
 }
 

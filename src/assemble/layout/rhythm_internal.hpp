@@ -82,6 +82,21 @@ struct ColumnAlignment {
     std::vector<int> unmatched;
 };
 
+// 跨格 tie 前驱：按 voice 各存一条链（单声部文档只有 voice 0）。空拍/休止/跳过格会清空。
+struct PreviousNotes {
+    std::vector<std::vector<assemble::Note>> by_voice{1};
+
+    void clear() {
+        by_voice.assign(1, {});
+    }
+    std::vector<assemble::Note>& operator[](std::size_t voice) {
+        if (by_voice.size() <= voice) {
+            by_voice.resize(voice + 1);
+        }
+        return by_voice[voice];
+    }
+};
+
 // build_cell_rhythm 落拍阶段的共享状态：主流程/helper 一起推进 tick、计数与诊断。
 struct CellRhythmState {
     const skeleton::MeasureCrop& crop;
@@ -92,7 +107,8 @@ struct CellRhythmState {
     const std::vector<std::vector<int>>& columns_of_event;
     const std::vector<int>& unmatched_columns;
     const PitchContext& pitch_context;
-    std::vector<assemble::Note>& previous_notes;
+    PreviousNotes& previous;                    // 跨格载体（各 voice 一条链）
+    std::vector<assemble::Note> previous_notes; // 当前 voice 的工作链（落拍 helper 读写）
     MeasureAlignment& diagnostic;
     std::vector<PlacedBeat>& placed;
     std::vector<uint8_t>& orphan_written;

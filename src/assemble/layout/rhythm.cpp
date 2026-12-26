@@ -139,13 +139,13 @@ void finalize_cell_rhythm(CellRhythmState& state, RhythmBuild& build) {
 
 void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell* cell,
                        const measure::StaffSymbols* symbols, const PitchContext& pitch_context,
-                       const EffectiveTimeSignature& time,
-                       std::vector<assemble::Note>& previous_notes, RhythmBuild& build) {
+                       const EffectiveTimeSignature& time, PreviousNotes& previous,
+                       RhythmBuild& build) {
     // 拍号来自 effective_time_signature 单源（MeasureData.time → meta → 声明默认 4/4），
     // 与 assemble 写出的拍号同一口径；不读 crop.time_*，也不在这里另猜拍号。
     const int bar_ticks = bar_ticks_for_time(time);
     if (crop.multi_rest_count > 1) {
-        previous_notes.clear(); // 多小节休止里没有音，tie 链不能跨过去
+        previous.clear(); // 多小节休止里没有音，tie 链不能跨过去
         if (const auto rest = whole_bar_rest(bar_ticks); rest.has_value()) {
             build.beats_by_display[crop.index] = std::vector<Beat>{*rest};
         } else {
@@ -162,7 +162,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     const bool tab_usable =
         !pitch_context.tuning.empty() && data != nullptr && !data->abstain.has_value();
     if (symbols == nullptr && !tab_usable) {
-        previous_notes.clear();
+        previous.clear();
         return; // 两方都没有：不产 beat
     }
     const measure::RestData* rests =
@@ -182,7 +182,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         }
     }
     if (events.empty() && columns.empty()) {
-        previous_notes.clear(); // 本格没有 beat，后面的音不能跨格接更早的音
+        previous.clear(); // 本格没有 beat，后面的音不能跨格接更早的音
         return;
     }
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
@@ -203,7 +203,8 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
                           .columns_of_event = aligned.columns_of_event,
                           .unmatched_columns = aligned.unmatched,
                           .pitch_context = pitch_context,
-                          .previous_notes = previous_notes,
+                          .previous = previous,
+                          .previous_notes = previous[0],
                           .diagnostic = diagnostic,
                           .placed = placed,
                           .orphan_written = orphan_written,
@@ -223,7 +224,7 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
         symbols_by_index[symbols.index] = &symbols;
     }
     // tie 链跨相邻格携带：状态是上一非休止事件的音符；休止/空拍/跳过格会清空。
-    std::vector<assemble::Note> previous_notes;
+    PreviousNotes previous;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto cell_it = cells_by_index.find(crop.index);
         const auto symbols_it = symbols_by_index.find(crop.index);
@@ -233,7 +234,7 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
             cell_it == cells_by_index.end() ? nullptr : cell_it->second;
         if (cell == nullptr && symbols == nullptr) {
             // 跳过的格（无 cell 且无 symbols）不能让 tie 链跨过去。
-            previous_notes.clear();
+            previous.clear();
             continue;
         }
         const PitchContext pitch_context =
@@ -242,7 +243,7 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
             cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
         const EffectiveTimeSignature time =
             effective_time_signature(skeleton.meta, data, crop.index);
-        build_cell_rhythm(crop, cell, symbols, pitch_context, time, previous_notes, build);
+        build_cell_rhythm(crop, cell, symbols, pitch_context, time, previous, build);
     }
     return build;
 }
@@ -253,11 +254,11 @@ RowRhythm build_staff_row_rhythm(const skeleton::SkeletonResult& skeleton,
                                  const std::map<int, RowPitchContext>& pitch_by_display) {
     RowRhythm result;
     RhythmBuild build;
-    std::vector<assemble::Note> previous_notes;
+    PreviousNotes previous;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto row_it = rows_by_cell.find(crop.index);
         if (row_it == rows_by_cell.end() || row_it->second == nullptr) {
-            previous_notes.clear(); // 轨道缺席/无行：tie 链不能跨过去
+            previous.clear(); // 轨道缺席/无行：tie 链不能跨过去
             continue;
         }
         const measure::StaffRowSymbols& row = *row_it->second;
@@ -286,7 +287,7 @@ RowRhythm build_staff_row_rhythm(const skeleton::SkeletonResult& skeleton,
         if (row.row_index >= 0 && static_cast<std::size_t>(row.row_index) < crop.rows.size()) {
             row_crop.staff_local_box = crop.rows[static_cast<std::size_t>(row.row_index)].local_box;
         }
-        build_cell_rhythm(row_crop, &cell, &row.symbols, context, time, previous_notes, build);
+        build_cell_rhythm(row_crop, &cell, &row.symbols, context, time, previous, build);
     }
     result.beats_by_display = std::move(build.beats_by_display);
     result.slurs_by_display = std::move(build.slurs_by_display);

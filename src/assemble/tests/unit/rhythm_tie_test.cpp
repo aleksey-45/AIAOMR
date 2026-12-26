@@ -356,3 +356,54 @@ TEST_CASE("writers rhythm: 下一格首个非休止事件之后不得再接上�
     CHECK(late->kind == assemble::NoteKind::kNormal);
     CHECK(has_lossy_code(layout.value(), "tie_dropped"));
 }
+
+TEST_CASE("writers rhythm: 第二声部跨小节 tie 不丢链", "[writers][rhythm][tie][voice]") {
+    skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1), make_crop(2)});
+    // 同 x 两个符干（up=voice0 / down=voice1）才构成并行声部；两格同构，每声部两个二分音符
+    // 正好满小节（不触发补起始休止的候选路径）。第 2 格 voice1 首音挂跨格 tie。
+    const auto hollow_on_line = [](float cx, int line) {
+        measure::NoteHead head = head_on_line(cx, line);
+        head.fill = measure::NoteHeadFill::kHollow;
+        return head;
+    };
+    const auto hollow_in_space = [](float cx, int space) {
+        measure::NoteHead head = head_in_space(cx, space);
+        head.fill = measure::NoteHeadFill::kHollow;
+        return head;
+    };
+    const auto cell_symbols = [&](int index, bool tie_into_voice1) {
+        measure::Stem up_a = make_stem_of({0});
+        up_a.up = true;
+        measure::Stem down_a = make_stem_of({1});
+        measure::Stem up_b = make_stem_of({2});
+        up_b.up = true;
+        measure::Stem down_b = make_stem_of({3});
+        std::vector<measure::ConnectorMark> connectors;
+        if (tie_into_voice1) {
+            connectors.push_back(tie_arc(-1, 1));
+        }
+        return make_symbols(index,
+                            {hollow_on_line(40.0f, 4), hollow_in_space(40.0f, 3),
+                             hollow_on_line(240.0f, 4), hollow_in_space(240.0f, 3)},
+                            {up_a, down_a, up_b, down_b}, connectors);
+    };
+    measure::MeasureResult measures;
+    measures.cells = {make_cell(1, {}), make_cell(2, {})};
+
+    const auto layout = assemble::assemble_layout(skeleton, measures, make_metadata(),
+                                                  {cell_symbols(1, false), cell_symbols(2, true)});
+    REQUIRE(layout.ok());
+    const auto& out = layout.value().document.measures;
+    REQUIRE(out.size() == 2);
+    const assemble::Beat* first_voice1 = nullptr;
+    for (const assemble::Beat& beat : out[1].beats) {
+        if (beat.voice == 1 && !beat.notes.empty()) {
+            first_voice1 = &beat;
+            break;
+        }
+    }
+    REQUIRE(first_voice1 != nullptr);
+    // voice1 的跨格前驱来自上一格 voice1 的末音，而不是 voice0（修复前只有 voice0 携带状态）。
+    CHECK(first_voice1->notes.front().kind == assemble::NoteKind::kTie);
+    CHECK_FALSE(has_lossy_code(layout.value(), "tie_dropped"));
+}
