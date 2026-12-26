@@ -13,13 +13,8 @@
 namespace aiaomr::measure::detail {
 
 uint8_t gray_of(const common::Image& image, int x, int y) {
-    const uint8_t* pixel = image.pixel(x, y);
-    if (image.channels == 1) {
-        return pixel[0];
-    }
-    // 3 通道：亮度用整数平均（裁片墨/纸是中性色，三通道近似相等；整数保证确定性）。
-    return static_cast<uint8_t>(
-        (static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2])) / 3);
+    // 与 audit/staff 同一灰度口径（BT.601）：三通道平均会让带色偏的裁片与全链路口径不一致。
+    return static_cast<uint8_t>(common::luma_rgb(image.pixel(x, y), image.channels));
 }
 
 ComponentMap components_of(const std::vector<uint8_t>& ink, int width, int height) {

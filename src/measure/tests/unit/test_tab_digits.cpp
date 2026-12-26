@@ -9,6 +9,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "../../tab/tab_digits.hpp"
+#include "../../tab/tab_digits_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
@@ -83,4 +84,17 @@ TEST_CASE("tab digits: 合成 TAB 带里的窄高 \"1\" 能读成品数 1", "[me
     CHECK(block.value == 1);
     CHECK(block.string == 3); // 弦线 index 1（0=最上弦）→ 4 弦谱的第 3 弦
     CHECK_FALSE(block.tied);
+}
+
+TEST_CASE("tab digits: gray_of 用 BT.601 口径（非等值 RGB 与 audit/staff 一致）",
+          "[measure][tab][digits][gray]") {
+    common::Image image;
+    image.width = 2;
+    image.height = 1;
+    image.channels = 3;
+    image.pixels = {180, 180, 0, 60, 200, 60};
+    // BT.601：(180*299+180*587+0)/1000=159；(60*299+200*587+60*114)/1000=142。
+    // 三通道平均会得到 120 / 106，与全链路灰度口径不一致（回归：TAB 曾用整数平均）。
+    CHECK(detail::gray_of(image, 0, 0) == 159);
+    CHECK(detail::gray_of(image, 1, 0) == 142);
 }

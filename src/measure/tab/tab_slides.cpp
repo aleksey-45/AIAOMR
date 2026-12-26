@@ -108,12 +108,8 @@ constexpr double kHoughMinLengthRatio = 0.30;
 constexpr int kMinHoughVotes = 8;
 
 uint8_t gray_of(const common::Image& image, int x, int y) {
-    const uint8_t* pixel = image.pixel(x, y);
-    if (image.channels == 1) {
-        return pixel[0];
-    }
-    return static_cast<uint8_t>(
-        (static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2])) / 3);
+    // 与 audit/staff 同一灰度口径（BT.601）：三通道平均会让带色偏的裁片与全链路口径不一致。
+    return static_cast<uint8_t>(common::luma_rgb(image.pixel(x, y), image.channels));
 }
 
 int overlap_area(const common::Rect& rect, const common::Rect& block) {
