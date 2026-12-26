@@ -45,6 +45,26 @@ struct StructurePlan {
     int tempo{0};
 };
 
+// 滑音布局：pair slide（shift/legato）在起点/终点各挂一个 number；单侧 in/out 各占一个 number。
+// 配对规则与 assemble::apply_pair_slides 同口径：同弦（TAB）或同写谱音高（pitched-only）的下一个
+// 普通音，中间不夹休止/空拍/同键音。
+struct NoteSlideFlags {
+    std::vector<int> starts;
+    std::vector<int> stops;
+};
+
+using MeasureSlides = std::vector<std::vector<NoteSlideFlags>>; // [beat][note]
+using PartSlides = std::vector<std::vector<MeasureSlides>>;     // [measure][staff][beat][note]
+
+struct SlideLayout {
+    PartSlides slides;
+    int unmatched_pairs{0};   // pair 滑音找不到合法后继 -> lossy slide_unmatched
+    int kind_merged{0};       // legato/shift 都写 <slide>（warning，不记 lossy）
+    int direction_dropped{0}; // 单侧 in/out 的方向无法表达（warning，不记 lossy）
+};
+
+SlideLayout build_part_slides(const assemble::Track& track, std::size_t measure_count);
+
 std::string join(const std::vector<std::string>& items);
 std::string join_codes(const std::vector<assemble::LossyReason>& reasons);
 

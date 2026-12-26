@@ -109,8 +109,11 @@ GP7 写层对模型已有但当前不写出/有损的字段逐条记 warning + `
 
 **MusicXML 是并列的完整结构输出**：`write_musicxml` 支持双谱表、repeat/ending/barline/
 navigation、tempo direction、逐 staff key/clef，以及 tie/slur；GP7 writer 有损的反复/小节线/
-导航结构应以 MusicXML 为准。`aiaomr run --until write --musicxml` 同一次运行另写
-`<out>/<song>.musicxml`；`--write-tracks` 对两种格式同一语义。
+导航结构应以 MusicXML 为准。GP7 记 lossy 的 ghost/slide/dead 在 MusicXML 里真正编码：闷音写
+`<notehead>x</notehead>`、括号音写 `<notehead parentheses="yes">`、pair 滑音在起点/终点写
+`<slide type="start|stop" number="N"/>`（配对规则与 `apply_pair_slides` 同口径；找不到合法后继记
+`slide_unmatched` lossy，legato/shift 与单侧方向只记 warning）。`aiaomr run --until write
+--musicxml` 同一次运行另写 `<out>/<song>.musicxml`；`--write-tracks` 对两种格式同一语义。
 
 ## 6. 校验与错误（`E_WRITE`）
 

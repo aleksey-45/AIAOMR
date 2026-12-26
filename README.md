@@ -190,7 +190,7 @@ V 类语料来自视频截图，只在本地保留；仓库不发布相关图片
 
 - S 类滚动长图尚无评估单元；部分 V 类截图的拍号和谱号检测仍不完整。
 - 简谱暂不支持。手机实拍图片的透视、光照和阴影处理仍在计划中。
-- Guitar Pro 写层尚不能完整表达反复、ending、小节线样式、导航记号、ghost、slide 和 dead note；这些情况会记录 lossy。MusicXML 输出覆盖反复、ending、小节线、导航和速度等结构。
+- Guitar Pro 写层尚不能完整表达反复、ending、小节线样式、导航记号、ghost、slide 和 dead note；这些情况会记录 lossy。MusicXML 输出覆盖反复、ending、小节线、导航和速度等结构，并真正编码 ghost/slide/dead（闷音与括号音写 `notehead`，滑音写 `slide`；找不到合法后继的滑音记 `slide_unmatched` lossy）。
 - 连音、弱起、速度变化、力度、歌词和和弦符号等语义尚未完整写出；多声部也有数量限制。
 - 当前通过 alphaTab 1.9.0 和 MuseScore 4.7.8 做读回验证，尚未在 Guitar Pro 7/8 本体中实测；非 TAB 轨的 pitched-only 编码也缺少真实 GP7/8 样本验证。
 

@@ -313,7 +313,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
     "M": (
         "src/measure/staff/rest/rest_candidates.cpp",
         "src/writers/tests/unit/gp7_test.cpp",
-        "src/writers/musicxml_plan.cpp",
         "src/cli/core/rows.cpp",
         "src/assemble/layout/staff_pitch.cpp",
         "src/assemble/layout/tracks/model.cpp",
@@ -402,6 +401,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/stitch/system/seam_dedupe.cpp",
         "src/skeleton/measure_split.cpp",
         "src/writers/musicxml.cpp",
+        "src/writers/musicxml_plan.cpp",
         "src/writers/gp7/gpif.cpp",
         "src/writers/gp7/gpif_xml.cpp",
         "src/writers/tests/unit/musicxml_test.cpp",

@@ -164,6 +164,135 @@ StructurePlan build_structure_plan(const assemble::ScoreDocument& document) {
     return plan;
 }
 
+namespace {
+
+// slide 配对键：TAB/有弦位按弦号，pitched-only 按写谱 MIDI（与 assemble apply_pair_slides
+// 同口径）。
+struct SlideKey {
+    bool tab{false};
+    int value{0};
+    bool operator==(const SlideKey& other) const = default;
+};
+
+std::optional<SlideKey> slide_key(const assemble::Note& note) {
+    if (note.tab.has_value()) {
+        return SlideKey{true, note.tab->string};
+    }
+    if (note.string > 0) {
+        return SlideKey{true, note.string};
+    }
+    if (note.written_pitch.has_value()) {
+        return SlideKey{false, note.written_pitch->midi};
+    }
+    return std::nullopt;
+}
+
+bool is_pair_slide(assemble::SlideKind kind) {
+    return kind == assemble::SlideKind::kShiftSlideTo ||
+           kind == assemble::SlideKind::kLegatoSlideTo;
+}
+
+bool is_out_slide(assemble::SlideKind kind) {
+    return kind == assemble::SlideKind::kOutDownwards || kind == assemble::SlideKind::kOutUpwards;
+}
+
+} // namespace
+
+SlideLayout build_part_slides(const assemble::Track& track, std::size_t measure_count) {
+    SlideLayout layout;
+    const std::size_t staff_count = track.staves.size();
+    layout.slides.assign(measure_count, std::vector<MeasureSlides>(staff_count));
+    struct Position {
+        std::size_t measure{0};
+        std::size_t beat{0};
+    };
+    int next_number = 1;
+    for (std::size_t staff_index = 0; staff_index < staff_count; ++staff_index) {
+        std::vector<Position> positions;
+        for (std::size_t measure_index = 0; measure_index < measure_count; ++measure_index) {
+            const assemble::TrackMeasure& track_measure = track.measures[measure_index];
+            if (!track_measure.present || staff_index >= track_measure.staves.size()) {
+                continue;
+            }
+            const assemble::StaffMeasure& content = track_measure.staves[staff_index];
+            MeasureSlides& measure_slides = layout.slides[measure_index][staff_index];
+            measure_slides.assign(content.beats.size(), {});
+            for (std::size_t beat_index = 0; beat_index < content.beats.size(); ++beat_index) {
+                measure_slides[beat_index].assign(content.beats[beat_index].notes.size(), {});
+                positions.push_back(Position{measure_index, beat_index});
+            }
+        }
+        const auto beat_at = [&](const Position& position) -> const assemble::Beat& {
+            return track.measures[position.measure].staves[staff_index].beats[position.beat];
+        };
+        for (std::size_t index = 0; index < positions.size(); ++index) {
+            const assemble::Beat& beat = beat_at(positions[index]);
+            if (beat.kind != assemble::BeatKind::kNormal) {
+                continue;
+            }
+            for (std::size_t note_index = 0; note_index < beat.notes.size(); ++note_index) {
+                const assemble::Note& note = beat.notes[note_index];
+                NoteSlideFlags& flags = layout.slides[positions[index].measure][staff_index]
+                                                     [positions[index].beat][note_index];
+                for (const assemble::SlideKind kind : note.slides) {
+                    if (!is_pair_slide(kind)) {
+                        // 单侧 in/out：方向（down/up、from below/above）MusicXML 无法表达。
+                        if (is_out_slide(kind)) {
+                            flags.starts.push_back(next_number++);
+                        } else {
+                            flags.stops.push_back(next_number++);
+                        }
+                        ++layout.direction_dropped;
+                        continue;
+                    }
+                    const std::optional<SlideKey> key = slide_key(note);
+                    std::optional<std::pair<Position, std::size_t>> destination;
+                    if (key.has_value()) {
+                        for (std::size_t next = index + 1; next < positions.size(); ++next) {
+                            const assemble::Beat& between = beat_at(positions[next]);
+                            if (between.kind != assemble::BeatKind::kNormal) {
+                                break; // 休止/空拍打断
+                            }
+                            int match = -1;
+                            int matches = 0;
+                            for (std::size_t other = 0; other < between.notes.size(); ++other) {
+                                const std::optional<SlideKey> other_key =
+                                    slide_key(between.notes[other]);
+                                if (other_key.has_value() && *other_key == *key) {
+                                    ++matches;
+                                    match = static_cast<int>(other);
+                                }
+                            }
+                            if (matches == 0) {
+                                continue;
+                            }
+                            if (matches == 1 &&
+                                between.notes[static_cast<std::size_t>(match)].kind ==
+                                    assemble::NoteKind::kNormal) {
+                                destination = std::pair<Position, std::size_t>{
+                                    positions[next], static_cast<std::size_t>(match)};
+                            }
+                            break; // 同键多音（歧义）或后继非普通音：不是合法目标
+                        }
+                    }
+                    if (!destination.has_value()) {
+                        ++layout.unmatched_pairs;
+                        continue;
+                    }
+                    const int number = next_number++;
+                    flags.starts.push_back(number);
+                    layout
+                        .slides[destination->first.measure][staff_index][destination->first.beat]
+                               [destination->second]
+                        .stops.push_back(number);
+                    ++layout.kind_merged;
+                }
+            }
+        }
+    }
+    return layout;
+}
+
 // 写出前校验/诊断：只覆盖 MusicXML 实际消费的内容。非法 slur 按 lossy 跳过（不阻断写出），
 // 其余模型不变量错误（缺 written_pitch、normal 无音符、rest/empty 带音符等）fail loud。
 Diagnostics collect_diagnostics(const assemble::ScoreDocument& document,
@@ -303,6 +432,25 @@ Diagnostics collect_diagnostics(const assemble::ScoreDocument& document,
                 ++duration_gap_measures;
             if (overflow)
                 ++duration_overflow_measures;
+        }
+        // 滑音：pair 找不到合法后继是有损（strict 拒绝）；legato/shift 与单侧方向只记 warning。
+        const SlideLayout slides = build_part_slides(*track, document.measures.size());
+        if (slides.unmatched_pairs > 0) {
+            const std::string message =
+                track_prefix +
+                ": pair 滑音找不到合法后继音（中间夹休止/空拍/同键音或后继非普通音），未写出（" +
+                std::to_string(slides.unmatched_pairs) + " 个）";
+            diagnostics.warnings.push_back(message);
+            diagnostics.lossy_reasons.push_back(assemble::LossyReason{"slide_unmatched", message});
+        }
+        if (slides.kind_merged > 0) {
+            diagnostics.warnings.push_back(track_prefix + ": legato/shift 滑音统一写 <slide>（" +
+                                           std::to_string(slides.kind_merged) + " 处）");
+        }
+        if (slides.direction_dropped > 0) {
+            diagnostics.warnings.push_back(track_prefix +
+                                           ": 单侧滑音方向（in/out）MusicXML 无法表达（" +
+                                           std::to_string(slides.direction_dropped) + " 处）");
         }
     }
     if (empty_measures > 0) {
