@@ -211,6 +211,15 @@ go_go_maniac）；CTest 15/15、pytest 121 passed/1 skipped、C4 strict PASS；�
 `[10][2]`（保留 per-digit K 扩展）；不合并 128×128 研究生成器与产品生成器（两者是不同
 口径/独立 oracle）；不动阈值 0.87/0.80/0.45 与 C4。
 
+### 3.6 后续早退（2026-12-26 下午）
+
+`read_stacked_glyph()` 中上半区数字读取失败时直接返回，不再浪费下半区 `match_number_in_band`
+（失败 split 的下半区原本也会被丢弃）；`bottom_digit` 失败同样直接返回。嵌套变浅，输出语义
+不变（`top` 失败时原逻辑也只会返回空 glyph）。6 单元（kletka、night_dancer、staff_gallery、
+plan_b、go_go_maniac、parade_yorushika）skeleton SHA 与清理前完全一致；CTest 15/15、C4 PASS。
+2-rep A/B 的 skeleton 合计 11,371→10,827 ms（−4.8%），但 go_go/parade 反升、plan_b 受负载
+影响大，**不能当作稳定收益**；只能确认失败 split 少做下半区匹配。
+
 ## 4. 未验证 / 风险
 
 - 真实候选只 16 单元；正例极不均衡：digit4 58/86，**0/7/9 无真实正例**；4 个单元无 truth，

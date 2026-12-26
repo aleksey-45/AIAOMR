@@ -181,23 +181,27 @@ TimesigGlyph read_stacked_glyph(const InkBand& band, const BandInkProfile& profi
     }
     const auto top_digit = match_number_in_band(band, profile, item.run.x0, item.run.x1, glyph_top,
                                                 top_y1, deg, thresholds);
+    if (!top_digit.has_value()) {
+        return glyph;
+    }
     const auto bottom_digit = match_number_in_band(band, profile, item.run.x0, item.run.x1,
                                                    bottom_y0, glyph_bottom + 1, deg, thresholds);
-    if (top_digit.has_value() && bottom_digit.has_value()) {
-        glyph.digits_ok = true;
-        glyph.beats = top_digit->first;
-        glyph.beat_type = bottom_digit->first;
-        glyph.confidence = std::min(top_digit->second, bottom_digit->second);
-        // 合理性闸：拍号分母只可能是 2/4/8/16/32，分子 1–32；否则是噪声字形误配。
-        const bool denominator_ok = glyph.beat_type == 2 || glyph.beat_type == 4 ||
-                                    glyph.beat_type == 8 || glyph.beat_type == 16 ||
-                                    glyph.beat_type == 32;
-        if (!denominator_ok || glyph.beats < 1 || glyph.beats > 32) {
-            glyph.digits_ok = false;
-            glyph.beats = 0;
-            glyph.beat_type = 0;
-            glyph.confidence = 0.0;
-        }
+    if (!bottom_digit.has_value()) {
+        return glyph;
+    }
+    glyph.digits_ok = true;
+    glyph.beats = top_digit->first;
+    glyph.beat_type = bottom_digit->first;
+    glyph.confidence = std::min(top_digit->second, bottom_digit->second);
+    // 合理性闸：拍号分母只可能是 2/4/8/16/32，分子 1–32；否则是噪声字形误配。
+    const bool denominator_ok = glyph.beat_type == 2 || glyph.beat_type == 4 ||
+                                glyph.beat_type == 8 || glyph.beat_type == 16 ||
+                                glyph.beat_type == 32;
+    if (!denominator_ok || glyph.beats < 1 || glyph.beats > 32) {
+        glyph.digits_ok = false;
+        glyph.beats = 0;
+        glyph.beat_type = 0;
+        glyph.confidence = 0.0;
     }
     return glyph;
 }
