@@ -1,0 +1,261 @@
+{
+  "unit": "assessment/P/piano/dancing_line",
+  "truth": null,
+  "note": "no truth / dev-only -> structural metrics only, no F1. Reference structure from unit notes: 13 systems x 2 staff / 64 measures / 1535 notes (not truth; page split unknown). Piano grandstaff = in-domain for SMT-fp.",
+  "pages": {
+    "page1": {
+      "file": "E:\\Workspace\\AIAOMR\\build\\tmp\\dancing_line_omr\\smt\\page_001.txt",
+      "chars": 1908,
+      "lines": 253,
+      "barlines": 29,
+      "measures": 29,
+      "measure_ticks": [
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840
+      ],
+      "total_ticks": 111360,
+      "measure_ticks_mean": 3840.0,
+      "measure_ticks_min": 3840,
+      "measure_ticks_max": 3840,
+      "measures_neq_3840": 0,
+      "rest_only_measures": 0,
+      "empty_measures": 0,
+      "notes": 384,
+      "notes_per_spine": {
+        "1": 264,
+        "2": 120
+      },
+      "rests": 11,
+      "raw_note_tokens": 384,
+      "raw_rest_tokens": 11,
+      "chord_events": 72,
+      "tie_marked_notes": 2,
+      "duration_ticks_hist": {
+        "240": 30,
+        "480": 262,
+        "720": 1,
+        "960": 27,
+        "1440": 25,
+        "1920": 39
+      },
+      "duration_prefix_hist": {
+        "8": 262,
+        "2": 39,
+        "16": 30,
+        "4": 27,
+        "4.": 25,
+        "8.": 1
+      },
+      "col_hist": {
+        "cols_2": 224
+      },
+      "max_cols": 2,
+      "meta_or_empty_lines": 4,
+      "non_event_tokens": 8,
+      "most_common_note_tokens": [
+        [
+          "8DL",
+          1
+        ],
+        [
+          "8dL",
+          1
+        ],
+        [
+          "4f",
+          1
+        ],
+        [
+          "8A",
+          1
+        ],
+        [
+          "8F",
+          1
+        ],
+        [
+          "8AJ",
+          1
+        ]
+      ],
+      "max_identical_note_run": 1,
+      "repeated_measure_runs_all_spines": [],
+      "duplicate_measure_signatures_all_spines": 4,
+      "repeated_measure_runs_spine2": [],
+      "duplicate_measure_signatures_spine2": 7,
+      "meta_lines": [
+        "*clefF4\t*clefG2",
+        "*k[]\t*k[]",
+        "*M4/4\t*M4/4"
+      ],
+      "head": [
+        "*clefF4\t*clefG2",
+        "*k[]\t*k[]",
+        "*M4/4\t*M4/4",
+        "8DL 8dL\t4f",
+        "8A\t.",
+        "8F\t4f",
+        "8AJ\t.",
+        "8dL\t4f"
+      ]
+    },
+    "page2": {
+      "file": "E:\\Workspace\\AIAOMR\\build\\tmp\\dancing_line_omr\\smt\\page_002.txt",
+      "chars": 2572,
+      "lines": 308,
+      "barlines": 27,
+      "measures": 27,
+      "measure_ticks": [
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840,
+        3840
+      ],
+      "total_ticks": 103680,
+      "measure_ticks_mean": 3840.0,
+      "measure_ticks_min": 3840,
+      "measure_ticks_max": 3840,
+      "measures_neq_3840": 0,
+      "rest_only_measures": 0,
+      "empty_measures": 0,
+      "notes": 483,
+      "notes_per_spine": {
+        "1": 244,
+        "2": 200,
+        "3": 39
+      },
+      "rests": 7,
+      "raw_note_tokens": 483,
+      "raw_rest_tokens": 7,
+      "chord_events": 74,
+      "tie_marked_notes": 3,
+      "duration_ticks_hist": {
+        "240": 162,
+        "480": 249,
+        "960": 7,
+        "1440": 24,
+        "1920": 36,
+        "3840": 5
+      },
+      "duration_prefix_hist": {
+        "8": 249,
+        "16": 162,
+        "2": 36,
+        "4.": 24,
+        "4": 7,
+        "1": 5
+      },
+      "col_hist": {
+        "cols_2": 239,
+        "cols_3": 42
+      },
+      "max_cols": 3,
+      "meta_or_empty_lines": 10,
+      "non_event_tokens": 23,
+      "most_common_note_tokens": [
+        [
+          "8GGL",
+          1
+        ],
+        [
+          "16bL",
+          1
+        ],
+        [
+          "16g",
+          1
+        ],
+        [
+          "8D",
+          1
+        ],
+        [
+          "16d",
+          1
+        ],
+        [
+          "16b",
+          1
+        ]
+      ],
+      "max_identical_note_run": 1,
+      "repeated_measure_runs_all_spines": [],
+      "duplicate_measure_signatures_all_spines": 3,
+      "repeated_measure_runs_spine2": [],
+      "duplicate_measure_signatures_spine2": 4,
+      "meta_lines": [
+        "*clefF4\t*clefG2",
+        "*k[]\t*k[]",
+        "*M4/4\t*M4/4"
+      ],
+      "head": [
+        "*clefF4\t*clefG2",
+        "*k[]\t*k[]",
+        "*M4/4\t*M4/4",
+        "8GGL\t16bL",
+        ".\t16g",
+        "8D\t16d",
+        ".\t16b",
+        "8G\t16g"
+      ]
+    }
+  },
+  "total": {
+    "measures": 56,
+    "notes": 867,
+    "rests": 18,
+    "total_ticks": 215040,
+    "chars": 4480,
+    "lines": 561
+  }
+}

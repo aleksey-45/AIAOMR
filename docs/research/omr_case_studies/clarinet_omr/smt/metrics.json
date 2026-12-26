@@ -1,0 +1,287 @@
+{
+  "unit": "assessment/P/clarinet/viii_get_together",
+  "truth": null,
+  "note": "no truth / dev-only -> structural metrics only, no F1. Reference structure from unit notes: 80 bars / 457 notes / 3 tie / 31 slur (not truth; page split unknown). Clarinet in B-flat, single staff = OOD for SMT-fp grandstaff piano model.",
+  "pages": {
+    "page1": {
+      "file": "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\smt\\page_001.txt",
+      "chars": 1853,
+      "lines": 174,
+      "barlines": 21,
+      "measures": 21,
+      "measure_ticks": [
+        3840,
+        15840,
+        3520,
+        3720,
+        3120,
+        3040,
+        3840,
+        3360,
+        5760,
+        2640,
+        5760,
+        2880,
+        2880,
+        3360,
+        7680,
+        3360,
+        1920,
+        3360,
+        2880,
+        1920,
+        1920
+      ],
+      "total_ticks": 86600,
+      "measure_ticks_mean": 4123.8,
+      "measure_ticks_min": 1920,
+      "measure_ticks_max": 15840,
+      "measures_neq_3840": 19,
+      "rest_only_measures": 0,
+      "empty_measures": 0,
+      "notes": 245,
+      "notes_per_spine": {
+        "1": 98,
+        "2": 89,
+        "3": 24,
+        "4": 16,
+        "5": 7,
+        "6": 4,
+        "7": 3,
+        "8": 2,
+        "9": 1,
+        "10": 1
+      },
+      "rests": 53,
+      "raw_note_tokens": 245,
+      "raw_rest_tokens": 53,
+      "chord_events": 26,
+      "tie_marked_notes": 26,
+      "duration_ticks_hist": {
+        "60": 2,
+        "80": 1,
+        "120": 9,
+        "160": 2,
+        "240": 25,
+        "320": 1,
+        "480": 150,
+        "720": 9,
+        "960": 11,
+        "1440": 4,
+        "1920": 21,
+        "3840": 10
+      },
+      "duration_prefix_hist": {
+        "8": 150,
+        "16": 25,
+        "2": 21,
+        "4": 11,
+        "1": 10,
+        "32": 9,
+        "8.": 9,
+        "4.": 4,
+        "64": 2,
+        "24": 2,
+        "12": 1,
+        "48": 1
+      },
+      "col_hist": {
+        "cols_2": 88,
+        "cols_1": 11,
+        "cols_3": 29,
+        "cols_5": 3,
+        "cols_4": 15,
+        "cols_9": 2,
+        "cols_10": 1,
+        "cols_12": 1,
+        "cols_8": 1,
+        "cols_6": 2
+      },
+      "max_cols": 12,
+      "meta_or_empty_lines": 25,
+      "non_event_tokens": 49,
+      "most_common_note_tokens": [
+        [
+          "1ff#]",
+          2
+        ],
+        [
+          "1gg#]",
+          2
+        ],
+        [
+          "32ff#J]",
+          2
+        ],
+        [
+          "1gg#J]",
+          2
+        ],
+        [
+          "1gg#L]",
+          2
+        ],
+        [
+          "8ff#",
+          2
+        ]
+      ],
+      "max_identical_note_run": 2,
+      "repeated_measure_runs_all_spines": [],
+      "duplicate_measure_signatures_all_spines": 0,
+      "repeated_measure_runs_spine2": [],
+      "duplicate_measure_signatures_spine2": 0,
+      "meta_lines": [
+        "*clefG2\t*clefG2",
+        "*k[f#c#g#d#a#]\t*k[f#c#g#d#a#]",
+        "*M4/4\t*M4/4"
+      ],
+      "head": [
+        "*clefG2\t*clefG2",
+        "*k[f#c#g#d#a#]\t*k[f#c#g#d#a#]",
+        "*M4/4\t*M4/4",
+        "1r\t4ccc#[",
+        "=\t=",
+        "1r\t1ff#]",
+        ".\t1ff#] 1gg#] 1gg#]",
+        ".\t32ff#J] .gg#:]"
+      ]
+    },
+    "page2": {
+      "file": "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\smt\\page_002.txt",
+      "chars": 2942,
+      "lines": 342,
+      "barlines": 18,
+      "measures": 18,
+      "measure_ticks": [
+        1920,
+        1920,
+        3600,
+        2160,
+        3360,
+        3120,
+        3840,
+        2880,
+        3360,
+        3920,
+        3680,
+        3840,
+        4080,
+        6720,
+        6720,
+        6480,
+        5760,
+        1920
+      ],
+      "total_ticks": 69280,
+      "measure_ticks_mean": 3848.9,
+      "measure_ticks_min": 1920,
+      "measure_ticks_max": 6720,
+      "measures_neq_3840": 16,
+      "rest_only_measures": 0,
+      "empty_measures": 0,
+      "notes": 271,
+      "notes_per_spine": {
+        "1": 85,
+        "2": 107,
+        "3": 55,
+        "4": 10,
+        "5": 7,
+        "6": 3,
+        "7": 2,
+        "8": 1,
+        "9": 1
+      },
+      "rests": 56,
+      "raw_note_tokens": 271,
+      "raw_rest_tokens": 56,
+      "chord_events": 10,
+      "tie_marked_notes": 8,
+      "duration_ticks_hist": {
+        "160": 17,
+        "240": 135,
+        "320": 2,
+        "480": 106,
+        "960": 2,
+        "1920": 1,
+        "3840": 8
+      },
+      "duration_prefix_hist": {
+        "16": 135,
+        "8": 106,
+        "24": 17,
+        "1": 8,
+        "4": 2,
+        "12": 2,
+        "2": 1
+      },
+      "col_hist": {
+        "cols_2": 113,
+        "cols_3": 180,
+        "cols_4": 13,
+        "cols_6": 3,
+        "cols_7": 3,
+        "cols_1": 10,
+        "cols_9": 1,
+        "cols_5": 1
+      },
+      "max_cols": 9,
+      "meta_or_empty_lines": 153,
+      "non_event_tokens": 35,
+      "most_common_note_tokens": [
+        [
+          "8dd#",
+          3
+        ],
+        [
+          "8G#L",
+          2
+        ],
+        [
+          "8G#J",
+          2
+        ],
+        [
+          "8A#",
+          2
+        ],
+        [
+          "8F#J",
+          2
+        ],
+        [
+          "16f#",
+          2
+        ]
+      ],
+      "max_identical_note_run": 3,
+      "repeated_measure_runs_all_spines": [],
+      "duplicate_measure_signatures_all_spines": 0,
+      "repeated_measure_runs_spine2": [],
+      "duplicate_measure_signatures_spine2": 0,
+      "meta_lines": [
+        "*clefG2\t*clefG2",
+        "*k[f#c#g#d#a#]\t*k[f#c#g#d#a#]",
+        "*M2/4\t*M2/4"
+      ],
+      "head": [
+        "*clefG2\t*clefG2",
+        "*k[f#c#g#d#a#]\t*k[f#c#g#d#a#]",
+        "*M2/4\t*M2/4",
+        "8r\t8r",
+        "8G#L\t8G#L\t8b",
+        "8c#\t8G#J\t8G#J\t8r",
+        "8F#L\t8A#\t8A#\t8F#J\t8F#J\t8f#J",
+        "=\t="
+      ]
+    }
+  },
+  "total": {
+    "measures": 39,
+    "notes": 516,
+    "rests": 109,
+    "total_ticks": 155880,
+    "chars": 4795,
+    "lines": 516
+  }
+}

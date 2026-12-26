@@ -1,0 +1,55 @@
+{
+  "unit": "assessment/P/clarinet/viii_get_together",
+  "truth": null,
+  "note": "dev-only, no truth -> no F1; structure/timing/qualitative only",
+  "reference_structure_not_truth": {"bars": 80, "notes": 457, "tie": 3, "slur": 31, "source": "unit notes.md (previous AIAOMR run)"},
+  "env": {
+    "path": "build/tmp/clarinet_omr/oemer/env (rebuilt; original build/tmp/omr_envs/oemer2 was cleaned)",
+    "python": "3.10.16",
+    "packages": {"oemer": "0.1.8", "onnxruntime-gpu": "1.23.2", "opencv-python-headless": "4.10.0.84", "numpy": "1.26.4", "scipy": "1.11.4", "scikit-learn": "1.7.2", "pillow": "12.3.0", "matplotlib": "3.10.9"},
+    "patches_reapplied": [
+      "oemer/bbox.py find_lines: accept OpenCV 4 (N,1,4) and 5 (N,4) HoughLinesP shapes",
+      "oemer/build_system.py get_key: return Key(0) when sfns_cands is empty",
+      "oemer/symbol_extraction.py filter_barlines: per-box unit_size + ignore >9*unit boxes when estimating full barline height"
+    ],
+    "cuda_dlls": "build/tmp/clarinet_omr/oemer/cuda_dlls (18 DLLs copied from uv-cache torch 2.6.0+cu124 torch/lib; C: -> E: hardlink not possible, copied)",
+    "checkpoints": {
+      "source": "GitHub release tag 'checkpoints' via API asset endpoint (https://api.github.com/repos/BreezeWhite/oemer/releases/assets/{id} -> release-assets.githubusercontent.com); direct github.com timed out, ghproxy.net stalled at 0 bytes, HF API timed out",
+      "unet_big_model.onnx": {"bytes": 70767752, "sha256": "37512e858731096439746f60b377c049f07055b4a23ec6eb9a178ce92cfba174", "asset_id": 50273314, "from": "1st_model.onnx"},
+      "seg_net_model.onnx": {"bytes": 38448467, "sha256": "ed2e1a86ea75712ee6cdc740e96f7a36753543cf9bb980227c071c9256d9d82e", "asset_id": 50273348, "from": "2nd_model.onnx"},
+      "metadata_arch": "shipped in the oemer 0.1.8 wheel (checkpoints/*/metadata.pkl, arch.json); sklearn_models also shipped"
+    }
+  },
+  "preprocessing": "assessment/P/clarinet/viii_get_together/images/page_00X.png 5100x6600 (600dpi) -> PIL LANCZOS x0.5 -> 2550x3300 (300dpi), full page, no crop, no other edits. Unit/truth/src untouched.",
+  "command": "$env:PATH='<repo>\\build\\tmp\\clarinet_omr\\oemer\\cuda_dlls;'+$env:PATH; $env:OMP_NUM_THREADS='8'; build/tmp/clarinet_omr/oemer/env/Scripts/oemer.exe build/tmp/clarinet_omr/oemer/inputs300/page_00X.png --save-cache --without-deskew -o build/tmp/clarinet_omr/oemer/page_00X.musicxml",
+  "timeline_utc8": {
+    "00:31:37": "first page1 launch while smt-fix's job held the 6GB GPU (nvidia-smi 5678MiB/100%, our python 7.2GB RAM / ~1085s CPU -> did not finish); no pkl, out/err logs 0 bytes. Killed 00:38:35 together with job; NO output/cache reused.",
+    "00:38:39-00:42:03": "waited for SMT process (pid 9648; page2 finished 00:41:58, exit 00:42:03) to release GPU (0 MiB, 0%).",
+    "00:42:16-00:44:23": "page1 alone on GPU: 126.69s, exit 0",
+    "00:44:16-00:45:51": "page2 alone on GPU: 94.70s, exit 0"
+  },
+  "runs": [
+    {"page": 1, "wall_s": 126.69, "exit": 0, "musicxml": "page_001.musicxml", "bytes": 66444, "sha256": "6ef8a951305d162ca2cab0ddb0d290fde45c9ba4054164b6a730c4f162cd896d", "pkl_bytes": 73500103, "log": "logs/page_001.err.log", "input": "inputs300/page_001.png"},
+    {"page": 2, "wall_s": 94.70, "exit": 0, "musicxml": "page_002.musicxml", "bytes": 80414, "sha256": "b90e3332fb5b4567f349d4ba5ea5808a9022466b625fd57c1d573179b579cb1e", "pkl_bytes": 73500103, "log": "logs/page_002.err.log", "input": "inputs300/page_002.png"}
+  ],
+  "gpu_wall_total_s": 221.39,
+  "structure_summary": {"measures": [29, 28], "measures_total": 57, "note_events": [206, 261], "note_events_total": 467, "rests": [39, 32], "rests_total": 71, "chord_continuations": [17, 23], "systems": [7, 8], "key_fifths": 5, "clef": "G", "no_time_signature_emitted": true},
+  "reference_delta": {"bars": -23, "note_events": 10, "caveat": "reference is previous AIAOMR output in notes.md, not truth; oemer skips multi-rest bars"},
+  "failure_modes": [
+    "no truth -> no F1",
+    "multi-measure-rest blocks produce no measure (page1 has 0 rest-only measures, page2 2) -> 57 measures vs 80 reference bars",
+    "oemer is piano-grand-staff trained; input is single treble clarinet staff with 5 sharps, multi-rests, cue-size 'Violins' notes, tuplets, slurs -> OOD",
+    "no tie elements emitted (0 vs reference 3 tie/31 slur)",
+    "no <time> emitted; measure durations 16..144 divisions -> barline under/over-segmentation",
+    "XML parses (ElementTree) but DTD/XSD not validated; multi-voice backup/forward gives inconsistent measures"
+  ],
+  "files": {
+    "musicxml": ["page_001.musicxml", "page_002.musicxml"],
+    "eval": "eval.json",
+    "run": "run.json",
+    "report": "report.md",
+    "scripts": ["setup_env.py", "get_checkpoints.py", "eval_structure.py"],
+    "inputs": "inputs300/page_00{1,2}.png (+ .pkl caches)",
+    "logs": "logs/page_00{1,2}.{out,err}.log"
+  }
+}

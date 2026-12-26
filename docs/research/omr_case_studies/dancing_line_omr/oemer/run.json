@@ -1,0 +1,56 @@
+{
+  "unit": "assessment/P/piano/dancing_line",
+  "truth": null,
+  "note": "dev-only, no truth -> no F1; structure/timing/qualitative only",
+  "reference_structure_not_truth": {"systems": 13, "staves_per_system": 2, "bars": 64, "notes": 1535, "source": "unit notes.md (previous AIAOMR run; not truth)"},
+  "env": {
+    "path": "build/tmp/clarinet_omr/oemer/env (reused unchanged from task-53; no rebuild)",
+    "python": "3.10.16",
+    "packages": {"oemer": "0.1.8", "onnxruntime-gpu": "1.23.2", "opencv-python-headless": "4.10.0.84", "numpy": "1.26.4", "scipy": "1.11.4", "scikit-learn": "1.7.2"},
+    "patches": ["bbox.py find_lines shape", "build_system.py get_key empty sfns", "symbol_extraction.py filter_barlines unit_size/height<=9*unit"],
+    "cuda_dlls": "build/tmp/clarinet_omr/oemer/cuda_dlls (18 DLLs from uv-cache torch 2.6.0+cu124)"
+  },
+  "preprocessing": "assessment/P/piano/dancing_line/images/page_00X.png 4959x7017 (600dpi) -> PIL LANCZOS x0.5 -> 2479x3508 (300dpi), full page, no crop, no other edits. Unit/truth/src untouched.",
+  "command": "$env:PATH='<repo>\\build\\tmp\\clarinet_omr\\oemer\\cuda_dlls;'+$env:PATH; $env:OMP_NUM_THREADS='8'; build/tmp/clarinet_omr/oemer/env/Scripts/oemer.exe build/tmp/dancing_line_omr/oemer/inputs300/page_00X.png --save-cache --without-deskew -o build/tmp/dancing_line_omr/oemer/page_00X.musicxml",
+  "timeline_utc8": {
+    "13:01:57-13:09:07": "SMT (smt-fix) ran on the same unit's 2 pages; waited for its GPU to be released (GPU 0-2GB, 100% during inference); no oemer run attempted during this window.",
+    "13:09:07": "SMT exited; GPU 289MiB/0% (drops to ~0).",
+    "13:09:17-13:10:44": "page1 alone on GPU: 93.46s, exit 0 (log: Extracting staffline 13:09:20 -> Building MusicXML 13:10:43)",
+    "13:10:46-13:12:13": "page2 alone on GPU: 87.51s, exit 0 (log: Extracting staffline 13:10:46 -> Building MusicXML 13:12:11)"
+  },
+  "runs": [
+    {"page": 1, "wall_s": 93.46, "exit": 0, "musicxml": "page_001.musicxml", "bytes": 124869, "sha256": "ee72c0877e2fd4ca9ce505c12e56966a5d4e4d864fc454a9dc0806bfc7788f34", "pkl_bytes": 73507603, "log": "logs/page_001.err.log", "input": "inputs300/page_001.png"},
+    {"page": 2, "wall_s": 87.51, "exit": 0, "musicxml": "page_002.musicxml", "bytes": 151796, "sha256": "600339023318184e3092fc7c492586fc7b19b91255eebbf1496cacf5f489b210", "pkl_bytes": 73507603, "log": "logs/page_002.err.log", "input": "inputs300/page_002.png"}
+  ],
+  "gpu_wall_total_s": 180.97,
+  "failed_attempts": [],
+  "structure_summary": {
+    "measures": [29, 27], "measures_total": 56,
+    "systems_estimated": [6, 7], "systems_total": 13,
+    "staves": 2, "clefs": ["G clef (staff 1)", "F clef (staff 2)"], "staff_values_used": ["1", "2"],
+    "note_events": [391, 474], "note_events_total": 865,
+    "noteheads": [337, 395], "noteheads_total": 732,
+    "chord_continuations": [54, 79], "chord_continuations_total": 133,
+    "rests": [23, 30], "rests_total": 53,
+    "ties": [0, 0], "slurs": [0, 0], "tuplets": [0, 0], "grace_notes": [0, 0],
+    "key_fifths": 0, "time_signatures_emitted": 0, "divisions": 16,
+    "pitch_midi_range": [[35, 86], [36, 86]],
+    "empty_measures": [{"page": 1, "measure": 26, "notes": 0, "duration": 0}],
+    "measure_duration_range": [0, 144]
+  },
+  "reference_delta": {"bars": -8, "note_events": -670, "systems": 0, "caveat": "reference is a previous AIAOMR run in notes.md (not truth); 1535 notes counting convention unknown; structural hint only"},
+  "failure_modes": [
+    "no truth -> no F1",
+    "measures 56 vs 64 reference (-8): barline segmentation merges/splits bars; measure durations vary 32..144 divisions (64=4/4) though 13/13 systems detected",
+    "page1 measure 26 is an empty artifact (0 notes, 0 duration)",
+    "note events 865 (732 noteheads + 133 chord continuations) vs reference 1535: large gap; likely missed notes in dense beams/chords and/or different reference counting; cannot verify without truth",
+    "no <tie> / no <slur> elements emitted (oemer builder has no tie/slur output); tuplets/grace 0",
+    "no <time> element emitted",
+    "XML parses (ElementTree) but DTD/XSD not validated"
+  ],
+  "files": {
+    "musicxml": ["page_001.musicxml", "page_002.musicxml"],
+    "eval": "eval.json", "run": "run.json", "report": "report.md",
+    "scripts": ["eval_structure.py"], "inputs": "inputs300/page_00{1,2}.png (+ .pkl caches)", "logs": "logs/page_00{1,2}.{out,err}.log"
+  }
+}

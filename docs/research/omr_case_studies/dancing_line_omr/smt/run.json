@@ -1,0 +1,52 @@
+{
+  "model": "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\smt\\model",
+  "model_repo": "PRAIG/smt-fp-grandstaff",
+  "model_sha256": "3b72668235c0519e2258739c736dd97d9e0d4226dbd628eec7891085a3f4c7e2",
+  "code_repo": "antoniorv6/SMT",
+  "code_commit": "20d8240c47b4a1851e9a5aa5a0ca3d0ddbc16da8",
+  "env_reused_from": "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\smt",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "torch": "2.6.0+cu124",
+  "transformers": "4.49.0",
+  "python": "3.11.11",
+  "load_s": 0.27,
+  "rows": [
+    {
+      "page": 1,
+      "input": "E:\\Workspace\\AIAOMR\\assessment\\P\\piano\\dancing_line\\images\\page_001.png",
+      "input_sha256": "00025a7b4e9ba6e045bd234a9a0303a518caf584c81d4b9191f4aa3287c925a0",
+      "original": [
+        4959,
+        7017
+      ],
+      "resized": [
+        2099,
+        2970
+      ],
+      "tokens": 1766,
+      "chars": 1907,
+      "infer_s": 162.11
+    },
+    {
+      "page": 2,
+      "input": "E:\\Workspace\\AIAOMR\\assessment\\P\\piano\\dancing_line\\images\\page_002.png",
+      "input_sha256": "8bb20c4432a17687d7f4251cb1a42e719cfb8813b986fc4a2e1caf1ad4eb0a53",
+      "original": [
+        4959,
+        7017
+      ],
+      "resized": [
+        2099,
+        2970
+      ],
+      "tokens": 2223,
+      "chars": 2571,
+      "infer_s": 219.85
+    }
+  ],
+  "total_infer_s": 381.96,
+  "preprocess": "scale=min(2100/w,2970/h); cv2.INTER_AREA; Grayscale->ToTensor [0,1]; no invert; greedy maxlen 4353",
+  "truth": null,
+  "note": "assessment/P/piano/dancing_line is dev-only with no truth; no F1 computed. Piano grandstaff is in-domain for SMT-fp; reference (not truth): 13 systems x 2 staff, 64 measures, 1535 notes."
+}

@@ -1,0 +1,51 @@
+{
+  "model": "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\smt\\model",
+  "model_repo": "PRAIG/smt-fp-grandstaff",
+  "model_sha256": "3b72668235c0519e2258739c736dd97d9e0d4226dbd628eec7891085a3f4c7e2",
+  "code_repo": "antoniorv6/SMT",
+  "code_commit": "20d8240c47b4a1851e9a5aa5a0ca3d0ddbc16da8",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "torch": "2.6.0+cu124",
+  "transformers": "4.49.0",
+  "python": "3.11.11",
+  "load_s": 0.38,
+  "rows": [
+    {
+      "page": 1,
+      "input": "E:\\Workspace\\AIAOMR\\assessment\\P\\clarinet\\viii_get_together\\images\\page_001.png",
+      "input_sha256": "024e976293f39c711a5c96ae21fc93b2093a1cf10573234170f3fed7775d80d2",
+      "original": [
+        5100,
+        6600
+      ],
+      "resized": [
+        2100,
+        2718
+      ],
+      "tokens": 1647,
+      "chars": 1853,
+      "infer_s": 282.61
+    },
+    {
+      "page": 2,
+      "input": "E:\\Workspace\\AIAOMR\\assessment\\P\\clarinet\\viii_get_together\\images\\page_002.png",
+      "input_sha256": "7208f36ea27eaa1d362dcf5cbee5ffdff817511302dbcfc02874532eacab82a8",
+      "original": [
+        5100,
+        6600
+      ],
+      "resized": [
+        2100,
+        2718
+      ],
+      "tokens": 2580,
+      "chars": 2942,
+      "infer_s": 377.16
+    }
+  ],
+  "total_infer_s": 659.77,
+  "preprocess": "scale=min(2100/w,2970/h); cv2.INTER_AREA; Grayscale->ToTensor [0,1]; no invert; greedy maxlen 4353",
+  "truth": null,
+  "note": "assessment/P/clarinet/viii_get_together is dev-only with no truth; no F1 computed. Clarinet (B-flat transposing, single staff) is OOD for a grandstaff pianoform model."
+}

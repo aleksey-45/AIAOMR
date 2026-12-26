@@ -1,0 +1,118 @@
+{
+  "unit": "assessment/P/clarinet/viii_get_together",
+  "truth": null,
+  "note": "dev-only, no frozen truth; no F1; structural/smoke only",
+  "reference": {
+    "measures": 80,
+    "notes": 457,
+    "ties": 3,
+    "slurs": 31,
+    "source": "docs/spec/gp7_format_notes.md (previous single-clarinet migration; not a frozen truth)"
+  },
+  "systems": {
+    "AIAOMR": {
+      "measures": 80,
+      "pitched_note_elements": 456,
+      "rest_elements": 89,
+      "tie_starts": 3,
+      "slur_starts": 31,
+      "chord_marks": 34,
+      "part_count": 1,
+      "xml_bytes": 88392,
+      "wall_s": 3.95,
+      "files": [
+        "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\aiaomr\\viii_get_together.musicxml"
+      ]
+    },
+    "homr": {
+      "measures": 66,
+      "pitched_note_elements": 472,
+      "rest_elements": 66,
+      "tie_starts": 0,
+      "slur_starts": 0,
+      "chord_marks": 90,
+      "part_count": 2,
+      "wall_s": 58.99,
+      "pages": {
+        "page_001.musicxml": {
+          "measures": 36,
+          "pitched_note_elements": 210,
+          "rest_elements": 36,
+          "tie_starts": 0,
+          "slur_starts": 0,
+          "chord_marks": 41,
+          "part_count": 1,
+          "xml_bytes": 73217
+        },
+        "page_002.musicxml": {
+          "measures": 30,
+          "pitched_note_elements": 262,
+          "rest_elements": 30,
+          "tie_starts": 0,
+          "slur_starts": 0,
+          "chord_marks": 49,
+          "part_count": 1,
+          "xml_bytes": 87373
+        }
+      },
+      "files": [
+        "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_homr\\page_001.musicxml",
+        "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_homr\\page_002.musicxml"
+      ]
+    },
+    "Audiveris": {
+      "measures": 75,
+      "pitched_note_elements": 449,
+      "rest_elements": 83,
+      "tie_starts": 0,
+      "slur_starts": 59,
+      "chord_marks": 30,
+      "part_count": 2,
+      "wall_s": 201.2,
+      "pages": {
+        "page_001.mxl": {
+          "measures": 45,
+          "pitched_note_elements": 194,
+          "rest_elements": 49,
+          "tie_starts": 0,
+          "slur_starts": 34,
+          "chord_marks": 12,
+          "part_count": 1,
+          "xml_bytes": 100121
+        },
+        "page_002.mxl": {
+          "measures": 30,
+          "pitched_note_elements": 255,
+          "rest_elements": 34,
+          "tie_starts": 0,
+          "slur_starts": 25,
+          "chord_marks": 18,
+          "part_count": 1,
+          "xml_bytes": 121437
+        }
+      },
+      "files": [
+        "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\audiveris\\page_001.mxl",
+        "E:\\Workspace\\AIAOMR\\build\\tmp\\clarinet_omr\\audiveris\\page_002.mxl"
+      ]
+    },
+    "SMT-fp": {
+      "measures": 39,
+      "notes": 516,
+      "rests": 109,
+      "total_ticks": 155880,
+      "wall_s": 659.77,
+      "note": "OOD; 34 tie-marked tokens; slur n/a; no repeat loop"
+    },
+    "oemer": {
+      "measures": 57,
+      "notes": 467,
+      "rests": 71,
+      "noteheads": 427,
+      "chord_continuations": 40,
+      "wall_s": 221.39,
+      "note": "OOD; 0 tie/slur; no time signature; multi-rest blocks skipped"
+    }
+  },
+  "all_five_ran": true
+}

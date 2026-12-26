@@ -1,0 +1,127 @@
+{
+  "reference": {
+    "measures": 64,
+    "notes": 1535,
+    "systems": 13,
+    "staves_per_system": 2,
+    "source": "docs/ ... unit notes.md (previous AIAOMR migration; not frozen truth)"
+  },
+  "systems": {
+    "AIAOMR": {
+      "measures": 54,
+      "pitched_note_elements": 868,
+      "rest_elements": 15,
+      "tie_starts": 2,
+      "slur_starts": 0,
+      "chord_marks": 131,
+      "part_count": 1,
+      "staff_labels": [
+        "1",
+        "2"
+      ],
+      "xml_bytes": 143582,
+      "wall_s": 6.07,
+      "systems": 13,
+      "cells": 54,
+      "noteheads": 386
+    },
+    "homr": {
+      "measures": 54,
+      "pitched_note_elements": 872,
+      "rest_elements": 15,
+      "tie_starts": 0,
+      "slur_starts": 0,
+      "chord_marks": 136,
+      "part_count": 2,
+      "wall_s": 68.59,
+      "pages": {
+        "page_001.musicxml": {
+          "measures": 27,
+          "pitched_note_elements": 390,
+          "rest_elements": 8,
+          "tie_starts": 0,
+          "slur_starts": 0,
+          "chord_marks": 54,
+          "part_count": 1,
+          "staff_labels": [
+            "1",
+            "2"
+          ],
+          "xml_bytes": 114797
+        },
+        "page_002.musicxml": {
+          "measures": 27,
+          "pitched_note_elements": 482,
+          "rest_elements": 7,
+          "tie_starts": 0,
+          "slur_starts": 0,
+          "chord_marks": 82,
+          "part_count": 1,
+          "staff_labels": [
+            "1",
+            "2"
+          ],
+          "xml_bytes": 143628
+        }
+      }
+    },
+    "Audiveris": {
+      "measures": 54,
+      "pitched_note_elements": 867,
+      "rest_elements": 15,
+      "tie_starts": 2,
+      "slur_starts": 0,
+      "chord_marks": 133,
+      "part_count": 2,
+      "wall_s": 186.2,
+      "pages": {
+        "page_001.mxl": {
+          "measures": 27,
+          "pitched_note_elements": 388,
+          "rest_elements": 8,
+          "tie_starts": 1,
+          "slur_starts": 0,
+          "chord_marks": 54,
+          "part_count": 1,
+          "staff_labels": [
+            "1",
+            "2"
+          ],
+          "xml_bytes": 140063
+        },
+        "page_002.mxl": {
+          "measures": 27,
+          "pitched_note_elements": 479,
+          "rest_elements": 7,
+          "tie_starts": 1,
+          "slur_starts": 0,
+          "chord_marks": 79,
+          "part_count": 1,
+          "staff_labels": [
+            "1",
+            "2"
+          ],
+          "xml_bytes": 184549
+        }
+      }
+    },
+    "SMT-fp": {
+      "measures": 56,
+      "notes": 867,
+      "rests": 18,
+      "total_ticks": 215040,
+      "wall_s": 381.96,
+      "note": "in-domain; 5 tie-marked tokens; p2 third spine hallucination"
+    },
+    "oemer": {
+      "measures": 56,
+      "notes": 865,
+      "rests": 53,
+      "noteheads": 732,
+      "chord_continuations": 133,
+      "wall_s": 180.97,
+      "note": "in-domain; no time; 0 tie/slur"
+    }
+  },
+  "all_five_ran": true
+}
