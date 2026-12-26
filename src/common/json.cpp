@@ -46,6 +46,7 @@ Result<void> write_text_file(const std::filesystem::path& path, std::string_view
         return make_error(ErrorCode::kToolError, "cannot open for write: " + path.string());
     }
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.flush();
     if (!out) {
         return make_error(ErrorCode::kToolError, "cannot write: " + path.string());
     }

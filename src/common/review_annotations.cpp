@@ -75,11 +75,13 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
     }
 
     if (options.annotations) {
-        std::ofstream out(stage_dir / "annotations.json", std::ios::binary);
-        if (!out) {
-            return make_error(ErrorCode::kToolError, "cannot write annotations.json");
+        // 走共享写盘 helper：打开成功但写入失败（磁盘满/配额）也必须报错，不能留下截断 JSON
+        // 却返回成功 stats（CLI 的 review.write_failed / 退出码依赖这里的错误）。
+        if (auto written =
+                write_text_file(stage_dir / "annotations.json", annotations.dump(2) + "\n");
+            !written) {
+            return written.error();
         }
-        out << annotations.dump(2) << "\n";
     }
     return stats;
 }

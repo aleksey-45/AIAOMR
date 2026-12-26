@@ -82,4 +82,15 @@ TEST_CASE("A9: review 写失败可注入（目标是文件/PNG 路径被目录�
         CHECK(written.error().code == common::ErrorCode::kToolError);
         CHECK(written.error().message.find("png") != std::string::npos);
     }
+
+    SECTION("annotations.json 路径被目录占用：必须报错而不是返回成功 stats") {
+        const fs::path dir = root / "annotations_blocked";
+        fs::create_directories(dir / "annotations.json");
+        const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
+        const auto written =
+            common::write_review(doc, dir, common::ReviewWriteOptions{false, true});
+        REQUIRE_FALSE(written.ok());
+        CHECK(written.error().code == common::ErrorCode::kToolError);
+        CHECK(written.error().message.find("annotations.json") != std::string::npos);
+    }
 }
