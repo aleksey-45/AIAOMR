@@ -1188,7 +1188,8 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
     }
     // 未决 gap ink（无 core、未锚定的 shared 兜底）的 y 归属按相邻行中点切分：每个 y 只属于
     // 最近一行，不再把整段 bbox 复制给所有 touch 行（否则两行裁片都扩进 gap 甚至整 system）。
-    // 切分点两侧让出 crop 的 y 余量（上 -1 / 下 +2），使相邻行 crop.box 不重叠；px 仅坐标
+    // 半开边界（上行 hi = mid、下行 lo = mid + 1）：相邻行 crop.box 不重叠，且切分点两行不会
+    // 掉进空隙（此前上 -1 / 下 +2 让 mid 与 mid+1 不属于任何行，兜底块像素会丢）；px 仅坐标
     // 机械量。真实跨行音乐符号不走这里（保持整段复制给 touch 行）。
     const auto shared_band = [&](int ri) -> std::pair<int, int> {
         int lo = 0;
@@ -1197,13 +1198,13 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             const int mid =
                 (R[static_cast<std::size_t>(ri - 1)].bottom + R[static_cast<std::size_t>(ri)].top) /
                 2;
-            lo = mid + 2;
+            lo = mid + 1;
         }
         if (ri + 1 < static_cast<int>(R.size())) {
             const int mid =
                 (R[static_cast<std::size_t>(ri)].bottom + R[static_cast<std::size_t>(ri + 1)].top) /
                 2;
-            hi = mid - 1;
+            hi = mid;
         }
         return {lo, hi};
     };
@@ -1258,8 +1259,25 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             common::RowDisposition::kDrop) {
             continue;
         }
-        int y0 = clamp_int(ymin[static_cast<std::size_t>(ri)] - 1, 0, bh - 1);
-        int y1 = clamp_int(ymax[static_cast<std::size_t>(ri)] + 2, y0 + 1, bh);
+        const int row_ymin = ymin[static_cast<std::size_t>(ri)];
+        const int row_ymax = ymax[static_cast<std::size_t>(ri)];
+        int y0 = clamp_int(row_ymin - 1, 0, bh - 1);
+        int y1 = clamp_int(row_ymax + 2, y0 + 1, bh);
+        // 相邻行边界：像素归属已按半开带互斥（每个 y 恰好一行），这里只把 ±余量裁到切分点
+        // （mid + 1），相邻 crop 框仍不重叠；本行自身墨迹越过中点时不被裁（保持既有行为）。
+        if (ri > 0) {
+            const RowG& up = R[static_cast<std::size_t>(ri - 1)];
+            const RowG& lo = R[static_cast<std::size_t>(ri)];
+            const int mid = (up.bottom + lo.top) / 2;
+            y0 = std::max(y0, std::min(mid + 1, row_ymin));
+        }
+        if (ri + 1 < static_cast<int>(R.size())) {
+            const RowG& up = R[static_cast<std::size_t>(ri)];
+            const RowG& lo = R[static_cast<std::size_t>(ri + 1)];
+            const int mid = (up.bottom + lo.top) / 2;
+            y1 = std::min(y1, std::max(mid + 1, row_ymax + 1));
+        }
+        y1 = std::max(y1, y0 + 1);
         const int box_h = y1 - y0;
         RowCrop rc;
         rc.box = common::Rect{0, wy0 + y0, W, box_h};

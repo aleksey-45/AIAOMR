@@ -457,3 +457,31 @@ TEST_CASE("T14 cut: legacy single staff + TAB is untouched (no crop, same rows/l
     CHECK(drop_page.systems[0].rows[0].kind == RowKind::kStaff);
     CHECK_FALSE(drop_page.systems[0].rows[0].crop.has_value());
 }
+
+TEST_CASE("S34 cut: 兜底 shared 块的每个像素至少出现在一行 crop（半开边界）",
+          "[purify][row_ownership][band]") {
+    PurifiedPage page = grand_staff_brace_page();
+    cut_row_ownership(page);
+    ScoreSystem& system = page.systems[0];
+    REQUIRE(system.rows[0].crop.has_value());
+    REQUIRE(system.rows[1].crop.has_value());
+    const RowCrop& ca = *system.rows[0].crop;
+    const RowCrop& cb = *system.rows[1].crop;
+    // 未决 gap ink：x=150..180, y=80..120。回归：shared_band 此前上行 hi=mid-1、下行 lo=mid+2，
+    // 切分点两行不属于任何行，兜底块像素会整行丢失。
+    int missing = 0;
+    for (int y = 80; y <= 120; ++y) {
+        for (int x = 150; x <= 180; ++x) {
+            bool white_a = false;
+            bool dark_a = false;
+            bool white_b = false;
+            bool dark_b = false;
+            const bool in_a = crop_at(ca, x, y, white_a, dark_a) && dark_a;
+            const bool in_b = crop_at(cb, x, y, white_b, dark_b) && dark_b;
+            if (!in_a && !in_b) {
+                ++missing;
+            }
+        }
+    }
+    CHECK(missing == 0);
+}
