@@ -245,6 +245,10 @@ std::vector<TemplateScore> scan_line_binary(BinaryImageView binary, const Binary
     }
     // 垂直 band：候选只试 y±2，模板 1px 邻域最多触到 y-3..y+h+2，band 内评分与整图等价；
     // 只在本带 rows 上建 response（省掉 rest 带外的整格 matchTemplate/转换）。
+    // 这两个 px（±2 搜索窗、±3 band）是**机械量**：模板对齐搜索窗与评分内核的 1px Chebyshev
+    // 容差绑定（见 glyph_match.hpp 的 score_binary_at 注释），不是「UI vs 墨」的判别，颜色判据
+    // 不适用；也不登记 C4/px manifest（新增 px 豁免会被 --strict-evidence 判违规）。
+    // 尺度依赖：窗口是绝对 px，不随 deg 放大——模板按 deg 等比缩放后仍只上下试 2px。
     const int band_top = std::max(0, y - 3);
     const int band_bottom = std::min(binary.height, y + h + 3);
     const BinaryImageView band{binary.data + static_cast<std::size_t>(band_top) *
@@ -346,6 +350,8 @@ std::vector<TemplateScore> scan_line_binary(BinaryImageView binary, const Binary
     for (const TemplateScore& hit : hits) {
         bool suppressed = false;
         for (const TemplateScore& existing : kept) {
+            // NMS 去重半径：半个模板宽（随 deg 缩放），下限 4px；与 1px 容差同属机械量，
+            // 不参与「UI vs 墨」判别，也不登记 C4/px manifest。
             if (std::abs((hit.x + hit.w / 2) - (existing.x + existing.w / 2)) <
                 std::max(4, existing.w / 2)) {
                 suppressed = true;
