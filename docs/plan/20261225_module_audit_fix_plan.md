@@ -65,6 +65,9 @@
 | T32（S32）`--measure-index` 静默忽略 | 已完成 | `98fc9bd2` | 单小节 staff review 图移出「staff 为 final stage」分支：`review` 开启 + review-level full + 给了 index 就写（staff/measure/write 都会跑 staff 阶段），help 同步声明适用阶段；cli 864 assertions / 46 cases；新增 `--until measure` 用例（修复前不写图） |
 | T33（S33）`json_value<int>` 越界 | 已完成 | `cba22dd6` | 整数改走 `json_integer`/`json_unsigned`（64 位读 + `numeric_limits` 校验）：`json_value` 越界回退 fallback，`row_spec_from_json`/`row_plan_from_json` 的 `transpose_semitones` 越界报 input error；范围逻辑放 `src/common/json.cpp`，公共头保持 261/270 非空行；common 32 assertions / 4 cases（新增 INT_MAX+1 / INT_MIN-1 / uint64 边界用例）、recognition 360 / 29（新增越界移调用例），其余层全绿 |
 | T34（S34）row_ownership 两行空隙 | 已完成 | `b2fd0263` | `shared_band` 改半开边界（上行 `hi = mid`、下行 `lo = mid + 1`），每个 y 恰好归一行；crop 框余量在切分点裁到 `mid + 1`（相邻框仍不重叠，本行越过中点的自身墨迹不裁）；purify 1124 assertions / 52 cases；新增「兜底块每个像素至少在一行 crop」回归（未修复时 62 px 丢失，已实测）；**评估对比**：assessment/P 24 单元 `--until measure` 前后报告逐字段一致 |
+| T39（B4）契约文字 | 已完成 | `b591783c` | `clef_acc_templates.hpp` 物理尺寸注释改为等比配方（宽高共用同一 `scale = deg * 0.5 * (width_deg/src.width + height_deg/src.height)`）并指向 `20261225_uniform_template_scaling.md`；该报告补「后续同步」小节；不改代码/阈值 |
+| T38（S23）deg 锁定 API 直接测试 | 已完成 | `71946b14` | `test_glyph_match.cpp` 新增用例：9 个原型在 deg 8/16/20/33.3 下尺寸符合等比配方、宽高比与源一致（取整误差内）、重复调用命中同一缓存、非法 deg（0/负/NaN）返回空；measure 12695 assertions / 124 cases |
+| T37（S20）`scan_line_binary` px | 已完成 | `8cceecc6` | 只补注释：±2 搜索窗 / ±3 band / 4px NMS 下限是与 1px Chebyshev 容差绑定的机械量（非「UI vs 墨」判别，颜色不适用）、刻意不登记 C4/px manifest（新增 px 豁免会被 `--strict-evidence` 判违规）、窗口是绝对 px 不随 deg 放大而 NMS 半径随模板宽缩放（下限 4px）；无行为变化，common 32/4、measure 12695/124、`check_px_thresholds --strict` PASS |
 
 实施中相对原计划的调整：
 - T2：`RESULTS_DIR` 拆成 `ARCHIVE_DIR`（只读输入）+ `DEFAULT_RESULT_DIR`（可写输出）+ `reject_archive_output` 守卫；`multiscale_grid` 的 `--summary-json` 也纳入守卫。
