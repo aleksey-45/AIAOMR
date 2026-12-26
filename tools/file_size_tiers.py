@@ -288,7 +288,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/test_main.cpp",
         "src/skeleton/tests/unit/barline_evidence_test.cpp",
         "src/skeleton/tests/unit/crop_detached_bracket_test.cpp",
-        "src/skeleton/tests/unit/header_cut_first_note_test.cpp",
         "src/skeleton/tests/unit/header_cut_remap_test.cpp",
         "src/skeleton/tests/unit/multi_staff_target_test.cpp",
         "src/skeleton/tests/unit/multi_staff_track_matrix_test.cpp",
@@ -312,6 +311,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp7/zip.cpp",
     ),
     "M": (
+        "src/skeleton/tests/unit/header_cut_first_note_test.cpp",
         "src/measure/staff/rest/rest_candidates.cpp",
         "src/measure/tests/unit/test_multi_staff_target.cpp",
         "src/writers/tests/unit/gp7_test.cpp",

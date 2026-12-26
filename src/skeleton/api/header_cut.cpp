@@ -134,6 +134,21 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
     // 单 staff 行：整格按 header 切线左移（旧行为）。
     // 多 staff 行：逐行按各自 header 切线（谱+调、拍号各自右缘），不要求行间对齐。
     out.row_cut_x.assign(system.rows.size(), 0);
+    // 80% 行覆盖率按本系统实际 x 范围算（boxes 的并集，夹在 content 内）：短 last-system 只占
+    // 页面一部分，用整页 content 宽度会让「贯穿本系统」的残墨行达不到 80%，safe_header_cut
+    // 于是认为每列都有墨而放弃切线。
+    int band_x0 = content.x;
+    int band_x1 = content.x1();
+    if (!boxes.empty()) {
+        int x0 = boxes.front().x;
+        int x1 = boxes.front().x1();
+        for (const common::Rect& box : boxes) {
+            x0 = std::min(x0, box.x);
+            x1 = std::max(x1, box.x1());
+        }
+        band_x0 = std::clamp(x0, content.x, content.x1());
+        band_x1 = std::clamp(x1, content.x, content.x1());
+    }
     const auto safe_cut = [&](int proposal, int band_top, int band_bottom,
                               const std::vector<float>& band_lines) {
         if (proposal <= 0) {
@@ -148,8 +163,8 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
         // （多 staff 底行因此完全不切）。与 ink_band 的 erase_wide_rows 同源：在 content 宽度上
         // 墨迹覆盖 ≥80% 的行按谱线处理，再把其 y 加入抹线列表。
         std::vector<float> masked_lines = band_lines;
-        const int wide_x0 = std::clamp(content.x, 0, gray.width);
-        const int wide_x1 = std::clamp(content.x1(), 0, gray.width);
+        const int wide_x0 = std::clamp(band_x0, 0, gray.width);
+        const int wide_x1 = std::clamp(band_x1, 0, gray.width);
         const int wide_width = wide_x1 - wide_x0;
         if (wide_width > 0) {
             for (int y = scan_top; y < scan_bottom; ++y) {

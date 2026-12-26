@@ -289,3 +289,42 @@ TEST_CASE("header cut: 谱线估计偏移留下整行残墨时，多 staff 底�
     CHECK(cut.row_cut_x[1] == 150);
     CHECK(cut.header_clipped);
 }
+
+TEST_CASE("header cut: 短 last-system 的整行残墨按系统 x 范围算覆盖率", "[skeleton][header-cut]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    const std::vector<float> treble = treble_lines();
+    draw_staff(gray, treble);
+    // 底行谱线 + 4px 残墨只画到 x=200（短系统），整页 content 仍宽到 440：按整页算残墨行覆盖率
+    // 不足 80% → 不 mask → 每列有墨 → 不切；按系统 x 范围算 → mask → 切线成立。
+    for (const int y : {200, 219, 238}) {
+        for (int x = 60; x < 200; ++x) {
+            aiaomr::skeleton::test_support::plot(gray, x, y, kInk);
+        }
+    }
+    for (int y = 259; y <= 262; ++y) {
+        for (int x = 60; x < 200; ++x) {
+            aiaomr::skeleton::test_support::plot(gray, x, y, kInk);
+        }
+    }
+    for (int x = 60; x < 200; ++x) {
+        aiaomr::skeleton::test_support::plot(gray, x, 276, kInk);
+    }
+    detail::SystemCore core = make_core();
+    detail::SystemHeader header;
+    for (int row_index = 0; row_index < 2; ++row_index) {
+        detail::RowHeader row;
+        row.kind = common::RowKind::kStaff;
+        row.row_index = row_index;
+        row.header_right = 150;
+        header.rows.push_back(row);
+    }
+    std::vector<common::Rect> boxes = {common::Rect{60, 55, 140, 250}}; // 短系统：x 60..200
+    const common::Rect content{60, 55, 380, 250};                       // 整页 content：x 60..440
+    skeleton::SkeletonResult result;
+    const detail::HeaderCut cut = detail::cut_system_header(
+        gray, core, header, boxes, content, kCut, skeleton::SkeletonThresholds{}, result);
+    REQUIRE(cut.row_cut_x.size() == 2);
+    INFO("row_cut_x=" << cut.row_cut_x[0] << "," << cut.row_cut_x[1]);
+    CHECK(cut.row_cut_x[1] == 150);
+    CHECK(cut.header_clipped);
+}
