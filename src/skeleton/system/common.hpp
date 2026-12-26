@@ -132,11 +132,16 @@ GlyphCanvas decode_canvas(const common::GlyphTemplate& glyph);
 GlyphCanvas normalize_mask(const std::vector<uint8_t>& bits, int width, int height);
 GlyphCanvas normalize_component(const InkBand& band, const GlyphComponent& component);
 
+// 归一化画布的 L2 平方范数与余弦：逐项 double 累加（先 dot、后除 sqrt），供印刷/拍号数字
+// 模板共用。调用方缓存范数；输入非负时结果非负。
+double glyph_squared_norm(const GlyphCanvas& canvas);
+double glyph_cosine(const GlyphCanvas& a, double norm_a, const GlyphCanvas& b, double norm_b);
+
 // 印刷小号数字（xN 次数、ending pass）模板：16x24 归一化画布。
 // 拍号数字模板是独立的 product-space BLSME 库，见 system/timesig_digits.hpp。
 struct DigitTemplates {
     std::array<GlyphCanvas, 10> text; // '0'..'9'
-    // 模板 L2 范数（与旧 canvas_cosine 内 norm_b 同序的 double 累加，缓存后逐位相同）。
+    // 模板 L2 平方范数（逐项 double 累加，缓存后逐位相同）。
     std::array<double, 10> text_norm{};
 };
 const DigitTemplates& digit_templates();

@@ -191,6 +191,26 @@ best-only verify 与 top-2/full-scan 的 read replay 一致；不需要 proposal
 - 审计 3 条非阻塞文字：已把 C4 derivation/报告改为 best-only 434（full-scan 441）及
   “86 个标注正例（70 truth + 16 known explicit）”口径；阈值/结论不变。
 
+### 3.5 后续代码清理（2026-12-26 下午）
+
+独立代码审查后做了 3 项低风险清理，**输出逐字节不变**（4 文件 +54/−72，净 **−18 行**）：
+
+- `glyph_squared_norm` / `glyph_cosine` 移到 `system/common.{hpp,cpp}`，`templates.cpp` 和
+  `timesig_digits.cpp` 共用；`match_text_canvas` 每次只算一次 canvas 范数（原每个模板重算 10 次）；
+- `match_timesig_canvas` 复核复用 proposal 最佳数字候选 0 的分数，只补算候选 1
+  （K=2 时 12→11 次余弦；非负画布/原型下逐位相同）；
+- 删除 `templates.cpp` 未用的 `<array>`/`<string_view>`，修掉 stale 注释与
+  `kHexDigitsPerPixel`/`kHexBitsPerPixel` 命名。
+
+清理后：5 单元 skeleton 前后 SHA 相同（kletka、night_dancer、staff_gallery、plan_b、
+go_go_maniac）；CTest 15/15、pytest 121 passed/1 skipped、C4 strict PASS；新 exe
+`ECD0260EF81763C5840989F773D0B8A28A3D7DA241F1AD5A43842FA67D138227`。未另做 A/B（改动是
+逐位等价的小优化，预期只省少量乘加，不改变结论）。
+
+未做/不建议：数据 31.9 KB 不降到 6/4-bit（会改变量化误差与阈值证据）；不改 K=2 为固定
+`[10][2]`（保留 per-digit K 扩展）；不合并 128×128 研究生成器与产品生成器（两者是不同
+口径/独立 oracle）；不动阈值 0.87/0.80/0.45 与 C4。
+
 ## 4. 未验证 / 风险
 
 - 真实候选只 16 单元；正例极不均衡：digit4 58/86，**0/7/9 无真实正例**；4 个单元无 truth，

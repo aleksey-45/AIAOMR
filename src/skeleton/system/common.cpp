@@ -9,9 +9,29 @@
 #include <opencv2/imgproc.hpp>
 
 // S3 谱带证据提取与几何辅助：墨迹掩码（抹谱线）、连通域、列 run、竖笔/调号笔画，
-// 以及谱表上方文字带的字形筛选/token 切分/格框定位。数字模板在 marks_templates.cpp。
+// 以及谱表上方文字带的字形筛选/token 切分/格框定位。印刷数字模板在 marks/templates.cpp，
+// 拍号数字模板在 timesig_digits.cpp。
 
 namespace aiaomr::skeleton::detail {
+
+double glyph_squared_norm(const GlyphCanvas& canvas) {
+    double norm = 0.0;
+    for (const float value : canvas.values) {
+        norm += static_cast<double>(value) * value;
+    }
+    return norm;
+}
+
+double glyph_cosine(const GlyphCanvas& a, double norm_a, const GlyphCanvas& b, double norm_b) {
+    if (!(norm_a > 0.0) || !(norm_b > 0.0)) {
+        return 0.0;
+    }
+    double dot = 0.0;
+    for (std::size_t index = 0; index < a.values.size(); ++index) {
+        dot += static_cast<double>(a.values[index]) * b.values[index];
+    }
+    return dot / (std::sqrt(norm_a) * std::sqrt(norm_b));
+}
 
 std::vector<GlyphComponent> glyph_components(const InkBand& band) {
     std::vector<GlyphComponent> components;
