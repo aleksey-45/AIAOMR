@@ -87,6 +87,10 @@ struct RunOptions {
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text);
 
+// --class 归一化：auto 原样返回；p/v/s 解析成功后返回 "P"/"V"/"S"（事件枚举与流式口径都按
+// 大写）；非法值返回 nullopt。
+std::optional<std::string> normalized_class_arg(const std::string& text);
+
 // 旧 flat rows 兼容包装（pipeline.cpp 旧校验用）：解析成功返回首 pattern 的 kind 列表；
 // 非法返回 nullopt。新代码用 parse_row_plan。
 std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text);

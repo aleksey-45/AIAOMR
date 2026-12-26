@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/common/api.hpp"
 #include "cli.hpp"
 #include "io.hpp"
 #include "core/options.hpp"
@@ -12,6 +13,7 @@
 namespace {
 
 namespace fs = std::filesystem;
+namespace common = aiaomr::common;
 using aiaomr::test_support::CwdGuard;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
@@ -71,4 +73,35 @@ TEST_CASE("A6 CLI: 缺默认 configs 报 E_CONFIG_ERROR；--config 可重复") {
         CHECK(result.output.find("E_INPUT") != std::string::npos);
         CHECK(result.output.find("E_CONFIG_ERROR") == std::string::npos);
     }
+}
+
+TEST_CASE("S31 CLI: 小写 --class 归一化为大写（run.started 事件枚举）") {
+    const fs::path repo_root = repo_configs().parent_path();
+    ScratchDir scratch(repo_root / "build" / "tmp" / "s31_cli_test");
+    CwdGuard cwd(repo_root);
+    common::Image image;
+    image.width = 32;
+    image.height = 32;
+    image.channels = 1;
+    image.pixels.assign(32 * 32, 245);
+    const fs::path input = scratch / "page.png";
+    REQUIRE(common::encode_png(image, input).ok());
+    std::vector<std::string> args{
+        "aiaomr",  "run", "--input", input.string(), "--out",       (scratch / "out").string(),
+        "--class", "p",   "--until", "recognition",  "--no-review", "--json"};
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (std::string& arg : args) {
+        argv.push_back(arg.data());
+    }
+    RunResult result;
+    {
+        StreamCapture capture;
+        result.code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
+        result.output = capture.out.str() + capture.err.str();
+    }
+    CHECK(result.code == 0);
+    // 事件里必须是大写枚举（修复前写原始 "p"，流式净化也只认精确 "P"）。
+    CHECK(result.output.find("\"class\":\"P\"") != std::string::npos);
+    CHECK(result.output.find("\"class\":\"p\"") == std::string::npos);
 }

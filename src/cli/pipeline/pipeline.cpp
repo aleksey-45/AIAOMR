@@ -20,7 +20,15 @@ namespace fs = std::filesystem;
 using common::ErrorCode;
 using common::Json;
 
-int run_command(const RunOptions& run) {
+int run_command(const RunOptions& run_in) {
+    // --class 小写输入解析成功后归一化为 "P"/"V"/"S"：事件枚举（run.started 的 class）与
+    // 流式净化（只认精确 "P"）都按大写口径，不再写原始值。
+    RunOptions run = run_in;
+    if (const auto normalized = normalized_class_arg(run.class_arg); normalized.has_value()) {
+        run.class_arg = *normalized;
+    } else {
+        return fail_bad_arguments("--class must be auto|P|V|S", run.json);
+    }
     // total 从进入 CLI 开始算：包含配置加载/读图，方便把各阶段耗时和用户感知墙钟对齐。
     const auto run_start = std::chrono::steady_clock::now();
     StageTimings timings;
@@ -30,9 +38,6 @@ int run_command(const RunOptions& run) {
         run.until != "staff" && run.until != "measure" && run.until != "write") {
         return fail_bad_arguments("--until must be recognition|purify|skeleton|staff|measure|write",
                                   run.json);
-    }
-    if (run.class_arg != "auto" && !parse_input_class(run.class_arg).has_value()) {
-        return fail_bad_arguments("--class must be auto|P|V|S", run.json);
     }
     if (!run.rows_arg.empty() && !parse_rows(run.rows_arg).has_value()) {
         return fail_bad_arguments("--rows must be a comma list of staff|tab|number", run.json);

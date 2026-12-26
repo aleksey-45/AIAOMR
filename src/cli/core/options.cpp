@@ -27,6 +27,17 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
     return std::nullopt;
 }
 
+std::optional<std::string> normalized_class_arg(const std::string& text) {
+    if (text == "auto") {
+        return text;
+    }
+    const std::optional<recognition::InputClass> parsed = parse_input_class(text);
+    if (!parsed.has_value()) {
+        return std::nullopt;
+    }
+    return std::string(recognition::input_class_name(*parsed));
+}
+
 const char* dump_level_name(DumpLevel level) {
     switch (level) {
     case DumpLevel::kJson:
