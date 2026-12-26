@@ -52,7 +52,7 @@
 | T20（S13）audit 漏 slide_pairs 弧 | 已完成 | `996b6cb2` | measure 12549 assertions / 122 cases；`build_symbol_shape` 补 pair 的斜线与 legato 弧 mask，`detected_symbol_count` 计入 `slide_pairs`；新增不依赖 fixture 的合成回归（4 断言） |
 | T22（S15）connector tie 容差 | 已完成 | `515596b5` | 唯一 tie 仅在窗口内没有严格更便宜的非 tie 读法时才优先，否则弃权；measure 全绿（M42 等代价 tie 回归仍过）；**无专用回归、未做真实语料 connector 计数对比**（覆盖缺口） |
 | T21（S14）TAB 与 audit 灰度口径 | 已完成 | `225f7ed0` | 两处 `gray_of` 改用 `common::luma_rgb`（BT.601）；measure 12551 assertions / 123 cases；新增非等值 RGB 回归（BT.601=159/142，整数平均会是 120/106）；**评估对比**：assessment/P 24 单元 `--until measure` 前后无状态变化、note/column/rest 计数与准确率指标全同，仅 6 单元 measure dump hash 变化、`plan_b` 的 `tab_slide_notes.actual` 68→72（expected 93，仍 fail） |
-| T18（S11）thin 门 | **未做（待 §3.4 决策）** | — | 删 px 宽度门 + 颜色判据相对噪声底需要 measured 分布与 C4 更新；V 语料 UI 线是否都是彩色仍未确认，按 goal 要求先停下报告 |
+| T18（S11）thin 门 | **待决策（实测已回：color-only 被数据否定）** | — | V 灰 1px 残边无法用颜色区分；删 TAB 2px 门 → da_shi 160→161 小节且无 warning；P thin 门 80/80 滤的是符干；净化后 V 颜色分支 0 正（死代码）。实测建议改「deg 相对宽度守卫 0.095–0.10deg」；详见 §3.4 实测回执与 `build/tmp/measure_color/report.md` |
 | T23（S16）rest 输出框 | 已完成 | `6f81076d` | 整字形连通域路径改用 `best.x/y/w/h` 作 `StaffRest.box`（`x_ratio`/`line_index` 同源），组件 bbox 仅作候选来源；measure 12551 assertions / 123 cases；**评估对比**：assessment/P 24 单元无状态变化、休止/音符计数不变，13 单元 `rests_sha256` 变化、`seiza_ni_naretara` 的 tab_clear 违规框约 1px 位移、`plan_b` 的 `rest_tab_clear` 诊断 5→7（共 190 个输出休止，仍 fail）；**无专用回归**（「合并碎片后 bbox 大于模板」用例待补） |
 | T24（S19）header_cut 覆盖率口径 | 已完成 | `6fc27687` | 80% 行覆盖率改按本系统 boxes 并集 x 范围（夹在 content 内）计算，不再用整页 `page.content`；skeleton 6196 assertions / 71 cases；新增短 last-system 回归（未修复时 `row_cut_x=150,0`，已实测失败）；**评估对比**：assessment/P 24 单元无状态与计数变化，仅 `aitsura_zenin_dousoukai` audit warnings 182→183 + rests hash、`doukoukai` rests hash 变化 |
 | T25（S21）拍号几何门 | 已完成 | `b8b5575f` | `header_timesig_readable` 在模板读取前要求 `is_timesig_geometry`（`item.split` + 宽高带），不再让非 split 字形/调号簇只凭上下半片过数字模板门就被当拍号并终止 key 链；skeleton 6201 assertions / 72 cases；新增非 split 负例（未修复时返回 true，已实测）；**评估对比**：assessment/P 24 单元报告逐字段一致（无状态/指标/hash 变化） |
@@ -94,7 +94,7 @@
 - 校准 registry：本会话的源码行号漂移（`tab_slides.cpp` 的 `gray_of` 重写、purify 注释）导致 `check_calibration_registry --strict-evidence` 出现 9 项锚点/计数失败，已用 `tools/calibration_registry.py --build` 重建（`b007e4ff`），未改任何阈值或证据值；重建后 `--strict-evidence` PASS。
 - T33：一次 `clang-format -i include/aiaomr/common/api.hpp` 把整文件重排（+40 非空行、越过公共头预算 270），已 `git checkout` 还原后只保留最小改动（+13/−2，261/270）；此后不再对整文件跑 clang-format，只保证改动行 format-clean。
 - T41（D2）错位和弦并组：**用户决定删除该任务**（认为审计「共享符干不构成独立附着证据」的理由不成立）。`stems_marks.cpp` 的 `can_merge_staggered` 保持现状，不改判定、不补「一簇无 stem」负例；T41 从 §2 与进度表移除。
-- T35/T36（S17/S18 阈值）与 T18（S11 颜色判据）改为**先派发实际测量**（子代理做只测量的调查，报告写到 `build/tmp/measure_thresholds/report.md`、`build/tmp/measure_color/report.md`，生成物不入库），测量结果回来后再决定是否改阈值/登记 C4。**T35/T36 实测已回**：两门现值（1.0× 与 0.50）都被分布支持 → 只做具名 + C4 derivation 登记（见进度表 `f1cea764`、`40a837f6`）；T18 颜色实测仍在跑。
+- T35/T36（S17/S18 阈值）与 T18（S11 颜色判据）改为**先派发实际测量**（子代理做只测量的调查，报告写到 `build/tmp/measure_thresholds/report.md`、`build/tmp/measure_color/report.md`，生成物不入库），测量结果回来后再决定是否改阈值/登记 C4。**T35/T36 实测已回**：两门现值（1.0× 与 0.50）都被分布支持 → 只做具名 + C4 derivation 登记（见进度表 `f1cea764`、`40a837f6`）；**T18 颜色实测已回**（`build/tmp/measure_color/report.md`）：color-only 被数据否定（V 净化后颜色分支 0 正；删 TAB 2px 门会 da_shi +1 小节且无 warning），实测建议改 deg 相对宽度守卫 → 见 §3.4 实测回执，待用户决策。
 
 ---
 
@@ -272,6 +272,14 @@
 3. V 集回归：`da_shi_sui_xiong_kou` 等 UI 线案例 + 全量 `--until measure --formal`，确认没有新增伪小节。
 
 **风险**：中高。删门后候选小节线变多，依赖 `sanitize_ui_barline_boxes` 兜底；必须先跑 V 集与 P 集回归再合入。
+
+**实测回执（2026-12-26，`build/tmp/measure_color/report.md`，子代理只测量）——原方向被数据否定，待决策**：
+- V 6 单元 67 帧细 UI 线**不是全彩**：da_shi 播放头是饱和蓝（chroma 107–196），其余 5 单元是低对比青灰（chroma 11–62）；另有灰度 UI 竖线：stay/yuai 纯黑 letterbox（已裁）与 **da_shi p9 1px 灰残边**（x=1701，RGB 185/185/185、chroma≈0、TAB 覆盖率 0.98）。
+- purify 的 `wipe_tint_overlays` 先跑：V 净化图最大 chroma 仅 59（< `strong_chroma=60`）、`page.mask` 全 0 → `sanitize_ui_barline_boxes` 的**颜色分支在 V 上是死代码**（0 正、0 合并、0 warning）；当前 V 的兜底来自 purify wipe，不是颜色回退。
+- **删 TAB 2px 门会真实回归**：唯一被它丢的 V run 就是 da_shi p9 的 1px 灰残边；删门后它单独成簇，把 measure 84 切成 25.5deg / 38.9deg 两个宽带 → **da_shi 160→161 小节**，两框都 >3deg 所以 sanitize 根本不看、也无 warning。颜色/对比度分不出它：灰度 luma 185 落在墨 p90–p99（172–186）、对比 0.275 落在墨 p90–p99。
+- P 侧：3 单元 430 条 staff run 里 `width<3` 的 80 条**全在小节框内部（符干）**，0 条是真小节线（真线 3–5px = 0.125–0.2deg）。
+- 备选（实测支持）：**deg 相对宽度守卫** `kThinRunMinWidthDeg ≈ 0.095–0.10deg` 替换 2px/3px 门——V 1px 残边 0.049–0.0625deg、2px 真线最小 0.105deg、P 真小节线 0.125–0.2deg → 0.10 能丢残边、保全部 2px 真线；不新增 px。颜色判据可另按相对噪声底相对化（`min=max(8,(9f+1)/2)`、`strong=max(60,2min)`，干净页等价旧 60/170；删 4 条 px legacy 58→54），但它在 V 上仍是 0 正，解决不了灰残边。
+- **决策点**：① 接受「deg 相对宽度守卫替换 px 门」（偏离 §3.4 的 color-only，但满足 policy 且修掉唯一回归）② 保留 px 门不动、记录限制 ③ 仍按原方向 color-only（已知会 da_shi +1 小节，不推荐）。待用户拍板。
 
 **S20（`scan_line_binary`）保持原判**：那里的 px 是模板对齐搜索窗与 NMS 去重（绑在 1px Chebyshev 容差上，`glyph_match.hpp:112-132`），不是「UI vs 墨」的判别，颜色不适用。结论仍是机械量；由于新增 px 豁免会被 `--strict-evidence` 判违规（`check_calibration_registry.py:350-356`），本轮只补注释说明其机械性质与尺度依赖，不改名、不登记。
 
