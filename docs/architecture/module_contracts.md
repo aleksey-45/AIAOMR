@@ -202,7 +202,9 @@ purify-only 流水线（逐窗 purify 审核 + 收尾 metadata dump/report/index
 不保留解码页图、不净化。purify 内部 V/S 帧拼接/滚动分段与 restack 重排仍需整批，页窗口从页产出后开始。
 
 **时间性能 / 线程预算（2026-12-27 round 3）**：进程级并行预算统一由 `AIAOMR_THREADS` 控制
-（默认 `min(hw, 8)`；评估 harness `jobs>1` 时设 `AIAOMR_THREADS`：**jobs=4 取 3**，其它 jobs 仍 `8//jobs`）：
+（默认 `min(hw, 8)`；评估 harness `jobs>1` 时设 `AIAOMR_THREADS`：**jobs=4 取 3**，其它 jobs 仍 `8//jobs`；
+**外层并行区内**（measure cell/pair、review/dump 输出并行）OpenCV 内部池临时收 1，join 后恢复；串行
+decode/purify/skeleton/cross-measure tail 仍按预算并行）：
 measure 单元格/相邻对与 staff 相邻对
 并行（调用线程参与取任务）、review 输出页并行（`common::write_review` render+encode、`dump_crops`
 裁片 PNG 并行）、以及 **OpenCV 内部线程池**（`common/image.cpp` 首次 decode/encode 时设置：显式
@@ -210,7 +212,8 @@ measure 单元格/相邻对与 staff 相邻对
 在 jobs>1 时放大 CPU 而无 wall 收益）。`dump_layer_both` 对 layer JSON 只序列化一次再逐字节复制到
 review/json；annotations 发布走 canonical 文本 splice 快路径（非 canonical/坏 JSON 回退旧解析合并）。
 输出字节、事件字段/顺序与失败语义不变；22:16–22:50 干净窗口复测（T=3 72.63 s/712.78 s CPU vs base 125.16 s/
-1300.26 s）与 `jobs=4` 线程默认决策见 `docs/reports/20261227_perf_time_round3.md` §3.7。
+1300.26 s）与 `jobs=4` 线程默认决策见 `docs/reports/20261227_perf_time_round3.md` §3.7；round 4 的
+phase-aware 并行区/串行段预算（CPU −12.6~−17.4%、wall 中性）见 `docs/reports/20261228_perf_time_round4.md` §3。
 
 ## 3. measure 详细契约（A12 试点）
 

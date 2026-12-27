@@ -89,6 +89,18 @@
   **评估 harness `jobs=4` 的 `AIAOMR_THREADS` 由 `8//jobs=2` 调为 3**（`python/aiaomr_assess/cli/cli.py`；
   仅未显式设 env 时生效；其它 jobs 未实测，保持 `8//jobs`）；改后默认实测 70.91 s/697 s CPU。clean direct
   16 配置均值 wall −27.4% / CPU −46.3%；default-env 峰值较 base default-env −17.7~−22.4%。详见报告 §3.7。
+- 2026-12-28（round 4，被否决/搁置方案复审）：**phase-aware OpenCV 线程预算**落地（`common/review/
+  internal.hpp`、`measure/api/parallel_cells.hpp`、`measure/staff/staff_common.cpp`、`skeleton/api/json.cpp`）：
+  外层并行区内（measure cell/pair、review/dump 输出并行）临时 `cv::setNumThreads(1)`，join 后恢复；串行段
+  （decode/purify/skeleton/cross-measure tail）保持 `min(hw,8,2n)`。相对 `5EE083CB`：34 单元 sweep
+  **CPU −12.6%（窗口 2）/ −17.4%（窗口 1）、wall 中性/不确定**（两窗口 −8.7%/+4.4%，环境漂移）；分阶段
+  measure −9.9%、audit −11.5%、rests −6.7%、dump −6.4%（窗口 1）；direct plan_b CPU −15.1%、wall −0.6%
+  （rep2/3）；等价性 34 单元 review 树 data 0、direct PASS、8 套件 470/110,919、pytest 131/1、health 7/7。
+  同时：TAB slide 扩展视图去重（12-25 建议 #4）重试→等价但 wall −0.37%/measure −0.69%（噪声）→**回退**；
+  staff T4 8U ink 重开条件核对→template_* 24.2% <40% →**不重开**；harness `\\?\` 清理路径修复
+  （`892651ef`，pytest 131/1）；串行 cv 扫描 cv8/12 更差→保持 2n。详见
+  [round 4 报告](../reports/20261228_perf_time_round4.md)。仍未做：skeleton/purify 页级并行、
+  rest_dots/scan_line、rows.symbols、灰度/量化、AVX2/LTCG、T=1、jobs≠4、soak/故障注入/C3/C4。
 
 ### P2-2 — per-cell 预处理/线 mask 复用（部分完成：Otsu 单源；跨 reader `CellInk` 未做）
 - 2026-12-20：measure Otsu 收成 `otsu_threshold`/`make_ink_masks` 一套；staff 单行一次 Otsu

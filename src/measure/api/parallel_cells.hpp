@@ -14,7 +14,32 @@
 #include <thread>
 #include <vector>
 
+#include <opencv2/core/utility.hpp>
+
 namespace aiaomr::measure::detail {
+
+// 外层并行区内的 OpenCV 线程预算：外层已经把互不依赖的格/对铺满 worker，worker 内每个
+// OpenCV 算子再开多线程只会和其他 worker 抢核（12-21 S2：单格 OpenCV 多线程几乎零墙钟
+// 收益）。只在本并行调用期间把 OpenCV 池收到 1，join 后恢复进程预算；串行段（purify/
+// skeleton/cross-measure 尾部等）仍按 image.cpp 的预算并行。
+class ScopedOpenCvSingleThread {
+  public:
+    ScopedOpenCvSingleThread() : previous_(cv::getNumThreads()) {
+        if (previous_ != 1) {
+            cv::setNumThreads(1);
+        }
+    }
+    ~ScopedOpenCvSingleThread() {
+        if (previous_ != 1) {
+            cv::setNumThreads(previous_);
+        }
+    }
+    ScopedOpenCvSingleThread(const ScopedOpenCvSingleThread&) = delete;
+    ScopedOpenCvSingleThread& operator=(const ScopedOpenCvSingleThread&) = delete;
+
+  private:
+    int previous_{1};
+};
 
 // 线程数上限 8：格数通常 3–200，再多的 worker 只会和 OpenCV 内部线程抢核。
 inline unsigned cell_thread_count(std::size_t cells) {
@@ -45,6 +70,7 @@ template <typename Body> void parallel_for_cells(std::size_t cells, Body&& body)
         }
         return;
     }
+    const ScopedOpenCvSingleThread opencv_scope;
     std::atomic<std::size_t> next{0};
     const auto worker = [&]() {
         for (;;) {

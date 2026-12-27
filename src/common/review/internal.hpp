@@ -12,10 +12,32 @@
 #include <vector>
 
 #include <opencv2/core.hpp>
+#include <opencv2/core/utility.hpp>
 
 #include "aiaomr/common/api.hpp"
 
 namespace aiaomr::common::detail {
+
+// 输出并行（review 页/dump 裁片）期间把 OpenCV 池收到 1：外层已按页/文件并行，worker 内
+// 再开 OpenCV 线程只会互相抢核；join 后恢复进程预算（与 measure 的 Scoped 口径一致）。
+class ScopedOpenCvSingleThread {
+  public:
+    ScopedOpenCvSingleThread() : previous_(cv::getNumThreads()) {
+        if (previous_ != 1) {
+            cv::setNumThreads(1);
+        }
+    }
+    ~ScopedOpenCvSingleThread() {
+        if (previous_ != 1) {
+            cv::setNumThreads(previous_);
+        }
+    }
+    ScopedOpenCvSingleThread(const ScopedOpenCvSingleThread&) = delete;
+    ScopedOpenCvSingleThread& operator=(const ScopedOpenCvSingleThread&) = delete;
+
+  private:
+    int previous_{1};
+};
 
 // 颜色/文字尺度：review 项颜色种类很少，同一页所有 item 共用一个尺度。
 cv::Scalar parse_hex_color(std::string_view hex);
@@ -75,6 +97,7 @@ template <typename Body> void parallel_for_outputs(std::size_t tasks, Body&& bod
         }
         return;
     }
+    const ScopedOpenCvSingleThread opencv_scope;
     std::atomic<std::size_t> next{0};
     const auto worker = [&]() {
         for (;;) {
