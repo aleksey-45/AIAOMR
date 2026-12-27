@@ -118,7 +118,10 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
 }
 
 // recognition + purify：解码、识别、净化，以及两层的 dump/review 与 --until=recognition 早退。
-std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
+// on_window：P 流式净化的页窗口回调（每攒满 run.window_pages 页或到尾页时调用一次；回调
+// 内不 emit 事件，失败由调用方在收尾统一报错）。
+std::optional<int> run_recognition_purify_stage(PipelineContext& context,
+                                                const WindowCallback& on_window) {
     const RunOptions& run = context.run;
     StageTimings& timings = context.timings;
 
@@ -162,8 +165,9 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (!stream_purify) {
         images.reserve(context.image_paths.size());
     }
-    std::vector<recognition::ImageProfile> profiles;
-    profiles.reserve(context.image_paths.size());
+    // 直接写 context.profiles：窗口回调（P 融合）在识别循环内就要用 profiles.front()
+    // （识别提示/layout_rows），不能等循环结束后才 move 进来。
+    context.profiles.reserve(context.image_paths.size());
     // 流式 P：下一页在 worker 里预解码，与当前页 recognition+purify 重叠。worker 只返回
     // {Image, decode_ms, Error}；计时、报错、事件都在主线程，StageTimings 仍是单线程访问。
     struct DecodedPage {
@@ -186,6 +190,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         return out;
     };
     std::future<DecodedPage> next_decode;
+    // 流式 P 的窗口起点（context.purified.pages 下标）；回调按页窗口逐窗消费。
+    const std::size_t window_pages =
+        static_cast<std::size_t>(run.window_pages > 0 ? run.window_pages : 1);
+    int window_start = 0;
     for (std::size_t index = 0; index < context.image_paths.size(); ++index) {
         DecodedPage decoded_page = next_decode.valid() ? next_decode.get() : decode_page(index);
         if (!decoded_page.ok) {
@@ -206,8 +214,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             if (!recognized) {
                 return fail(recognized.error(), run.json);
             }
-            profiles.push_back(recognized.take());
-            const recognition::ImageProfile& profile = profiles.back();
+            context.profiles.push_back(recognized.take());
+            const recognition::ImageProfile& profile = context.profiles.back();
             const common::Json profile_json = recognition::to_json(profile);
             emit_event(run.json, "recognition.done",
                        Json{{"page", static_cast<int>(index) + 1},
@@ -219,12 +227,31 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                             {"duration_ms", page_ms}});
         }
         if (stream_purify) {
-            // 与批量口径一致：P 的缩放下限取首个 profile（批量入口只用 profiles.front()）。
-            ScopedTimer purify_timer(timings, "purify");
-            auto appended = purify::purify_append(context.purified, std::move(page_image),
-                                                  profiles.front(), purify_options.value());
-            if (!appended) {
-                return fail(appended.error(), run.json);
+            {
+                // 与批量口径一致：P 的缩放下限取首个 profile（批量入口只用 profiles.front()）。
+                // purify 桶只含 purify_append 本身；窗口回调里的 skeleton/staff/measure/dump
+                // 各自计时，不能算进 purify（否则 purify 吞掉后续流水线且重复计时）。
+                ScopedTimer purify_timer(timings, "purify");
+                auto appended =
+                    purify::purify_append(context.purified, std::move(page_image),
+                                          context.profiles.front(), purify_options.value());
+                if (!appended) {
+                    return fail(appended.error(), run.json);
+                }
+            }
+            // 窗口就绪（攒满 K 页或最后一页）：立刻交给窗口流水线，之后页图/裁片可释放。
+            if (on_window) {
+                const int page_count = static_cast<int>(context.purified.pages.size());
+                const bool window_ready =
+                    page_count - window_start >= static_cast<int>(window_pages) ||
+                    index + 1 == context.image_paths.size();
+                if (window_ready) {
+                    const std::span<const purify::PurifiedPage> pages(
+                        context.purified.pages.data() + window_start,
+                        static_cast<std::size_t>(page_count - window_start));
+                    on_window(pages, window_start);
+                    window_start = page_count;
+                }
             }
         } else {
             images.push_back(std::move(page_image));
@@ -233,18 +260,18 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (run.dump || run.review) {
         // 写出与识别分开计时：dump 是 I/O，不应掩盖识别本身的开销。
         ScopedTimer dump_timer(timings, "dump");
-        for (std::size_t index = 0; index < profiles.size(); ++index) {
-            if (auto written = dump_layer_both(
-                    context, "recognition", dump_page_images(run),
-                    [&](const DumpOptions& options, bool) -> common::Result<void> {
-                        return recognition::dump(profiles[index], static_cast<int>(index), options);
-                    });
+        for (std::size_t index = 0; index < context.profiles.size(); ++index) {
+            if (auto written =
+                    dump_layer_both(context, "recognition", dump_page_images(run),
+                                    [&](const DumpOptions& options, bool) -> common::Result<void> {
+                                        return recognition::dump(context.profiles[index],
+                                                                 static_cast<int>(index), options);
+                                    });
                 !written) {
                 return fail(written.error(), run.json);
             }
         }
     }
-    context.profiles = std::move(profiles);
 
     if (run.until == "recognition") {
         // song 是 run.finished 的统一必填字段（各 --until 早退都带）。
@@ -332,100 +359,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                 }
             }
         }
-    }
-    return std::nullopt;
-}
-
-// skeleton：结构检测、skeleton dump/review 与 --until=skeleton 早退。
-std::optional<int> run_skeleton_stage(PipelineContext& context) {
-    const RunOptions& run = context.run;
-    StageTimings& timings = context.timings;
-
-    emit_event(run.json, "skeleton.started", Json{{"pages", context.purified.pages.size()}});
-    auto skeleton_options_result = skeleton::load_options(context.config);
-    if (!skeleton_options_result) {
-        return fail(skeleton_options_result.error(), run.json);
-    }
-    skeleton::SkeletonOptions skeleton_options = skeleton_options_result.take();
-    // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
-    // 默认运行让 measure 按 box 现裁。
-    skeleton_options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
-    skeleton_options.string_count_hint = context.profiles.front().string_count;
-    // 旧 layout_rows 仅作 legacy 冲突提示：有效 row_plan 恰一个 pattern 时给（kDrop 行已被
-    // T14 丢弃，只投影 kept 行）；多 pattern 由 T13 按 pattern 匹配，不产生伪 layout_conflict。
-    const recognition::ImageProfile& first_profile = context.profiles.front();
-    if (first_profile.row_plan.patterns.size() == 1) {
-        for (const common::RowSpec& row : first_profile.row_plan.patterns.front().rows) {
-            if (row.disposition == common::RowDisposition::kKeep) {
-                skeleton_options.layout_rows.push_back(row.kind);
-            }
-        }
-    }
-    {
-        ScopedTimer skeleton_timer(timings, "skeleton");
-        auto skeleton_result = skeleton::build_skeleton(context.purified, skeleton_options);
-        skeleton_timer.stop();
-        if (!skeleton_result) {
-            return fail(skeleton_result.error(), run.json);
-        }
-        context.skeleton.emplace(skeleton_result.take());
-    }
-    const skeleton::SkeletonResult& skeleton = context.skeleton.value();
-    if (run.dump || run.review) {
-        ScopedTimer dump_timer(timings, "dump");
-        if (auto written =
-                dump_layer_both(context, "skeleton", dump_crop_images(run),
-                                [&](const DumpOptions& options, bool) -> common::Result<void> {
-                                    return skeleton::dump(skeleton, options);
-                                });
-            !written) {
-            return fail(written.error(), run.json);
-        }
-        if (run.review && review_stage_is_final(run, ReviewStage::kSkeleton)) {
-            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
-            const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            auto rendered = write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                                              nullptr, ReviewStage::kSkeleton, stage, review_pages);
-            if (!rendered) {
-                record_review_failure(context, "skeleton", "write", rendered.error().message);
-            } else {
-                context.review_stats.total_ms += rendered.value().total_ms;
-                context.review_stats.pages += rendered.value().pages;
-                if (auto indexed = update_review_index(
-                        context.review_index_root, run, context.song, context.review_instrument(),
-                        review_stages_through(ReviewStage::kSkeleton));
-                    !indexed) {
-                    record_review_failure(context, "skeleton", "index", indexed.error().message);
-                }
-            }
-        }
-    }
-    int expanded_measures = 0;
-    int printed_read = 0;
-    for (const skeleton::MeasureCrop& measure : skeleton.measures) {
-        expanded_measures += measure.multi_rest_count > 0 ? measure.multi_rest_count : 1;
-        if (measure.printed > 0) {
-            ++printed_read;
-        }
-    }
-    emit_event(run.json, "skeleton.done",
-               Json{{"systems", skeleton.meta.systems.size()},
-                    {"cells", skeleton.measures.size()},
-                    {"expanded_measures", expanded_measures},
-                    {"printed_read", printed_read},
-                    {"warnings", skeleton.warnings.size()}});
-    if (run.until == "skeleton") {
-        const int exit_code = finish_event(context, Json{{"song", context.song},
-                                                         {"until", "skeleton"},
-                                                         {"systems", skeleton.meta.systems.size()},
-                                                         {"cells", skeleton.measures.size()},
-                                                         {"expanded_measures", expanded_measures}});
-        if (!run.json) {
-            std::cout << "skeleton: systems=" << skeleton.meta.systems.size()
-                      << " cells=" << skeleton.measures.size() << " expanded=" << expanded_measures
-                      << " warnings=" << skeleton.warnings.size() << "\n";
-        }
-        return exit_code;
     }
     return std::nullopt;
 }

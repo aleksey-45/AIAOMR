@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,8 +30,8 @@ std::string clef_label(skeleton::Clef clef) {
 }
 
 common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
-    // A4：staff 帧原点单源在 skeleton（多 staff 行=0；单行=staff_local_box；keep=false 时
-    // row.image 为空也按 local_box 判多行），与 measure/writers 的页面 x 口径一致。
+    // A4：staff 帧原点单源在 skeleton（单行=staff_local_box；多 staff 行同样按目标行
+    // local_box 判；像素在窗口 MeasureCropImages 里），与 measure/writers 的页面 x 口径一致。
     const skeleton::StaffFrame frame = skeleton::staff_frame_offset(crop);
     return common::Rect{crop.box.x + frame.x, crop.box.y + frame.y, 0, 0};
 }
@@ -55,9 +56,9 @@ std::string signature_label(const skeleton::SignatureGlyph& glyph) {
 
 // 调/谱/拍号字形按真实框画（header 与系统内变更同色系；拍号沿用浅蓝）。
 // item_systems 与 review.items 一一对应记录所属 skeleton system，供行重排确定性归行。
-void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
+void add_signature_items(common::ReviewPage& review, const skeleton::ScoreMeta& meta,
                          int page_index, std::vector<int>* item_systems) {
-    for (const skeleton::SignatureGlyph& glyph : skeleton.meta.signature_glyphs) {
+    for (const skeleton::SignatureGlyph& glyph : meta.signature_glyphs) {
         if (glyph.page != page_index + 1) {
             continue;
         }
@@ -113,9 +114,9 @@ void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCro
 
 namespace {
 
-// 休止符（rest/hook/dot 框）在 crop.image 帧（目标 MeasureResult 与 T17 StaffRowSymbols.rests
-// 同帧）：review 只加 crop.box 偏移，不能再加行帧。include_abstain 仅目标链使用，避免非目标行
-// 重复画整格 abstain。
+// 休止符（rest/hook/dot 框）在整格裁片帧（窗口 MeasureCropImages.image；目标 MeasureResult 与
+// T17 StaffRowSymbols.rests 同帧）：review 只加 crop.box 偏移，不能再加行帧。include_abstain
+// 仅目标链使用，避免非目标行重复画整格 abstain。
 void append_rest_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                        const measure::RestData& rest, bool include_abstain,
                        std::vector<int>* item_systems) {
@@ -157,7 +158,7 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
         item_systems->push_back(system);
     };
     if (data != nullptr) {
-        // TAB 证据在 tab 读取帧（A4 单源：tab_image → tab_local_box → crop.image）。
+        // TAB 证据在 tab 读取帧（A4 单源：tab_image → tab_local_box → 整格裁片）。
         const common::Rect tab_frame = skeleton::tab_page_frame(crop);
         for (const measure::Evidence& evidence : data->evidence) {
             if (evidence.kind == "tab_slide") {
@@ -207,50 +208,49 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
 }
 
 std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
-build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
-                   const measure::MeasureResult* measure_result,
-                   const std::vector<measure::StaffSymbols>* symbols,
-                   const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
+build_source_pages(std::span<const purify::PurifiedPage> pages, const purify::PurifyReport* report,
+                   const skeleton::ScoreMeta* meta, std::span<const skeleton::MeasureCrop> measures,
+                   std::span<const measure::MeasureCell> cells,
+                   std::span<const measure::StaffSymbols> symbols,
+                   std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit) {
+    // report 属于窗口数据契约；源页 items 不读 purify 报告（V 内容页重排判定在调用方）。
+    static_cast<void>(report);
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     std::map<int, std::vector<const measure::StaffRowSymbols*>> rows_by_index;
-    if (symbols != nullptr) {
-        for (const measure::StaffSymbols& item : *symbols) {
-            symbols_by_index[item.index] = &item;
-        }
+    for (const measure::StaffSymbols& item : symbols) {
+        symbols_by_index[item.index] = &item;
     }
-    if (staff_rows != nullptr) {
-        for (const measure::StaffRowSymbols& row : *staff_rows) {
-            rows_by_index[row.index].push_back(&row);
-        }
+    for (const measure::StaffRowSymbols& row : staff_rows) {
+        rows_by_index[row.index].push_back(&row);
     }
-    if (measure_result != nullptr) {
-        // 单一 cells 容器：逐格取有对应子结果的数据建索引；旧的“两个独立 vector 同下标”
-        // 不再存在，这里按子结果自身的 index 建 map，口径与旧遍历一致。
-        for (const measure::MeasureCell& cell : measure_result->cells) {
-            if (cell.measure.has_value()) {
-                data_by_index[cell.measure->index] = &*cell.measure;
-            }
-            if (cell.rests.has_value()) {
-                rests_by_index[cell.rests->index] = &*cell.rests;
-            }
+    // 单一 cells 容器：逐格取有对应子结果的数据建索引；旧的“两个独立 vector 同下标”
+    // 不再存在，这里按子结果自身的 index 建 map，口径与旧遍历一致。
+    for (const measure::MeasureCell& cell : cells) {
+        if (cell.measure.has_value()) {
+            data_by_index[cell.measure->index] = &*cell.measure;
+        }
+        if (cell.rests.has_value()) {
+            rests_by_index[cell.rests->index] = &*cell.rests;
         }
     }
 
     std::map<int, std::vector<const skeleton::MeasureCrop*>> crops_by_page;
-    if (skeleton != nullptr) {
-        for (const skeleton::MeasureCrop& crop : skeleton->measures) {
-            crops_by_page[crop.page].push_back(&crop);
-        }
+    for (const skeleton::MeasureCrop& crop : measures) {
+        crops_by_page[crop.page].push_back(&crop);
     }
 
-    std::vector<SourceReview> source_pages(purified.pages.size());
-    std::vector<uint8_t> source_ready(purified.pages.size(), false);
-    for (std::size_t page_index = 0; page_index < page_limit; ++page_index) {
-        const purify::PurifiedPage& page = purified.pages[page_index];
+    std::vector<SourceReview> source_pages(pages.size());
+    std::vector<uint8_t> source_ready(pages.size(), false);
+    for (std::size_t page_pos = 0; page_pos < pages.size(); ++page_pos) {
+        const purify::PurifiedPage& page = pages[page_pos];
         if (page.image.empty()) {
+            continue;
+        }
+        // review-level=minimal：只写整曲前 page_limit 页（page.index 全局 0 起，窗口间不重复）。
+        if (page_limit > 0 && page.index >= static_cast<int>(page_limit)) {
             continue;
         }
         common::ReviewPage review;
@@ -318,9 +318,9 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
             }
         }
         if (stage == ReviewStage::kStaff) {
-            source_pages[page_index].page = std::move(review);
-            source_pages[page_index].item_systems = std::move(item_systems);
-            source_ready[page_index] = true;
+            source_pages[page_pos].page = std::move(review);
+            source_pages[page_pos].item_systems = std::move(item_systems);
+            source_ready[page_pos] = true;
             continue;
         }
         // 白边已由净化层裁掉，页面即内容区，不再画 content 框；只保留接缝。
@@ -329,8 +329,8 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                                         "#FFD400", "S", std::nullopt, std::nullopt},
                      -1);
         }
-        if (skeleton != nullptr && stage != ReviewStage::kPurify) {
-            add_signature_items(review, *skeleton, page.index, &item_systems);
+        if (meta != nullptr && stage != ReviewStage::kPurify) {
+            add_signature_items(review, *meta, page.index, &item_systems);
             if (found != crops_by_page.end()) {
                 for (const skeleton::MeasureCrop* crop : found->second) {
                     add_item(common::ReviewItem{"measure", crop->box, "#40A9FF",
@@ -340,7 +340,7 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                 }
             }
             // 行末 courtesy 拍号（浅蓝框）；系统内换拍拍号由 signature_glyphs 画，避免双框。
-            for (const skeleton::TimeSigEvent& event : skeleton->meta.time_sig_events) {
+            for (const skeleton::TimeSigEvent& event : meta->time_sig_events) {
                 if (event.page != page.index + 1 ||
                     event.source != skeleton::TimeSigSource::kCourtesy) {
                     continue;
@@ -362,7 +362,7 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                     review, *crop, data_it == data_by_index.end() ? nullptr : data_it->second,
                     rest_it == rests_by_index.end() ? nullptr : rest_it->second, &item_systems);
                 // 多行：只补非目标行的 rests（目标行已由 MeasureResult 画过，避免重复）；
-                // StaffRowSymbols.rests 是 crop.image 帧，与目标 rests 同一偏移口径。
+                // StaffRowSymbols.rests 是整格裁片帧，与目标 rests 同一偏移口径。
                 const auto rows_it = rows_by_index.find(crop->index);
                 if (rows_it != rows_by_index.end()) {
                     for (const measure::StaffRowSymbols* row : rows_it->second) {
@@ -390,9 +390,9 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
                 }
             }
         }
-        source_pages[page_index].page = std::move(review);
-        source_pages[page_index].item_systems = std::move(item_systems);
-        source_ready[page_index] = true;
+        source_pages[page_pos].page = std::move(review);
+        source_pages[page_pos].item_systems = std::move(item_systems);
+        source_ready[page_pos] = true;
     }
     return {std::move(source_pages), std::move(source_ready)};
 }

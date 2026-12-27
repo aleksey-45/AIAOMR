@@ -178,13 +178,11 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
 // 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
 // T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
-common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& page,
-                                         int neighbor_top, int neighbor_bottom,
-                                         const SkeletonOptions& options, SkeletonResult& result,
-                                         std::vector<detail::HeaderRef>& headers,
-                                         std::vector<SignatureGlyph>& mid_measure_glyphs,
-                                         TargetState& targets, int& system_index,
-                                         int& measure_index, int& expected_printed) {
+common::Result<void> process_system_plan(
+    SystemPlan& plan, const PageRuntime& page, int neighbor_top, int neighbor_bottom,
+    const SkeletonOptions& options, SkeletonResult& result, std::vector<detail::HeaderRef>& headers,
+    std::vector<SignatureGlyph>& mid_measure_glyphs, std::vector<MeasureCropImages>& window_images,
+    TargetState& targets, int& system_index, int& measure_index, int& expected_printed) {
     const int page_index = page.page_index;
     const detail::Gray& gray = page.gray;
     const SkeletonThresholds& thresholds = options.thresholds;
@@ -322,8 +320,9 @@ common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& pa
             break;
         }
         MeasureCrop measure;
+        MeasureCropImages images;
         if (!detail::build_measure_cell(cell, box_index, measure_index, expected_printed, result,
-                                        measure)) {
+                                        measure, images)) {
             box_global.push_back(0);
             continue;
         }
@@ -336,6 +335,7 @@ common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& pa
             result.meta.signature_glyphs.push_back(glyph);
         }
         result.measures.push_back(std::move(measure));
+        window_images.push_back(std::move(images));
     }
     detail::map_system_marks(result, marks, box_global);
     int first_measure = 0;

@@ -43,12 +43,14 @@ bool page_layout_inferred(const PurifiedPage& page) {
 common::Json to_json(const PurifiedSet& set) {
     common::Json pages = common::Json::array();
     for (const PurifiedPage& page : set.pages) {
+        const int page_width = page.image.empty() ? page.image_width : page.image.width;
+        const int page_height = page.image.empty() ? page.image_height : page.image.height;
         common::Json entry;
         entry["index"] = page.index;
         entry["source_id"] = page.source_id;
         entry["source_frames"] = page.source_frames;
-        entry["width"] = page.image.width;
-        entry["height"] = page.image.height;
+        entry["width"] = page_width;
+        entry["height"] = page_height;
         std::size_t marked = 0;
         for (const uint8_t bit : page.mask.bits) {
             if (bit != 0) {
@@ -113,10 +115,11 @@ bool has_systems(const PurifiedSet& set) {
 common::Json to_systems_json(const PurifiedSet& set) {
     common::Json pages = common::Json::array();
     for (const PurifiedPage& page : set.pages) {
+        const int page_width = page.image.empty() ? page.image_width : page.image.width;
+        const int page_height = page.image.empty() ? page.image_height : page.image.height;
         common::Json entry;
         entry["page"] = page.index;
-        entry["image"] = common::Json{{"width", page.image.width},
-                                      {"height", page.image.height}};
+        entry["image"] = common::Json{{"width", page_width}, {"height", page_height}};
         entry["restacked"] = page.restacked;
         entry["layout"] = row_kind_names(page.layout);
         entry["layout_inferred"] = page_layout_inferred(page);

@@ -152,7 +152,7 @@ int snap_split_to_blank(const Gray& gray, const common::Rect& box, double cut, d
 // 兼容旧路径：staff/TAB 之间找整行无墨分隔；单 staff+tab 行为不变。
 void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
                            const common::Rect& box, std::size_t box_index, SkeletonResult& result,
-                           MeasureCrop& measure) {
+                           MeasureCrop& measure, MeasureCropImages& images) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
@@ -196,14 +196,14 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
         }
         measure.tab_box = common::Rect{box.x, split + 1, box.width, box.y1() - (split + 1)};
         // staff_image 起点可能因 header/签名切线右移；local box 必须反映这个偏移，
-        // measure 层按 staff_local_box 从 measure.image 现裁时才对得上。
+        // measure 层按 staff_local_box 从整格裁片现裁时才对得上。
         measure.staff_local_box =
             common::Rect{staff_box.x - box.x, 0, staff_box.width, split - box.y};
         measure.tab_local_box =
             common::Rect{0, split + 1 - box.y, box.width, box.y1() - (split + 1)};
         if (ctx.keep_sub_images) {
-            measure.staff_image = crop_image(ctx.page_image, staff_box);
-            measure.tab_image = crop_image(ctx.page_image, measure.tab_box);
+            images.staff_image = crop_image(ctx.page_image, staff_box);
+            images.tab_image = crop_image(ctx.page_image, measure.tab_box);
         }
         for (const float y : system.tab_lines) {
             measure.tab_lines.push_back(y - static_cast<float>(measure.tab_box.y));
@@ -218,7 +218,7 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
                 measure.tab_local_box.x = clef_cut - box.x;
                 measure.tab_local_box.width = tab_right - clef_cut;
                 if (ctx.keep_sub_images) {
-                    measure.tab_image = crop_image(ctx.page_image, measure.tab_box);
+                    images.tab_image = crop_image(ctx.page_image, measure.tab_box);
                 }
             }
         }
@@ -236,7 +236,7 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
             measure.tab_local_box =
                 common::Rect{clef_cut - box.x, 0, box.x1() - clef_cut, box.height};
             if (ctx.keep_sub_images) {
-                measure.tab_image = crop_image(ctx.page_image, measure.tab_box);
+                images.tab_image = crop_image(ctx.page_image, measure.tab_box);
             }
         }
     }
@@ -245,7 +245,7 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
 // 多行系统（如 staff+staff）：按行间留白切行裁片；无留白退到中线。
 void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signature_row_cut,
                           const common::Rect& box, std::size_t box_index, SkeletonResult& result,
-                          MeasureCrop& measure) {
+                          MeasureCrop& measure, MeasureCropImages& images) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
@@ -385,7 +385,8 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         row.key_fifths = system_row.key_fifths;
         row.key_explicit = system_row.key_explicit;
         // T14：有 owned crop 时从 crop.image 切片（含 header/signature 左切后的行盒）；多行系统
-        // 即使 keep_crop_sub_images=false 也填 row.image，保证 measure 读到的是去外来墨迹的行。
+        // 即使 keep_crop_sub_images=false 也填行图，保证 measure 读到的是去外来墨迹的行。
+        common::Image row_image;
         bool used_crop = false;
         if (const purify::RowCrop* crop = crop_at(row_index)) {
             const common::Rect& planned = row_boxes[row_index];
@@ -397,7 +398,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
                 row.box = common::Rect{x0, y0, x1 - x0, y1 - y0};
                 row.local_box = common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width,
                                              row.box.height};
-                row.image = crop_image(crop->image, common::Rect{row.box.x - crop->box.x,
+                row_image = crop_image(crop->image, common::Rect{row.box.x - crop->box.x,
                                                                  row.box.y - crop->box.y,
                                                                  row.box.width, row.box.height});
                 const std::vector<float>& source_lines =
@@ -413,12 +414,11 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         }
         if (!used_crop) {
             row.box = row_boxes[row_index];
-            // local_box 始终填写（keep_crop_sub_images=false 时 measure 依此从 measure.image
-            // 现裁）。
+            // local_box 始终填写（keep_crop_sub_images=false 时 measure 依此从整格裁片现裁）。
             row.local_box =
                 common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width, row.box.height};
             if (ctx.keep_sub_images && row.box.height > 0) {
-                row.image = crop_image(ctx.page_image, row.box);
+                row_image = crop_image(ctx.page_image, row.box);
             }
             row.lines.reserve(system_row.lines.size());
             for (const float y : system_row.lines) {
@@ -426,24 +426,28 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
             }
         }
         measure.rows.push_back(std::move(row));
+        // 行图与 MeasureCrop.rows 同下标；无行图时占一个空 Image 保持对齐。
+        images.rows.push_back(std::move(row_image));
     }
     // 兼容字段：目标 staff 行 + TAB 行（T15/T16：legacy staff_* 始终是目标轨）；多行由 rows 读。
     // box 始终填（measure 据此在 keep_crop_sub_images=false 时现裁），子图按开关决定。
     bool have_staff = false;
     bool have_tab = false;
-    for (const MeasureRow& row : measure.rows) {
+    for (std::size_t row_index = 0; row_index < measure.rows.size(); ++row_index) {
+        const MeasureRow& row = measure.rows[row_index];
+        const common::Image& row_image = images.rows[row_index];
         if (row.kind == RowKind::kStaff && row.row_index == target_row) {
             have_staff = true;
-            if (ctx.keep_sub_images || !row.image.empty()) {
-                measure.staff_image = row.image;
+            if (ctx.keep_sub_images || !row_image.empty()) {
+                images.staff_image = row_image;
             }
             measure.staff_local_box = row.local_box;
             measure.staff_lines = row.lines;
         }
         if (row.kind == RowKind::kTab && !have_tab) {
             have_tab = true;
-            if (ctx.keep_sub_images || !row.image.empty()) {
-                measure.tab_image = row.image;
+            if (ctx.keep_sub_images || !row_image.empty()) {
+                images.tab_image = row_image;
             }
             measure.tab_box = row.box;
             measure.tab_local_box = row.local_box;
@@ -452,7 +456,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
     }
     if (!have_staff && !measure.rows.empty()) {
         if (ctx.keep_sub_images) {
-            measure.staff_image = measure.image;
+            images.staff_image = images.image;
         }
         measure.staff_local_box = common::Rect{0, 0, box.width, box.height};
         measure.staff_lines = system.staff_lines;
@@ -463,7 +467,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
 }
 
 // M-79：给 measure 的 slide 检测准备左右各 0.5×TAB spacing 的邻域像素（仅滑线检测用）。
-void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure) {
+void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure, MeasureCropImages& images) {
     if (measure.tab_lines.empty() || measure.tab_box.width <= 0) {
         return;
     }
@@ -479,14 +483,14 @@ void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure) {
     }
     const int left_x = measure.tab_box.x - margin;
     if (left_x >= 0) {
-        measure.slide_margin_left =
+        images.slide_margin_left =
             crop_image(ctx.page_image,
                        common::Rect{left_x, measure.tab_box.y, margin, measure.tab_box.height});
     }
     const int right_x = measure.tab_box.x1();
     const int right_w = std::min(margin, ctx.page_image.width - right_x);
     if (right_w > 0) {
-        measure.slide_margin_right =
+        images.slide_margin_right =
             crop_image(ctx.page_image,
                        common::Rect{right_x, measure.tab_box.y, right_w, measure.tab_box.height});
     }
@@ -496,16 +500,18 @@ void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure) {
 
 void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
                        const common::Rect& box, std::size_t box_index, SkeletonResult& result,
-                       MeasureCrop& measure) {
+                       MeasureCrop& measure, MeasureCropImages& images) {
     const SystemCore& system = ctx.system;
     const bool legacy_pair = system.rows.size() == 2 && system.rows[0].kind == RowKind::kStaff &&
                              system.rows[1].kind == RowKind::kTab;
     if (legacy_pair) {
-        fill_legacy_pair_rows(ctx, signature_row_cut, box, box_index, result, measure);
+        fill_legacy_pair_rows(ctx, signature_row_cut, box, box_index, result, measure, images);
     } else {
-        fill_multi_row_crops(ctx, signature_row_cut, box, box_index, result, measure);
+        fill_multi_row_crops(ctx, signature_row_cut, box, box_index, result, measure, images);
     }
-    attach_slide_margins(ctx, measure);
+    attach_slide_margins(ctx, measure, images);
+    // 行图恒与 measure.rows 同长（legacy pair 的 rows 为空 → 行图也为空）。
+    images.rows.resize(measure.rows.size());
 }
 
 } // namespace aiaomr::skeleton::detail

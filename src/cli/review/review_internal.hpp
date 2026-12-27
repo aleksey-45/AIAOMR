@@ -1,14 +1,16 @@
 #pragma once
 
 // review 页面实现的内部共享声明（只允许 src/cli/ 内部 include）。
-// 对外入口仍是 review_page.hpp 的 write_page_review / write_single_measure_review；
-// 拆成多 TU 只为控制文件规模，这里的结构/函数不构成稳定接口，可随实现调整。
+// 对外入口仍是 review_page.hpp 的 write_review_window / write_page_review /
+// write_single_measure_review；拆成多 TU 只为控制文件规模，这里的结构/函数不构成稳定接口，
+// 可随实现调整。
 // 归属：item 构造与坐标工具在 review_items.cpp，V 行重排在 review_relayout.cpp，
 // purified 页 -> ReviewPage 的构建在 review_page_build.cpp。
 
 #include "review_page.hpp"
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +47,7 @@ inline constexpr double kReviewPageHeightRatio = 1.5;
 
 // V 行模式：purify 页内系统行顺序 = 拼接顺序（任意），skeleton 把 systems 按印刷小节号排好序；
 // review 也必须按同一顺序重新分页，否则看图时页序/行序与 measure 结果不一致。
+// 行重排只在整批入口启用：pages 是全部 purified 页时 SystemLayout.page 即 pages 下标。
 struct ReviewRow {
     int system{0};      // skeleton meta.systems 的 index
     int source_page{0}; // purified.pages 下标
@@ -60,10 +63,11 @@ struct SourceReview {
     std::vector<int> item_systems;
 };
 
-bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton);
-bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::SkeletonResult& skeleton,
+bool review_needs_row_relayout(const skeleton::ScoreMeta& meta);
+bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta& meta,
+                      std::span<const skeleton::MeasureCrop> measures,
                       std::vector<ReviewRow>* rows);
-std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purified,
+std::vector<common::Image> compose_review_pages(std::span<const purify::PurifiedPage> pages,
                                                 const std::vector<ReviewRow>& rows, int page_count);
 std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceReview>& source_pages,
                                                       const std::vector<ReviewRow>& rows,
@@ -73,7 +77,7 @@ std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceRe
 // ---- purified 页构建（review_page_build.cpp）----
 
 std::string signature_label(const skeleton::SignatureGlyph& glyph);
-void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
+void add_signature_items(common::ReviewPage& review, const skeleton::ScoreMeta& meta,
                          int page_index, std::vector<int>* item_systems);
 void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                           const measure::StaffSymbols& symbols, const common::Rect& staff_frame,
@@ -81,11 +85,14 @@ void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCro
 void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                           const measure::MeasureData* data, const measure::RestData* rest,
                           std::vector<int>* item_systems);
+// 按窗口切片构建每页 ReviewPage：pages 是本次要写的页（page.index 全局；page_limit>0 时跳过
+// page.index >= page_limit 的页）；report 属于窗口数据契约，V 行重排判定在 write_review_window。
 std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
-build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
-                   const measure::MeasureResult* measure_result,
-                   const std::vector<measure::StaffSymbols>* symbols,
-                   const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
+build_source_pages(std::span<const purify::PurifiedPage> pages, const purify::PurifyReport* report,
+                   const skeleton::ScoreMeta* meta, std::span<const skeleton::MeasureCrop> measures,
+                   std::span<const measure::MeasureCell> cells,
+                   std::span<const measure::StaffSymbols> symbols,
+                   std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit);
 
 } // namespace aiaomr::cli::review_detail

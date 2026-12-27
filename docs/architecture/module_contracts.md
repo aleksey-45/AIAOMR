@@ -239,24 +239,29 @@ include 白名单（check_layers 强制；DAG）：
   header_clipped/tab_box）：`read_measure`、`read_staff_symbols`、`read_rests`、`audit_measure`；
   另带 `MeasureContext`/`ReadOptions`/`RestOptions`/`StaffSymbolOptions`/`AuditOptions` 与已产出的
   `MeasureData`/`StaffSymbols`。
-- 阶段入口 `read_measure_cells(skeleton, inputs, options, staff_symbols)`、
-  `read_staff_cells(skeleton, inputs, options)`：只在 measure 内用 `skeleton::measure_crop_input`
-  投影一次；相邻对几何只经 `skeleton::measure_neighbor`（`same_system/gap_px/overlap_px/
-  min_height_px`）；`MeasureCellInput` 只承载阶段调度/透传（`time_*`、`multi_rest_count`）。
-- CLI 只负责 `MeasureCellInput`/`MeasureInput` 投影、失败映射与汇总事件，不把整 `MeasureCrop`
-  交给 measure reader，不做多小节休止/无 TAB/audit 调度。
+- 阶段入口 `read_measure_cells(meta, window, inputs, options, staff_symbols)`、
+  `read_staff_cells(meta, window, inputs, options)`、`read_measure_rows(meta, window, ...)`：
+  `meta` 提供整曲目标轨/弦数等；`window` = 窗口 `MeasureCrop`（几何/数据）+
+  `MeasureCropImages`（仅本窗口像素，与 measures 同下标；`rows` 与 `rows[]` 同下标）。
+  measure 只按 `tools/check_layers.py` 白名单读 `MeasureCrop`/`MeasureRow` 几何字段（不读
+  `page/system/printed/tab_box`，不读整页图）；像素只从窗口 `MeasureCropImages` 取，经
+  `skeleton::measure_crop_input(crop, images)` 投影成 `MeasureInput` 一次；相邻对几何只经
+  `skeleton::measure_neighbor`；`MeasureCellInput` 只承载阶段调度/透传（`time_*`、
+  `multi_rest_count`）。窗口按页边界切：跨小节 tie/slur 只在同页同 system 的相邻对补检。
+- CLI 只负责 `MeasureCellInput` 投影、窗口切片、失败映射与汇总事件，不把整 `MeasureCrop`
+  交给单格 reader，不做多小节休止/无 TAB/audit 调度。
 - measure 不读 `MeasureCrop.page/system/printed/header_clipped/tab_box`，不读整页图；页面 x 只用
-  skeleton 单源 helper（§3.4）。不新增旧签名 overload/adapter；旧 `const MeasureCrop&` reader 清零。
+  skeleton 单源 helper（§3.4）。单格 reader/helper 仍只收 `MeasureInput`/`MeasureNeighbor`。
 
 ### 3.4 坐标帧与单位
 
 | 帧 | 原点 | 谁产生/持有 | 谁消费与换算 |
 |---|---|---|---|
-| page | 净化后整页 `image` 左上角 | skeleton：`MeasureCrop.box`（= `crop.image` 左上角的页面坐标）、`MeasureRow.box`；`tab_box` 仅 review | assemble/review 用 `crop.box.x/y + 局部坐标`；**measure 不读页面坐标** |
-| crop.image | `MeasureInput.image` 左上角 | skeleton 裁片；measure 的 rests、多行合并后的 staff 符号、audit mask/metrics 都在此帧 | page = `crop.box + local`；audit 把各子帧偏移一次性换到本帧；review 只加 `crop.box`，不再加 `staff_local_box` |
-| row | 行裁片（`row.image` 或按 `row.local_box` 从 `crop.image` 现裁）左上角 | skeleton：`rows[].lines` 相对行图；`row.local_box` 相对 `crop.image` | 逐行读取器；多行合并按 `row.local_box.x/y` 平移回 crop.image；`keep=false` 不依赖 `row.image` |
-| staff_local | `staff_image` 或 `staff_local_box` 裁片（缺则 `crop.image`）左上角 | 单 staff 行符号（`StaffSymbols`）在此帧 | `skeleton::staff_frame_offset/staff_page_x` 重建页面 x；多行（>1 可读 staff 行）合并后已回 crop.image（offset=0）；`shift_symbols_to_crop` 只用于 rests 对齐，不外泄 |
-| TAB | `tab_image` 或 `tab_local_box` 裁片（缺则 `crop.image`）左上角 | TAB evidence `box`、TAB 读取图；`TabColumn.x_ratio` 以该读取图宽归一（0..1） | `skeleton::tab_page_frame/tab_page_x` 重建页面 x（assemble/review）；**measure 不用页面宽/页高** |
+| page | 净化后整页 `image` 左上角 | skeleton：`MeasureCrop.box`（= 窗口 `MeasureCropImages.image` 左上角的页面坐标）、`MeasureRow.box`；`tab_box` 仅 review | assemble/review 用 `crop.box.x/y + 局部坐标`；**measure 不读页面坐标** |
+| crop.image | 窗口 `MeasureCropImages.image` 左上角 | skeleton 裁片；measure 的 rests、多行合并后的 staff 符号、audit mask/metrics 都在此帧 | page = `crop.box + local`；audit 把各子帧偏移一次性换到本帧；review 只加 `crop.box`，不再加 `staff_local_box` |
+| row | 行裁片（窗口 `MeasureCropImages.rows[i]` → `MeasureInput.row_images[i]`，缺图按 `row.local_box` 从 `crop.image` 现裁）左上角 | skeleton：`rows[].lines` 相对行图；`row.local_box` 相对 `crop.image` | 逐行读取器；多行合并按 `row.local_box.x/y` 平移回 crop.image；`keep=false` 不依赖行图 |
+| staff_local | 窗口 `MeasureCropImages.staff_image` 或 `staff_local_box` 裁片（缺则 `image`）左上角 | 单 staff 行符号（`StaffSymbols`）在此帧 | `skeleton::staff_frame_offset/staff_page_x` 重建页面 x；多行（>1 可读 staff 行）合并后已回 crop.image（offset=0）；`shift_symbols_to_crop` 只用于 rests 对齐，不外泄 |
+| TAB | 窗口 `MeasureCropImages.tab_image` 或 `tab_local_box` 裁片（缺则 `image`）左上角 | TAB evidence `box`、TAB 读取图；`TabColumn.x_ratio` 以该读取图宽归一（0..1） | `skeleton::tab_page_frame/tab_page_x` 重建页面 x（assemble/review）；**measure 不用页面宽/页高** |
 
 - 单位：框/坐标 px；staff 几何阈值 `deg` = 五线谱相邻线间距 px；TAB 几何阈值 `tab_spacing`
   （= 相邻 TAB 弦线中位间距 px，`tab_spacing` 仅 `tab`/`shared` 计算）；角度 degree；`x_ratio` 0..1；
@@ -288,12 +293,14 @@ include 白名单（check_layers 强制；DAG）：
 
 ### 3.7 A12 迁移结果与清零验收
 
-- **A12-2 迁移目标（以合入代码为准）**：四个 reader 收 `MeasureInput`；`read_measure_cells`/
-  `read_staff_cells` 在层内投影 `MeasureInput`/`MeasureNeighbor`；CLI 只投影/映射；跨小节相邻对只走
-  `MeasureNeighbor`；measure 不再 include `MeasureCrop`（除 `api` 投影入口/公共头类型）。
-- **旧路径清零验收（已达成）**：非 tests 的 `src/measure` 中 `MeasureCrop` 出现 **0 次**；
-  `measure_crop_input`/`measure_neighbor` 只在 `api/cells.cpp`（投影入口）；四个 reader 与 staff
-  helper 全收 `MeasureInput`，无 `const MeasureCrop&` 旧 overload/adapter；页面 x 无重复重建
+- **A12-2 迁移结果（以合入代码为准）**：四个单格 reader 仍只收 `MeasureInput`；
+  `read_measure_cells`/`read_staff_cells`/`read_measure_rows` 收 `ScoreMeta` + 窗口
+  `MeasureCropWindow`，在层内投影 `MeasureInput`/`MeasureNeighbor`；CLI 只切片/映射；跨小节
+  相邻对只走 `MeasureNeighbor`。页窗口流式化（2026-12-27）后阶段入口按白名单读窗口
+  `MeasureCrop` 几何字段；像素一律来自窗口 `MeasureCropImages`（整曲 `SkeletonResult` 不含像素）。
+- **旧路径清零验收（已达成）**：`measure_crop_input`/`measure_neighbor` 只在 `api/cells.cpp`
+  （投影入口）；四个 reader 与 staff helper 全收 `MeasureInput`，无 `const MeasureCrop&` 旧
+  reader/adapter；页面 x 无重复重建
   （统一 `skeleton::staff_page_x/tab_page_x`）；`MeasureCellInput` 若被 `MeasureInput` 取代则删
   （当前仍承载 `time_*`/`multi_rest_count`，保留到对应字段单源）。
   `staff_input/tab_input/row_input` 声明已在 `shared` 的 `internal.hpp`，实现暂留

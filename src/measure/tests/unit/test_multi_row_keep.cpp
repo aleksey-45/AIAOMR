@@ -1,8 +1,8 @@
-// T16：多行 + keep_crop_sub_images=false（row.image 为空、仅 local_box/image）。
+// T16：多行 + keep_crop_sub_images=false（行图为空、仅 local_box/image）。
 // 真实多行样本缺失，fixture 级：用现有 P/kletka 真实裁片构造两行等价 staff 行（第 2 行
 // target、第 1 行其它轨），验证：
 //   - 多行不合并：read_staff_symbols 只读目标行；read_staff_rows 逐行 row-local 返回；
-//   - rows[].local_box 现裁与 row.image 现成时逐行结果一致；
+//   - rows[].local_box 现裁与 row_images 现成时逐行结果一致；
 //   - 目标行 rests 只读目标行并回到 crop.image 帧（不合并其它行）。
 // 不合成页面样本。
 #include <cstddef>
@@ -28,7 +28,7 @@ using measure::test::load_fixture;
 
 namespace {
 
-// 两行指向同一真实裁片区（fixture 级等价多行）；第 2 行为 target，keep=false 时 row.image 空。
+// 两行指向同一真实裁片区（fixture 级等价多行）；第 2 行为 target，keep=false 时行图空。
 skeleton::MeasureInput make_multi_row(const skeleton::MeasureInput& base, const common::Rect& local,
                                       int row_count, bool keep_images) {
     skeleton::MeasureInput multi;
@@ -57,10 +57,10 @@ skeleton::MeasureInput make_multi_row(const skeleton::MeasureInput& base, const 
         row.clef = target ? skeleton::Clef::kBass : skeleton::Clef::kTreble;
         row.key_fifths = target ? -2 : 2;
         row.key_explicit = true;
-        if (keep_images) {
-            row.image = common::crop_region(base.image, local);
-        }
         multi.rows.push_back(std::move(row));
+        // 行图与 rows 同下标；keep=false 留空 → 读图时按 local_box 从 image 现裁。
+        multi.row_images.push_back(keep_images ? common::crop_region(base.image, local)
+                                               : common::Image{});
     }
     return multi;
 }
@@ -71,7 +71,7 @@ struct KeepInputs {
     skeleton::MeasureInput keep_true;
 };
 
-// 同一 local_box：单行基线 + 两行 keep=false（row.image 为空）+ 两行 keep=true。
+// 同一 local_box：单行基线 + 两行 keep=false（行图为空）+ 两行 keep=true。
 KeepInputs build_keep_inputs(const skeleton::MeasureInput& base, const common::Rect& local) {
     KeepInputs out;
     out.baseline.index = base.index;
@@ -81,8 +81,8 @@ KeepInputs build_keep_inputs(const skeleton::MeasureInput& base, const common::R
     out.keep_false = make_multi_row(base, local, 2, false);
     out.keep_true = make_multi_row(base, local, 2, true);
     REQUIRE(out.keep_false.rows.size() == 2);
-    REQUIRE(out.keep_false.rows[0].image.empty());
-    REQUIRE_FALSE(out.keep_true.rows[0].image.empty());
+    REQUIRE(out.keep_false.row_images[0].empty());
+    REQUIRE_FALSE(out.keep_true.row_images[0].empty());
     return out;
 }
 

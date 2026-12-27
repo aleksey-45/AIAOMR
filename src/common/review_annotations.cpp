@@ -37,7 +37,9 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
     annotations["items"] = Json::array();
 
     for (const auto& page : doc.pages) {
-        if (page.image.empty()) {
+        // annotations-only（images=false）允许 metadata-only 页（窗口化后页图已释放）：
+        // 标注全由 items/元数据决定；需要渲染 PNG 时才要求页图像素。
+        if (options.images && page.image.empty()) {
             return make_error(ErrorCode::kImageInvalid, "review page has no image");
         }
         if (options.images) {

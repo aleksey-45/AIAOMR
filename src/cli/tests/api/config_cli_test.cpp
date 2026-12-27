@@ -105,3 +105,41 @@ TEST_CASE("S31 CLI: 小写 --class 归一化为大写（run.started 事件枚举
     CHECK(result.output.find("\"class\":\"P\"") != std::string::npos);
     CHECK(result.output.find("\"class\":\"p\"") == std::string::npos);
 }
+
+TEST_CASE("--window-pages 只接受 1..4（越界按解析错误退出 3）", "[cli][options][window]") {
+    const fs::path repo_root = repo_configs().parent_path();
+    ScratchDir scratch(repo_root / "build" / "tmp" / "window_pages_cli_test");
+    CwdGuard cwd(repo_root);
+    const auto run_with_pages = [&](const std::string& pages) {
+        std::vector<std::string> args{"aiaomr",         "run",         "--input",
+                                      "missing.png",    "--out",       (scratch / "out").string(),
+                                      "--class",        "P",           "--until",
+                                      "recognition",    "--no-review", "--json",
+                                      "--window-pages", pages};
+        std::vector<char*> argv;
+        argv.reserve(args.size());
+        for (std::string& arg : args) {
+            argv.push_back(arg.data());
+        }
+        RunResult result;
+        {
+            StreamCapture capture;
+            result.code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
+            result.output = capture.out.str() + capture.err.str();
+        }
+        return result;
+    };
+    for (const char* bad : {"0", "5", "-1"}) {
+        INFO("--window-pages " << bad);
+        const RunResult result = run_with_pages(bad);
+        CHECK(result.code == 3);
+        CHECK_FALSE(fs::exists(scratch / "out"));
+    }
+    for (const char* good : {"1", "2", "3", "4"}) {
+        INFO("--window-pages " << good);
+        const RunResult result = run_with_pages(good);
+        // 解析通过后进入 run：缺输入按 E_INPUT 退出 1（不是参数错误 3）。
+        CHECK(result.code == 1);
+        CHECK(result.output.find("E_INPUT") != std::string::npos);
+    }
+}

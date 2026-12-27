@@ -3,6 +3,7 @@
 // staff_symbols.cpp 拆分后的内部接线：预处理产物与跨 TU 步骤声明。
 // 只允许 src/measure/staff/ 内 include。
 
+#include <cstddef>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -44,16 +45,18 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
 
 // 单行读取核心（T16）：crop 是单行裁片（legacy 整格单 staff 或 make_row_subcrop 的行子裁片）；
 // 不读 crop.rows、不合并。staff 符号在 staff_input(crop) 帧（legacy=目标 staff 子图；行子裁片=
-// 行图 row-local 帧）。image_override 非空时作为输入图（行子裁片直接引用 row_input 的行图，
-// 不再把 row.image 深拷进 MeasureInput），crop 只提供元数据/线位/排除区。
+// 行图 row-local 帧）。image_override 非空时作为输入图（行子裁片直接引用 row_input 从
+// row_images 取的行图，不再把行图深拷进 MeasureInput），crop 只提供元数据/线位/排除区。
 common::Result<StaffSymbols>
 read_staff_symbols_single(const skeleton::MeasureInput& crop, const StaffSymbolOptions& options,
                           const common::Image* image_override = nullptr);
 
-// 逐行读取一个 kept staff 行（T16）：row 必须来自 crop.rows 且 is_symbol_staff_row；返回符号
-// 在该行 row-local 帧；不合并、不改其它行。失败原样返回 Error（阶段编排负责隔离非目标行）。
+// 逐行读取一个 kept staff 行（T16）：row 必须来自 crop.rows，row_index 为其在 crop.rows 的
+// 下标（行图取 crop.row_images[row_index]，缺图按 local_box 现裁）；返回符号在该行 row-local
+// 帧；不合并、不改其它行。失败原样返回 Error（阶段编排负责隔离非目标行）。
 common::Result<StaffSymbols> read_staff_symbol_row(const skeleton::MeasureInput& crop,
                                                    const skeleton::MeasureRow& row,
+                                                   std::size_t row_index,
                                                    const StaffSymbolOptions& options);
 
 } // namespace aiaomr::measure::detail::staff

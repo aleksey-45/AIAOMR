@@ -139,21 +139,16 @@ int run_command(const RunOptions& run_in) {
 
     // 阶段实现见 pipeline_stages.cpp / pipeline_measure_stages.cpp；
     // 这里只做编排、早退传播与收尾。各阶段返回退出码时 fail/finish 已写好事件。
+    if (run.until == "skeleton" || run.until == "staff" || run.until == "measure" ||
+        run.until == "write") {
+        // 窗口化 skeleton/staff/measure/write：P 在识别净化循环内逐窗融合处理；V/S/auto
+        // 净化整批后单窗处理；skeleton/staff/measure/write 事件按批处理顺序补发。
+        return run_window_stages(context);
+    }
     if (auto exit_code = run_recognition_purify_stage(context)) {
         return *exit_code;
     }
-    if (run.until == "skeleton" || run.until == "staff" || run.until == "measure" ||
-        run.until == "write") {
-        if (auto exit_code = run_skeleton_stage(context)) {
-            return *exit_code;
-        }
-        if (auto exit_code = run_staff_stage(context)) {
-            return *exit_code;
-        }
-        // measure 阶段在 --until write 时继续接 write 阶段（装配 + native GP7 编码）。
-        return run_measure_stage(context);
-    }
-
+    // --until recognition 已在阶段内返回；--until purify 在这里收尾。
     const int exit_code = finish_event(
         context,
         Json{{"song", song}, {"pages", context.purified.pages.size()}, {"until", "purify"}});

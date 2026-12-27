@@ -1,8 +1,9 @@
 // A1 阻塞二：detect-systems 几何下 staff_gallery bar 6/9 的高音八分音符符尾湾
 // （符干 + 符尾围出的竖长白隙）曾被空心模板收成二分符头：每格多 2 个 hollow，
 // 且 bar 6 第 4 beat 所在符干的首符头变 hollow，writers 按时值读成 half。
-// 这里用真实页走 purify(detect_systems=true) → build_skeleton → read_staff_symbols，
-// 锁住“bar 6/9 各 4 个实心符头、符干与符头 1:1、真实空心不丢”的 measure 侧契约。
+// 这里用真实页走 purify(detect_systems=true) → SkeletonSession（整页一个窗口）→
+// read_staff_symbols，锁住“bar 6/9 各 4 个实心符头、符干与符头 1:1、真实空心不丢”的
+// measure 侧契约。
 #include <cstddef>
 #include <filesystem>
 
@@ -24,13 +25,18 @@ namespace test = aiaomr::measure::test;
 
 namespace {
 
-const skeleton::MeasureCrop* find_crop(const skeleton::SkeletonResult& result, int index) {
-    for (const skeleton::MeasureCrop& crop : result.measures) {
-        if (crop.index == index) {
-            return &crop;
+struct CropView {
+    const skeleton::MeasureCrop* crop{nullptr};
+    const skeleton::MeasureCropImages* images{nullptr};
+};
+
+CropView find_crop(const skeleton::MeasureCropWindow& window, int index) {
+    for (std::size_t position = 0; position < window.measures.size(); ++position) {
+        if (window.measures[position].index == index) {
+            return {&window.measures[position], &window.images[position]};
         }
     }
-    return nullptr;
+    return {};
 }
 
 int hollow_count(const measure::StaffSymbols& symbols) {
@@ -65,26 +71,31 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
     profile.cls = recognition::InputClass::kP;
     const auto purified = purify::purify(image.value(), profile, purify_options);
     REQUIRE(purified.ok());
-    const auto built = skeleton::build_skeleton(purified.value(), skeleton::SkeletonOptions{});
-    REQUIRE(built.ok());
-    const skeleton::SkeletonResult& result = built.value();
+    // build_skeleton 整曲结果只有数据；这里要像素，走一个整页窗口的 SkeletonSession。
+    skeleton::SkeletonOptions options;
+    options.input_class = purified.value().report.cls;
+    skeleton::SkeletonSession session(options);
+    REQUIRE(session.append_window(purified.value().pages, 0).ok());
+    auto taken = session.take_window();
+    REQUIRE(taken.ok());
+    const skeleton::MeasureCropWindow& window = taken.value();
 
     // 真实空心仍须保留：bar 1/2 各 1 个全音符环，bar 3 两个二分音符环。
     for (const int index : {1, 2}) {
         INFO("bar " << index);
-        const skeleton::MeasureCrop* crop = find_crop(result, index);
-        REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
-                                                      measure::StaffSymbolOptions{});
+        const CropView view = find_crop(window, index);
+        REQUIRE(view.crop != nullptr);
+        const auto read = measure::read_staff_symbols(
+            skeleton::measure_crop_input(*view.crop, *view.images), measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().noteheads.size() == 1);
         CHECK(hollow_count(read.value()) == 1);
     }
     {
-        const skeleton::MeasureCrop* crop = find_crop(result, 3);
-        REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
-                                                      measure::StaffSymbolOptions{});
+        const CropView view = find_crop(window, 3);
+        REQUIRE(view.crop != nullptr);
+        const auto read = measure::read_staff_symbols(
+            skeleton::measure_crop_input(*view.crop, *view.images), measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().noteheads.size() == 2);
         CHECK(hollow_count(read.value()) == 2);
@@ -94,10 +105,10 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
     // 让 bar 6 beat 4 的首符头读成 half；修复后应各为 4 个实心符头、4 根单符头符干。
     for (const int index : {6, 9}) {
         INFO("bar " << index);
-        const skeleton::MeasureCrop* crop = find_crop(result, index);
-        REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
-                                                      measure::StaffSymbolOptions{});
+        const CropView view = find_crop(window, index);
+        REQUIRE(view.crop != nullptr);
+        const auto read = measure::read_staff_symbols(
+            skeleton::measure_crop_input(*view.crop, *view.images), measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         const measure::StaffSymbols& symbols = read.value();
         CHECK(symbols.noteheads.size() == 4);

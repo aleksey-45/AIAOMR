@@ -3,7 +3,9 @@
 // measure 层内部工具（M3-TAB）：坐标/单位约定、TAB 线位校验、导出文件命名与统计。
 // 内部头，只允许 src/measure/ 内 include，不进入 public API。
 
+#include <cstddef>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -41,15 +43,28 @@ common::Result<void> write_result_json(const MeasureResult& result,
 // 线位（staff_lines/tab_lines/rows[].lines）本来就相对子图左上角，口径不变。
 const common::Image& staff_input(const skeleton::MeasureInput& crop, common::Image& scratch);
 const common::Image& tab_input(const skeleton::MeasureInput& crop, common::Image& scratch);
+// 行图：row_images[row_index] 优先（owned RowCrop 清洗图）；缺图按 row.local_box 从 crop.image
+// 现裁到 scratch。row_index 是 row 在 crop.rows 的下标（行图与 rows 同下标对齐）。
 const common::Image& row_input(const skeleton::MeasureInput& crop, const skeleton::MeasureRow& row,
-                               common::Image& scratch);
+                               std::size_t row_index, common::Image& scratch);
 
 // T17：读单个 kept staff 行的休止（行图 row-local 读，再平移回 crop.image 帧；不合并、不读
-// TAB）。row 必须来自 crop.rows；symbols 为该行 row-local 符号（可为 nullptr）。失败返回 Error。
+// TAB）。row 必须来自 crop.rows；row_index 为其下标；symbols 为该行 row-local 符号（可为
+// nullptr）。失败返回 Error。
 common::Result<RestData> read_rests_row_in_crop(const skeleton::MeasureInput& crop,
                                                 const skeleton::MeasureRow& row,
-                                                const MeasureData& tab, const RestOptions& options,
+                                                std::size_t row_index, const MeasureData& tab,
+                                                const RestOptions& options,
                                                 const StaffSymbols* symbols);
+
+// 跨小节 tie/slur 补检的显式帧入口（measure 内部）：crops[i] 提供 index/deg/staff_lines 等
+// 元数据；frames[i] 非空时直接作为第 i 格的 staff 帧（行/跨帧投影引用窗口图像或 local_box
+// 现裁的 scratch，不深拷整图），为空或越界时按 crops[i] 的 staff_image→staff_local_box→image
+// 口径取图（公开 complete_cross_measure_connectors 与整格投影走这一支）。
+void complete_cross_measure_connectors_frames(std::span<const skeleton::MeasureInput> crops,
+                                              std::span<const common::Image* const> frames,
+                                              std::span<const skeleton::MeasureNeighbor> neighbors,
+                                              std::span<StaffSymbols> symbols);
 
 // 整曲汇总计数：cells=显示格数、columns=列数、notes=音数、abstained=弃权格数。
 struct ResultSummary {

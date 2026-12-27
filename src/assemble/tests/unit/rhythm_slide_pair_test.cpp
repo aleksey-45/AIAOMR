@@ -26,10 +26,6 @@ skeleton::MeasureCrop make_crop(int index) {
     skeleton::MeasureCrop crop;
     crop.index = index;
     crop.box = common::Rect{0, 0, 400, 200};
-    crop.image.width = 400;
-    crop.image.height = 200;
-    crop.image.channels = 1;
-    crop.image.pixels.assign(400 * 200, 255);
     crop.deg = 17.0f;
     crop.time_beats = 4;
     crop.time_beat_type = 4;

@@ -1,12 +1,14 @@
 #pragma once
 
 // P0-13/P0-14/T16 共用：多行系统行是否可读、目标 staff 行选择、单行子裁片构造与帧换算。
-// 行可用性只看 rows[].local_box / row.image：keep_crop_sub_images=false 时 T15 仍为多行
-// 填 row.image（T14 RowCrop 清洗后行图）；legacy 单 staff+TAB 的 rows[] 为空，走旧路径。
+// 窗口化后像素只在窗口的 skeleton::MeasureCropImages 里（rows 与 MeasureCrop.rows 同下标）；
+// 行可用性只看 rows[].local_box（行图可以缺失，缺图时按 local_box 从父图现裁）；owned RowCrop
+// 清洗行图在 images.rows[row_index]，有图时必须优先（不读回外来行墨迹）。legacy 单 staff+TAB
+// 的 rows[] 为空，走旧路径。
 //
 // T16 帧契约（T15 确认）：
-//   - 目标符号 = 目标 staff 子图帧（legacy 单行=staff_input；多行=目标 row image 的
-//     row-local 帧）；每行 StaffRowSymbols.symbols 在各自行图的 row-local 帧；
+//   - 目标符号 = 目标 staff 子图帧（legacy 单行=staff_input；多行=目标行图的 row-local 帧）；
+//     每行 StaffRowSymbols.symbols 在各自行图的 row-local 帧；
 //   - rests 目标链在 crop.image 帧（多行目标行读完后平移回 crop 帧）；
 //   - TAB 仍在 tab_input（目标 TAB 行）帧；audit symbols_frame=目标 staff 帧、rests=crop 帧。
 
@@ -20,12 +22,13 @@
 
 namespace aiaomr::measure::detail {
 
-// 行数据是否可用于读取：keep=true 用 row.image，keep=false 按 local_box 从 crop.image 现裁。
+// 行数据是否可用于读取：只需 local_box（行图在 rows 同下标的 row_images 里，可为空，缺图按
+// local_box 从父图现裁）。
 inline bool row_payload_available(const skeleton::MeasureRow& row) {
-    return !row.local_box.empty() || !row.image.empty();
+    return !row.local_box.empty();
 }
 
-// 参与 staff 符号/休止逐行读取的 staff 行：至少 2 条线且行图/局部框可用。
+// 参与 staff 符号/休止逐行读取的 staff 行：至少 2 条线且局部框可用。
 inline bool is_symbol_staff_row(const skeleton::MeasureRow& row) {
     return row.kind == skeleton::RowKind::kStaff && row.lines.size() >= 2 &&
            row_payload_available(row);
@@ -92,37 +95,20 @@ inline common::Result<int> target_staff_row_index(const skeleton::MeasureInput& 
     return target_staff_row_index(crop.rows);
 }
 
-// 单行（row-local）子裁片：image 优先 row.image，缺图时按 local_box 从 crop.image 现裁；
-// staff_lines=row.lines；glyph_exclusions 从 crop.image 帧平移到行图帧。返回的 sub 走单行
-// reader（staff_input→sub.image；不读 rows）。空图由 reader 报错。
-inline skeleton::MeasureInput make_row_subcrop(const skeleton::MeasureInput& crop,
-                                               const skeleton::MeasureRow& row,
-                                               common::Image& scratch) {
-    skeleton::MeasureInput sub;
-    sub.index = crop.index;
-    sub.deg = crop.deg;
-    sub.box = row.box;
-    const common::Image& row_image = row_input(crop, row, scratch);
-    if (!row_image.empty()) {
-        sub.image = row_image;
-    }
-    sub.staff_lines = row.lines;
-    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
-    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
-    for (const common::Rect& exclusion : crop.glyph_exclusions) {
-        sub.glyph_exclusions.push_back(
-            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
-    }
-    return sub;
-}
+// 跨小节补检的轻量输入：元数据投影 + 指向窗口/scratch 的 staff 帧图（不拷贝整图）。
+struct FrameCrop {
+    skeleton::MeasureInput crop;
+    const common::Image* image{nullptr};
+};
 
 // staff 阶段轻量投影（内存）：只复制 staff 读取路径实际消费的字段与图，不复制 tab_image/
 // slide_margin_*/tab_local_box/time_*/multi_rest_count。rows 原样保留（read_staff_cells/
 // read_measure_rows 按 rows.empty() 选 legacy/多行，且只遍历 is_symbol_staff_row 的行）。
-// 多行：仅当可读 staff 行缺 row.image（需按 row.local_box 从父图现裁）时才复制 image；
+// 多行：只拷可读 staff 行的行图（images.rows 同下标；缺行图时复制整格图供 local_box 现裁）；
 // legacy 单行：按 staff_input 口径预裁为 staff_image（staff_image → staff_local_box 现裁 →
 // image），缺 staff_local_box 时保留整格 image 供 score_split_no_blank 的 band 兜底。
-inline skeleton::MeasureInput staff_crop_input(const skeleton::MeasureCrop& crop) {
+inline skeleton::MeasureInput staff_crop_input(const skeleton::MeasureCrop& crop,
+                                               const skeleton::MeasureCropImages& images) {
     skeleton::MeasureInput input;
     input.index = crop.index;
     input.deg = crop.deg;
@@ -131,46 +117,88 @@ inline skeleton::MeasureInput staff_crop_input(const skeleton::MeasureCrop& crop
     input.glyph_exclusions = crop.glyph_exclusions;
     input.rows = crop.rows;
     if (!crop.rows.empty()) {
+        // row_images 与 rows 同下标对齐：只填可读 staff 行需要的图，其余留空。
+        input.row_images.resize(crop.rows.size());
         bool need_parent_image = false;
-        for (const skeleton::MeasureRow& row : crop.rows) {
-            if (is_symbol_staff_row(row) && row.image.empty()) {
+        for (std::size_t index = 0; index < crop.rows.size(); ++index) {
+            if (!is_symbol_staff_row(crop.rows[index])) {
+                continue;
+            }
+            if (index < images.rows.size() && !images.rows[index].empty()) {
+                input.row_images[index] = images.rows[index];
+            } else {
                 need_parent_image = true;
-                break;
             }
         }
         if (need_parent_image) {
-            input.image = crop.image;
+            input.image = images.image;
         }
         return input;
     }
-    if (!crop.staff_image.empty()) {
-        input.staff_image = crop.staff_image;
+    if (!images.staff_image.empty()) {
+        input.staff_image = images.staff_image;
     } else if (!crop.staff_local_box.empty()) {
-        input.staff_image = common::crop_region(crop.image, crop.staff_local_box);
+        input.staff_image = common::crop_region(images.image, crop.staff_local_box);
     } else {
-        input.image = crop.image;
+        input.image = images.image;
     }
     return input;
 }
 
-// 跨小节行子裁片父投影：make_row_subcrop 只读 index/deg/glyph_exclusions 与 row.image
-// 缺图时的 parent.image；行图本身由 row 自带，不再为每格保留整份 MeasureInput。
-inline skeleton::MeasureInput row_subcrop_parent(const skeleton::MeasureCrop& crop,
-                                                 const skeleton::MeasureRow& row) {
-    skeleton::MeasureInput parent;
-    parent.index = crop.index;
-    parent.deg = crop.deg;
-    parent.glyph_exclusions = crop.glyph_exclusions;
-    if (row.image.empty()) {
-        parent.image = crop.image;
+// 跨小节补检的 staff 帧（cells 目标行）：staff_image → staff_local_box 现裁 → image 三态，
+// 与旧 cross_frame_input 同口径；返回窗口/scratch 图引用，不深拷整份 staff 图。
+inline FrameCrop cross_frame_input(const skeleton::MeasureCrop& crop,
+                                   const skeleton::MeasureCropImages& images,
+                                   common::Image& scratch) {
+    FrameCrop out;
+    out.crop.index = crop.index;
+    out.crop.deg = crop.deg;
+    out.crop.staff_lines = crop.staff_lines;
+    if (!images.staff_image.empty()) {
+        out.image = &images.staff_image;
+    } else if (!crop.staff_local_box.empty()) {
+        scratch = common::crop_region(images.image, crop.staff_local_box);
+        out.image = &scratch;
+    } else {
+        out.image = &images.image;
     }
-    return parent;
+    return out;
 }
 
-// T16 阶段级目标校验（read_staff_cells/read_measure_cells 入口）：目标选择失败或目标行
-// track 与 meta.target_track 不一致 → 返回 Error（不猜、不回退合并）。legacy rows 空跳过。
-inline std::optional<common::Error> validate_target_rows(const skeleton::SkeletonResult& skeleton) {
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+// 跨小节行子裁片（row_cells）：元数据/线位/排除区 + 行图引用（row_images[row_index] 优先；
+// 缺图按 local_box 从窗口整格图现裁到 scratch）；不深拷整行。行图为 row-local 帧，与
+// read_staff_symbol_row 同口径。
+inline FrameCrop make_row_subcrop(const skeleton::MeasureCrop& crop,
+                                  const skeleton::MeasureCropImages& images,
+                                  const skeleton::MeasureRow& row, std::size_t row_index,
+                                  common::Image& scratch) {
+    FrameCrop out;
+    skeleton::MeasureInput& sub = out.crop;
+    sub.index = crop.index;
+    sub.deg = crop.deg;
+    sub.box = row.box;
+    sub.staff_lines = row.lines;
+    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
+    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        sub.glyph_exclusions.push_back(
+            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
+    }
+    if (row_index < images.rows.size() && !images.rows[row_index].empty()) {
+        out.image = &images.rows[row_index];
+    } else {
+        scratch = common::crop_region(images.image, row.local_box);
+        out.image = &scratch;
+    }
+    return out;
+}
+
+// T16 阶段级目标校验（read_staff_cells/read_measure_cells/read_measure_rows 入口）：目标选择
+// 失败或目标行 track/staff 与 meta 不一致 → 返回 Error（不猜、不回退合并）。只读 meta 的目标
+// 字段 + 窗口 crops；legacy rows 空跳过（窗口可起于曲中，不依赖整曲 measures）。
+inline std::optional<common::Error>
+validate_target_rows(const skeleton::ScoreMeta& meta, const skeleton::MeasureCropWindow& window) {
+    for (const skeleton::MeasureCrop& crop : window.measures) {
         const auto target = target_staff_row_index(crop.rows);
         if (!target) {
             return target.error();
@@ -179,17 +207,16 @@ inline std::optional<common::Error> validate_target_rows(const skeleton::Skeleto
             continue;
         }
         const skeleton::MeasureRow& row = crop.rows[static_cast<std::size_t>(target.value())];
-        if (skeleton.meta.target_track.has_value() && row.track != *skeleton.meta.target_track) {
+        if (meta.target_track.has_value() && row.track != *meta.target_track) {
             return common::make_error(common::ErrorCode::kMeasureFailed,
                                       "measure target: row track '" + row.track +
-                                          "' != meta.target_track '" + *skeleton.meta.target_track +
-                                          "'");
+                                          "' != meta.target_track '" + *meta.target_track + "'");
         }
-        if (skeleton.meta.target_staff.has_value() && row.staff != *skeleton.meta.target_staff) {
+        if (meta.target_staff.has_value() && row.staff != *meta.target_staff) {
             return common::make_error(common::ErrorCode::kMeasureFailed,
                                       "measure target: row staff " + std::to_string(row.staff) +
                                           " != meta.target_staff " +
-                                          std::to_string(*skeleton.meta.target_staff));
+                                          std::to_string(*meta.target_staff));
         }
     }
     return std::nullopt;

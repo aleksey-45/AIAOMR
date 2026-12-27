@@ -63,9 +63,10 @@ ALLOWED_LAYER_INCLUDES: dict[str, set[str]] = {
 
 # measure 允许读取的 MeasureCrop 字段（见 include/aiaomr/skeleton/api.hpp 契约注释）。
 # 白名单而非黑名单：新增页面/全局字段读取必须显式登记，否则检查失败。
+# 页窗口流式化（2026-12-27）：像素移到窗口的 skeleton::MeasureCropImages（与 MeasureCrop
+# 一一对应），measure 不再从 MeasureCrop/MeasureRow 读任何图像字段。
 MEASURE_ALLOWED_FIELDS = frozenset(
-    {"image", "staff_image", "tab_image", "slide_margin_left", "slide_margin_right", "rows",
-     "staff_local_box", "tab_local_box", "staff_lines", "tab_lines", "deg", "index",
+    {"rows", "staff_local_box", "tab_local_box", "staff_lines", "tab_lines", "deg", "index",
      "glyph_exclusions"}
 )
 # rows[] 元素（MeasureRow）允许读取的字段；页面/全局字段不得经 rows[] 读取。
@@ -76,7 +77,6 @@ MEASURE_ROW_ALLOWED_FIELDS = frozenset(
         "kind",
         "box",
         "local_box",
-        "image",
         "lines",
         "track",
         "staff",
@@ -116,7 +116,10 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # 为 T25 后多轨写出所需（1 字段 + 2 行 why 注释），512 非空行，+约 3% 余量取 525。
     # CP5-B (2026-12-24): 调号/拍号真实测量门 12 个 Header 字段（线位/紧贴符头/♯簇/拍号半片
     # 宽；每项带实测依据注释）+ T21 key_match 3 字段；542 非空行，+约 3% 余量取 560。
-    "include/aiaomr/skeleton/api.hpp": 560,
+    # 页窗口流式化（2026-12-27）：MeasureCrop/MeasureRow 去像素（像素归 MeasureCropImages/
+    # MeasureCropWindow）、SkeletonSession 公共会话、window_pages/input_class 运行期选项；
+    # 607 非空行，+约 2% 余量取 620。
+    "include/aiaomr/skeleton/api.hpp": 620,
     # GP7 迁移：删除旧二进制 writer 声明后 83 非空行。
     "include/aiaomr/writers/api.hpp": 83,
 }

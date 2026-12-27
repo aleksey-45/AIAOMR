@@ -112,9 +112,19 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
     // dump 与 review 同口径：按净化页原生像素出图（不缩放）。
     for (std::size_t position = 0; position < set.pages.size(); ++position) {
         const PurifiedPage& page = set.pages[position];
-        if (page.image.empty()) {
+        // 窗口化后页图可被释放（metadata-only）：report/systems 走 image_width/height 快照；
+        // JSON-only 路径仍需为本页产出 annotations（系统/接缝/页脚都是元数据），所以只有
+        // 完全没有尺寸快照的页才跳过。需要 PNG 时缺页图按调用错误显式失败，不静默丢页。
+        const bool has_pixels = !page.image.empty();
+        if (!has_pixels && (page.image_width <= 0 || page.image_height <= 0)) {
             continue;
         }
+        if (options.images && !has_pixels) {
+            return common::make_error(common::ErrorCode::kImageInvalid,
+                                      "purify dump: page " + std::to_string(position) +
+                                          " has no image for PNG output");
+        }
+        const int page_width = has_pixels ? page.image.width : page.image_width;
         const int page_index = page.index >= 0 ? page.index : static_cast<int>(position);
         const std::string base = "page_" + page_number(page_index);
         if (options.images && !page.seams.empty()) {
@@ -147,7 +157,7 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
         for (const int seam : page.seams) {
             common::ReviewItem item;
             item.kind = "seam";
-            item.bbox = common::Rect{0, seam, page.image.width, 1};
+            item.bbox = common::Rect{0, seam, page_width, 1};
             item.color = "#FFD400";
             item.label = "seam";
             review.items.push_back(std::move(item));

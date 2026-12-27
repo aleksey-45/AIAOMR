@@ -199,9 +199,14 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
           "[skeleton][target]") {
     purify::PurifiedSet set;
     set.pages.push_back(make_page(0, /*with_systems=*/true));
-    const auto built = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
-    REQUIRE(built.ok());
-    const skeleton::SkeletonResult& result = built.value();
+    skeleton::SkeletonOptions options;
+    options.input_class = set.report.cls; // 与 build_skeleton 的入口约定一致
+    skeleton::SkeletonSession session(options);
+    REQUIRE(session.append_window(set.pages, 0).ok());
+    const auto window = session.take_window();
+    REQUIRE(window.ok());
+    REQUIRE(session.finish().ok());
+    const skeleton::SkeletonResult& result = session.result();
     CHECK(result.meta.target_track == std::optional<std::string>{"bass"});
     CHECK(result.meta.target_staff == 0);
     // 合成图没有谱号字形 → 唯一 kept staff 走 legacy clef unknown 选择 + warning。
@@ -224,8 +229,11 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
     // legacy pair 路径保持 rows 为空；compat staff_*/tab_* 仍指向目标 staff/TAB 行。
     CHECK(measure.rows.empty());
     CHECK_FALSE(measure.staff_local_box.empty());
-    CHECK_FALSE(measure.staff_image.empty());
-    CHECK_FALSE(measure.tab_image.empty());
+    REQUIRE(window.value().images.size() == window.value().measures.size());
+    REQUIRE_FALSE(window.value().images.empty());
+    const skeleton::MeasureCropImages& images = window.value().images.front();
+    CHECK_FALSE(images.staff_image.empty());
+    CHECK_FALSE(images.tab_image.empty());
     CHECK(measure.staff_lines.size() == 5);
     CHECK(measure.tab_lines.size() == 4);
     const skeleton::StaffFrame frame = skeleton::staff_frame_offset(measure);

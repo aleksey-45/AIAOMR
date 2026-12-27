@@ -1,6 +1,7 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -9,6 +10,7 @@
 // skeleton 结果序列化：只读 model 直出（不重算、不改字段名/顺序/数值）。
 // skeleton.json 的字段是对外契约（assessment/review 工具读它），改动先改
 // src/skeleton/tests/api/dump_schema_test.cpp 与 docs/spec/skeleton_spec.md §5。
+// 整曲结果只含数据：dump 写 skeleton.json；裁片 PNG 由窗口的 dump_crops 输出。
 
 namespace aiaomr::skeleton {
 namespace {
@@ -358,38 +360,39 @@ common::Json to_json(const SkeletonResult& result) {
 }
 
 common::Result<void> dump(const SkeletonResult& result, const common::DumpOptions& options) {
+    // 整曲结果不含像素：只写 skeleton.json，options.images 由窗口的 dump_crops 承担。
     if (options.json) {
         if (auto written = common::write_json_file(options.dir / "skeleton.json", to_json(result));
             !written) {
             return written;
         }
     }
-    if (options.images) {
-        int index = 0;
-        for (const MeasureCrop& measure : result.measures) {
-            ++index;
-            if (measure.image.empty()) {
-                continue;
-            }
-            const std::string name = "measure_" + std::to_string(index) + ".crop.png";
-            if (auto written = common::encode_png(measure.image, options.dir / name); !written) {
+    return {};
+}
+
+common::Result<void> dump_crops(const MeasureCropWindow& window, const std::filesystem::path& dir) {
+    for (std::size_t i = 0; i < window.measures.size(); ++i) {
+        const MeasureCrop& measure = window.measures[i];
+        const MeasureCropImages& images = window.images[i];
+        if (images.image.empty()) {
+            continue;
+        }
+        const std::string prefix = "measure_" + std::to_string(measure.index);
+        if (auto written = common::encode_png(images.image, dir / (prefix + ".crop.png"));
+            !written) {
+            return written;
+        }
+        if (!images.staff_image.empty()) {
+            if (auto written =
+                    common::encode_png(images.staff_image, dir / (prefix + ".staff.png"));
+                !written) {
                 return written;
             }
-            if (!measure.staff_image.empty()) {
-                if (auto written = common::encode_png(
-                        measure.staff_image,
-                        options.dir / ("measure_" + std::to_string(index) + ".staff.png"));
-                    !written) {
-                    return written;
-                }
-            }
-            if (!measure.tab_image.empty()) {
-                if (auto written = common::encode_png(
-                        measure.tab_image,
-                        options.dir / ("measure_" + std::to_string(index) + ".tab.png"));
-                    !written) {
-                    return written;
-                }
+        }
+        if (!images.tab_image.empty()) {
+            if (auto written = common::encode_png(images.tab_image, dir / (prefix + ".tab.png"));
+                !written) {
+                return written;
             }
         }
     }

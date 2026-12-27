@@ -6,11 +6,12 @@
 // - TAB：弦号/品位/连音/闷音/列顺序；不输出时值/Beat/小节自洽。
 // - staff/rests：五线谱休止：全/二走线位锚定的小矩形结构门，四/八/十六/三十二走模板匹配；
 //   六十四当前只有枚举/名称，无检测产出。
-// - 输入契约（A12-2）：四个 reader 只收 skeleton::MeasureInput（A4 显式投影；无 page/
-//   system/printed/header_clipped/tab_box）；阶段编排 read_measure_cells/read_staff_cells
-//   在层内从 skeleton 投影 MeasureInput/MeasureNeighbor 后再传给 reader。measure 内不
-//   include/读取 skeleton::MeasureCrop；`read_measure` 不读 staff_lines，`read_rests`/
-//   staff 子阶段读 staff_lines。
+// - 输入契约（A12-2/页窗口）：四个 reader 只收 skeleton::MeasureInput（A4 显式投影；无 page/
+//   system/printed/header_clipped/tab_box）；阶段编排 read_measure_cells/read_staff_cells/
+//   read_measure_rows 收 skeleton::ScoreMeta + MeasureCropWindow（窗口几何数据 + 仅本窗口
+//   像素），在层内投影 MeasureInput/MeasureNeighbor 后再传给 reader；measure 只按白名单读
+//   MeasureCrop/MeasureRow 几何字段（不读 page/system/printed 等视图字段）。`read_measure`
+//   不读 staff_lines，`read_rests`/staff 子阶段读 staff_lines。
 //   旧白名单（crop.* 字段清单）已废除；输入契约以 MeasureInput 字段与下面 reader 签名为准；
 //   阶段编排与相邻对只走 MeasureInput/MeasureNeighbor。
 // - 输出按"列"组织：TabColumn 是同一 x 位置上的所有 TAB 数字；同列多音 = 和弦。
@@ -826,15 +827,16 @@ struct MeasureCellsOptions {
     bool run_audit{false};
 };
 
-// A2 阶段编排：读 skeleton 全部显示格（TAB→休止→审计）。多小节休止/无 TAB（string_count<=0
-// 时 tab_row_missing）/audit 调度在层内完成；cells 与 skeleton.measures 同序，整格失败进
-// cells[].failures；inputs 为空=全部单小节且 time=0，非空须同长；staff 符号按 index 供使用。
-Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleton,
+// A2 阶段编排：读本窗口全部显示格（TAB→休止→审计）。多小节休止/无 TAB（string_count<=0
+// 时 tab_row_missing）/audit 调度在层内完成；cells 与 window.measures 同序（全局 index），
+// 整格失败进 cells[].failures；inputs 为空=全部单小节且 time=0，非空须同长；staff 按 index 供用。
+Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
+                                         const skeleton::MeasureCropWindow& window,
                                          std::span<const MeasureCellInput> inputs,
                                          const MeasureCellsOptions& options,
                                          std::span<const StaffSymbols> staff_symbols = {});
 
-// A2 整曲 staff 读取结果：symbols 与输入 crops 一一对应，仅含目标 staff 行（多小节休止/
+// A2 窗口 staff 读取结果：symbols 与窗口 crops 一一对应，仅含目标 staff 行（多小节休止/
 // 失败格为空且保留 index）；rows 为全部 kept staff 行（cell-major、行自上而下，T16）；
 // failures 为目标行 stage=staff 的失败项；row_failures 为非目标行 stage=staff_row 的失败
 // （不阻断目标）；cell_ms 只记真正读图的格（按格序，含该格所有行读取耗时）。
@@ -857,21 +859,24 @@ struct StaffRowsReadResult {
     std::vector<CellFailure> failures;
 };
 
-// A12-2 阶段编排：入参 skeleton + cell inputs；层内投影 MeasureInput/MeasureNeighbor 后只把
-// 值类型传给 reader 与 complete_cross_measure_connectors。多小节休止跳过；逐格失败记 failures
-// 并追加 staff_symbols_failed warning；多行按 row.target 选目标，非目标行独立读并记 rows/
-// row_failures（不合并、不阻断目标）；最后只给目标行补跨小节 tie/slur（其它行 T17）。
-// inputs 为空=全部单小节，非空须与 skeleton.measures 同长；Error 表示长度不匹配或目标行
-// 缺失/歧义/track 不一致。
-Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
+// A12-2 阶段编排：入参 meta + window（窗口几何 + 本窗口像素）+ cell inputs；层内投影
+// MeasureInput/MeasureNeighbor 后只把值类型传给 reader 与 complete_cross_measure_connectors。
+// 多小节休止跳过；逐格失败记 failures 并追加 staff_symbols_failed warning；多行按 row.target
+// 选目标，非目标行独立读并记 rows/row_failures（不合并、不阻断目标）；最后只给目标行补
+// 跨小节 tie/slur（其它行 T17）。结果按窗口序、全局 index（调用方按窗口拼接）；inputs 为空=
+// 全部单小节，非空须与 window.measures 同长；Error 表示长度不匹配或目标行缺失/歧义/track 不一致。
+Result<StaffReadResult> read_staff_cells(const skeleton::ScoreMeta& meta,
+                                         const skeleton::MeasureCropWindow& window,
                                          std::span<const MeasureCellInput> inputs = {},
                                          const StaffSymbolOptions& options = {});
 
-// T17 阶段读入：逐 kept staff 行读 symbols+rests（staff-only/无 TAB；不合并；目标链不受影响）。
-// 目标选择仍校验 row.target/meta.target_track（多 staff 0/>1 target、track 不一致报错）；
-// inputs 同其他阶段：为空=全部单小节/time=0；多小节休止/真实拍号须由调用方（T18B/T19B）传入。
-// 非目标行跨小节 tie/slur 由本入口补齐（按 track+staff 跨格匹配）；目标行以 T16 目标链为准。
-Result<StaffRowsReadResult> read_measure_rows(const skeleton::SkeletonResult& skeleton,
+// T17 阶段读入：入参 meta + window；逐 kept staff 行读 symbols+rests（staff-only/无 TAB；
+// 不合并；目标链不受影响）。目标选择仍校验 row.target/meta.target_track（多 staff 0/>1
+// target、track 不一致报错）；inputs 同其他阶段：为空=全部单小节/time=0；多小节休止/真实拍号
+// 须由调用方（T18B/T19B）传入。非目标行跨小节 tie/slur 由本入口补齐（按 track+staff 跨格
+// 匹配）；目标行以 T16 目标链为准。rows 为 cell-major 窗口序、全局 index（调用方按窗口拼接）。
+Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
+                                              const skeleton::MeasureCropWindow& window,
                                               std::span<const MeasureCellInput> inputs = {},
                                               const StaffSymbolOptions& staff_options = {},
                                               const RestOptions& rest_options = {});

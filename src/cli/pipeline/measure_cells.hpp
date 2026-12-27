@@ -12,10 +12,10 @@
 
 namespace aiaomr::cli {
 
-// A2/A4 过渡：从 skeleton 显式投影每格参与决策的字段（time_*/multi_rest_count），
-// 让 measure 层不直接读这些 view-only 字段；顺序与 skeleton.measures 一致。
+// A2/A4 过渡：从窗口 measures 显式投影每格参与决策的字段（time_*/multi_rest_count），
+// 让 measure 层不直接读这些 view-only 字段；顺序与 measures 一致。
 std::vector<measure::MeasureCellInput>
-measure_cell_inputs(const skeleton::SkeletonResult& skeleton);
+measure_cell_inputs(std::span<const skeleton::MeasureCrop> measures);
 
 // 失败项按格序映射到 stderr；格式与旧 report_cell_failure 一致：
 // "aiaomr: <stage>: cell <index>: <code>: <message>"。
@@ -23,7 +23,7 @@ void report_cell_failures(const std::vector<measure::CellFailure>& failures);
 
 // A2：调用 measure::read_measure_cells（编排在 measure 层），把逐格失败映射到 stderr。
 common::Result<measure::MeasureResult>
-read_measure_stage_cells(const skeleton::SkeletonResult& skeleton,
+read_measure_stage_cells(const skeleton::ScoreMeta& meta, const skeleton::MeasureCropWindow& window,
                          const measure::MeasureCellsOptions& options,
                          std::span<const measure::StaffSymbols> staff_symbols);
 

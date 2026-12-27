@@ -235,21 +235,24 @@ TEST_CASE("T15: 多行含 kNumber 占位（无 crop）不参与几何切分/不�
                                       240,        false,      nullptr, &row_crops};
         skeleton::SkeletonResult result;
         skeleton::MeasureCrop measure;
-        detail::fill_measure_rows(ctx, signature_row_cut, boxes.front(), 1, result, measure);
+        skeleton::MeasureCropImages images;
+        detail::fill_measure_rows(ctx, signature_row_cut, boxes.front(), 1, result, measure,
+                                  images);
         REQUIRE(measure.rows.size() == 4);
-        CHECK(measure.rows[0].image.width == 240);
-        CHECK(measure.rows[0].image.height == 70);
+        REQUIRE(images.rows.size() == measure.rows.size());
+        CHECK(images.rows[0].width == 240);
+        CHECK(images.rows[0].height == 70);
         CHECK(same_rect(measure.rows[0].box, common::Rect{0, 10, 240, 70}));
-        CHECK(measure.rows[0].image.pixels.front() == 200);
+        CHECK(images.rows[0].pixels.front() == 200);
         CHECK(measure.rows[1].kind == common::RowKind::kNumber);
-        CHECK(measure.rows[1].image.empty());
+        CHECK(images.rows[1].empty());
         CHECK(measure.rows[1].lines.empty());
         CHECK(measure.rows[1].local_box.empty());
-        CHECK(measure.rows[2].image.height == 82);
-        CHECK(measure.rows[3].image.height == 42);
-        CHECK(measure.staff_image.width == 240);
-        CHECK(measure.staff_image.height == 70);
-        CHECK(measure.tab_image.height == 42);
+        CHECK(images.rows[2].height == 82);
+        CHECK(images.rows[3].height == 42);
+        CHECK(images.staff_image.width == 240);
+        CHECK(images.staff_image.height == 70);
+        CHECK(images.tab_image.height == 42);
         CHECK(same_rect(measure.staff_local_box, common::Rect{0, 10, 240, 70}));
         CHECK(same_rect(measure.tab_local_box, common::Rect{0, 168, 240, 42}));
     }
@@ -260,10 +263,13 @@ TEST_CASE("T15: 多行含 kNumber 占位（无 crop）不参与几何切分/不�
                                       240,        false,      nullptr, nullptr};
         skeleton::SkeletonResult result;
         skeleton::MeasureCrop measure;
-        detail::fill_measure_rows(ctx, signature_row_cut, boxes.front(), 1, result, measure);
+        skeleton::MeasureCropImages images;
+        detail::fill_measure_rows(ctx, signature_row_cut, boxes.front(), 1, result, measure,
+                                  images);
         REQUIRE(measure.rows.size() == 4);
+        REQUIRE(images.rows.size() == measure.rows.size());
         CHECK(measure.rows[1].kind == common::RowKind::kNumber);
-        CHECK(measure.rows[1].image.empty());
+        CHECK(images.rows[1].empty());
         CHECK(measure.rows[1].lines.empty());
         CHECK(measure.rows[1].local_box.empty());
         CHECK(measure.rows[0].local_box.height > 0);

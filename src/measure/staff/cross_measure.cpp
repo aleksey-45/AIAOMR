@@ -61,9 +61,9 @@ struct GrayStaff {
     int channels{0};
 };
 
-GrayStaff gray_staff(const skeleton::MeasureInput& crop) {
+GrayStaff gray_staff(const skeleton::MeasureInput& crop, const common::Image* frame) {
     common::Image scratch;
-    const common::Image& image = detail::staff_input(crop, scratch);
+    const common::Image& image = frame != nullptr ? *frame : detail::staff_input(crop, scratch);
     GrayStaff out;
     out.width = image.width;
     out.channels = image.channels;
@@ -151,12 +151,15 @@ bool crosses_boundary(const ConnectorMark& connector, std::size_t left_heads) {
 // 只读 symbols；去重基线是右格已有 connectors（并行阶段只读），本对已接受的弧按序追加判断。
 std::vector<ConnectorMark>
 cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput> crops,
+                      std::span<const common::Image* const> frames,
                       std::span<const skeleton::MeasureNeighbor> neighbors,
                       std::span<const StaffSymbols> symbols,
                       const StaffSymbolOptions::Connectors& connector_options) {
     std::vector<ConnectorMark> appended;
     const skeleton::MeasureInput& left_crop = crops[index];
     const skeleton::MeasureInput& right_crop = crops[index + 1];
+    const common::Image* left_frame = index < frames.size() ? frames[index] : nullptr;
+    const common::Image* right_frame = index + 1 < frames.size() ? frames[index + 1] : nullptr;
     if (!adjacent(left_crop, neighbors[index]) || symbols[index].noteheads.empty() ||
         symbols[index + 1].noteheads.empty()) {
         return appended;
@@ -193,8 +196,8 @@ cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput>
         {
             cv::Mat gray;
             {
-                const GrayStaff left = gray_staff(left_crop);
-                const GrayStaff right = gray_staff(right_crop);
+                const GrayStaff left = gray_staff(left_crop, left_frame);
+                const GrayStaff right = gray_staff(right_crop, right_frame);
                 if (left.gray.empty() || right.gray.empty() || left.channels != right.channels) {
                     return appended;
                 }
@@ -266,9 +269,12 @@ cross_pair_connectors(std::size_t index, std::span<const skeleton::MeasureInput>
 
 } // namespace
 
-void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> crops,
-                                       std::span<const skeleton::MeasureNeighbor> neighbors,
-                                       std::span<StaffSymbols> symbols) {
+namespace detail {
+
+void complete_cross_measure_connectors_frames(std::span<const skeleton::MeasureInput> crops,
+                                              std::span<const common::Image* const> frames,
+                                              std::span<const skeleton::MeasureNeighbor> neighbors,
+                                              std::span<StaffSymbols> symbols) {
     const std::size_t count = std::min(crops.size(), symbols.size());
     if (count < 2) {
         return;
@@ -281,7 +287,7 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
     std::vector<std::vector<ConnectorMark>> appended(pair_count - 1);
     detail::staff::parallel_for_pairs(appended.size(), [&](std::size_t index) {
         appended[index] =
-            cross_pair_connectors(index, crops, neighbors, symbols, options.connectors);
+            cross_pair_connectors(index, crops, frames, neighbors, symbols, options.connectors);
     });
     for (std::size_t index = 0; index + 1 < pair_count; ++index) {
         auto& target = symbols[index + 1].connectors;
@@ -289,6 +295,15 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
             target.push_back(std::move(connector));
         }
     }
+}
+
+} // namespace detail
+
+void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> crops,
+                                       std::span<const skeleton::MeasureNeighbor> neighbors,
+                                       std::span<StaffSymbols> symbols) {
+    // 公开入口：不传显式帧，按 crops 的 staff_image→staff_local_box→image 口径取图。
+    detail::complete_cross_measure_connectors_frames(crops, {}, neighbors, symbols);
 }
 
 } // namespace aiaomr::measure

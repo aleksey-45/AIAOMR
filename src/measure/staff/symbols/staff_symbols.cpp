@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <utility>
 #include <vector>
 
@@ -119,12 +120,12 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
 }
 
 Result<StaffSymbols> read_staff_symbol_row(const skeleton::MeasureInput& crop,
-                                           const skeleton::MeasureRow& row,
+                                           const skeleton::MeasureRow& row, std::size_t row_index,
                                            const StaffSymbolOptions& options) {
     common::Image row_scratch;
-    const common::Image& row_image = detail::row_input(crop, row, row_scratch);
-    // 与 make_row_subcrop 同口径构造元数据/线位/排除区，但行图直接引用传参，不把 row.image
-    // 深拷进 sub.image（多行读取每行省一份整行 RGB 拷贝）。
+    const common::Image& row_image = detail::row_input(crop, row, row_index, row_scratch);
+    // 与单行子裁片同口径构造元数据/线位/排除区，但行图直接引用传参，不把行图深拷进
+    // sub.image（多行读取每行省一份整行 RGB 拷贝）。
     skeleton::MeasureInput sub;
     sub.index = crop.index;
     sub.deg = crop.deg;
@@ -151,8 +152,8 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
         // legacy 单 staff+TAB（rows 为空）：完全走旧 staff_input 路径。
         return detail::staff::read_staff_symbols_single(crop, options);
     }
-    return detail::staff::read_staff_symbol_row(
-        crop, crop.rows[static_cast<std::size_t>(target.value())], options);
+    const std::size_t row_index = static_cast<std::size_t>(target.value());
+    return detail::staff::read_staff_symbol_row(crop, crop.rows[row_index], row_index, options);
 }
 
 Result<std::vector<StaffRowSymbols>> read_staff_rows(const skeleton::MeasureInput& crop,
@@ -174,11 +175,12 @@ Result<std::vector<StaffRowSymbols>> read_staff_rows(const skeleton::MeasureInpu
     if (!target) {
         return target.error();
     }
-    for (const skeleton::MeasureRow& row : crop.rows) {
+    for (std::size_t row_index = 0; row_index < crop.rows.size(); ++row_index) {
+        const skeleton::MeasureRow& row = crop.rows[row_index];
         if (!detail::is_symbol_staff_row(row)) {
             continue;
         }
-        auto read = detail::staff::read_staff_symbol_row(crop, row, options);
+        auto read = detail::staff::read_staff_symbol_row(crop, row, row_index, options);
         if (!read) {
             return read.error();
         }

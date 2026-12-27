@@ -7,21 +7,22 @@
 
 namespace aiaomr::skeleton {
 
-MeasureInput measure_crop_input(const MeasureCrop& crop) {
+MeasureInput measure_crop_input(const MeasureCrop& crop, const MeasureCropImages& images) {
     MeasureInput input;
     input.index = crop.index;
     input.box = crop.box;
-    input.image = crop.image;
-    input.staff_image = crop.staff_image;
-    input.tab_image = crop.tab_image;
-    input.slide_margin_left = crop.slide_margin_left;
-    input.slide_margin_right = crop.slide_margin_right;
+    input.image = images.image;
+    input.staff_image = images.staff_image;
+    input.tab_image = images.tab_image;
+    input.slide_margin_left = images.slide_margin_left;
+    input.slide_margin_right = images.slide_margin_right;
     input.staff_local_box = crop.staff_local_box;
     input.tab_local_box = crop.tab_local_box;
     input.deg = crop.deg;
     input.staff_lines = crop.staff_lines;
     input.tab_lines = crop.tab_lines;
     input.rows = crop.rows;
+    input.row_images = images.rows;
     input.glyph_exclusions = crop.glyph_exclusions;
     input.time_beats = crop.time_beats;
     input.time_beat_type = crop.time_beat_type;
@@ -56,12 +57,10 @@ double staff_page_x(const MeasureCrop& crop, double local_x) {
 common::Rect tab_page_frame(const MeasureCrop& crop) {
     const int origin_x = crop.tab_local_box.empty() ? 0 : crop.tab_local_box.x;
     const int origin_y = crop.tab_local_box.empty() ? 0 : crop.tab_local_box.y;
-    int width = crop.tab_local_box.empty() ? crop.image.width : crop.tab_local_box.width;
-    int height = crop.tab_local_box.empty() ? crop.image.height : crop.tab_local_box.height;
-    if (!crop.tab_image.empty()) {
-        width = crop.tab_image.width;
-        height = crop.tab_image.height;
-    }
+    // 子图尺寸 = tab_local_box；无局部框（切分失败且无 TAB 谱号切割）时 TAB 读取帧 = 整格
+    // （box 即裁片尺寸），与旧 image/tab_image 口径一致。
+    const int width = crop.tab_local_box.empty() ? crop.box.width : crop.tab_local_box.width;
+    const int height = crop.tab_local_box.empty() ? crop.box.height : crop.tab_local_box.height;
     return common::Rect{crop.box.x + origin_x, crop.box.y + origin_y, width, height};
 }
 

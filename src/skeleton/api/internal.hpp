@@ -120,13 +120,14 @@ struct CellContext {
 // 构建一格裁片：边界装饰裁切、纵向外扩、crop、printed/多小节休止、rows 构建。
 // 返回 false 表示裁片为空（已追加 measure_crop_empty warning，调用方按 0 占位、不增格号）。
 bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& measure_index,
-                        int& expected_printed, SkeletonResult& result, MeasureCrop& measure);
+                        int& expected_printed, SkeletonResult& result, MeasureCrop& measure,
+                        MeasureCropImages& images);
 
 // 按系统行切分已裁出的单格（staff+TAB 或 staff 多行）：填 rows/兼容字段/子裁片与 slide 邻域。
 // box_index=0 表示系统首格：TAB 行左缘的 "TAB" 谱号字样在这里裁掉（不进 measure）。
 void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
                        const common::Rect& box, std::size_t box_index, SkeletonResult& result,
-                       MeasureCrop& measure);
+                       MeasureCrop& measure, MeasureCropImages& images);
 
 // --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
 
@@ -188,13 +189,11 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
 // 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
 // T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
-common::Result<void> process_system_plan(SystemPlan& plan, const PageRuntime& page,
-                                         int neighbor_top, int neighbor_bottom,
-                                         const SkeletonOptions& options, SkeletonResult& result,
-                                         std::vector<HeaderRef>& headers,
-                                         std::vector<SignatureGlyph>& mid_measure_glyphs,
-                                         TargetState& targets, int& system_index,
-                                         int& measure_index, int& expected_printed);
+common::Result<void> process_system_plan(
+    SystemPlan& plan, const PageRuntime& page, int neighbor_top, int neighbor_bottom,
+    const SkeletonOptions& options, SkeletonResult& result, std::vector<HeaderRef>& headers,
+    std::vector<SignatureGlyph>& mid_measure_glyphs, std::vector<MeasureCropImages>& window_images,
+    TargetState& targets, int& system_index, int& measure_index, int& expected_printed);
 
 // V 行模式页兜底：在未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行
 // 检测并把行补回 systems；require_origin=true 时只处理带跨帧合并证据的空档。
@@ -209,7 +208,32 @@ void sanitize_ui_barline_boxes(const common::Image& image, const SystemCore& sys
                                const purify::Mask* page_mask, const common::Rect& content);
 
 // 全局 meta：首系统值 + 变化点；缺印不等于变化（只在 explicit 且不同时记变化）。
-void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers);
+// 每次调用先清空自己派生的字段（clef/key/changes/multi_rests），因此可在窗口间重复调用；
+// emit_warnings=false 时只刷新数据（窗口期），最终 finish 再带 warning 跑一次。
+void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers,
+                   bool emit_warnings = true);
+
+// SystemRow 的原始 header 证据（首系统 header / 继承前值）。窗口间重复传播生效 meta 前恢复，
+// 避免把上一轮写回的生效值当成 header 证据。
+struct SystemRowEvidence {
+    RowKind kind{RowKind::kStaff};
+    common::TrackId track;
+    int staff{0};
+    Clef clef{Clef::kUnknown};
+    bool clef_explicit{false};
+    int key_fifths{0};
+    bool key_explicit{false};
+};
+void capture_system_evidence(const SkeletonResult& result,
+                             std::vector<std::vector<SystemRowEvidence>>& evidence);
+void restore_system_evidence(SkeletonResult& result,
+                             const std::vector<std::vector<SystemRowEvidence>>& evidence);
+
+// 窗口期静默刷新派生 meta：时间签名(无 warning) -> finalize_meta(无 warning) ->
+// apply_signature_meta_changes -> restore evidence -> propagate_effective_meta。
+void refresh_derived_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers,
+                          const std::vector<SignatureGlyph>& mid_measure_glyphs,
+                          std::vector<std::vector<SystemRowEvidence>>& evidence);
 
 // T23：把逐行 header 初始证据 + 系统内变化字形传播成每个 kept staff 行/显示格的生效
 // clef/key；回填 SystemRow/MeasureRow 生效字段并生成 meta.tracks。legacy 单 staff+TAB

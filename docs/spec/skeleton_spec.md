@@ -355,9 +355,12 @@ struct SkeletonThresholds {   // 8 组阈值；仅 common/lines/split/crop 对�
 struct SkeletonOptions {
     int max_pages = 64;             // 配置项
     int max_measures = 4096;        // 配置项
+    bool system_sort_printed = false;  // 运行期：旧滚动 V 跨页按印刷号整批排序
     std::vector<RowKind> layout_rows;  // 运行期：已知垂直结构（仅 layout_conflict 检查）
     int string_count_hint{0};          // 运行期：无 TAB 谱面的弦数提示（来自 recognition/--strings）
     bool keep_crop_sub_images = true;  // 运行期；不对应 TOML 键
+    int window_pages{2};               // 运行期：页窗口大小 1..4（0=整批）；CLI --window-pages
+    purify::PurifyClass input_class{purify::PurifyClass::kP}; // 运行期：输入域（V 行恢复用）
     bool polish_system_lines = true;   // 运行期；不对应 TOML 键
     SkeletonThresholds thresholds;     // 未配置的组使用层内默认常量
 };
@@ -367,6 +370,10 @@ struct SkeletonOptions {
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
 - `string_count_hint` 是运行期提示（CLI 由 recognition 的 `string_count` 透传；无 TAB 的
   fretted 乐器需要弦数提示）；不来自 TOML，也不参与阈值/默认值三方表。
+- `window_pages`/`input_class`/`system_sort_printed` 是运行期选项（页窗口流式化与旧 V
+  整批排序）：不对应 TOML 键，也不参与配置键数；`build_skeleton` 从 `PurifiedSet.report.cls`
+  覆盖 `input_class`，CLI `--window-pages` 默认 2、合法 1–4（非法参数退出码 3），
+  `system_sort_printed=true` 时整批单窗。
 - `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 113 字段：
   header 49（T20/T21 treble/key 门 + CP5-B 16 个真实数据 key-head/time 门）+ marks 33 +
   printed 17 + count 14），
@@ -454,7 +461,8 @@ struct SkeletonOptions {
 
 ## 5. 导出（dump / review）
 
-`dump(result, DumpOptions{dir, json, images})`：
+`dump(result, DumpOptions{dir, json, images})` 只写 `skeleton.json`（整曲结果数据，无像素）；
+裁片 PNG 由 `dump_crops(MeasureCropWindow, dir)` 按页窗口写出（窗口内像素）：
 
 ```
 skeleton.json                 # schema_version=1；meta(string_count/clef/key/target_track/
@@ -463,6 +471,12 @@ skeleton.json                 # schema_version=1；meta(string_count/clef/key/ta
                               #  navigations/multi_rests/systems?) + systems[] + measures[] + warnings
 measure_XXX.crop.png          # 每个显示格裁片
 ```
+
+- 页窗口流式化（2026-12-27）：`MeasureCrop`/`MeasureRow` 只含几何/数据；像素在窗口的
+  `MeasureCropImages`（`image/staff_image/tab_image/slide_margin_left/right`、与 `rows`
+  同下标的 `rows[]` 行图）；`SkeletonSession::append_window → take_window → finish` 逐窗口
+  消费，整曲 `SkeletonResult` 只累计数据。窗口期静默刷新拍号/生效谱号调号（不产出
+  warning），`finish` 再按原顺序带 warning 跑一次收尾 pass。
 
 - `systems[] = {index, page, band, deg, [contract 四字段], rows[]}`：行线位只在
   `rows[].lines`（不再复制首行 `staff_lines/tab_lines`）；`rows[]` 的 header 字段是

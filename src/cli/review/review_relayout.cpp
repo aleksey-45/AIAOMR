@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <map>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -13,8 +14,8 @@
 namespace aiaomr::cli::review_detail {
 
 // 需要重排 = skeleton 的 systems 顺序与 (page, band.y) 自然顺序不一致（P/S 恒一致）。
-bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton) {
-    const std::vector<skeleton::SystemLayout>& systems = skeleton.meta.systems;
+bool review_needs_row_relayout(const skeleton::ScoreMeta& meta) {
+    const std::vector<skeleton::SystemLayout>& systems = meta.systems;
     if (systems.size() < 2) {
         return false;
     }
@@ -42,28 +43,29 @@ bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton) {
 // 不依赖任何 item bbox；越界/空行时返回 false（调用方退回旧布局）。
 // 分页：页高上限 = 本页行宽 × kReviewPageHeightRatio（上限不是目标高度），逐行累加超过即
 // 换页；行永不拆开，单行超高时自成一页（不裁行）。
-bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::SkeletonResult& skeleton,
+bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta& meta,
+                      std::span<const skeleton::MeasureCrop> measures,
                       std::vector<ReviewRow>* rows) {
     rows->clear();
-    rows->reserve(skeleton.meta.systems.size());
+    rows->reserve(meta.systems.size());
     std::map<int, common::Rect> system_rects;
-    for (const skeleton::SystemLayout& layout : skeleton.meta.systems) {
+    for (const skeleton::SystemLayout& layout : meta.systems) {
         system_rects.emplace(layout.index, layout.band);
     }
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+    for (const skeleton::MeasureCrop& crop : measures) {
         const auto found = system_rects.find(crop.system);
         if (found == system_rects.end()) {
             return false;
         }
         found->second = common::unite(found->second, crop.box);
     }
-    for (const skeleton::SignatureGlyph& glyph : skeleton.meta.signature_glyphs) {
+    for (const skeleton::SignatureGlyph& glyph : meta.signature_glyphs) {
         const auto found = system_rects.find(glyph.system);
         if (found != system_rects.end()) {
             found->second = common::unite(found->second, glyph.box);
         }
     }
-    for (const skeleton::TimeSigEvent& event : skeleton.meta.time_sig_events) {
+    for (const skeleton::TimeSigEvent& event : meta.time_sig_events) {
         const auto found = system_rects.find(event.system);
         if (found != system_rects.end()) {
             found->second = common::unite(found->second, event.box);
@@ -73,11 +75,11 @@ bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::Skele
     int dest_y = 0;
     int rows_in_page = 0;
     int page_width = 0;
-    for (const skeleton::SystemLayout& layout : skeleton.meta.systems) {
-        if (layout.page < 0 || layout.page >= static_cast<int>(purified.pages.size())) {
+    for (const skeleton::SystemLayout& layout : meta.systems) {
+        if (layout.page < 0 || layout.page >= static_cast<int>(pages.size())) {
             return false;
         }
-        const common::Image& image = purified.pages[layout.page].image;
+        const common::Image& image = pages[layout.page].image;
         if (image.empty()) {
             return false;
         }
@@ -112,15 +114,15 @@ bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::Skele
 }
 
 // 把各行裁片纵向拼成重排页图；裁片/通道不齐时返回空，表示放弃重排。
-std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purified,
+std::vector<common::Image> compose_review_pages(std::span<const purify::PurifiedPage> pages,
                                                 const std::vector<ReviewRow>& rows,
                                                 int page_count) {
-    std::vector<common::Image> pages(static_cast<std::size_t>(page_count));
+    std::vector<common::Image> out_pages(static_cast<std::size_t>(page_count));
     std::vector<int> widths(static_cast<std::size_t>(page_count), 0);
     std::vector<int> heights(static_cast<std::size_t>(page_count), 0);
     int channels = 0;
     for (const ReviewRow& row : rows) {
-        const common::Image& source = purified.pages[row.source_page].image;
+        const common::Image& source = pages[row.source_page].image;
         if (channels == 0) {
             channels = source.channels;
         } else if (source.channels != channels) {
@@ -130,7 +132,7 @@ std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purif
         heights[row.dest_page] = std::max(heights[row.dest_page], row.dest_y0 + row.rect.height);
     }
     for (int page = 0; page < page_count; ++page) {
-        common::Image& image = pages[static_cast<std::size_t>(page)];
+        common::Image& image = out_pages[static_cast<std::size_t>(page)];
         image.width = widths[static_cast<std::size_t>(page)];
         image.height = heights[static_cast<std::size_t>(page)];
         image.channels = channels;
@@ -140,18 +142,18 @@ std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purif
         image.pixels.assign(image.byte_size(), 255);
     }
     for (const ReviewRow& row : rows) {
-        const common::Image& source = purified.pages[row.source_page].image;
+        const common::Image& source = pages[row.source_page].image;
         const common::Image strip = common::crop_region(source, row.rect);
         if (strip.empty() || strip.channels != channels || strip.width != row.rect.width ||
             strip.height != row.rect.height) {
             return {};
         }
-        common::Image& image = pages[static_cast<std::size_t>(row.dest_page)];
+        common::Image& image = out_pages[static_cast<std::size_t>(row.dest_page)];
         for (int y = 0; y < strip.height; ++y) {
             std::copy(strip.row(y), strip.row(y) + strip.stride(), image.row(row.dest_y0 + y));
         }
     }
-    return pages;
+    return out_pages;
 }
 
 // 按 skeleton system 归属确定性重排（1:1）：每个 item 用创建时记录的 system 决定目标行，

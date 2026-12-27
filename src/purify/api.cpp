@@ -50,6 +50,13 @@ common::RowPlan effective_row_plan(const recognition::ImageProfile& profile) {
 
 // 批量入口共用收尾：回填输入尺度事件 → 系统行识别/重排 → 计时与页数。结果本身失败时
 // 不动它（调用方原样返回失败结果）；仅收尾步骤自身失败时返回错误。
+void snapshot_page_size(PurifiedPage& page) {
+    if (!page.image.empty()) {
+        page.image_width = page.image.width;
+        page.image_height = page.image.height;
+    }
+}
+
 common::Result<void> finalize_batch(Result<PurifiedSet>& result,
                                     const recognition::ImageProfile& profile,
                                     const PurifyOptions& options,
@@ -72,6 +79,9 @@ common::Result<void> finalize_batch(Result<PurifiedSet>& result,
     result.value().report.duration_ms =
         std::chrono::duration<double, std::milli>(finished - started).count();
     result.value().report.output_pages = static_cast<int>(result.value().pages.size());
+    for (PurifiedPage& page : result.value().pages) {
+        snapshot_page_size(page);
+    }
     return {};
 }
 
@@ -228,6 +238,7 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
             !applied) {
             return applied;
         }
+        snapshot_page_size(sink.pages.back());
     }
     const auto finished = std::chrono::steady_clock::now();
     sink.report.duration_ms +=

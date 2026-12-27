@@ -63,195 +63,195 @@
 
 ### 4.1 common（7 键，TOML 可配）
 
-组规则 `cal.th.group.common`（include/aiaomr/skeleton/api.hpp:337；evidence=none）。说明：split 与 marks 共用的反复圆点判据（同一语义，两处同值；拆分会导致行为漂移）。
+组规则 `cal.th.group.common`（include/aiaomr/skeleton/api.hpp:353；evidence=none）。说明：split 与 marks 共用的反复圆点判据（同一语义，两处同值；拆分会导致行为漂移）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.common.repeat_dot_max_deg` | `repeat_dot_max_deg` | 0.8 | deg | `skeleton.common.repeat_dot_max_deg` | api.hpp:338 | 圆点外接框长边上限（deg） |
-| `cal.th.common.repeat_dot_min_area_deg2` | `repeat_dot_min_area_deg2` | 0.015 | deg^2 | `skeleton.common.repeat_dot_min_area_deg2` | api.hpp:339 | 圆点连通域面积下限（deg^2；0.015deg²≈6px²@20deg） |
-| `cal.th.common.repeat_dot_reach_deg` | `repeat_dot_reach_deg` | 1.2 | deg | `skeleton.common.repeat_dot_reach_deg` | api.hpp:340 | 圆点相对小节线簇的搜索半径（deg） |
-| `cal.th.common.repeat_dot_row_tol_deg` | `repeat_dot_row_tol_deg` | 0.4 | deg | `skeleton.common.repeat_dot_row_tol_deg` | api.hpp:341 | 圆点中心到 1.5/2.5deg 行的容差（deg） |
-| `cal.th.common.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `skeleton.common.merge_gap_deg` | api.hpp:342 | 多位数合并：水平间隙（deg） |
-| `cal.th.common.merge_dy_deg` | `merge_dy_deg` | 0.15 | deg | `skeleton.common.merge_dy_deg` | api.hpp:343 | 多位数合并：底边差（deg） |
-| `cal.th.common.merge_dh_ratio` | `merge_dh_ratio` | 0.1 | ratio | `skeleton.common.merge_dh_ratio` | api.hpp:344 | 多位数合并：字高差比例 |
+| `cal.th.common.repeat_dot_max_deg` | `repeat_dot_max_deg` | 0.8 | deg | `skeleton.common.repeat_dot_max_deg` | api.hpp:354 | 圆点外接框长边上限（deg） |
+| `cal.th.common.repeat_dot_min_area_deg2` | `repeat_dot_min_area_deg2` | 0.015 | deg^2 | `skeleton.common.repeat_dot_min_area_deg2` | api.hpp:355 | 圆点连通域面积下限（deg^2；0.015deg²≈6px²@20deg） |
+| `cal.th.common.repeat_dot_reach_deg` | `repeat_dot_reach_deg` | 1.2 | deg | `skeleton.common.repeat_dot_reach_deg` | api.hpp:356 | 圆点相对小节线簇的搜索半径（deg） |
+| `cal.th.common.repeat_dot_row_tol_deg` | `repeat_dot_row_tol_deg` | 0.4 | deg | `skeleton.common.repeat_dot_row_tol_deg` | api.hpp:357 | 圆点中心到 1.5/2.5deg 行的容差（deg） |
+| `cal.th.common.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `skeleton.common.merge_gap_deg` | api.hpp:358 | 多位数合并：水平间隙（deg） |
+| `cal.th.common.merge_dy_deg` | `merge_dy_deg` | 0.15 | deg | `skeleton.common.merge_dy_deg` | api.hpp:359 | 多位数合并：底边差（deg） |
+| `cal.th.common.merge_dh_ratio` | `merge_dh_ratio` | 0.1 | ratio | `skeleton.common.merge_dh_ratio` | api.hpp:360 | 多位数合并：字高差比例 |
 
 ### 4.2 lines（4 键，TOML 可配）
 
-组规则 `cal.th.group.lines`（include/aiaomr/skeleton/api.hpp:349；evidence=none）。说明：lines.cpp：五线组 + TAB 组配对。
+组规则 `cal.th.group.lines`（include/aiaomr/skeleton/api.hpp:365；evidence=none）。说明：lines.cpp：五线组 + TAB 组配对。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.lines.line_spacing_tol` | `line_spacing_tol` | 0.25 | ratio | `skeleton.lines.line_spacing_tol` | api.hpp:350 | 等间距容差（相对中位间距） |
-| `cal.th.lines.tab_spacing_ratio` | `tab_spacing_ratio` | 1.2 | ratio | `skeleton.lines.tab_spacing_ratio` | api.hpp:351 | TAB 弦间距 / 五线间距 下限 |
-| `cal.th.lines.tab_gap_min_deg` | `tab_gap_min_deg` | 2.0 | deg | `skeleton.lines.tab_gap_min_deg` | api.hpp:352 | 五线末线到 TAB 首线的间距下限（deg） |
-| `cal.th.lines.tab_gap_max_deg` | `tab_gap_max_deg` | 20.0 | deg | `skeleton.lines.tab_gap_max_deg` | api.hpp:353 | 同上上限（deg） |
+| `cal.th.lines.line_spacing_tol` | `line_spacing_tol` | 0.25 | ratio | `skeleton.lines.line_spacing_tol` | api.hpp:366 | 等间距容差（相对中位间距） |
+| `cal.th.lines.tab_spacing_ratio` | `tab_spacing_ratio` | 1.2 | ratio | `skeleton.lines.tab_spacing_ratio` | api.hpp:367 | TAB 弦间距 / 五线间距 下限 |
+| `cal.th.lines.tab_gap_min_deg` | `tab_gap_min_deg` | 2.0 | deg | `skeleton.lines.tab_gap_min_deg` | api.hpp:368 | 五线末线到 TAB 首线的间距下限（deg） |
+| `cal.th.lines.tab_gap_max_deg` | `tab_gap_max_deg` | 20.0 | deg | `skeleton.lines.tab_gap_max_deg` | api.hpp:369 | 同上上限（deg） |
 
 ### 4.3 split（9 键，TOML 可配）
 
-组规则 `cal.th.group.split`（include/aiaomr/skeleton/api.hpp:358；evidence=none）。说明：measure_split.cpp：系统内小节切分。
+组规则 `cal.th.group.split`（include/aiaomr/skeleton/api.hpp:374；evidence=none）。说明：measure_split.cpp：系统内小节切分。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.split.staff_bar_coverage` | `staff_bar_coverage` | 0.9 | ratio | `skeleton.split.staff_bar_coverage` | api.hpp:359 | 五线带竖线贯穿率下限（0..1） |
-| `cal.th.split.tab_bar_coverage` | `tab_bar_coverage` | 0.75 | ratio | `skeleton.split.tab_bar_coverage` | api.hpp:360 | TAB 带竖线贯穿率下限（0..1） |
-| `cal.th.split.bar_cluster_gap_deg` | `bar_cluster_gap_deg` | 1.5 | deg | `skeleton.split.bar_cluster_gap_deg` | api.hpp:361 | 同一小节线的多根竖线合并间距（deg） |
-| `cal.th.split.min_measure_width_deg` | `min_measure_width_deg` | 0.15 | deg | `skeleton.split.min_measure_width_deg` | api.hpp:362 | 最小小节框宽（deg；0.15deg≈3px@20deg） |
-| `cal.th.split.interior_margin_deg` | `interior_margin_deg` | 0.25 | deg | `skeleton.split.interior_margin_deg` | api.hpp:363 | 剔除系统首尾竖线的内缩量（deg） |
-| `cal.th.split.tab_band_trusted_deg` | `tab_band_trusted_deg` | 2.5 | deg | `skeleton.split.tab_band_trusted_deg` | api.hpp:364 | TAB 带可信的最小高度（deg） |
-| `cal.th.split.edge_gap_deg` | `edge_gap_deg` | 5.0 | deg | `skeleton.split.edge_gap_deg` | api.hpp:365 | 所选带终点距右缘超过该值时补线（deg） |
-| `cal.th.split.edge_take_deg` | `edge_take_deg` | 3.5 | deg | `skeleton.split.edge_take_deg` | api.hpp:366 | 补线：另一带贴右缘的容差（deg） |
-| `cal.th.split.edge_clear_deg` | `edge_clear_deg` | 2.0 | deg | `skeleton.split.edge_clear_deg` | api.hpp:367 | 补线：与已选末条线的净距（deg） |
+| `cal.th.split.staff_bar_coverage` | `staff_bar_coverage` | 0.9 | ratio | `skeleton.split.staff_bar_coverage` | api.hpp:375 | 五线带竖线贯穿率下限（0..1） |
+| `cal.th.split.tab_bar_coverage` | `tab_bar_coverage` | 0.75 | ratio | `skeleton.split.tab_bar_coverage` | api.hpp:376 | TAB 带竖线贯穿率下限（0..1） |
+| `cal.th.split.bar_cluster_gap_deg` | `bar_cluster_gap_deg` | 1.5 | deg | `skeleton.split.bar_cluster_gap_deg` | api.hpp:377 | 同一小节线的多根竖线合并间距（deg） |
+| `cal.th.split.min_measure_width_deg` | `min_measure_width_deg` | 0.15 | deg | `skeleton.split.min_measure_width_deg` | api.hpp:378 | 最小小节框宽（deg；0.15deg≈3px@20deg） |
+| `cal.th.split.interior_margin_deg` | `interior_margin_deg` | 0.25 | deg | `skeleton.split.interior_margin_deg` | api.hpp:379 | 剔除系统首尾竖线的内缩量（deg） |
+| `cal.th.split.tab_band_trusted_deg` | `tab_band_trusted_deg` | 2.5 | deg | `skeleton.split.tab_band_trusted_deg` | api.hpp:380 | TAB 带可信的最小高度（deg） |
+| `cal.th.split.edge_gap_deg` | `edge_gap_deg` | 5.0 | deg | `skeleton.split.edge_gap_deg` | api.hpp:381 | 所选带终点距右缘超过该值时补线（deg） |
+| `cal.th.split.edge_take_deg` | `edge_take_deg` | 3.5 | deg | `skeleton.split.edge_take_deg` | api.hpp:382 | 补线：另一带贴右缘的容差（deg） |
+| `cal.th.split.edge_clear_deg` | `edge_clear_deg` | 2.0 | deg | `skeleton.split.edge_clear_deg` | api.hpp:383 | 补线：与已选末条线的净距（deg） |
 
 ### 4.4 crop（2 键，TOML 可配）
 
-组规则 `cal.th.group.crop`（include/aiaomr/skeleton/api.hpp:372；evidence=none）。说明：api.cpp：裁片。
+组规则 `cal.th.group.crop`（include/aiaomr/skeleton/api.hpp:388；evidence=none）。说明：api.cpp：裁片。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.crop.crop_margin_deg` | `crop_margin_deg` | 0.5 | deg | `skeleton.crop.crop_margin_deg` | api.hpp:373 | 裁片纵向（上下）外扩，单位 deg；横向不外扩 |
-| `cal.th.crop.boundary_trim_search_deg` | `boundary_trim_search_deg` | 1.6 | deg | `skeleton.crop.boundary_trim_search_deg` | api.hpp:374 | 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg |
+| `cal.th.crop.crop_margin_deg` | `crop_margin_deg` | 0.5 | deg | `skeleton.crop.crop_margin_deg` | api.hpp:389 | 裁片纵向（上下）外扩，单位 deg；横向不外扩 |
+| `cal.th.crop.boundary_trim_search_deg` | `boundary_trim_search_deg` | 1.6 | deg | `skeleton.crop.boundary_trim_search_deg` | api.hpp:390 | 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg |
 
 ### 4.5 header（50 键，层内常量）
 
-组规则 `cal.th.group.header`（include/aiaomr/skeleton/api.hpp:379；evidence=none）。说明：meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）。
+组规则 `cal.th.group.header`（include/aiaomr/skeleton/api.hpp:395；evidence=none）。说明：meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.header.region_ratio` | `region_ratio` | 0.45 | ratio | — | api.hpp:380 | header 搜索窗宽上限占页剩余宽度比例（0..1） |
-| `cal.th.header.left_run_min_deg` | `left_run_min_deg` | 1.2 | deg | — | api.hpp:381 | 系统左边线：谱线行连续暗 run 最小长度（deg；1.2deg≈24px@20deg） |
-| `cal.th.header.band_pad_deg` | `band_pad_deg` | 0.7 | deg | — | api.hpp:384 | 谱带上下各留的 pad（deg） |
-| `cal.th.header.window_deg` | `window_deg` | 10.5 | deg | — | api.hpp:385 | header 字形搜索窗宽（deg） |
-| `cal.th.header.start_gap_deg` | `start_gap_deg` | 2.0 | deg | — | api.hpp:386 | 首个字形离系统左边线的最大间隙（deg） |
-| `cal.th.header.join_gap_deg` | `join_gap_deg` | 1.1 | deg | — | api.hpp:387 | header 字形串内部水平间隙上限（deg） |
-| `cal.th.header.end_pad_deg` | `end_pad_deg` | 0.4 | deg | — | api.hpp:388 | 串右缘外扩 pad（deg） |
-| `cal.th.header.block_min_area_deg2` | `block_min_area_deg2` | 0.02 | deg^2 | — | api.hpp:389 | header 墨块面积下限（deg^2） |
-| `cal.th.header.clef_min_width_deg` | `clef_min_width_deg` | 1.2 | deg | — | api.hpp:390 | 谱号宽/高下限（deg） |
-| `cal.th.header.clef_max_width_deg` | `clef_max_width_deg` | 3.2 | deg | — | api.hpp:391 | — |
-| `cal.th.header.clef_min_height_deg` | `clef_min_height_deg` | 3.3 | deg | — | api.hpp:392 | — |
-| `cal.th.header.clef_max_height_deg` | `clef_max_height_deg` | 8.0 | deg | — | api.hpp:396 | — |
-| `cal.th.header.clef_match_accept` | `clef_match_accept` | 0.4 | score | — | api.hpp:400 | — |
-| `cal.th.header.clef_match_min_margin` | `clef_match_min_margin` | 0.3 | score | — | api.hpp:401 | — |
-| `cal.th.header.clef_dot_max_deg` | `clef_dot_max_deg` | 0.9 | deg | — | api.hpp:402 | 谱号圆点外接框上限（deg） |
-| `cal.th.header.clef_dot_min_height_deg` | `clef_dot_min_height_deg` | 0.2 | deg | — | api.hpp:403 | — |
-| `cal.th.header.clef_dot_min_area_deg2` | `clef_dot_min_area_deg2` | 0.015 | deg^2 | — | api.hpp:404 | 圆点面积下限（deg^2；0.015deg²≈6px²@20deg） |
-| `cal.th.header.clef_dot_reach_deg` | `clef_dot_reach_deg` | 1.5 | deg | — | api.hpp:405 | 圆点搜索窗：谱号右缘起（deg） |
-| `cal.th.header.key_run_min_width_deg` | `key_run_min_width_deg` | 0.2 | deg | — | api.hpp:406 | 调号字形列段宽（deg） |
-| `cal.th.header.key_run_max_width_deg` | `key_run_max_width_deg` | 2.2 | deg | — | api.hpp:407 | — |
-| `cal.th.header.key_min_height_deg` | `key_min_height_deg` | 1.8 | deg | — | api.hpp:408 | 调号字形高度带（deg） |
-| `cal.th.header.key_max_height_deg` | `key_max_height_deg` | 3.0 | deg | — | api.hpp:409 | — |
-| `cal.th.header.key_max_accidentals` | `key_max_accidentals` | 7.0 | count | — | api.hpp:410 | 调号升降号数量上限 |
-| `cal.th.header.key_match_accept` | `key_match_accept` | 0.8 | score | — | api.hpp:415 | — |
-| `cal.th.header.key_match_min_margin` | `key_match_min_margin` | 0.03 | score | — | api.hpp:416 | — |
-| `cal.th.header.key_match_min_width_deg` | `key_match_min_width_deg` | 0.45 | deg | — | api.hpp:422 | — |
-| `cal.th.header.key_slot_tolerance_deg` | `key_slot_tolerance_deg` | 0.35 | deg | — | api.hpp:428 | — |
-| `cal.th.header.key_head_gap_max_deg` | `key_head_gap_max_deg` | 0.9 | deg | — | api.hpp:434 | — |
-| `cal.th.header.key_head_min_width_deg` | `key_head_min_width_deg` | 0.75 | deg | — | api.hpp:435 | — |
-| `cal.th.header.key_head_max_width_deg` | `key_head_max_width_deg` | 1.4 | deg | — | api.hpp:436 | — |
-| `cal.th.header.key_head_wide_max_width_deg` | `key_head_wide_max_width_deg` | 2.0 | deg | — | api.hpp:441 | — |
-| `cal.th.header.key_head_min_height_deg` | `key_head_min_height_deg` | 0.3 | deg | — | api.hpp:445 | — |
-| `cal.th.header.key_head_max_height_deg` | `key_head_max_height_deg` | 1.1 | deg | — | api.hpp:446 | — |
-| `cal.th.header.key_head_min_dy_deg` | `key_head_min_dy_deg` | -0.15 | deg | — | api.hpp:447 | — |
-| `cal.th.header.key_head_max_dy_deg` | `key_head_max_dy_deg` | 0.6 | deg | — | api.hpp:448 | — |
-| `cal.th.header.key_head_min_fill_ratio` | `key_head_min_fill_ratio` | 0.25 | ratio | — | api.hpp:449 | — |
-| `cal.th.header.key_cluster_min_width_deg` | `key_cluster_min_width_deg` | 1.5 | deg | — | api.hpp:455 | — |
-| `cal.th.header.key_cluster_stem_min_span_deg` | `key_cluster_stem_min_span_deg` | 1.9 | deg | — | api.hpp:456 | — |
-| `cal.th.header.key_cluster_stem_min_width_deg` | `key_cluster_stem_min_width_deg` | 0.1 | deg | — | api.hpp:460 | — |
-| `cal.th.header.barline_like_width_deg` | `barline_like_width_deg` | 0.5 | deg | — | api.hpp:461 | 小节线形字形：宽/高（deg），终止 header 链 |
-| `cal.th.header.barline_like_height_deg` | `barline_like_height_deg` | 4.2 | deg | — | api.hpp:462 | — |
-| `cal.th.header.item_staff_tol_deg` | `item_staff_tol_deg` | 0.35 | deg | — | api.hpp:463 | header 字形必须落在谱表带内的容差（deg） |
-| `cal.th.header.timesig_run_min_width_deg` | `timesig_run_min_width_deg` | 0.55 | deg | — | api.hpp:464 | 拍号列段宽（deg） |
-| `cal.th.header.timesig_run_max_width_deg` | `timesig_run_max_width_deg` | 2.0 | deg | — | api.hpp:465 | — |
-| `cal.th.header.timesig_min_height_deg` | `timesig_min_height_deg` | 3.2 | deg | — | api.hpp:466 | 拍号数字对高度带（deg） |
-| `cal.th.header.timesig_max_height_deg` | `timesig_max_height_deg` | 4.2 | deg | — | api.hpp:467 | — |
-| `cal.th.header.timesig_event_top_pad_deg` | `timesig_event_top_pad_deg` | 1.25 | deg | — | api.hpp:471 | — |
-| `cal.th.header.timesig_event_bottom_pad_deg` | `timesig_event_bottom_pad_deg` | 1.0 | deg | — | api.hpp:472 | — |
-| `cal.th.header.timesig_half_min_width_deg` | `timesig_half_min_width_deg` | 0.45 | deg | — | api.hpp:477 | — |
-| `cal.th.header.change_digit_accept` | `change_digit_accept` | 0.8 | score | — | api.hpp:478 | 系统内拍号变更事件：数字模板分下限（0..1） |
+| `cal.th.header.region_ratio` | `region_ratio` | 0.45 | ratio | — | api.hpp:396 | header 搜索窗宽上限占页剩余宽度比例（0..1） |
+| `cal.th.header.left_run_min_deg` | `left_run_min_deg` | 1.2 | deg | — | api.hpp:397 | 系统左边线：谱线行连续暗 run 最小长度（deg；1.2deg≈24px@20deg） |
+| `cal.th.header.band_pad_deg` | `band_pad_deg` | 0.7 | deg | — | api.hpp:400 | 谱带上下各留的 pad（deg） |
+| `cal.th.header.window_deg` | `window_deg` | 10.5 | deg | — | api.hpp:401 | header 字形搜索窗宽（deg） |
+| `cal.th.header.start_gap_deg` | `start_gap_deg` | 2.0 | deg | — | api.hpp:402 | 首个字形离系统左边线的最大间隙（deg） |
+| `cal.th.header.join_gap_deg` | `join_gap_deg` | 1.1 | deg | — | api.hpp:403 | header 字形串内部水平间隙上限（deg） |
+| `cal.th.header.end_pad_deg` | `end_pad_deg` | 0.4 | deg | — | api.hpp:404 | 串右缘外扩 pad（deg） |
+| `cal.th.header.block_min_area_deg2` | `block_min_area_deg2` | 0.02 | deg^2 | — | api.hpp:405 | header 墨块面积下限（deg^2） |
+| `cal.th.header.clef_min_width_deg` | `clef_min_width_deg` | 1.2 | deg | — | api.hpp:406 | 谱号宽/高下限（deg） |
+| `cal.th.header.clef_max_width_deg` | `clef_max_width_deg` | 3.2 | deg | — | api.hpp:407 | — |
+| `cal.th.header.clef_min_height_deg` | `clef_min_height_deg` | 3.3 | deg | — | api.hpp:408 | — |
+| `cal.th.header.clef_max_height_deg` | `clef_max_height_deg` | 8.0 | deg | — | api.hpp:412 | — |
+| `cal.th.header.clef_match_accept` | `clef_match_accept` | 0.4 | score | — | api.hpp:416 | — |
+| `cal.th.header.clef_match_min_margin` | `clef_match_min_margin` | 0.3 | score | — | api.hpp:417 | — |
+| `cal.th.header.clef_dot_max_deg` | `clef_dot_max_deg` | 0.9 | deg | — | api.hpp:418 | 谱号圆点外接框上限（deg） |
+| `cal.th.header.clef_dot_min_height_deg` | `clef_dot_min_height_deg` | 0.2 | deg | — | api.hpp:419 | — |
+| `cal.th.header.clef_dot_min_area_deg2` | `clef_dot_min_area_deg2` | 0.015 | deg^2 | — | api.hpp:420 | 圆点面积下限（deg^2；0.015deg²≈6px²@20deg） |
+| `cal.th.header.clef_dot_reach_deg` | `clef_dot_reach_deg` | 1.5 | deg | — | api.hpp:421 | 圆点搜索窗：谱号右缘起（deg） |
+| `cal.th.header.key_run_min_width_deg` | `key_run_min_width_deg` | 0.2 | deg | — | api.hpp:422 | 调号字形列段宽（deg） |
+| `cal.th.header.key_run_max_width_deg` | `key_run_max_width_deg` | 2.2 | deg | — | api.hpp:423 | — |
+| `cal.th.header.key_min_height_deg` | `key_min_height_deg` | 1.8 | deg | — | api.hpp:424 | 调号字形高度带（deg） |
+| `cal.th.header.key_max_height_deg` | `key_max_height_deg` | 3.0 | deg | — | api.hpp:425 | — |
+| `cal.th.header.key_max_accidentals` | `key_max_accidentals` | 7.0 | count | — | api.hpp:426 | 调号升降号数量上限 |
+| `cal.th.header.key_match_accept` | `key_match_accept` | 0.8 | score | — | api.hpp:431 | — |
+| `cal.th.header.key_match_min_margin` | `key_match_min_margin` | 0.03 | score | — | api.hpp:432 | — |
+| `cal.th.header.key_match_min_width_deg` | `key_match_min_width_deg` | 0.45 | deg | — | api.hpp:438 | — |
+| `cal.th.header.key_slot_tolerance_deg` | `key_slot_tolerance_deg` | 0.35 | deg | — | api.hpp:444 | — |
+| `cal.th.header.key_head_gap_max_deg` | `key_head_gap_max_deg` | 0.9 | deg | — | api.hpp:450 | — |
+| `cal.th.header.key_head_min_width_deg` | `key_head_min_width_deg` | 0.75 | deg | — | api.hpp:451 | — |
+| `cal.th.header.key_head_max_width_deg` | `key_head_max_width_deg` | 1.4 | deg | — | api.hpp:452 | — |
+| `cal.th.header.key_head_wide_max_width_deg` | `key_head_wide_max_width_deg` | 2.0 | deg | — | api.hpp:457 | — |
+| `cal.th.header.key_head_min_height_deg` | `key_head_min_height_deg` | 0.3 | deg | — | api.hpp:461 | — |
+| `cal.th.header.key_head_max_height_deg` | `key_head_max_height_deg` | 1.1 | deg | — | api.hpp:462 | — |
+| `cal.th.header.key_head_min_dy_deg` | `key_head_min_dy_deg` | -0.15 | deg | — | api.hpp:463 | — |
+| `cal.th.header.key_head_max_dy_deg` | `key_head_max_dy_deg` | 0.6 | deg | — | api.hpp:464 | — |
+| `cal.th.header.key_head_min_fill_ratio` | `key_head_min_fill_ratio` | 0.25 | ratio | — | api.hpp:465 | — |
+| `cal.th.header.key_cluster_min_width_deg` | `key_cluster_min_width_deg` | 1.5 | deg | — | api.hpp:471 | — |
+| `cal.th.header.key_cluster_stem_min_span_deg` | `key_cluster_stem_min_span_deg` | 1.9 | deg | — | api.hpp:472 | — |
+| `cal.th.header.key_cluster_stem_min_width_deg` | `key_cluster_stem_min_width_deg` | 0.1 | deg | — | api.hpp:476 | — |
+| `cal.th.header.barline_like_width_deg` | `barline_like_width_deg` | 0.5 | deg | — | api.hpp:477 | 小节线形字形：宽/高（deg），终止 header 链 |
+| `cal.th.header.barline_like_height_deg` | `barline_like_height_deg` | 4.2 | deg | — | api.hpp:478 | — |
+| `cal.th.header.item_staff_tol_deg` | `item_staff_tol_deg` | 0.35 | deg | — | api.hpp:479 | header 字形必须落在谱表带内的容差（deg） |
+| `cal.th.header.timesig_run_min_width_deg` | `timesig_run_min_width_deg` | 0.55 | deg | — | api.hpp:480 | 拍号列段宽（deg） |
+| `cal.th.header.timesig_run_max_width_deg` | `timesig_run_max_width_deg` | 2.0 | deg | — | api.hpp:481 | — |
+| `cal.th.header.timesig_min_height_deg` | `timesig_min_height_deg` | 3.2 | deg | — | api.hpp:482 | 拍号数字对高度带（deg） |
+| `cal.th.header.timesig_max_height_deg` | `timesig_max_height_deg` | 4.2 | deg | — | api.hpp:483 | — |
+| `cal.th.header.timesig_event_top_pad_deg` | `timesig_event_top_pad_deg` | 1.25 | deg | — | api.hpp:487 | — |
+| `cal.th.header.timesig_event_bottom_pad_deg` | `timesig_event_bottom_pad_deg` | 1.0 | deg | — | api.hpp:488 | — |
+| `cal.th.header.timesig_half_min_width_deg` | `timesig_half_min_width_deg` | 0.45 | deg | — | api.hpp:493 | — |
+| `cal.th.header.change_digit_accept` | `change_digit_accept` | 0.8 | score | — | api.hpp:494 | 系统内拍号变更事件：数字模板分下限（0..1） |
 
 ### 4.6 marks（33 键，层内常量）
 
-组规则 `cal.th.group.marks`（include/aiaomr/skeleton/api.hpp:483；evidence=none）。说明：marks.cpp：小节线/反复/xN/ending/导航判据。
+组规则 `cal.th.group.marks`（include/aiaomr/skeleton/api.hpp:499；evidence=none）。说明：marks.cpp：小节线/反复/xN/ending/导航判据。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.marks.bar_coverage` | `bar_coverage` | 0.85 | ratio | — | api.hpp:484 | 结构记号小节线贯穿率下限（0..1） |
-| `cal.th.marks.bar_column_merge_deg` | `bar_column_merge_deg` | 0.1 | deg | — | api.hpp:485 | 小节线列合并间隙（deg；0.1deg≈2px@20deg） |
-| `cal.th.marks.repeat_gap_deg` | `repeat_gap_deg` | 2.0 | deg | — | api.hpp:486 | 小节线簇合并间距（deg） |
-| `cal.th.marks.boundary_tol_deg` | `boundary_tol_deg` | 0.8 | deg | — | api.hpp:487 | 线簇中心到 box 右缘的容差（deg） |
-| `cal.th.marks.thick_line_deg` | `thick_line_deg` | 0.35 | deg | — | api.hpp:488 | 粗线（终止线）厚度下限（deg） |
-| `cal.th.marks.text_digit_accept` | `text_digit_accept` | 0.75 | score | — | api.hpp:489 | 印刷小号数字模板分下限（0..1） |
-| `cal.th.marks.beat_type_digit_accept` | `beat_type_digit_accept` | 0.87 | score | — | api.hpp:490 | 拍号数字 verify 分下限（BLSME 产品空间库，P0 标定） |
-| `cal.th.marks.stroke_peak_ratio` | `stroke_peak_ratio` | 0.6 | ratio | — | api.hpp:491 | 竖笔列投影峰值比例（0..1） |
-| `cal.th.marks.stroke_merge_deg` | `stroke_merge_deg` | 0.1 | deg | — | api.hpp:492 | 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg） |
-| `cal.th.marks.stroke_min_width_deg` | `stroke_min_width_deg` | 0.06 | deg | — | api.hpp:493 | 竖笔宽度带（deg） |
-| `cal.th.marks.stroke_max_width_deg` | `stroke_max_width_deg` | 0.4 | deg | — | api.hpp:494 | — |
-| `cal.th.marks.stroke_pair_gap_deg` | `stroke_pair_gap_deg` | 0.9 | deg | — | api.hpp:495 | 双笔配对最大间距（deg） |
-| `cal.th.marks.stroke_align_tol_deg` | `stroke_align_tol_deg` | 0.3 | deg | — | api.hpp:496 | 双笔齐平容差（deg） |
-| `cal.th.marks.text_band_up_deg` | `text_band_up_deg` | 3.4 | deg | — | api.hpp:497 | 谱表上方文字带：上界（deg） |
-| `cal.th.marks.text_band_gap_deg` | `text_band_gap_deg` | 0.5 | deg | — | api.hpp:498 | 文字带下界距谱线顶（deg） |
-| `cal.th.marks.text_glyph_min_height_deg` | `text_glyph_min_height_deg` | 0.45 | deg | — | api.hpp:499 | 文字字形高度带（deg） |
-| `cal.th.marks.text_glyph_max_height_deg` | `text_glyph_max_height_deg` | 1.8 | deg | — | api.hpp:500 | — |
-| `cal.th.marks.text_glyph_min_aspect` | `text_glyph_min_aspect` | 0.1 | ratio | — | api.hpp:501 | 文字字形宽/高带 |
-| `cal.th.marks.text_glyph_max_aspect` | `text_glyph_max_aspect` | 1.5 | ratio | — | api.hpp:502 | — |
-| `cal.th.marks.text_glyph_min_area_deg2` | `text_glyph_min_area_deg2` | 0.005 | deg^2 | — | api.hpp:503 | 文字字形面积下限（deg^2） |
-| `cal.th.marks.text_token_gap_deg` | `text_token_gap_deg` | 0.35 | deg | — | api.hpp:504 | 文字 token 内字形间隙（deg） |
-| `cal.th.marks.x_times_back_deg` | `x_times_back_deg` | 5.0 | deg | — | api.hpp:505 | xN 候选区：末格右缘向左（deg） |
-| `cal.th.marks.x_times_forward_deg` | `x_times_forward_deg` | 3.0 | deg | — | api.hpp:506 | xN 候选区：末格右缘向右（deg） |
-| `cal.th.marks.ending_bracket_min_width_deg` | `ending_bracket_min_width_deg` | 5.0 | deg | — | api.hpp:507 | ending 括号宽度下限（deg） |
-| `cal.th.marks.ending_bracket_max_height_deg` | `ending_bracket_max_height_deg` | 1.2 | deg | — | api.hpp:508 | ending 括号高度上限（deg） |
-| `cal.th.marks.ending_bracket_min_thin_ratio` | `ending_bracket_min_thin_ratio` | 4 | ratio | — | api.hpp:509 | 括号宽/厚比下限 |
-| `cal.th.marks.ending_bracket_min_lift_deg` | `ending_bracket_min_lift_deg` | 1.2 | deg | — | api.hpp:510 | 括号中心离谱线顶下限（deg） |
-| `cal.th.marks.ending_hook_min_drop_deg` | `ending_hook_min_drop_deg` | 0.35 | deg | — | api.hpp:511 | 端点钩向下最短长度（deg） |
-| `cal.th.marks.ending_hook_max_width_deg` | `ending_hook_max_width_deg` | 0.25 | deg | — | api.hpp:512 | 端点钩横向容差（deg） |
-| `cal.th.marks.ending_pass_search_deg` | `ending_pass_search_deg` | 2.5 | deg | — | api.hpp:513 | pass 数字搜索窗宽（deg） |
-| `cal.th.marks.navigation_min_glyphs` | `navigation_min_glyphs` | 3 | count | — | api.hpp:514 | 导航候选最少字形数 |
-| `cal.th.marks.navigation_min_width_deg` | `navigation_min_width_deg` | 2.5 | deg | — | api.hpp:515 | 导航候选最小 token 宽（deg） |
-| `cal.th.marks.printed_anchor_exclude_deg` | `printed_anchor_exclude_deg` | 2.0 | deg | — | api.hpp:516 | 与格首锚点重合的排除半径（deg） |
+| `cal.th.marks.bar_coverage` | `bar_coverage` | 0.85 | ratio | — | api.hpp:500 | 结构记号小节线贯穿率下限（0..1） |
+| `cal.th.marks.bar_column_merge_deg` | `bar_column_merge_deg` | 0.1 | deg | — | api.hpp:501 | 小节线列合并间隙（deg；0.1deg≈2px@20deg） |
+| `cal.th.marks.repeat_gap_deg` | `repeat_gap_deg` | 2.0 | deg | — | api.hpp:502 | 小节线簇合并间距（deg） |
+| `cal.th.marks.boundary_tol_deg` | `boundary_tol_deg` | 0.8 | deg | — | api.hpp:503 | 线簇中心到 box 右缘的容差（deg） |
+| `cal.th.marks.thick_line_deg` | `thick_line_deg` | 0.35 | deg | — | api.hpp:504 | 粗线（终止线）厚度下限（deg） |
+| `cal.th.marks.text_digit_accept` | `text_digit_accept` | 0.75 | score | — | api.hpp:505 | 印刷小号数字模板分下限（0..1） |
+| `cal.th.marks.beat_type_digit_accept` | `beat_type_digit_accept` | 0.87 | score | — | api.hpp:506 | 拍号数字 verify 分下限（BLSME 产品空间库，P0 标定） |
+| `cal.th.marks.stroke_peak_ratio` | `stroke_peak_ratio` | 0.6 | ratio | — | api.hpp:507 | 竖笔列投影峰值比例（0..1） |
+| `cal.th.marks.stroke_merge_deg` | `stroke_merge_deg` | 0.1 | deg | — | api.hpp:508 | 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg） |
+| `cal.th.marks.stroke_min_width_deg` | `stroke_min_width_deg` | 0.06 | deg | — | api.hpp:509 | 竖笔宽度带（deg） |
+| `cal.th.marks.stroke_max_width_deg` | `stroke_max_width_deg` | 0.4 | deg | — | api.hpp:510 | — |
+| `cal.th.marks.stroke_pair_gap_deg` | `stroke_pair_gap_deg` | 0.9 | deg | — | api.hpp:511 | 双笔配对最大间距（deg） |
+| `cal.th.marks.stroke_align_tol_deg` | `stroke_align_tol_deg` | 0.3 | deg | — | api.hpp:512 | 双笔齐平容差（deg） |
+| `cal.th.marks.text_band_up_deg` | `text_band_up_deg` | 3.4 | deg | — | api.hpp:513 | 谱表上方文字带：上界（deg） |
+| `cal.th.marks.text_band_gap_deg` | `text_band_gap_deg` | 0.5 | deg | — | api.hpp:514 | 文字带下界距谱线顶（deg） |
+| `cal.th.marks.text_glyph_min_height_deg` | `text_glyph_min_height_deg` | 0.45 | deg | — | api.hpp:515 | 文字字形高度带（deg） |
+| `cal.th.marks.text_glyph_max_height_deg` | `text_glyph_max_height_deg` | 1.8 | deg | — | api.hpp:516 | — |
+| `cal.th.marks.text_glyph_min_aspect` | `text_glyph_min_aspect` | 0.1 | ratio | — | api.hpp:517 | 文字字形宽/高带 |
+| `cal.th.marks.text_glyph_max_aspect` | `text_glyph_max_aspect` | 1.5 | ratio | — | api.hpp:518 | — |
+| `cal.th.marks.text_glyph_min_area_deg2` | `text_glyph_min_area_deg2` | 0.005 | deg^2 | — | api.hpp:519 | 文字字形面积下限（deg^2） |
+| `cal.th.marks.text_token_gap_deg` | `text_token_gap_deg` | 0.35 | deg | — | api.hpp:520 | 文字 token 内字形间隙（deg） |
+| `cal.th.marks.x_times_back_deg` | `x_times_back_deg` | 5.0 | deg | — | api.hpp:521 | xN 候选区：末格右缘向左（deg） |
+| `cal.th.marks.x_times_forward_deg` | `x_times_forward_deg` | 3.0 | deg | — | api.hpp:522 | xN 候选区：末格右缘向右（deg） |
+| `cal.th.marks.ending_bracket_min_width_deg` | `ending_bracket_min_width_deg` | 5.0 | deg | — | api.hpp:523 | ending 括号宽度下限（deg） |
+| `cal.th.marks.ending_bracket_max_height_deg` | `ending_bracket_max_height_deg` | 1.2 | deg | — | api.hpp:524 | ending 括号高度上限（deg） |
+| `cal.th.marks.ending_bracket_min_thin_ratio` | `ending_bracket_min_thin_ratio` | 4 | ratio | — | api.hpp:525 | 括号宽/厚比下限 |
+| `cal.th.marks.ending_bracket_min_lift_deg` | `ending_bracket_min_lift_deg` | 1.2 | deg | — | api.hpp:526 | 括号中心离谱线顶下限（deg） |
+| `cal.th.marks.ending_hook_min_drop_deg` | `ending_hook_min_drop_deg` | 0.35 | deg | — | api.hpp:527 | 端点钩向下最短长度（deg） |
+| `cal.th.marks.ending_hook_max_width_deg` | `ending_hook_max_width_deg` | 0.25 | deg | — | api.hpp:528 | 端点钩横向容差（deg） |
+| `cal.th.marks.ending_pass_search_deg` | `ending_pass_search_deg` | 2.5 | deg | — | api.hpp:529 | pass 数字搜索窗宽（deg） |
+| `cal.th.marks.navigation_min_glyphs` | `navigation_min_glyphs` | 3 | count | — | api.hpp:530 | 导航候选最少字形数 |
+| `cal.th.marks.navigation_min_width_deg` | `navigation_min_width_deg` | 2.5 | deg | — | api.hpp:531 | 导航候选最小 token 宽（deg） |
+| `cal.th.marks.printed_anchor_exclude_deg` | `printed_anchor_exclude_deg` | 2.0 | deg | — | api.hpp:532 | 与格首锚点重合的排除半径（deg） |
 
 ### 4.7 printed（17 键，层内常量）
 
-组规则 `cal.th.group.printed`（include/aiaomr/skeleton/api.hpp:521；evidence=none）。说明：printed_chain.cpp：印刷小节号链（含 V 视频尺度一套）。
+组规则 `cal.th.group.printed`（include/aiaomr/skeleton/api.hpp:537；evidence=none）。说明：printed_chain.cpp：印刷小节号链（含 V 视频尺度一套）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.printed.band_min_deg` | `band_min_deg` | 0.35 | deg | — | api.hpp:522 | 号底边到谱线上线的位置带（deg） |
-| `cal.th.printed.band_max_deg` | `band_max_deg` | 3.0 | deg | — | api.hpp:523 | — |
-| `cal.th.printed.search_min_deg` | `search_min_deg` | 0.2 | deg | — | api.hpp:524 | 宽搜带（记录位置带外原因用）（deg） |
-| `cal.th.printed.search_max_deg` | `search_max_deg` | 3.6 | deg | — | api.hpp:525 | — |
-| `cal.th.printed.anchor_tol_deg` | `anchor_tol_deg` | 0.5 | deg | — | api.hpp:526 | 号中心到小节线的最大水平距离（deg） |
-| `cal.th.printed.glyph_min_height_deg` | `glyph_min_height_deg` | 0.6 | deg | — | api.hpp:527 | 印刷号字高带（deg） |
-| `cal.th.printed.glyph_max_height_deg` | `glyph_max_height_deg` | 1.0 | deg | — | api.hpp:528 | — |
-| `cal.th.printed.glyph_search_min_height_deg` | `glyph_search_min_height_deg` | 0.35 | deg | — | api.hpp:529 | 宽搜字号带（deg） |
-| `cal.th.printed.glyph_search_max_height_deg` | `glyph_search_max_height_deg` | 2.6 | deg | — | api.hpp:530 | — |
-| `cal.th.printed.glyph_min_aspect` | `glyph_min_aspect` | 0.12 | ratio | — | api.hpp:531 | 印刷号宽/高带 |
-| `cal.th.printed.glyph_max_aspect` | `glyph_max_aspect` | 0.9 | ratio | — | api.hpp:532 | — |
-| `cal.th.printed.glyph_min_area_deg2` | `glyph_min_area_deg2` | 0.008 | deg^2 | — | api.hpp:533 | 印刷号面积下限（deg^2） |
-| `cal.th.printed.digit_accept` | `digit_accept` | 0.75 | score | — | api.hpp:534 | 模板分下限（0..1） |
-| `cal.th.printed.digit_margin` | `digit_margin` | 0.05 | score | — | api.hpp:535 | 第一名与第二名分差下限（0..1） |
-| `cal.th.printed.first_cell_inset_deg` | `first_cell_inset_deg` | 0.5 | deg | — | api.hpp:536 | 首格左界内缩（deg） |
-| `cal.th.printed.sort_key_median_ratio` | `sort_key_median_ratio` | 4.0 | ratio | — | api.hpp:544 | key > 已知 key 中位数 × 该倍数 → 丢弃 |
-| `cal.th.printed.sort_key_chain_jump_ratio` | `sort_key_chain_jump_ratio` | 6.0 | ratio | — | api.hpp:545 | 相邻已知 key 跳变 > 中位跳变 × 该倍数 → warning |
+| `cal.th.printed.band_min_deg` | `band_min_deg` | 0.35 | deg | — | api.hpp:538 | 号底边到谱线上线的位置带（deg） |
+| `cal.th.printed.band_max_deg` | `band_max_deg` | 3.0 | deg | — | api.hpp:539 | — |
+| `cal.th.printed.search_min_deg` | `search_min_deg` | 0.2 | deg | — | api.hpp:540 | 宽搜带（记录位置带外原因用）（deg） |
+| `cal.th.printed.search_max_deg` | `search_max_deg` | 3.6 | deg | — | api.hpp:541 | — |
+| `cal.th.printed.anchor_tol_deg` | `anchor_tol_deg` | 0.5 | deg | — | api.hpp:542 | 号中心到小节线的最大水平距离（deg） |
+| `cal.th.printed.glyph_min_height_deg` | `glyph_min_height_deg` | 0.6 | deg | — | api.hpp:543 | 印刷号字高带（deg） |
+| `cal.th.printed.glyph_max_height_deg` | `glyph_max_height_deg` | 1.0 | deg | — | api.hpp:544 | — |
+| `cal.th.printed.glyph_search_min_height_deg` | `glyph_search_min_height_deg` | 0.35 | deg | — | api.hpp:545 | 宽搜字号带（deg） |
+| `cal.th.printed.glyph_search_max_height_deg` | `glyph_search_max_height_deg` | 2.6 | deg | — | api.hpp:546 | — |
+| `cal.th.printed.glyph_min_aspect` | `glyph_min_aspect` | 0.12 | ratio | — | api.hpp:547 | 印刷号宽/高带 |
+| `cal.th.printed.glyph_max_aspect` | `glyph_max_aspect` | 0.9 | ratio | — | api.hpp:548 | — |
+| `cal.th.printed.glyph_min_area_deg2` | `glyph_min_area_deg2` | 0.008 | deg^2 | — | api.hpp:549 | 印刷号面积下限（deg^2） |
+| `cal.th.printed.digit_accept` | `digit_accept` | 0.75 | score | — | api.hpp:550 | 模板分下限（0..1） |
+| `cal.th.printed.digit_margin` | `digit_margin` | 0.05 | score | — | api.hpp:551 | 第一名与第二名分差下限（0..1） |
+| `cal.th.printed.first_cell_inset_deg` | `first_cell_inset_deg` | 0.5 | deg | — | api.hpp:552 | 首格左界内缩（deg） |
+| `cal.th.printed.sort_key_median_ratio` | `sort_key_median_ratio` | 4.0 | ratio | — | api.hpp:560 | key > 已知 key 中位数 × 该倍数 → 丢弃 |
+| `cal.th.printed.sort_key_chain_jump_ratio` | `sort_key_chain_jump_ratio` | 6.0 | ratio | — | api.hpp:561 | 相邻已知 key 跳变 > 中位跳变 × 该倍数 → warning |
 
 ### 4.8 count（14 键，层内常量）
 
-组规则 `cal.th.group.count`（include/aiaomr/skeleton/api.hpp:550；evidence=none）。说明：printed_chain.cpp：多小节休止计数大字（含 V 视频尺度一套）。
+组规则 `cal.th.group.count`（include/aiaomr/skeleton/api.hpp:566；evidence=none）。说明：printed_chain.cpp：多小节休止计数大字（含 V 视频尺度一套）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.th.count.band_up_deg` | `band_up_deg` | 3.3 | deg | — | api.hpp:551 | 计数带：谱线上线以上（deg） |
-| `cal.th.count.band_bottom_deg` | `band_bottom_deg` | 0.05 | deg | — | api.hpp:552 | 计数带下界（deg） |
-| `cal.th.count.digit_min_height_deg` | `digit_min_height_deg` | 1.4 | deg | — | api.hpp:553 | 计数字形高度带（deg） |
-| `cal.th.count.digit_max_height_deg` | `digit_max_height_deg` | 3.2 | deg | — | api.hpp:554 | — |
-| `cal.th.count.digit_min_aspect` | `digit_min_aspect` | 0.35 | ratio | — | api.hpp:555 | 计数字形宽/高带 |
-| `cal.th.count.digit_max_aspect` | `digit_max_aspect` | 1.05 | ratio | — | api.hpp:556 | — |
-| `cal.th.count.digit_accept` | `digit_accept` | 0.45 | score | — | api.hpp:557 | 模板分下限（0..1） |
-| `cal.th.count.hole_centroid_tol` | `hole_centroid_tol` | 0.18 | ratio | — | api.hpp:558 | 最大内孔纵向重心容差（0..1） |
-| `cal.th.count.bottom_clear_deg` | `bottom_clear_deg` | 0.1 | deg | — | api.hpp:559 | 字形底边离搜索带底边的最小距离（deg；0.1deg≈2px@20deg） |
-| `cal.th.count.bar_min_coverage` | `bar_min_coverage` | 0.5 | ratio | — | api.hpp:560 | 多小节休止粗条：行覆盖率下限（0..1） |
-| `cal.th.count.bar_min_run_ratio` | `bar_min_run_ratio` | 0.5 | ratio | — | api.hpp:561 | 粗条：行内最长连续墨迹/格宽下限（0..1） |
-| `cal.th.count.bar_min_thickness_deg` | `bar_min_thickness_deg` | 0.2 | deg | — | api.hpp:562 | 粗条：厚度下限（deg）；须明显厚于谱线光栅 |
-| `cal.th.count.bar_max_glyph_ratio` | `bar_max_glyph_ratio` | 0.02 | ratio | — | api.hpp:563 | 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam） |
-| `cal.th.count.bar_row_pad_deg` | `bar_row_pad_deg` | 0.1 | deg | — | api.hpp:564 | 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg） |
+| `cal.th.count.band_up_deg` | `band_up_deg` | 3.3 | deg | — | api.hpp:567 | 计数带：谱线上线以上（deg） |
+| `cal.th.count.band_bottom_deg` | `band_bottom_deg` | 0.05 | deg | — | api.hpp:568 | 计数带下界（deg） |
+| `cal.th.count.digit_min_height_deg` | `digit_min_height_deg` | 1.4 | deg | — | api.hpp:569 | 计数字形高度带（deg） |
+| `cal.th.count.digit_max_height_deg` | `digit_max_height_deg` | 3.2 | deg | — | api.hpp:570 | — |
+| `cal.th.count.digit_min_aspect` | `digit_min_aspect` | 0.35 | ratio | — | api.hpp:571 | 计数字形宽/高带 |
+| `cal.th.count.digit_max_aspect` | `digit_max_aspect` | 1.05 | ratio | — | api.hpp:572 | — |
+| `cal.th.count.digit_accept` | `digit_accept` | 0.45 | score | — | api.hpp:573 | 模板分下限（0..1） |
+| `cal.th.count.hole_centroid_tol` | `hole_centroid_tol` | 0.18 | ratio | — | api.hpp:574 | 最大内孔纵向重心容差（0..1） |
+| `cal.th.count.bottom_clear_deg` | `bottom_clear_deg` | 0.1 | deg | — | api.hpp:575 | 字形底边离搜索带底边的最小距离（deg；0.1deg≈2px@20deg） |
+| `cal.th.count.bar_min_coverage` | `bar_min_coverage` | 0.5 | ratio | — | api.hpp:576 | 多小节休止粗条：行覆盖率下限（0..1） |
+| `cal.th.count.bar_min_run_ratio` | `bar_min_run_ratio` | 0.5 | ratio | — | api.hpp:577 | 粗条：行内最长连续墨迹/格宽下限（0..1） |
+| `cal.th.count.bar_min_thickness_deg` | `bar_min_thickness_deg` | 0.2 | deg | — | api.hpp:578 | 粗条：厚度下限（deg）；须明显厚于谱线光栅 |
+| `cal.th.count.bar_max_glyph_ratio` | `bar_max_glyph_ratio` | 0.02 | ratio | — | api.hpp:579 | 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam） |
+| `cal.th.count.bar_row_pad_deg` | `bar_row_pad_deg` | 0.1 | deg | — | api.hpp:580 | 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg） |
 
 ## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 138 字段）
 
@@ -259,262 +259,262 @@
 
 | structure | kind | groups | fields | config_exposed | unregistered | source |
 |---|---|---|---|---|---|---|
-| `measure::AuditOptions` | options_with_thresholds | 1 | 1 | 0 | 0 | api.hpp:409 |
-| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 108 | 0 | 0 | api.hpp:422 |
-| `measure::RestThresholds` | thresholds | 1 | 9 | 9 | 0 | api.hpp:637 |
-| `measure::MeasureThresholds` | thresholds | 4 | 20 | 0 | 0 | api.hpp:666 |
+| `measure::AuditOptions` | options_with_thresholds | 1 | 1 | 0 | 0 | api.hpp:410 |
+| `measure::StaffSymbolOptions` | options_with_thresholds | 8 | 108 | 0 | 0 | api.hpp:423 |
+| `measure::RestThresholds` | thresholds | 1 | 9 | 9 | 0 | api.hpp:638 |
+| `measure::MeasureThresholds` | thresholds | 4 | 20 | 0 | 0 | api.hpp:667 |
 
 ### 5.1 AuditOptions（1 组 / 1 字段）
 
-结构记录 `cal.mst.audit_options`（include/aiaomr/measure/api.hpp:409；kind=options_with_thresholds）。说明：残差审计参数（单位：deg = 谱线间距）。
+结构记录 `cal.mst.audit_options`（include/aiaomr/measure/api.hpp:410；kind=options_with_thresholds）。说明：残差审计参数（单位：deg = 谱线间距）。
 
 #### 5.1.1 audit_options（1 键，层内常量）
 
-组规则 `cal.mt.group.audit_options`（include/aiaomr/measure/api.hpp:409；evidence=none）。说明：残差审计参数（单位：deg = 谱线间距）。
+组规则 `cal.mt.group.audit_options`（include/aiaomr/measure/api.hpp:410；evidence=none）。说明：残差审计参数（单位：deg = 谱线间距）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.audit_options.min_uncovered_ratio` | `min_uncovered_ratio` | 0.06 | ratio | — | api.hpp:410 | uncovered_ink warning 阈值 |
+| `cal.mt.audit_options.min_uncovered_ratio` | `min_uncovered_ratio` | 0.06 | ratio | — | api.hpp:411 | uncovered_ink warning 阈值 |
 
 ### 5.2 StaffSymbolOptions（8 组 / 108 字段）
 
-结构记录 `cal.mst.staff_symbols`（include/aiaomr/measure/api.hpp:422；kind=options_with_thresholds）。说明：符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
+结构记录 `cal.mst.staff_symbols`（include/aiaomr/measure/api.hpp:423；kind=options_with_thresholds）。说明：符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
 
 #### 5.2.1 noteheads（8 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.noteheads`（include/aiaomr/measure/api.hpp:423；evidence=none）。
+组规则 `cal.mt.group.staff_symbols.noteheads`（include/aiaomr/measure/api.hpp:424；evidence=none）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.noteheads.line_tol_deg` | `line_tol_deg` | 0.2 | deg | — | api.hpp:424 | — |
-| `cal.mt.staff_symbols.noteheads.space_tol_deg` | `space_tol_deg` | 0.22 | deg | — | api.hpp:425 | — |
-| `cal.mt.staff_symbols.noteheads.off_staff_tol_deg` | `off_staff_tol_deg` | 0.55 | deg | — | api.hpp:429 | 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差； 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。 off_staff_min_evidence 对应 head_scan 的椭圆内部实心墨占比（0–1）。 |
-| `cal.mt.staff_symbols.noteheads.off_staff_min_evidence` | `off_staff_min_evidence` | 0.78 | ratio | — | api.hpp:430 | — |
-| `cal.mt.staff_symbols.noteheads.off_staff_max_gap_deg` | `off_staff_max_gap_deg` | 4.0 | deg | — | api.hpp:431 | — |
-| `cal.mt.staff_symbols.noteheads.outer_ring_scale` | `outer_ring_scale` | 1.3 | ratio | — | api.hpp:432 | 外圈白环检查：椭圆放大倍数 |
-| `cal.mt.staff_symbols.noteheads.outer_ring_white_min` | `outer_ring_white_min` | 0.55 | ratio | — | api.hpp:433 | 外圈（排除谱线行）白像素比例下限 |
-| `cal.mt.staff_symbols.noteheads.dedup_dist_ratio` | `dedup_dist_ratio` | 0.6 | ratio | — | api.hpp:434 | — |
+| `cal.mt.staff_symbols.noteheads.line_tol_deg` | `line_tol_deg` | 0.2 | deg | — | api.hpp:425 | — |
+| `cal.mt.staff_symbols.noteheads.space_tol_deg` | `space_tol_deg` | 0.22 | deg | — | api.hpp:426 | — |
+| `cal.mt.staff_symbols.noteheads.off_staff_tol_deg` | `off_staff_tol_deg` | 0.55 | deg | — | api.hpp:430 | 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差； 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。 off_staff_min_evidence 对应 head_scan 的椭圆内部实心墨占比（0–1）。 |
+| `cal.mt.staff_symbols.noteheads.off_staff_min_evidence` | `off_staff_min_evidence` | 0.78 | ratio | — | api.hpp:431 | — |
+| `cal.mt.staff_symbols.noteheads.off_staff_max_gap_deg` | `off_staff_max_gap_deg` | 4.0 | deg | — | api.hpp:432 | — |
+| `cal.mt.staff_symbols.noteheads.outer_ring_scale` | `outer_ring_scale` | 1.3 | ratio | — | api.hpp:433 | 外圈白环检查：椭圆放大倍数 |
+| `cal.mt.staff_symbols.noteheads.outer_ring_white_min` | `outer_ring_white_min` | 0.55 | ratio | — | api.hpp:434 | 外圈（排除谱线行）白像素比例下限 |
+| `cal.mt.staff_symbols.noteheads.dedup_dist_ratio` | `dedup_dist_ratio` | 0.6 | ratio | — | api.hpp:435 | — |
 
 #### 5.2.2 stems（9 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.stems`（include/aiaomr/measure/api.hpp:438；evidence=none）。
+组规则 `cal.mt.group.staff_symbols.stems`（include/aiaomr/measure/api.hpp:439；evidence=none）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.stems.group_x_tol_deg` | `group_x_tol_deg` | 0.25 | deg | — | api.hpp:439 | 和弦按符头 cx 分组容差；同组共享一根符干 |
-| `cal.mt.staff_symbols.stems.length_min_deg` | `length_min_deg` | 2.0 | deg | — | api.hpp:440 | 符干最小长度；core 过滤和最终 band 各检查一次 |
-| `cal.mt.staff_symbols.stems.x_right_min_ratio` | `x_right_min_ratio` | 0.2 | ratio | — | api.hpp:441 | 搜索窗内缘 = 组左 + ratio×组宽（向上/向下共用） |
-| `cal.mt.staff_symbols.stems.x_right_max_deg` | `x_right_max_deg` | 0.9 | deg | — | api.hpp:442 | 搜索窗向左右两侧外扩上限（历史名，左右都用） |
-| `cal.mt.staff_symbols.stems.width_max_deg` | `width_max_deg` | 0.45 | deg | — | api.hpp:443 | 符干带最大宽度；超过视为横梁/宽块 |
-| `cal.mt.staff_symbols.stems.ink_coverage_min` | `ink_coverage_min` | 0.9 | ratio | — | api.hpp:444 | 符干沿途暗行覆盖率下限：几乎全墨、不能留空白 |
-| `cal.mt.staff_symbols.stems.drift_max_deg` | `drift_max_deg` | 0.2 | deg | — | api.hpp:445 | 各列相对 core（最长）列自由端 y 差；不是 x 漂移 |
-| `cal.mt.staff_symbols.stems.attach_gap_deg` | `attach_gap_deg` | 0.45 | deg | — | api.hpp:446 | 带中心到符头椭圆顶点的最大 x 距离 |
-| `cal.mt.staff_symbols.stems.gap_deg` | `gap_deg` | 0.15 | deg | — | api.hpp:448 | 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。 |
+| `cal.mt.staff_symbols.stems.group_x_tol_deg` | `group_x_tol_deg` | 0.25 | deg | — | api.hpp:440 | 和弦按符头 cx 分组容差；同组共享一根符干 |
+| `cal.mt.staff_symbols.stems.length_min_deg` | `length_min_deg` | 2.0 | deg | — | api.hpp:441 | 符干最小长度；core 过滤和最终 band 各检查一次 |
+| `cal.mt.staff_symbols.stems.x_right_min_ratio` | `x_right_min_ratio` | 0.2 | ratio | — | api.hpp:442 | 搜索窗内缘 = 组左 + ratio×组宽（向上/向下共用） |
+| `cal.mt.staff_symbols.stems.x_right_max_deg` | `x_right_max_deg` | 0.9 | deg | — | api.hpp:443 | 搜索窗向左右两侧外扩上限（历史名，左右都用） |
+| `cal.mt.staff_symbols.stems.width_max_deg` | `width_max_deg` | 0.45 | deg | — | api.hpp:444 | 符干带最大宽度；超过视为横梁/宽块 |
+| `cal.mt.staff_symbols.stems.ink_coverage_min` | `ink_coverage_min` | 0.9 | ratio | — | api.hpp:445 | 符干沿途暗行覆盖率下限：几乎全墨、不能留空白 |
+| `cal.mt.staff_symbols.stems.drift_max_deg` | `drift_max_deg` | 0.2 | deg | — | api.hpp:446 | 各列相对 core（最长）列自由端 y 差；不是 x 漂移 |
+| `cal.mt.staff_symbols.stems.attach_gap_deg` | `attach_gap_deg` | 0.45 | deg | — | api.hpp:447 | 带中心到符头椭圆顶点的最大 x 距离 |
+| `cal.mt.staff_symbols.stems.gap_deg` | `gap_deg` | 0.15 | deg | — | api.hpp:449 | 符干断口容差（deg，相对 staff spacing）：列追踪超过即停止，唯一判定点。 |
 
 #### 5.2.3 beams（22 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.beams`（include/aiaomr/measure/api.hpp:453；evidence=none）。说明：横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
+组规则 `cal.mt.group.staff_symbols.beams`（include/aiaomr/measure/api.hpp:454；evidence=none）。说明：横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.beams.scan_max_deg` | `scan_max_deg` | 2.2 | deg | — | api.hpp:454 | 从 stem 自由端向符头方向的最大扫描距离 |
-| `cal.mt.staff_symbols.beams.lead_in_deg` | `lead_in_deg` | 0.2 | deg | — | api.hpp:455 | 预测 y 到首个暗 run 的允许偏移 |
-| `cal.mt.staff_symbols.beams.min_width_deg` | `min_width_deg` | 0.8 | deg | — | api.hpp:456 | 第一层梁最小宽度（逐 stem 首层计数）；非 build_band 宽度门 |
-| `cal.mt.staff_symbols.beams.slope_tol` | `slope_tol` | 0.25 | ratio | — | api.hpp:457 | 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按梁厚放大 |
-| `cal.mt.staff_symbols.beams.thickness_min_deg` | `thickness_min_deg` | 0.25 | deg | — | api.hpp:460 | thickness_min/max_deg 是初始厚度门；≥4 个梁厚样本时 adaptive 会覆盖： min 可降到 0.5×量得厚度，max 可升到 1.1×量得厚度。 |
-| `cal.mt.staff_symbols.beams.thickness_max_deg` | `thickness_max_deg` | 0.8 | deg | — | api.hpp:463 | 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
-| `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` | `on_staff_line_tol_deg` | 0.1 | deg | — | api.hpp:466 | 贴谱线判定：run 中心到任一谱线 y 的距离上限（deg）。实测谱线行厚中位 0.05deg、 p95 0.118deg，0.10deg≈2× 中位线厚，覆盖光栅/AA。 |
-| `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` | `on_staff_line_thin_ratio` | 1.0 | ratio | — | api.hpp:470 | 贴谱线细 run 丢弃：垂直厚度 < 本比例 × thickness_min_deg（×slope_factor）的贴线 run 不入层。实测真梁 1.08–2.35×（p50 2.0×）、on-line accepted 无 <1.0×；被丢的 0.5–1.0× 带是 1–14px 跨线竖片（未成梁），关掉此门合成 M27 丢第二层梁。 |
-| `cal.mt.staff_symbols.beams.thickness_min_ratio` | `thickness_min_ratio` | 1.5 | ratio | — | api.hpp:471 | 梁厚/符干宽下限；只卡“梁比符干还薄” |
-| `cal.mt.staff_symbols.beams.max_stack_gap_deg` | `max_stack_gap_deg` | 0.6 | deg | — | api.hpp:472 | 同一 stem 柱上相邻梁层之间允许的最大间隙 |
-| `cal.mt.staff_symbols.beams.max_layers` | `max_layers` | 3 | count | — | api.hpp:473 | 最多梁层数；pair 扫描与层计数/灰度补层共用 |
-| `cal.mt.staff_symbols.beams.attach_tol_deg` | `attach_tol_deg` | 0.15 | deg | — | api.hpp:475 | 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, orphan_tol_deg) 且跳过 y 门。 |
-| `cal.mt.staff_symbols.beams.attach_band_deg` | `attach_band_deg` | 0.5 | deg | — | api.hpp:476 | 非源 stem 自由端到梁中心线的 y 容差 |
-| `cal.mt.staff_symbols.beams.orphan_tol_deg` | `orphan_tol_deg` | 0.25 | deg | — | api.hpp:479 | 源 stem x 容差下限 + 无主 band 的源 stem 救援容差；0.25deg≈4.25px@deg17， 对应梁墨从符干右侧起画、x0 右移约 3–4px（pair.cpp assign_stems）。 |
-| `cal.mt.staff_symbols.beams.max_pair_gap_deg` | `max_pair_gap_deg` | 15.0 | deg | — | api.hpp:481 | 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。 |
-| `cal.mt.staff_symbols.beams.min_pair_gap_deg` | `min_pair_gap_deg` | 0.06 | deg | — | api.hpp:483 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
-| `cal.mt.staff_symbols.beams.stem_width_min_deg` | `stem_width_min_deg` | 0.08 | deg | — | api.hpp:486 | stem 框宽/deg 统一夹在该区间：pair 用两端框宽，adaptive/merge 用全格框宽中位； stem_px>=1 自带 1px AA 下限，默认 [0.08,0.15]。 |
-| `cal.mt.staff_symbols.beams.stem_width_max_deg` | `stem_width_max_deg` | 0.15 | deg | — | api.hpp:487 | — |
-| `cal.mt.staff_symbols.beams.max_column_gap_deg` | `max_column_gap_deg` | 0.25 | deg | — | api.hpp:488 | pair 分列与 merge 的最大列间隙 |
-| `cal.mt.staff_symbols.beams.min_layer_width_deg` | `min_layer_width_deg` | 0.15 | deg | — | api.hpp:491 | build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位间距（至少 2px）。 |
-| `cal.mt.staff_symbols.beams.thickness_layer_tolerance` | `thickness_layer_tolerance` | 0.2 | ratio | — | api.hpp:492 | 层归属：偏离该 stem 中位厚度的比例上限 |
-| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:495 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 10 个 dev 单元 3583 band 中 无边际贡献，已删）。 |
+| `cal.mt.staff_symbols.beams.scan_max_deg` | `scan_max_deg` | 2.2 | deg | — | api.hpp:455 | 从 stem 自由端向符头方向的最大扫描距离 |
+| `cal.mt.staff_symbols.beams.lead_in_deg` | `lead_in_deg` | 0.2 | deg | — | api.hpp:456 | 预测 y 到首个暗 run 的允许偏移 |
+| `cal.mt.staff_symbols.beams.min_width_deg` | `min_width_deg` | 0.8 | deg | — | api.hpp:457 | 第一层梁最小宽度（逐 stem 首层计数）；非 build_band 宽度门 |
+| `cal.mt.staff_symbols.beams.slope_tol` | `slope_tol` | 0.25 | ratio | — | api.hpp:458 | 上下边斜率差上限；≥4 个梁厚样本时 adaptive 按梁厚放大 |
+| `cal.mt.staff_symbols.beams.thickness_min_deg` | `thickness_min_deg` | 0.25 | deg | — | api.hpp:461 | thickness_min/max_deg 是初始厚度门；≥4 个梁厚样本时 adaptive 会覆盖： min 可降到 0.5×量得厚度，max 可升到 1.1×量得厚度。 |
+| `cal.mt.staff_symbols.beams.thickness_max_deg` | `thickness_max_deg` | 0.8 | deg | — | api.hpp:464 | 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg）， 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。 |
+| `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` | `on_staff_line_tol_deg` | 0.1 | deg | — | api.hpp:467 | 贴谱线判定：run 中心到任一谱线 y 的距离上限（deg）。实测谱线行厚中位 0.05deg、 p95 0.118deg，0.10deg≈2× 中位线厚，覆盖光栅/AA。 |
+| `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` | `on_staff_line_thin_ratio` | 1.0 | ratio | — | api.hpp:471 | 贴谱线细 run 丢弃：垂直厚度 < 本比例 × thickness_min_deg（×slope_factor）的贴线 run 不入层。实测真梁 1.08–2.35×（p50 2.0×）、on-line accepted 无 <1.0×；被丢的 0.5–1.0× 带是 1–14px 跨线竖片（未成梁），关掉此门合成 M27 丢第二层梁。 |
+| `cal.mt.staff_symbols.beams.thickness_min_ratio` | `thickness_min_ratio` | 1.5 | ratio | — | api.hpp:472 | 梁厚/符干宽下限；只卡“梁比符干还薄” |
+| `cal.mt.staff_symbols.beams.max_stack_gap_deg` | `max_stack_gap_deg` | 0.6 | deg | — | api.hpp:473 | 同一 stem 柱上相邻梁层之间允许的最大间隙 |
+| `cal.mt.staff_symbols.beams.max_layers` | `max_layers` | 3 | count | — | api.hpp:474 | 最多梁层数；pair 扫描与层计数/灰度补层共用 |
+| `cal.mt.staff_symbols.beams.attach_tol_deg` | `attach_tol_deg` | 0.15 | deg | — | api.hpp:476 | 非源 stem 的 x 认领容差；源 stem 用 max(attach_tol_deg, orphan_tol_deg) 且跳过 y 门。 |
+| `cal.mt.staff_symbols.beams.attach_band_deg` | `attach_band_deg` | 0.5 | deg | — | api.hpp:477 | 非源 stem 自由端到梁中心线的 y 容差 |
+| `cal.mt.staff_symbols.beams.orphan_tol_deg` | `orphan_tol_deg` | 0.25 | deg | — | api.hpp:480 | 源 stem x 容差下限 + 无主 band 的源 stem 救援容差；0.25deg≈4.25px@deg17， 对应梁墨从符干右侧起画、x0 右移约 3–4px（pair.cpp assign_stems）。 |
+| `cal.mt.staff_symbols.beams.max_pair_gap_deg` | `max_pair_gap_deg` | 15.0 | deg | — | api.hpp:482 | 初始最大成对间距；≥2 个间距样本时 adaptive 按 max(option, 1.5×中位间距) 放大。 |
+| `cal.mt.staff_symbols.beams.min_pair_gap_deg` | `min_pair_gap_deg` | 0.06 | deg | — | api.hpp:484 | 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。 |
+| `cal.mt.staff_symbols.beams.stem_width_min_deg` | `stem_width_min_deg` | 0.08 | deg | — | api.hpp:487 | stem 框宽/deg 统一夹在该区间：pair 用两端框宽，adaptive/merge 用全格框宽中位； stem_px>=1 自带 1px AA 下限，默认 [0.08,0.15]。 |
+| `cal.mt.staff_symbols.beams.stem_width_max_deg` | `stem_width_max_deg` | 0.15 | deg | — | api.hpp:488 | — |
+| `cal.mt.staff_symbols.beams.max_column_gap_deg` | `max_column_gap_deg` | 0.25 | deg | — | api.hpp:489 | pair 分列与 merge 的最大列间隙 |
+| `cal.mt.staff_symbols.beams.min_layer_width_deg` | `min_layer_width_deg` | 0.15 | deg | — | api.hpp:492 | build_band 默认最小宽度、后续层（layer>0）下限；≥2 个间距样本时 adaptive 可缩到 0.5×中位间距（至少 2px）。 |
+| `cal.mt.staff_symbols.beams.thickness_layer_tolerance` | `thickness_layer_tolerance` | 0.2 | ratio | — | api.hpp:493 | 层归属：偏离该 stem 中位厚度的比例上限 |
+| `cal.mt.staff_symbols.beams.min_ink_coverage` | `min_ink_coverage` | 0.8 | ratio | — | api.hpp:496 | 唯一 coverage 门：polygon 整体墨迹覆盖率下限（逐列两门在 10 个 dev 单元 3583 band 中 无边际贡献，已删）。 |
 
 #### 5.2.4 flags（16 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.flags`（include/aiaomr/measure/api.hpp:504；evidence=none）。说明：符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。 max_len/max_width 是 ROI 搜索边界；其余是接受阈值（原 flag_internal/scan/bays 的 constexpr/字面量迁入）。机械光栅 floor、根搜索 pad、bay margin、barrier 半径、细横线 run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
+组规则 `cal.mt.group.staff_symbols.flags`（include/aiaomr/measure/api.hpp:505；evidence=none）。说明：符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。 max_len/max_width 是 ROI 搜索边界；其余是接受阈值（原 flag_internal/scan/bays 的 constexpr/字面量迁入）。机械光栅 floor、根搜索 pad、bay margin、barrier 半径、细横线 run 长度、最多 2 bay / 3 hook 仍为内部实现常量，不是可调参数。 只在 beam_layers==0 的 stem 上运行；beam_layers>0 直接 0，未知(<0) 跳过。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.flags.max_len_deg` | `max_len_deg` | 4.0 | deg | — | api.hpp:505 | ROI：从 stem 自由端向符头方向的最大纵向长度 |
-| `cal.mt.staff_symbols.flags.max_width_deg` | `max_width_deg` | 1.5 | deg | — | api.hpp:506 | ROI：从 stem 右侧向外的最大横向宽度 |
-| `cal.mt.staff_symbols.flags.min_root_area_deg2` | `min_root_area_deg2` | 0.015 | deg^2 | — | api.hpp:507 | 根部连通块面积下限（0.015×17²≈4.3px²） |
-| `cal.mt.staff_symbols.flags.min_ink_area_deg2` | `min_ink_area_deg2` | 0.042 | deg^2 | — | api.hpp:508 | 拆钩总墨量 / bay 计数入口面积下限 |
-| `cal.mt.staff_symbols.flags.min_group_area_deg2` | `min_group_area_deg2` | 0.028 | deg^2 | — | api.hpp:509 | 清理谱线后总墨量 / 拆钩后每组墨量下限 |
-| `cal.mt.staff_symbols.flags.min_box_deg` | `min_box_deg` | 0.24 | deg | — | api.hpp:510 | ROI/根块/bay 最小边长（0.24×17≈4.1px） |
-| `cal.mt.staff_symbols.flags.min_glyph_width_deg` | `min_glyph_width_deg` | 0.55 | deg | — | api.hpp:511 | 符尾清理后 bbox 最小宽 |
-| `cal.mt.staff_symbols.flags.min_glyph_height_deg` | `min_glyph_height_deg` | 0.9 | deg | — | api.hpp:512 | 符尾清理后 bbox 最小高 |
-| `cal.mt.staff_symbols.flags.bay_thickness_min_deg` | `bay_thickness_min_deg` | 0.18 | deg | — | api.hpp:513 | 钩间白区厚度下限 |
-| `cal.mt.staff_symbols.flags.bay_thickness_max_deg` | `bay_thickness_max_deg` | 0.6 | deg | — | api.hpp:514 | 钩间白区厚度上限 |
-| `cal.mt.staff_symbols.flags.bay_mask_max_thickness_deg` | `bay_mask_max_thickness_deg` | 0.18 | deg | — | api.hpp:515 | bay 屏障中可穿越细横线厚度上限 |
-| `cal.mt.staff_symbols.flags.min_barrier_thickness_deg` | `min_barrier_thickness_deg` | 0.06 | deg | — | api.hpp:516 | bay 围栏厚度下限 |
-| `cal.mt.staff_symbols.flags.bay_min_area_deg2` | `bay_min_area_deg2` | 0.04 | deg^2 | — | api.hpp:517 | bay 面积下限 |
-| `cal.mt.staff_symbols.flags.bay_max_area_fraction` | `bay_max_area_fraction` | 0.55 | ratio | — | api.hpp:518 | bay 面积 / bbox 上限 |
-| `cal.mt.staff_symbols.flags.bay_min_contact_ratio` | `bay_min_contact_ratio` | 0.1 | ratio | — | api.hpp:519 | 接触像素 / 周长下限 |
-| `cal.mt.staff_symbols.flags.bay_min_barrier_count` | `bay_min_barrier_count` | 3 | count | — | api.hpp:520 | 围栏厚度均值的接触点数量下限 |
+| `cal.mt.staff_symbols.flags.max_len_deg` | `max_len_deg` | 4.0 | deg | — | api.hpp:506 | ROI：从 stem 自由端向符头方向的最大纵向长度 |
+| `cal.mt.staff_symbols.flags.max_width_deg` | `max_width_deg` | 1.5 | deg | — | api.hpp:507 | ROI：从 stem 右侧向外的最大横向宽度 |
+| `cal.mt.staff_symbols.flags.min_root_area_deg2` | `min_root_area_deg2` | 0.015 | deg^2 | — | api.hpp:508 | 根部连通块面积下限（0.015×17²≈4.3px²） |
+| `cal.mt.staff_symbols.flags.min_ink_area_deg2` | `min_ink_area_deg2` | 0.042 | deg^2 | — | api.hpp:509 | 拆钩总墨量 / bay 计数入口面积下限 |
+| `cal.mt.staff_symbols.flags.min_group_area_deg2` | `min_group_area_deg2` | 0.028 | deg^2 | — | api.hpp:510 | 清理谱线后总墨量 / 拆钩后每组墨量下限 |
+| `cal.mt.staff_symbols.flags.min_box_deg` | `min_box_deg` | 0.24 | deg | — | api.hpp:511 | ROI/根块/bay 最小边长（0.24×17≈4.1px） |
+| `cal.mt.staff_symbols.flags.min_glyph_width_deg` | `min_glyph_width_deg` | 0.55 | deg | — | api.hpp:512 | 符尾清理后 bbox 最小宽 |
+| `cal.mt.staff_symbols.flags.min_glyph_height_deg` | `min_glyph_height_deg` | 0.9 | deg | — | api.hpp:513 | 符尾清理后 bbox 最小高 |
+| `cal.mt.staff_symbols.flags.bay_thickness_min_deg` | `bay_thickness_min_deg` | 0.18 | deg | — | api.hpp:514 | 钩间白区厚度下限 |
+| `cal.mt.staff_symbols.flags.bay_thickness_max_deg` | `bay_thickness_max_deg` | 0.6 | deg | — | api.hpp:515 | 钩间白区厚度上限 |
+| `cal.mt.staff_symbols.flags.bay_mask_max_thickness_deg` | `bay_mask_max_thickness_deg` | 0.18 | deg | — | api.hpp:516 | bay 屏障中可穿越细横线厚度上限 |
+| `cal.mt.staff_symbols.flags.min_barrier_thickness_deg` | `min_barrier_thickness_deg` | 0.06 | deg | — | api.hpp:517 | bay 围栏厚度下限 |
+| `cal.mt.staff_symbols.flags.bay_min_area_deg2` | `bay_min_area_deg2` | 0.04 | deg^2 | — | api.hpp:518 | bay 面积下限 |
+| `cal.mt.staff_symbols.flags.bay_max_area_fraction` | `bay_max_area_fraction` | 0.55 | ratio | — | api.hpp:519 | bay 面积 / bbox 上限 |
+| `cal.mt.staff_symbols.flags.bay_min_contact_ratio` | `bay_min_contact_ratio` | 0.1 | ratio | — | api.hpp:520 | 接触像素 / 周长下限 |
+| `cal.mt.staff_symbols.flags.bay_min_barrier_count` | `bay_min_barrier_count` | 3 | count | — | api.hpp:521 | 围栏厚度均值的接触点数量下限 |
 
 #### 5.2.5 slides（13 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.slides`（include/aiaomr/measure/api.hpp:526；evidence=none）。说明：五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联； 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
+组规则 `cal.mt.group.staff_symbols.slides`（include/aiaomr/measure/api.hpp:527；evidence=none）。说明：五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联； 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:527 | 斜线与水平线的夹角下限（staff/TAB 统一 10°–75°） |
-| `cal.mt.staff_symbols.slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:528 | 夹角上限（更陡的是符干/小节线） |
-| `cal.mt.staff_symbols.slides.min_length_deg` | `min_length_deg` | 0.45 | deg | — | api.hpp:529 | 斜线最小跨度 |
-| `cal.mt.staff_symbols.slides.pair_min_length_deg` | `pair_min_length_deg` | 1.5 | deg | — | api.hpp:532 | 符头对之间的 slide 线最小跨度：实测真 pair（v4/tenshi）1.9–2.8deg；弧端/♯ 残片 这类假 pair 候选 ≤1.3deg。单侧斜线仍用 min_length_deg。 |
-| `cal.mt.staff_symbols.slides.min_fill` | `min_fill` | 0.04 | ratio | — | api.hpp:533 | 外接框填充率下限（排除点状噪声） |
-| `cal.mt.staff_symbols.slides.max_fill` | `max_fill` | 0.38 | ratio | — | api.hpp:534 | 填充率上限（实心字形/圆点） |
-| `cal.mt.staff_symbols.slides.max_thickness_deg` | `max_thickness_deg` | 0.35 | deg | — | api.hpp:535 | 面积/跨度得到的平均厚度上限 |
-| `cal.mt.staff_symbols.slides.max_residual_deg` | `max_residual_deg` | 0.12 | deg | — | api.hpp:536 | 连通域到拟合直线的最大垂距（排除弯弧） |
-| `cal.mt.staff_symbols.slides.merge_gap_deg` | `merge_gap_deg` | 0.7 | deg | — | api.hpp:537 | 被谱线切断的同一直线段合并间隙 |
-| `cal.mt.staff_symbols.slides.merge_angle_tol_deg` | `merge_angle_tol_deg` | 8.0 | deg | — | api.hpp:538 | 合并时的方向一致性容差 |
-| `cal.mt.staff_symbols.slides.head_gap_x_deg` | `head_gap_x_deg` | 3.0 | deg | — | api.hpp:539 | 端点 x 距符头框的水平上限 |
-| `cal.mt.staff_symbols.slides.head_gap_y_deg` | `head_gap_y_deg` | 2.0 | deg | — | api.hpp:540 | 端点 y 距符头框的垂直上限 |
-| `cal.mt.staff_symbols.slides.head_overlap_max` | `head_overlap_max` | 0.35 | ratio | — | api.hpp:541 | 斜线框与符头框重叠上限（超过=符头笔画） |
+| `cal.mt.staff_symbols.slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:528 | 斜线与水平线的夹角下限（staff/TAB 统一 10°–75°） |
+| `cal.mt.staff_symbols.slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:529 | 夹角上限（更陡的是符干/小节线） |
+| `cal.mt.staff_symbols.slides.min_length_deg` | `min_length_deg` | 0.45 | deg | — | api.hpp:530 | 斜线最小跨度 |
+| `cal.mt.staff_symbols.slides.pair_min_length_deg` | `pair_min_length_deg` | 1.5 | deg | — | api.hpp:533 | 符头对之间的 slide 线最小跨度：实测真 pair（v4/tenshi）1.9–2.8deg；弧端/♯ 残片 这类假 pair 候选 ≤1.3deg。单侧斜线仍用 min_length_deg。 |
+| `cal.mt.staff_symbols.slides.min_fill` | `min_fill` | 0.04 | ratio | — | api.hpp:534 | 外接框填充率下限（排除点状噪声） |
+| `cal.mt.staff_symbols.slides.max_fill` | `max_fill` | 0.38 | ratio | — | api.hpp:535 | 填充率上限（实心字形/圆点） |
+| `cal.mt.staff_symbols.slides.max_thickness_deg` | `max_thickness_deg` | 0.35 | deg | — | api.hpp:536 | 面积/跨度得到的平均厚度上限 |
+| `cal.mt.staff_symbols.slides.max_residual_deg` | `max_residual_deg` | 0.12 | deg | — | api.hpp:537 | 连通域到拟合直线的最大垂距（排除弯弧） |
+| `cal.mt.staff_symbols.slides.merge_gap_deg` | `merge_gap_deg` | 0.7 | deg | — | api.hpp:538 | 被谱线切断的同一直线段合并间隙 |
+| `cal.mt.staff_symbols.slides.merge_angle_tol_deg` | `merge_angle_tol_deg` | 8.0 | deg | — | api.hpp:539 | 合并时的方向一致性容差 |
+| `cal.mt.staff_symbols.slides.head_gap_x_deg` | `head_gap_x_deg` | 3.0 | deg | — | api.hpp:540 | 端点 x 距符头框的水平上限 |
+| `cal.mt.staff_symbols.slides.head_gap_y_deg` | `head_gap_y_deg` | 2.0 | deg | — | api.hpp:541 | 端点 y 距符头框的垂直上限 |
+| `cal.mt.staff_symbols.slides.head_overlap_max` | `head_overlap_max` | 0.35 | ratio | — | api.hpp:542 | 斜线框与符头框重叠上限（超过=符头笔画） |
 
 #### 5.2.6 connectors（11 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.connectors`（include/aiaomr/measure/api.hpp:548；evidence=comment_only: staff_gallery）。说明：连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头； 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定： 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
+组规则 `cal.mt.group.staff_symbols.connectors`（include/aiaomr/measure/api.hpp:549；evidence=comment_only: staff_gallery）。说明：连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头； 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定： 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.connectors.head_x_tol_deg` | `head_x_tol_deg` | 0.9 | deg | — | api.hpp:549 | 端点 x 距符头中心的上限 |
-| `cal.mt.staff_symbols.connectors.head_y_tol_deg` | `head_y_tol_deg` | 6.0 | deg | — | api.hpp:552 | 端点 y 距符头中心的上限：GP8 的 slur/legato 长弧常画在符干/横梁上方，端点可高出 符头中心 5–6deg（v4 bar25 实测 ~5.7deg）；x 仍贴同一符头列（head_x/edge_tol）约束。 |
-| `cal.mt.staff_symbols.connectors.min_span_deg` | `min_span_deg` | 0.8 | deg | — | api.hpp:553 | 两符头/弧的最小水平跨度 |
-| `cal.mt.staff_symbols.connectors.max_span_deg` | `max_span_deg` | 40.0 | deg | — | api.hpp:557 | 最大水平跨度：整小节/半小节长 slur 与 GP8 legato 长弧可横跨 4–8 个符头； v4 stress 实测 legato 弧跨度 13.8deg、整小节 slur 约 28deg，故上限放到 40deg （> 小节宽度上限，仍由端点贴符头/厚度/bow/平滑性门约束，不靠跨度截断长弧）。 |
-| `cal.mt.staff_symbols.connectors.max_height_deg` | `max_height_deg` | 6.0 | deg | — | api.hpp:561 | 弧外接框高上限：GP8 长 legato 弧/整小节 slur 明显高于短连音弧；v4 stress 实测 legato 弧高约 4.4deg、整小节 slur 约 5–6deg，放到 6.0deg（仍远小于谱表/符干高， 由 bow/厚度/轨迹平滑/端点贴符头约束，不靠高度截断长弧）。 |
-| `cal.mt.staff_symbols.connectors.min_thickness_deg` | `min_thickness_deg` | 0.08 | deg | — | api.hpp:562 | 弧厚度下限（逐列墨迹数的中位） |
-| `cal.mt.staff_symbols.connectors.max_thickness_deg` | `max_thickness_deg` | 0.3 | deg | — | api.hpp:563 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
-| `cal.mt.staff_symbols.connectors.fill_max` | `fill_max` | 0.45 | ratio | — | api.hpp:564 | 外接框填充率上限（细弧 vs 实心字形） |
-| `cal.mt.staff_symbols.connectors.edge_tol_deg` | `edge_tol_deg` | 1.0 | deg | — | api.hpp:565 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
-| `cal.mt.staff_symbols.connectors.min_bow_deg` | `min_bow_deg` | 0.06 | deg | — | api.hpp:566 | 弧顶偏离两端连线的下限（排除直线/谱线） |
-| `cal.mt.staff_symbols.connectors.max_point_step_deg` | `max_point_step_deg` | 0.2 | deg | — | api.hpp:570 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。连音弧一定是平滑弧线，实测真弧 逐列跳变 ≤0.07deg（staff_gallery 8 条 TP），而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的 2 条 FP）；0.20deg 留 3 倍余量，不收紧 span/端点参数。 |
+| `cal.mt.staff_symbols.connectors.head_x_tol_deg` | `head_x_tol_deg` | 0.9 | deg | — | api.hpp:550 | 端点 x 距符头中心的上限 |
+| `cal.mt.staff_symbols.connectors.head_y_tol_deg` | `head_y_tol_deg` | 6.0 | deg | — | api.hpp:553 | 端点 y 距符头中心的上限：GP8 的 slur/legato 长弧常画在符干/横梁上方，端点可高出 符头中心 5–6deg（v4 bar25 实测 ~5.7deg）；x 仍贴同一符头列（head_x/edge_tol）约束。 |
+| `cal.mt.staff_symbols.connectors.min_span_deg` | `min_span_deg` | 0.8 | deg | — | api.hpp:554 | 两符头/弧的最小水平跨度 |
+| `cal.mt.staff_symbols.connectors.max_span_deg` | `max_span_deg` | 40.0 | deg | — | api.hpp:558 | 最大水平跨度：整小节/半小节长 slur 与 GP8 legato 长弧可横跨 4–8 个符头； v4 stress 实测 legato 弧跨度 13.8deg、整小节 slur 约 28deg，故上限放到 40deg （> 小节宽度上限，仍由端点贴符头/厚度/bow/平滑性门约束，不靠跨度截断长弧）。 |
+| `cal.mt.staff_symbols.connectors.max_height_deg` | `max_height_deg` | 6.0 | deg | — | api.hpp:562 | 弧外接框高上限：GP8 长 legato 弧/整小节 slur 明显高于短连音弧；v4 stress 实测 legato 弧高约 4.4deg、整小节 slur 约 5–6deg，放到 6.0deg（仍远小于谱表/符干高， 由 bow/厚度/轨迹平滑/端点贴符头约束，不靠高度截断长弧）。 |
+| `cal.mt.staff_symbols.connectors.min_thickness_deg` | `min_thickness_deg` | 0.08 | deg | — | api.hpp:563 | 弧厚度下限（逐列墨迹数的中位） |
+| `cal.mt.staff_symbols.connectors.max_thickness_deg` | `max_thickness_deg` | 0.3 | deg | — | api.hpp:564 | 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg） |
+| `cal.mt.staff_symbols.connectors.fill_max` | `fill_max` | 0.45 | ratio | — | api.hpp:565 | 外接框填充率上限（细弧 vs 实心字形） |
+| `cal.mt.staff_symbols.connectors.edge_tol_deg` | `edge_tol_deg` | 1.0 | deg | — | api.hpp:566 | 端点 x 距符头框边缘的上限（V 视频弧端常被截短） |
+| `cal.mt.staff_symbols.connectors.min_bow_deg` | `min_bow_deg` | 0.06 | deg | — | api.hpp:567 | 弧顶偏离两端连线的下限（排除直线/谱线） |
+| `cal.mt.staff_symbols.connectors.max_point_step_deg` | `max_point_step_deg` | 0.2 | deg | — | api.hpp:571 | 轨迹平滑性：逐列墨迹均值 y 的相邻跳变上限。连音弧一定是平滑弧线，实测真弧 逐列跳变 ≤0.07deg（staff_gallery 8 条 TP），而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的 2 条 FP）；0.20deg 留 3 倍余量，不收紧 span/端点参数。 |
 
 #### 5.2.7 accidentals（16 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.accidentals`（include/aiaomr/measure/api.hpp:575；evidence=none）。说明：小节内临时记号：连通域候选 → ♯/♭/♮ 模板匹配 → 关联右侧符头。
+组规则 `cal.mt.group.staff_symbols.accidentals`（include/aiaomr/measure/api.hpp:576；evidence=none）。说明：小节内临时记号：连通域候选 → ♯/♭/♮ 模板匹配 → 关联右侧符头。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.accidentals.width_min_deg` | `width_min_deg` | 0.3 | deg | — | api.hpp:576 | — |
-| `cal.mt.staff_symbols.accidentals.width_max_deg` | `width_max_deg` | 1.6 | deg | — | api.hpp:577 | — |
-| `cal.mt.staff_symbols.accidentals.height_min_deg` | `height_min_deg` | 1.45 | deg | — | api.hpp:578 | — |
-| `cal.mt.staff_symbols.accidentals.height_max_deg` | `height_max_deg` | 3.2 | deg | — | api.hpp:579 | — |
-| `cal.mt.staff_symbols.accidentals.area_min_deg2` | `area_min_deg2` | 0.03 | deg^2 | — | api.hpp:580 | — |
-| `cal.mt.staff_symbols.accidentals.aspect_min` | `aspect_min` | 0.15 | ratio | — | api.hpp:581 | — |
-| `cal.mt.staff_symbols.accidentals.aspect_max` | `aspect_max` | 0.9 | ratio | — | api.hpp:582 | — |
-| `cal.mt.staff_symbols.accidentals.coverage_min` | `coverage_min` | 0.82 | ratio | — | api.hpp:583 | — |
-| `cal.mt.staff_symbols.accidentals.precision_min` | `precision_min` | 0.78 | score | — | api.hpp:584 | — |
-| `cal.mt.staff_symbols.accidentals.score_min` | `score_min` | 0.86 | score | — | api.hpp:585 | — |
-| `cal.mt.staff_symbols.accidentals.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:586 | 第一名与第二名模板分之差下限 |
-| `cal.mt.staff_symbols.accidentals.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.45 | deg | — | api.hpp:587 | — |
-| `cal.mt.staff_symbols.accidentals.flat_dy_max_deg` | `flat_dy_max_deg` | 0.8 | deg | — | api.hpp:588 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
-| `cal.mt.staff_symbols.accidentals.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:589 | 临时记号右缘到符头中心的最大距离 |
-| `cal.mt.staff_symbols.accidentals.notehead_overlap_max` | `notehead_overlap_max` | 0.4 | ratio | — | api.hpp:590 | 与符头框重叠比例超过则不候选 |
-| `cal.mt.staff_symbols.accidentals.flat_bottom_offset_deg` | `flat_bottom_offset_deg` | 0.35 | deg | — | api.hpp:591 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
+| `cal.mt.staff_symbols.accidentals.width_min_deg` | `width_min_deg` | 0.3 | deg | — | api.hpp:577 | — |
+| `cal.mt.staff_symbols.accidentals.width_max_deg` | `width_max_deg` | 1.6 | deg | — | api.hpp:578 | — |
+| `cal.mt.staff_symbols.accidentals.height_min_deg` | `height_min_deg` | 1.45 | deg | — | api.hpp:579 | — |
+| `cal.mt.staff_symbols.accidentals.height_max_deg` | `height_max_deg` | 3.2 | deg | — | api.hpp:580 | — |
+| `cal.mt.staff_symbols.accidentals.area_min_deg2` | `area_min_deg2` | 0.03 | deg^2 | — | api.hpp:581 | — |
+| `cal.mt.staff_symbols.accidentals.aspect_min` | `aspect_min` | 0.15 | ratio | — | api.hpp:582 | — |
+| `cal.mt.staff_symbols.accidentals.aspect_max` | `aspect_max` | 0.9 | ratio | — | api.hpp:583 | — |
+| `cal.mt.staff_symbols.accidentals.coverage_min` | `coverage_min` | 0.82 | ratio | — | api.hpp:584 | — |
+| `cal.mt.staff_symbols.accidentals.precision_min` | `precision_min` | 0.78 | score | — | api.hpp:585 | — |
+| `cal.mt.staff_symbols.accidentals.score_min` | `score_min` | 0.86 | score | — | api.hpp:586 | — |
+| `cal.mt.staff_symbols.accidentals.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:587 | 第一名与第二名模板分之差下限 |
+| `cal.mt.staff_symbols.accidentals.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.45 | deg | — | api.hpp:588 | — |
+| `cal.mt.staff_symbols.accidentals.flat_dy_max_deg` | `flat_dy_max_deg` | 0.8 | deg | — | api.hpp:589 | ♭ 字形碗心定位误差比 ♯/♮ 大 |
+| `cal.mt.staff_symbols.accidentals.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:590 | 临时记号右缘到符头中心的最大距离 |
+| `cal.mt.staff_symbols.accidentals.notehead_overlap_max` | `notehead_overlap_max` | 0.4 | ratio | — | api.hpp:591 | 与符头框重叠比例超过则不候选 |
+| `cal.mt.staff_symbols.accidentals.flat_bottom_offset_deg` | `flat_bottom_offset_deg` | 0.35 | deg | — | api.hpp:592 | ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y |
 
 #### 5.2.8 dots（13 键，层内常量）
 
-组规则 `cal.mt.group.staff_symbols.dots`（include/aiaomr/measure/api.hpp:596；evidence=none）。说明：附点：小圆点候选，按“符头右侧、同空间中心”关联；线上音符的附点在线上方间。
+组规则 `cal.mt.group.staff_symbols.dots`（include/aiaomr/measure/api.hpp:597；evidence=none）。说明：附点：小圆点候选，按“符头右侧、同空间中心”关联；线上音符的附点在线上方间。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.staff_symbols.dots.width_min_deg` | `width_min_deg` | 0.12 | deg | — | api.hpp:597 | — |
-| `cal.mt.staff_symbols.dots.width_max_deg` | `width_max_deg` | 0.62 | deg | — | api.hpp:598 | — |
-| `cal.mt.staff_symbols.dots.height_min_deg` | `height_min_deg` | 0.12 | deg | — | api.hpp:599 | — |
-| `cal.mt.staff_symbols.dots.height_max_deg` | `height_max_deg` | 0.62 | deg | — | api.hpp:600 | — |
-| `cal.mt.staff_symbols.dots.area_min_deg2` | `area_min_deg2` | 0.01 | deg^2 | — | api.hpp:601 | — |
-| `cal.mt.staff_symbols.dots.area_max_deg2` | `area_max_deg2` | 0.3 | deg^2 | — | api.hpp:602 | — |
-| `cal.mt.staff_symbols.dots.aspect_min` | `aspect_min` | 0.55 | ratio | — | api.hpp:603 | — |
-| `cal.mt.staff_symbols.dots.aspect_max` | `aspect_max` | 1.8 | ratio | — | api.hpp:604 | — |
-| `cal.mt.staff_symbols.dots.notehead_dx_min_deg` | `notehead_dx_min_deg` | 0.75 | deg | — | api.hpp:605 | 附点中心相对符头中心的最小水平距离 |
-| `cal.mt.staff_symbols.dots.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:606 | 临时记号右缘到符头中心的最大距离 |
-| `cal.mt.staff_symbols.dots.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.4 | deg | — | api.hpp:607 | — |
-| `cal.mt.staff_symbols.dots.line_dot_offset_deg` | `line_dot_offset_deg` | 0.5 | deg | — | api.hpp:608 | 线上音符：附点在线上方的空间中心 |
-| `cal.mt.staff_symbols.dots.max_dots_per_note` | `max_dots_per_note` | 2 | count | — | api.hpp:609 | — |
+| `cal.mt.staff_symbols.dots.width_min_deg` | `width_min_deg` | 0.12 | deg | — | api.hpp:598 | — |
+| `cal.mt.staff_symbols.dots.width_max_deg` | `width_max_deg` | 0.62 | deg | — | api.hpp:599 | — |
+| `cal.mt.staff_symbols.dots.height_min_deg` | `height_min_deg` | 0.12 | deg | — | api.hpp:600 | — |
+| `cal.mt.staff_symbols.dots.height_max_deg` | `height_max_deg` | 0.62 | deg | — | api.hpp:601 | — |
+| `cal.mt.staff_symbols.dots.area_min_deg2` | `area_min_deg2` | 0.01 | deg^2 | — | api.hpp:602 | — |
+| `cal.mt.staff_symbols.dots.area_max_deg2` | `area_max_deg2` | 0.3 | deg^2 | — | api.hpp:603 | — |
+| `cal.mt.staff_symbols.dots.aspect_min` | `aspect_min` | 0.55 | ratio | — | api.hpp:604 | — |
+| `cal.mt.staff_symbols.dots.aspect_max` | `aspect_max` | 1.8 | ratio | — | api.hpp:605 | — |
+| `cal.mt.staff_symbols.dots.notehead_dx_min_deg` | `notehead_dx_min_deg` | 0.75 | deg | — | api.hpp:606 | 附点中心相对符头中心的最小水平距离 |
+| `cal.mt.staff_symbols.dots.notehead_dx_max_deg` | `notehead_dx_max_deg` | 2.5 | deg | — | api.hpp:607 | 临时记号右缘到符头中心的最大距离 |
+| `cal.mt.staff_symbols.dots.notehead_dy_max_deg` | `notehead_dy_max_deg` | 0.4 | deg | — | api.hpp:608 | — |
+| `cal.mt.staff_symbols.dots.line_dot_offset_deg` | `line_dot_offset_deg` | 0.5 | deg | — | api.hpp:609 | 线上音符：附点在线上方的空间中心 |
+| `cal.mt.staff_symbols.dots.max_dots_per_note` | `max_dots_per_note` | 2 | count | — | api.hpp:610 | — |
 
 ### 5.3 RestThresholds（1 组 / 9 字段）
 
-结构记录 `cal.mst.rest_thresholds`（include/aiaomr/measure/api.hpp:637；kind=thresholds）。说明：休止全局阈值：结构候选、碎片合并与辅助门。长度单位为五线间距 deg。 whole/half 是线位锚定的小矩形（矩形门在 rest_decision.hpp）；四分/八分/十六/三十二分走 模板匹配（模板门在 rest_template_match.cpp）。休止不再有按类型展开的配置槽位。
+结构记录 `cal.mst.rest_thresholds`（include/aiaomr/measure/api.hpp:638；kind=thresholds）。说明：休止全局阈值：结构候选、碎片合并与辅助门。长度单位为五线间距 deg。 whole/half 是线位锚定的小矩形（矩形门在 rest_decision.hpp）；四分/八分/十六/三十二分走 模板匹配（模板门在 rest_template_match.cpp）。休止不再有按类型展开的配置槽位。
 
 #### 5.3.1 global（9 键，TOML 可配）
 
-组规则 `cal.mt.group.rest_thresholds.global`（include/aiaomr/measure/api.hpp:638；evidence=none）。
+组规则 `cal.mt.group.rest_thresholds.global`（include/aiaomr/measure/api.hpp:639；evidence=none）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.rest_thresholds.global.band_pad_deg` | `band_pad_deg` | 0.5 | deg | `measure.rests.band_pad_deg` | api.hpp:639 | — |
-| `cal.mt.rest_thresholds.global.merge_overlap` | `merge_overlap` | 0.35 | ratio | `measure.rests.merge_overlap` | api.hpp:640 | — |
-| `cal.mt.rest_thresholds.global.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `measure.rests.merge_gap_deg` | api.hpp:641 | — |
-| `cal.mt.rest_thresholds.global.min_area_deg2` | `min_area_deg2` | 0.02 | deg^2 | `measure.rests.min_area_deg2` | api.hpp:642 | — |
-| `cal.mt.rest_thresholds.global.min_width_deg` | `min_width_deg` | 0.35 | deg | `measure.rests.min_width_deg` | api.hpp:643 | — |
-| `cal.mt.rest_thresholds.global.max_width_deg` | `max_width_deg` | 1.7 | deg | `measure.rests.max_width_deg` | api.hpp:644 | — |
-| `cal.mt.rest_thresholds.global.min_height_deg` | `min_height_deg` | 0.18 | deg | `measure.rests.min_height_deg` | api.hpp:645 | — |
-| `cal.mt.rest_thresholds.global.max_height_deg` | `max_height_deg` | 3.6 | deg | `measure.rests.max_height_deg` | api.hpp:646 | — |
-| `cal.mt.rest_thresholds.global.tab_pad_deg` | `tab_pad_deg` | 0.55 | deg | `measure.rests.tab_pad_deg` | api.hpp:647 | — |
+| `cal.mt.rest_thresholds.global.band_pad_deg` | `band_pad_deg` | 0.5 | deg | `measure.rests.band_pad_deg` | api.hpp:640 | — |
+| `cal.mt.rest_thresholds.global.merge_overlap` | `merge_overlap` | 0.35 | ratio | `measure.rests.merge_overlap` | api.hpp:641 | — |
+| `cal.mt.rest_thresholds.global.merge_gap_deg` | `merge_gap_deg` | 0.6 | deg | `measure.rests.merge_gap_deg` | api.hpp:642 | — |
+| `cal.mt.rest_thresholds.global.min_area_deg2` | `min_area_deg2` | 0.02 | deg^2 | `measure.rests.min_area_deg2` | api.hpp:643 | — |
+| `cal.mt.rest_thresholds.global.min_width_deg` | `min_width_deg` | 0.35 | deg | `measure.rests.min_width_deg` | api.hpp:644 | — |
+| `cal.mt.rest_thresholds.global.max_width_deg` | `max_width_deg` | 1.7 | deg | `measure.rests.max_width_deg` | api.hpp:645 | — |
+| `cal.mt.rest_thresholds.global.min_height_deg` | `min_height_deg` | 0.18 | deg | `measure.rests.min_height_deg` | api.hpp:646 | — |
+| `cal.mt.rest_thresholds.global.max_height_deg` | `max_height_deg` | 3.6 | deg | `measure.rests.max_height_deg` | api.hpp:647 | — |
+| `cal.mt.rest_thresholds.global.tab_pad_deg` | `tab_pad_deg` | 0.55 | deg | `measure.rests.tab_pad_deg` | api.hpp:648 | — |
 
 ### 5.4 MeasureThresholds（4 组 / 20 字段）
 
-结构记录 `cal.mst.measure_thresholds`（include/aiaomr/measure/api.hpp:666；kind=thresholds）。说明：算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖； 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。
+结构记录 `cal.mst.measure_thresholds`（include/aiaomr/measure/api.hpp:667；kind=thresholds）。说明：算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖； 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。
 
 #### 5.4.1 tab_digits（10 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.tab_digits`（include/aiaomr/measure/api.hpp:668；evidence=none）。说明：tab_digits.cpp：TAB 数字块扫描与弦号分配。
+组规则 `cal.mt.group.measure_thresholds.tab_digits`（include/aiaomr/measure/api.hpp:669；evidence=none）。说明：tab_digits.cpp：TAB 数字块扫描与弦号分配。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.tab_digits.band_pad_deg` | `band_pad_deg` | 0.5 | deg | — | api.hpp:669 | tab_lines 带上下各放宽（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_width_min_deg` | `block_width_min_deg` | 0.25 | deg | — | api.hpp:671 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 数字块宽带下限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_width_max_deg` | `block_width_max_deg` | 0.8 | deg | — | api.hpp:672 | 数字块宽带上限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_height_min_deg` | `block_height_min_deg` | 0.68 | deg | — | api.hpp:673 | 数字块高带下限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_height_max_deg` | `block_height_max_deg` | 1.0 | deg | — | api.hpp:674 | 数字块高带上限（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.block_min_area_deg2` | `block_min_area_deg2` | 0.03 | deg^2 | — | api.hpp:675 | 数字块面积下限（弦距^2） |
-| `cal.mt.measure_thresholds.tab_digits.glyph_gap_deg` | `glyph_gap_deg` | 0.35 | deg | — | api.hpp:676 | 同块多字形合并的最大间隙（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.string_center_max_deg` | `string_center_max_deg` | 0.5 | deg | — | api.hpp:677 | 块中心离最近弦线超过该值不判弦号（弦距） |
-| `cal.mt.measure_thresholds.tab_digits.slide_height_ratio` | `slide_height_ratio` | 0.82 | ratio | — | api.hpp:678 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
-| `cal.mt.measure_thresholds.tab_digits.slide_width_ratio` | `slide_width_ratio` | 0.9 | ratio | — | api.hpp:679 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
+| `cal.mt.measure_thresholds.tab_digits.band_pad_deg` | `band_pad_deg` | 0.5 | deg | — | api.hpp:670 | tab_lines 带上下各放宽（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_width_min_deg` | `block_width_min_deg` | 0.25 | deg | — | api.hpp:672 | M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。 数字块宽带下限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_width_max_deg` | `block_width_max_deg` | 0.8 | deg | — | api.hpp:673 | 数字块宽带上限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_height_min_deg` | `block_height_min_deg` | 0.68 | deg | — | api.hpp:674 | 数字块高带下限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_height_max_deg` | `block_height_max_deg` | 1.0 | deg | — | api.hpp:675 | 数字块高带上限（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.block_min_area_deg2` | `block_min_area_deg2` | 0.03 | deg^2 | — | api.hpp:676 | 数字块面积下限（弦距^2） |
+| `cal.mt.measure_thresholds.tab_digits.glyph_gap_deg` | `glyph_gap_deg` | 0.35 | deg | — | api.hpp:677 | 同块多字形合并的最大间隙（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.string_center_max_deg` | `string_center_max_deg` | 0.5 | deg | — | api.hpp:678 | 块中心离最近弦线超过该值不判弦号（弦距） |
+| `cal.mt.measure_thresholds.tab_digits.slide_height_ratio` | `slide_height_ratio` | 0.82 | ratio | — | api.hpp:679 | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
+| `cal.mt.measure_thresholds.tab_digits.slide_width_ratio` | `slide_width_ratio` | 0.9 | ratio | — | api.hpp:680 | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
 
 #### 5.4.2 tab_slides（7 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.tab_slides`（include/aiaomr/measure/api.hpp:684；evidence=none）。说明：tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
+组规则 `cal.mt.group.measure_thresholds.tab_slides`（include/aiaomr/measure/api.hpp:685；evidence=none）。说明：tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.tab_slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:685 | 斜线角度下限（更小是弦线；staff/TAB 统一 10°–75°） |
-| `cal.mt.measure_thresholds.tab_slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:686 | 斜线角度上限（更大是小节线/符干） |
-| `cal.mt.measure_thresholds.tab_slides.min_length_deg` | `min_length_deg` | 0.5 | deg | — | api.hpp:687 | 最短斜线长度；Hough 也用它做 minLineLength |
-| `cal.mt.measure_thresholds.tab_slides.max_link_gap_deg` | `max_link_gap_deg` | 1.2 | deg | — | api.hpp:688 | 斜线到数字块的最大水平间隙 |
-| `cal.mt.measure_thresholds.tab_slides.max_center_dy_deg` | `max_center_dy_deg` | 1.5 | deg | — | api.hpp:689 | 斜线中心与数字块中心的最大纵向偏差 |
-| `cal.mt.measure_thresholds.tab_slides.self_overlap` | `self_overlap` | 0.5 | ratio | — | api.hpp:690 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
-| `cal.mt.measure_thresholds.tab_slides.hough_gap_deg` | `hough_gap_deg` | 0.2 | deg | — | api.hpp:691 | Hough 断线间隙（也是 Hough 投票阈值系数） |
+| `cal.mt.measure_thresholds.tab_slides.min_angle_deg` | `min_angle_deg` | 10.0 | deg | — | api.hpp:686 | 斜线角度下限（更小是弦线；staff/TAB 统一 10°–75°） |
+| `cal.mt.measure_thresholds.tab_slides.max_angle_deg` | `max_angle_deg` | 75.0 | deg | — | api.hpp:687 | 斜线角度上限（更大是小节线/符干） |
+| `cal.mt.measure_thresholds.tab_slides.min_length_deg` | `min_length_deg` | 0.5 | deg | — | api.hpp:688 | 最短斜线长度；Hough 也用它做 minLineLength |
+| `cal.mt.measure_thresholds.tab_slides.max_link_gap_deg` | `max_link_gap_deg` | 1.2 | deg | — | api.hpp:689 | 斜线到数字块的最大水平间隙 |
+| `cal.mt.measure_thresholds.tab_slides.max_center_dy_deg` | `max_center_dy_deg` | 1.5 | deg | — | api.hpp:690 | 斜线中心与数字块中心的最大纵向偏差 |
+| `cal.mt.measure_thresholds.tab_slides.self_overlap` | `self_overlap` | 0.5 | ratio | — | api.hpp:691 | 线段外接框与数字块重叠比例超过即视为数字笔画 |
+| `cal.mt.measure_thresholds.tab_slides.hough_gap_deg` | `hough_gap_deg` | 0.2 | deg | — | api.hpp:692 | Hough 断线间隙（也是 Hough 投票阈值系数） |
 
 #### 5.4.3 glyphs（2 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.glyphs`（include/aiaomr/measure/api.hpp:696；evidence=none）。说明：tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
+组规则 `cal.mt.group.measure_thresholds.glyphs`（include/aiaomr/measure/api.hpp:697；evidence=none）。说明：tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.glyphs.accept_min` | `accept_min` | 0.75 | score | — | api.hpp:697 | 模板分下限（0..1） |
-| `cal.mt.measure_thresholds.glyphs.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:698 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
+| `cal.mt.measure_thresholds.glyphs.accept_min` | `accept_min` | 0.75 | score | — | api.hpp:698 | 模板分下限（0..1） |
+| `cal.mt.measure_thresholds.glyphs.margin_min` | `margin_min` | 0.02 | score | — | api.hpp:699 | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
 
 #### 5.4.4 columns（1 键，层内常量）
 
-组规则 `cal.mt.group.measure_thresholds.columns`（include/aiaomr/measure/api.hpp:703；evidence=none）。说明：columns（装配）：同列判定与列内去重。
+组规则 `cal.mt.group.measure_thresholds.columns`（include/aiaomr/measure/api.hpp:704；evidence=none）。说明：columns（装配）：同列判定与列内去重。
 
 | rule_id | key | default | unit | config_key | source | 说明 |
 |---|---|---|---|---|---|---|
-| `cal.mt.measure_thresholds.columns.chord_gap_deg` | `chord_gap_deg` | 0.5 | deg | — | api.hpp:704 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
+| `cal.mt.measure_thresholds.columns.chord_gap_deg` | `chord_gap_deg` | 0.5 | deg | — | api.hpp:705 | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
 
 ## 6. constexpr 自动分类
 
@@ -744,7 +744,7 @@
 
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
-| `cal.ce.skeleton.api.finalize.kKnownGlyphMinConfidence` | 0.5 | score | src/skeleton/api/finalize.cpp:82 | none |
+| `cal.ce.skeleton.api.finalize.kKnownGlyphMinConfidence` | 0.5 | score | src/skeleton/api/finalize.cpp:89 | none |
 | `cal.ce.skeleton.api.measure_cell.kMaxInkExtendDeg` | 12.0 | deg | src/skeleton/api/measure_cell.cpp:273 | none |
 | `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` | 3.0 | deg | src/skeleton/api/ui_barline.cpp:22 | comment_only: da_shi |
 | `cal.ce.skeleton.api.ui_barline.kUiBarlineColoredRatio` | 0.5 | ratio | src/skeleton/api/ui_barline.cpp:23 | none |
@@ -783,7 +783,7 @@
 
 | rule_id | value | source | reason |
 |---|---|---|---|
-| `cal.ex.api.skeleton.kStaffLineCount` | `5` | include/aiaomr/skeleton/api.hpp:330 | 五线谱固定 5 条谱线（格式不变量） |
+| `cal.ex.api.skeleton.kStaffLineCount` | `5` | include/aiaomr/skeleton/api.hpp:346 | 五线谱固定 5 条谱线（格式不变量） |
 | `cal.ex.assemble.layout.rhythm_events.kDefaultTimeBeats` | `4` | src/assemble/layout/rhythm_events.cpp:21 | 默认拍号 4/4 的分子（格式默认） |
 | `cal.ex.assemble.layout.rhythm_events.kDefaultTimeBeatType` | `4` | src/assemble/layout/rhythm_events.cpp:22 | 默认拍号 4/4 的分母（格式默认） |
 | `cal.ex.assemble.layout.ticks.kTicksPerQuarter` | `960` | src/assemble/layout/ticks.hpp:11 | 内部 measure truth 每四分音符 960 ticks（固定分辨率，非校准阈值） |
@@ -794,7 +794,7 @@
 | `cal.ex.cli.core.events.kEventSchemaVersion` | `1` | src/cli/core/events.hpp:26 | 事件 schema 版本契约 |
 | `cal.ex.measure.internal.image.kNeighborX` | `{-1, 0, 1, -1, 1, -1, 0, 1}` | src/measure/internal/image.cpp:62 | 8 邻域 x 偏移表（算法定义） |
 | `cal.ex.measure.internal.image.kNeighborY` | `{-1, -1, -1, 0, 0, 1, 1, 1}` | src/measure/internal/image.cpp:63 | 8 邻域 y 偏移表（算法定义） |
-| `cal.ex.measure.staff.rest.rests.kStaffLineCount` | `5` | src/measure/staff/rest/rests.cpp:27 | 五线谱固定 5 条谱线（格式不变量） |
+| `cal.ex.measure.staff.rest.rests.kStaffLineCount` | `5` | src/measure/staff/rest/rests.cpp:28 | 五线谱固定 5 条谱线（格式不变量） |
 | `cal.ex.measure.staff.symbols.stem_scan.kPi` | `3.14159265358979323846` | src/measure/staff/symbols/stem_scan.cpp:19 | 圆周率常量（数学常量） |
 | `cal.ex.measure.tab.digits.blocks.kMaxGlyphsPerBlock` | `2` | src/measure/tab/digits/blocks.cpp:18 | TAB 数字块最多 2 字形（记谱表示上限） |
 | `cal.ex.measure.tab.tab_glyphs.kCanonicalWidth` | `16` | src/measure/tab/tab_glyphs.cpp:33 | 字形归一化画布 16×24（表示格式） |
@@ -831,7 +831,7 @@
 
 | rule_id | value | source | reason |
 |---|---|---|---|
-| `cal.ex.cli.review.review_internal.kReviewPageHeightRatio` | `1.5` | src/cli/review/review_internal.hpp:44 | review 输出页高比例（输出布局，不参与判定） |
+| `cal.ex.cli.review.review_internal.kReviewPageHeightRatio` | `1.5` | src/cli/review/review_internal.hpp:46 | review 输出页高比例（输出布局，不参与判定） |
 | `cal.ex.common.review.canvas.kAabbPad` | `2` | src/common/review/canvas.cpp:14 | review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定） |
 | `cal.ex.measure.audit.internal.kSoftLineBandPx` | `2.0` | src/measure/audit/internal.hpp:23 | audit 软带半径 2px（仅残差审计降权，非判定阈值） |
 | `cal.ex.measure.staff.head.scan.kMaxCoarsePeaks` | `64` | src/measure/staff/head/scan.cpp:123 | 符头粗筛候选峰值上限（性能限制） |
@@ -920,33 +920,33 @@
 
 | id | source | sample_names | tags | mapping / reason |
 |---|---|---|---|---|
-| sr-001 | include/aiaomr/measure/api.hpp:383 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-002 | include/aiaomr/measure/api.hpp:427 | da_shi | cell_bar, sample_name | attached_comment: `cal.mt.staff_symbols.noteheads.off_staff_tol_deg` |
-| sr-003 | include/aiaomr/measure/api.hpp:461 | yuai | measured, sample_name | attached_comment: `cal.mt.staff_symbols.beams.thickness_max_deg` |
-| sr-004 | include/aiaomr/measure/api.hpp:464 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` |
-| sr-005 | include/aiaomr/measure/api.hpp:468 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` |
-| sr-006 | include/aiaomr/measure/api.hpp:530 | — | measured | attached_comment: `cal.mt.staff_symbols.slides.pair_min_length_deg` |
-| sr-007 | include/aiaomr/measure/api.hpp:546 | staff_gallery | sample_name | attached_comment: `cal.mt.group.staff_symbols.connectors` |
-| sr-008 | include/aiaomr/measure/api.hpp:551 | — | cell_bar, measured | attached_comment: `cal.mt.staff_symbols.connectors.head_y_tol_deg` |
-| sr-009 | include/aiaomr/measure/api.hpp:555 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_span_deg` |
-| sr-010 | include/aiaomr/measure/api.hpp:558 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_height_deg` |
-| sr-011 | include/aiaomr/measure/api.hpp:567 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-012 | include/aiaomr/measure/api.hpp:568 | staff_gallery | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-013 | include/aiaomr/measure/api.hpp:569 | parade | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
-| sr-014 | include/aiaomr/purify/api.hpp:111 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-015 | include/aiaomr/purify/api.hpp:112 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-016 | include/aiaomr/purify/api.hpp:115 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-017 | include/aiaomr/purify/api.hpp:156 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-018 | include/aiaomr/skeleton/api.hpp:247 | — | m_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-019 | include/aiaomr/skeleton/api.hpp:420 | night_dancer | measured, sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-020 | include/aiaomr/skeleton/api.hpp:423 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-021 | include/aiaomr/skeleton/api.hpp:424 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-022 | include/aiaomr/skeleton/api.hpp:430 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-023 | include/aiaomr/skeleton/api.hpp:439 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-024 | include/aiaomr/skeleton/api.hpp:450 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-025 | include/aiaomr/skeleton/api.hpp:454 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-026 | include/aiaomr/skeleton/api.hpp:457 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-027 | include/aiaomr/skeleton/api.hpp:458 | parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-001 | include/aiaomr/measure/api.hpp:384 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-002 | include/aiaomr/measure/api.hpp:428 | da_shi | cell_bar, sample_name | attached_comment: `cal.mt.staff_symbols.noteheads.off_staff_tol_deg` |
+| sr-003 | include/aiaomr/measure/api.hpp:462 | yuai | measured, sample_name | attached_comment: `cal.mt.staff_symbols.beams.thickness_max_deg` |
+| sr-004 | include/aiaomr/measure/api.hpp:465 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_tol_deg` |
+| sr-005 | include/aiaomr/measure/api.hpp:469 | — | measured | attached_comment: `cal.mt.staff_symbols.beams.on_staff_line_thin_ratio` |
+| sr-006 | include/aiaomr/measure/api.hpp:531 | — | measured | attached_comment: `cal.mt.staff_symbols.slides.pair_min_length_deg` |
+| sr-007 | include/aiaomr/measure/api.hpp:547 | staff_gallery | sample_name | attached_comment: `cal.mt.group.staff_symbols.connectors` |
+| sr-008 | include/aiaomr/measure/api.hpp:552 | — | cell_bar, measured | attached_comment: `cal.mt.staff_symbols.connectors.head_y_tol_deg` |
+| sr-009 | include/aiaomr/measure/api.hpp:556 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_span_deg` |
+| sr-010 | include/aiaomr/measure/api.hpp:559 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_height_deg` |
+| sr-011 | include/aiaomr/measure/api.hpp:568 | — | measured | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-012 | include/aiaomr/measure/api.hpp:569 | staff_gallery | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-013 | include/aiaomr/measure/api.hpp:570 | parade | sample_name | attached_comment: `cal.mt.staff_symbols.connectors.max_point_step_deg` |
+| sr-014 | include/aiaomr/purify/api.hpp:114 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-015 | include/aiaomr/purify/api.hpp:115 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-016 | include/aiaomr/purify/api.hpp:118 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-017 | include/aiaomr/purify/api.hpp:159 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-018 | include/aiaomr/skeleton/api.hpp:271 | — | m_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-019 | include/aiaomr/skeleton/api.hpp:436 | night_dancer | measured, sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-020 | include/aiaomr/skeleton/api.hpp:439 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-021 | include/aiaomr/skeleton/api.hpp:440 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-022 | include/aiaomr/skeleton/api.hpp:446 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-023 | include/aiaomr/skeleton/api.hpp:455 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-024 | include/aiaomr/skeleton/api.hpp:466 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-025 | include/aiaomr/skeleton/api.hpp:470 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-026 | include/aiaomr/skeleton/api.hpp:473 | hanabi, parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-027 | include/aiaomr/skeleton/api.hpp:474 | parade | sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-028 | src/assemble/layout/rhythm_events.cpp:307 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-029 | src/assemble/layout/rhythm_events.cpp:363 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-030 | src/assemble/layout/rhythm_events.cpp:393 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
@@ -1020,10 +1020,10 @@
 | sr-098 | src/measure/tab/tab_slides.cpp:386 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-099 | src/measure/tab/tab_slides.cpp:466 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-100 | src/measure/tab/tab_slides.hpp:36 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-101 | src/purify/api.cpp:135 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-102 | src/purify/api.cpp:215 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-103 | src/purify/api.cpp:261 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-104 | src/purify/api.cpp:331 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-101 | src/purify/api.cpp:145 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-102 | src/purify/api.cpp:225 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-103 | src/purify/api.cpp:272 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-104 | src/purify/api.cpp:342 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-105 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-106 | src/purify/p_flow.cpp:22 | — | measured | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
 | sr-107 | src/purify/p_flow.cpp:29 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
@@ -1052,7 +1052,7 @@
 | sr-130 | src/purify/video/stitch_plan.cpp:27 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-131 | src/purify/video/ui_trim.cpp:100 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-132 | src/skeleton/api/measure_cell_rows.cpp:11 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-133 | src/skeleton/api/measure_cell_rows.cpp:465 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-133 | src/skeleton/api/measure_cell_rows.cpp:469 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-134 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
 | sr-135 | src/skeleton/crop.cpp:15 | — | measured | attached_comment: `cal.ce.skeleton.crop.kDetachedLineMinRunRatio` |
 | sr-136 | src/skeleton/crop.cpp:115 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |

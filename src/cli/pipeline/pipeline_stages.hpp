@@ -4,7 +4,9 @@
 // 对外入口仍是 pipeline.hpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -145,10 +147,19 @@ int finish_event(PipelineContext& context, common::Json data);
 
 // 阶段函数返回 optional<int>：nullopt 表示继续流水线；有值即本 run 的退出码
 // （0 = --until 早退完成；非 0 = fail 的返回码，fail 已写好事件与 stderr）。
-std::optional<int> run_recognition_purify_stage(PipelineContext& context);
-std::optional<int> run_skeleton_stage(PipelineContext& context);
-std::optional<int> run_staff_stage(PipelineContext& context);
-// measure 是流水线终点：成功时发出 run.finished 并返回 0，失败返回 fail 的退出码。
-int run_measure_stage(PipelineContext& context);
+//
+// 页窗口回调（仅 P 流式净化使用）：每攒满 K 页（或尾窗）调用一次，参数为本窗口页切片
+// （context.purified.pages 的连续片段）与首页全局下标。回调期间不 emit 事件；失败写入
+// 窗口流水线内部状态后返回 nullopt，让净化循环跑完（purify.done 照常发出），收尾统一报错。
+using WindowCallback =
+    std::function<std::optional<int>(std::span<const purify::PurifiedPage> pages, int page_offset)>;
+
+// recognition + purify；P 流式路径在页攒满窗口时调用 on_window（为空则只净化）。
+std::optional<int> run_recognition_purify_stage(PipelineContext& context,
+                                                const WindowCallback& on_window = {});
+// skeleton/staff/measure/write 的窗口化实现（until 为 skeleton|staff|measure|write 时进入）：
+// P 在识别净化循环内逐窗融合处理；V/S/auto 净化整批后单窗处理；事件按批处理顺序补发。
+// 返回本 run 的退出码（成功/失败均在此收尾）。
+int run_window_stages(PipelineContext& context);
 
 } // namespace aiaomr::cli

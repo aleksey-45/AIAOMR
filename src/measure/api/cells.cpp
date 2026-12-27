@@ -55,44 +55,28 @@ void append_row_placeholders(const skeleton::MeasureInput& crop, const skeleton:
     }
 }
 
-// 跨小节补检每对只用左右两格的 staff 帧（staff_input 口径）与 staff_lines/deg；逐对按需现建
-// 轻量投影，不再为全部小节常驻整份 MeasureInput。
-skeleton::MeasureInput cross_frame_input(const skeleton::MeasureCrop& crop) {
-    skeleton::MeasureInput input;
-    input.index = crop.index;
-    input.deg = crop.deg;
-    input.staff_lines = crop.staff_lines;
-    if (!crop.staff_image.empty()) {
-        input.staff_image = crop.staff_image;
-    } else if (!crop.staff_local_box.empty()) {
-        input.staff_image = common::crop_region(crop.image, crop.staff_local_box);
-    } else {
-        input.image = crop.image;
-    }
-    return input;
-}
-
 } // namespace
 
-Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
+Result<StaffReadResult> read_staff_cells(const skeleton::ScoreMeta& meta,
+                                         const skeleton::MeasureCropWindow& window,
                                          std::span<const MeasureCellInput> inputs,
                                          const StaffSymbolOptions& options) {
-    const std::size_t count = skeleton.measures.size();
+    const std::size_t count = window.measures.size();
     if (!inputs.empty() && inputs.size() != count) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "read_staff_cells: inputs size " + std::to_string(inputs.size()) +
                                       " != measures size " + std::to_string(count));
     }
-    if (const auto invalid = detail::validate_target_rows(skeleton)) {
+    if (const auto invalid = detail::validate_target_rows(meta, window)) {
         return *invalid;
     }
-    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不再常驻：逐格在 worker 内
-    // 建 staff 轻量投影、用完即弃，相邻对补检也按对现建（见下）。
+    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不常驻：逐格在 worker 内
+    // 建 staff 轻量投影、用完即弃，相邻对补检按对现建帧引用（见下）。
     std::vector<skeleton::MeasureNeighbor> neighbors;
     neighbors.reserve(count > 1 ? count - 1 : 0);
     for (std::size_t index = 0; index + 1 < count; ++index) {
         neighbors.push_back(
-            skeleton::measure_neighbor(skeleton.measures[index], skeleton.measures[index + 1]));
+            skeleton::measure_neighbor(window.measures[index], window.measures[index + 1]));
     }
     StaffReadResult stage;
     stage.symbols.resize(count);
@@ -103,14 +87,15 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
     std::vector<double> cell_ms(count, 0.0);
     std::vector<uint8_t> timed(count, 0);
     detail::parallel_for_cells(count, [&](std::size_t index) {
-        const skeleton::MeasureInput crop = detail::staff_crop_input(skeleton.measures[index]);
+        const skeleton::MeasureInput crop =
+            detail::staff_crop_input(window.measures[index], window.images[index]);
         const MeasureCellInput cell_input = input_at(inputs, index);
         StaffSymbols item;
         item.index = crop.index;
         std::vector<StaffRowSymbols>& rows = rows_by_cell[index];
         // 多小节休止格按契约不读 staff；保留行占位，目标行符号与 stage.symbols 同步。
         if (cell_input.multi_rest_count > 1) {
-            append_row_placeholders(crop, skeleton.meta, rows, &target_row_pos[index]);
+            append_row_placeholders(crop, meta, rows, &target_row_pos[index]);
             stage.symbols[index] = std::move(item);
             return;
         }
@@ -118,7 +103,7 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         if (crop.rows.empty()) {
             // legacy 单 staff+TAB：旧路径零变更；行容器由 ScoreMeta 合成目标行。
             auto read = detail::staff::read_staff_symbols_single(crop, options);
-            StaffRowSymbols entry = detail::legacy_row_meta(skeleton.meta, crop.index);
+            StaffRowSymbols entry = detail::legacy_row_meta(meta, crop.index);
             if (read) {
                 item = read.take();
                 entry.symbols = item;
@@ -128,12 +113,13 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
             rows.push_back(std::move(entry));
             target_row_pos[index] = 0;
         } else {
-            for (const skeleton::MeasureRow& row : crop.rows) {
+            for (std::size_t row_index = 0; row_index < crop.rows.size(); ++row_index) {
+                const skeleton::MeasureRow& row = crop.rows[row_index];
                 if (!detail::is_symbol_staff_row(row)) {
                     continue;
                 }
                 StaffRowSymbols entry = detail::row_meta(row, crop.index);
-                auto read = detail::staff::read_staff_symbol_row(crop, row, options);
+                auto read = detail::staff::read_staff_symbol_row(crop, row, row_index, options);
                 if (read) {
                     if (row.target) {
                         item = read.take();
@@ -167,16 +153,22 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
         stage.symbols[index] = std::move(item);
     });
     // 相邻对显式传入：仅补目标行（旧契约）；其它行跨小节弧属 T17。每对只在 worker 内保留
-    // 左右两格 staff 帧投影；各对只读左右格非-connectors 字段与右格既有 connectors、只写
-    // 右格 connectors（左格 connectors 不参与），故按对并行调用与整体调用等价。
+    // 左右两格 staff 帧（窗口图/局部框 scratch 引用，不深拷）；各对只读左右格非-connectors
+    // 字段与右格既有 connectors、只写右格 connectors（左格 connectors 不参与），故按对并行
+    // 调用与整体调用等价。
     if (count >= 2) {
         const std::span<StaffSymbols> symbols(stage.symbols);
         detail::parallel_for_cells(count - 1, [&](std::size_t pair) {
-            const skeleton::MeasureInput pair_crops[2] = {
-                cross_frame_input(skeleton.measures[pair]),
-                cross_frame_input(skeleton.measures[pair + 1])};
-            complete_cross_measure_connectors(
+            common::Image scratches[2];
+            detail::FrameCrop left =
+                detail::cross_frame_input(window.measures[pair], window.images[pair], scratches[0]);
+            detail::FrameCrop right = detail::cross_frame_input(
+                window.measures[pair + 1], window.images[pair + 1], scratches[1]);
+            const skeleton::MeasureInput pair_crops[2] = {left.crop, right.crop};
+            const common::Image* pair_frames[2] = {left.image, right.image};
+            detail::complete_cross_measure_connectors_frames(
                 std::span<const skeleton::MeasureInput>(pair_crops),
+                std::span<const common::Image* const>(pair_frames, 2),
                 std::span<const skeleton::MeasureNeighbor>(neighbors).subspan(pair, 1),
                 symbols.subspan(pair, 2));
         });
@@ -209,18 +201,19 @@ Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleto
     return stage;
 }
 
-Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleton,
+Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
+                                         const skeleton::MeasureCropWindow& window,
                                          std::span<const MeasureCellInput> inputs,
                                          const MeasureCellsOptions& options,
                                          std::span<const StaffSymbols> staff_symbols) {
-    const std::size_t count = skeleton.measures.size();
+    const std::size_t count = window.measures.size();
     if (!inputs.empty() && inputs.size() != count) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "read_measure_cells: inputs size " +
                                       std::to_string(inputs.size()) + " != measures size " +
                                       std::to_string(count));
     }
-    if (const auto invalid = detail::validate_target_rows(skeleton)) {
+    if (const auto invalid = detail::validate_target_rows(meta, window)) {
         return *invalid;
     }
     MeasureResult result;
@@ -229,9 +222,10 @@ Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleto
     for (const StaffSymbols& item : staff_symbols) {
         staff_by_index[item.index] = &item;
     }
-    const int string_count = skeleton.meta.string_count;
+    const int string_count = meta.string_count;
     detail::parallel_for_cells(count, [&](std::size_t index) {
-        const skeleton::MeasureInput crop = skeleton::measure_crop_input(skeleton.measures[index]);
+        const skeleton::MeasureInput crop =
+            skeleton::measure_crop_input(window.measures[index], window.images[index]);
         const MeasureCellInput cell_input = input_at(inputs, index);
         const auto symbols_it = staff_by_index.find(crop.index);
         const StaffSymbols* symbols =

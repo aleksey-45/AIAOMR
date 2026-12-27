@@ -148,7 +148,8 @@ void normalize_barlines(SkeletonResult& result) {
 }
 
 // 逐小节传播拍号：header（系统首格）> 变更事件（最高置信）> 继承上一格；未知保持 0。
-void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderRef>& headers) {
+void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderRef>& headers,
+                               bool emit_warnings) {
     std::map<int, TimeSignature> header_times;
     for (const HeaderRef& ref : headers) {
         const RowHeader& header = ref.header.first_staff_row();
@@ -179,9 +180,11 @@ void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderR
                     const char* code = event->source == TimeSigSource::kCourtesy
                                            ? "time_signature_courtesy_conflict"
                                            : "time_signature_header_conflict";
-                    result.warnings.push_back(
-                        {code, "time signature event disagrees with header; header wins",
-                         event->box});
+                    if (emit_warnings) {
+                        result.warnings.push_back(
+                            {code, "time signature event disagrees with header; header wins",
+                             event->box});
+                    }
                 }
             }
         } else if (event_it != events.end()) {
@@ -196,10 +199,13 @@ void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderR
             measure.time_source = best->source;
             for (const TimeSigEvent* event : event_it->second) {
                 if (event != best && (event->beats != beats || event->beat_type != beat_type)) {
-                    result.warnings.push_back(
-                        {"time_signature_event_conflict",
-                         "multiple time signature events at one measure; highest confidence wins",
-                         event->box});
+                    if (emit_warnings) {
+                        result.warnings.push_back(
+                            {"time_signature_event_conflict",
+                             "multiple time signature events at one measure; highest confidence "
+                             "wins",
+                             event->box});
+                    }
                 }
             }
         } else {

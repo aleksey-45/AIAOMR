@@ -94,38 +94,44 @@ measure::NoteHead make_head(float cx, float cy) {
     return head;
 }
 
-skeleton::MeasureCrop make_crop(const common::Image& image, int page, int system, int x,
-                                int index) {
+// 单格：MeasureCrop 为几何数据，像素在 images（窗口里与 measures 一一对应）。
+struct Cell {
     skeleton::MeasureCrop crop;
-    crop.page = page;
-    crop.system = system;
-    crop.index = index;
-    crop.deg = kDeg;
-    crop.image = image;
-    crop.staff_image = image;
-    crop.staff_local_box = common::Rect{0, 0, image.width, image.height};
-    crop.box = common::Rect{x, 0, image.width, image.height};
-    crop.staff_lines = kStaffLines;
-    return crop;
+    skeleton::MeasureCropImages images;
+};
+
+Cell make_crop(const common::Image& image, int page, int system, int x, int index) {
+    Cell cell;
+    cell.crop.page = page;
+    cell.crop.system = system;
+    cell.crop.index = index;
+    cell.crop.deg = kDeg;
+    cell.images.image = image;
+    cell.images.staff_image = image;
+    cell.crop.staff_local_box = common::Rect{0, 0, image.width, image.height};
+    cell.crop.box = common::Rect{x, 0, image.width, image.height};
+    cell.crop.staff_lines = kStaffLines;
+    return cell;
 }
 
-// A12-2：生产入口只收 MeasureInput/MeasureNeighbor 值类型；测试保留 MeasureCrop 作为
-// skeleton 侧几何来源，经 skeleton 公共投影后再传给 complete_cross_measure_connectors。
+// A12-2：生产入口只收 MeasureInput/MeasureNeighbor 值类型；测试保留 MeasureCrop + 窗口图像
+// 作为 skeleton 侧几何/像素来源，经 skeleton 公共投影后再传给 complete_cross_measure_connectors。
 struct Projected {
     std::vector<skeleton::MeasureInput> inputs;
     std::vector<skeleton::MeasureNeighbor> neighbors;
 };
 
-Projected project(const std::vector<skeleton::MeasureCrop>& crops) {
+Projected project(const std::vector<Cell>& cells) {
     Projected out;
-    out.inputs.reserve(crops.size());
-    for (const skeleton::MeasureCrop& crop : crops) {
-        out.inputs.push_back(skeleton::measure_crop_input(crop));
+    out.inputs.reserve(cells.size());
+    for (const Cell& cell : cells) {
+        out.inputs.push_back(skeleton::measure_crop_input(cell.crop, cell.images));
     }
-    if (crops.size() > 1) {
-        out.neighbors.reserve(crops.size() - 1);
-        for (std::size_t index = 0; index + 1 < crops.size(); ++index) {
-            out.neighbors.push_back(skeleton::measure_neighbor(crops[index], crops[index + 1]));
+    if (cells.size() > 1) {
+        out.neighbors.reserve(cells.size() - 1);
+        for (std::size_t index = 0; index + 1 < cells.size(); ++index) {
+            out.neighbors.push_back(
+                skeleton::measure_neighbor(cells[index].crop, cells[index + 1].crop));
         }
     }
     return out;
@@ -136,13 +142,12 @@ Projected project(const std::vector<skeleton::MeasureCrop>& crops) {
 TEST_CASE("cross measure: 跨格 tie 挂到右格并换算局部坐标", "[measure][staff][cross]") {
     const common::Image left = make_cell_image(60, 100, true, false);
     const common::Image right = make_cell_image(40, 100, false, true);
-    std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
-                                                make_crop(right, 0, 0, kCellWidth, 1)};
+    std::vector<Cell> cells = {make_crop(left, 0, 0, 0, 0), make_crop(right, 0, 0, kCellWidth, 1)};
     std::vector<measure::StaffSymbols> symbols(2);
     symbols[0].noteheads = {make_head(60.0f, 100.0f)};
     symbols[1].noteheads = {make_head(40.0f, 100.0f)};
 
-    const Projected projected = project(crops);
+    const Projected projected = project(cells);
     measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
 
     REQUIRE(symbols[0].connectors.empty());
@@ -160,13 +165,12 @@ TEST_CASE("cross measure: 跨格 tie 挂到右格并换算局部坐标", "[measu
 TEST_CASE("cross measure: 不同系统的格不拼接", "[measure][staff][cross]") {
     const common::Image left = make_cell_image(60, 100, true, false);
     const common::Image right = make_cell_image(40, 100, false, true);
-    std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
-                                                make_crop(right, 0, 1, kCellWidth, 1)};
+    std::vector<Cell> cells = {make_crop(left, 0, 0, 0, 0), make_crop(right, 0, 1, kCellWidth, 1)};
     std::vector<measure::StaffSymbols> symbols(2);
     symbols[0].noteheads = {make_head(60.0f, 100.0f)};
     symbols[1].noteheads = {make_head(40.0f, 100.0f)};
 
-    const Projected projected = project(crops);
+    const Projected projected = project(cells);
     measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
 
     CHECK(symbols[0].connectors.empty());
@@ -185,16 +189,16 @@ TEST_CASE("cross measure: 相邻 staff 行纵向错位时按 dy 对齐拼接", "
             make_cell_image(60, 100 + left_shift, true, false, left_shift, left_height);
         const common::Image right =
             make_cell_image(40, 100 + right_shift, false, true, right_shift, right_height);
-        std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
-                                                    make_crop(right, 0, 0, kCellWidth, 1)};
-        crops[0].staff_lines = staff_lines_with_offset(left_shift);
-        crops[1].staff_lines = staff_lines_with_offset(right_shift);
-        crops[1].staff_image = {};
+        std::vector<Cell> cells = {make_crop(left, 0, 0, 0, 0),
+                                   make_crop(right, 0, 0, kCellWidth, 1)};
+        cells[0].crop.staff_lines = staff_lines_with_offset(left_shift);
+        cells[1].crop.staff_lines = staff_lines_with_offset(right_shift);
+        cells[1].images.staff_image = {};
         std::vector<measure::StaffSymbols> symbols(2);
         symbols[0].noteheads = {make_head(60.0f, static_cast<float>(100 + left_shift))};
         symbols[1].noteheads = {make_head(40.0f, static_cast<float>(100 + right_shift))};
 
-        const Projected projected = project(crops);
+        const Projected projected = project(cells);
         measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
 
         REQUIRE(symbols[0].connectors.empty());

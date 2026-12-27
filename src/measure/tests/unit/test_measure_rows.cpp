@@ -3,6 +3,7 @@
 //   - staff-only/无 TAB 路径可用；per-row 元数据只透传行自身值（不读 global meta.clef/key）；
 //   - multi-rest 空占位不读图；非目标行失败隔离；legacy rows 空 → 无其它行；
 //   - 真实 fixture 多行 per-row rests 数与 crop 帧平移正确（不 2×/不合并）。
+// 行图在窗口 images.rows（与 rows 同下标）；缺图按 local_box 从整格图现裁。
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -71,8 +72,23 @@ bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy) {
     return false;
 }
 
+skeleton::ScoreMeta make_meta() {
+    skeleton::ScoreMeta meta;
+    meta.string_count = 0; // staff-only（无 TAB）
+    meta.target_track = "bass";
+    // global meta 故意与任意行不同：T17 不得用它覆盖 per-row clef/key。
+    meta.clef = skeleton::Clef::kUnknown;
+    meta.key = skeleton::KeySignature{1, 5, true};
+    return meta;
+}
+
+struct StageInputs {
+    skeleton::ScoreMeta meta;
+    skeleton::MeasureCropWindow window;
+};
+
 // 两 staff 行（other top=40、target top=200）+ 无 TAB 的合成裁片；行内符头 row-local (70,70)。
-skeleton::MeasureCrop make_two_staff_crop(int index, bool target_second) {
+StageInputs make_two_staff(int index, bool target_second) {
     constexpr int kWidth = 280;
     constexpr int kHeight = 360;
     constexpr double kDeg = 20.0;
@@ -90,17 +106,15 @@ skeleton::MeasureCrop make_two_staff_crop(int index, bool target_second) {
     skeleton::MeasureCrop crop;
     crop.index = index;
     crop.deg = static_cast<float>(kDeg);
-    crop.image = image;
     crop.time_beats = 4;
     crop.time_beat_type = 4;
-    const auto row = [&crop](int top, bool target, const char* track, common::Instrument instrument,
-                             int transpose, skeleton::Clef clef, int key, int row_index) {
+    const auto row = [](int top, bool target, const char* track, common::Instrument instrument,
+                        int transpose, skeleton::Clef clef, int key, int row_index) {
         skeleton::MeasureRow item;
         item.kind = skeleton::RowKind::kStaff;
         item.box = common::Rect{0, top - 20, 280, 150};
         item.local_box = common::Rect{0, top - 20, 280, 150};
         item.lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
-        item.image = common::crop_region(crop.image, item.local_box);
         item.target = target;
         item.track = track;
         item.staff = 0;
@@ -116,31 +130,28 @@ skeleton::MeasureCrop make_two_staff_crop(int index, bool target_second) {
                                      skeleton::Clef::kTreble, 2, 0);
     skeleton::MeasureRow second = row(200, target_second, "bass", common::Instrument::kBass, -12,
                                       skeleton::Clef::kBass, -3, 1);
-    crop.rows = {first, second};
+    skeleton::MeasureCropImages images;
+    images.image = image;
+    images.rows = {common::crop_region(image, first.local_box),
+                   common::crop_region(image, second.local_box)};
+    images.staff_image = target_second ? images.rows[1] : images.rows[0];
     crop.staff_local_box = target_second ? second.local_box : first.local_box;
     crop.staff_lines = target_second ? second.lines : first.lines;
-    crop.staff_image = target_second ? second.image : first.image;
-    return crop;
-}
-
-skeleton::SkeletonResult make_skeleton(std::vector<skeleton::MeasureCrop> crops) {
-    skeleton::SkeletonResult skeleton;
-    skeleton.meta.string_count = 0; // staff-only（无 TAB）
-    skeleton.meta.target_track = "bass";
-    // global meta 故意与任意行不同：T17 不得用它覆盖 per-row clef/key。
-    skeleton.meta.clef = skeleton::Clef::kUnknown;
-    skeleton.meta.key = skeleton::KeySignature{1, 5, true};
-    skeleton.measures = std::move(crops);
-    return skeleton;
+    crop.rows = {std::move(first), std::move(second)};
+    StageInputs out;
+    out.meta = make_meta();
+    out.window.measures = {std::move(crop)};
+    out.window.images = {std::move(images)};
+    return out;
 }
 
 } // namespace
 
 TEST_CASE("T17 read_measure_rows: 全部 kept staff 行独立读（staff-only/无 TAB），per-row 元数据/帧",
           "[measure][staff_rows][multirow]") {
-    skeleton::SkeletonResult skeleton = make_skeleton({make_two_staff_crop(1, true)});
-    const auto read = measure::read_measure_rows(skeleton, {}, measure::StaffSymbolOptions{},
-                                                 measure::RestOptions{});
+    StageInputs input = make_two_staff(1, true);
+    const auto read = measure::read_measure_rows(
+        input.meta, input.window, {}, measure::StaffSymbolOptions{}, measure::RestOptions{});
     REQUIRE(read.ok());
     const measure::StaffRowsReadResult& result = read.value();
     CHECK(result.failures.empty());
@@ -175,12 +186,12 @@ TEST_CASE("T17 read_measure_rows: 全部 kept staff 行独立读（staff-only/�
 TEST_CASE("T17 read_measure_rows: 非目标失败隔离、multi-rest 空占位、legacy rows 空",
           "[measure][staff_rows][isolation]") {
     SECTION("非目标行失败只进 failures，目标行仍读") {
-        skeleton::MeasureCrop crop = make_two_staff_crop(1, true);
-        crop.rows[0].image = {};
-        crop.rows[0].local_box = common::Rect{5000, 5000, 10, 10}; // 越界行图 → 读失败
-        skeleton::SkeletonResult skeleton = make_skeleton({std::move(crop)});
-        const auto read = measure::read_measure_rows(skeleton, {}, measure::StaffSymbolOptions{},
-                                                     measure::RestOptions{});
+        StageInputs input = make_two_staff(1, true);
+        input.window.measures[0].rows[0].local_box =
+            common::Rect{5000, 5000, 10, 10}; // 越界行盒 → 现裁空图
+        input.window.images[0].rows[0] = {};  // 缺行图 → 按 local_box 现裁
+        const auto read = measure::read_measure_rows(
+            input.meta, input.window, {}, measure::StaffSymbolOptions{}, measure::RestOptions{});
         REQUIRE(read.ok());
         const measure::StaffRowsReadResult& result = read.value();
         REQUIRE(result.rows.size() == 2);
@@ -194,14 +205,15 @@ TEST_CASE("T17 read_measure_rows: 非目标失败隔离、multi-rest 空占位�
         CHECK(result.rows[1].rests.has_value());
     }
     SECTION("multi-rest 格不读图：保留全部 kept staff 行空占位") {
-        skeleton::MeasureCrop crop = make_two_staff_crop(1, true);
-        crop.multi_rest_count = 3;
-        crop.deg = 0.0f; // 若误读会立刻失败（证明跳过）
+        StageInputs input = make_two_staff(1, true);
+        input.window.measures[0].multi_rest_count = 3;
+        input.window.measures[0].deg = 0.0f; // 若误读会立刻失败（证明跳过）
         const std::vector<measure::MeasureCellInput> inputs = {
-            {crop.time_beats, crop.time_beat_type, crop.multi_rest_count}};
-        skeleton::SkeletonResult skeleton = make_skeleton({std::move(crop)});
-        const auto read = measure::read_measure_rows(
-            skeleton, inputs, measure::StaffSymbolOptions{}, measure::RestOptions{});
+            {input.window.measures[0].time_beats, input.window.measures[0].time_beat_type,
+             input.window.measures[0].multi_rest_count}};
+        const auto read =
+            measure::read_measure_rows(input.meta, input.window, inputs,
+                                       measure::StaffSymbolOptions{}, measure::RestOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().failures.empty());
         REQUIRE(read.value().rows.size() == 2);
@@ -211,11 +223,11 @@ TEST_CASE("T17 read_measure_rows: 非目标失败隔离、multi-rest 空占位�
         }
     }
     SECTION("legacy 单 staff+TAB（rows 空）不变：无其它 kept 行") {
-        skeleton::MeasureCrop crop = make_two_staff_crop(1, true);
-        crop.rows.clear();
-        skeleton::SkeletonResult skeleton = make_skeleton({std::move(crop)});
-        const auto read = measure::read_measure_rows(skeleton, {}, measure::StaffSymbolOptions{},
-                                                     measure::RestOptions{});
+        StageInputs input = make_two_staff(1, true);
+        input.window.measures[0].rows.clear();
+        input.window.images[0].rows.clear();
+        const auto read = measure::read_measure_rows(
+            input.meta, input.window, {}, measure::StaffSymbolOptions{}, measure::RestOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().rows.empty());
         CHECK(read.value().failures.empty());
@@ -253,12 +265,13 @@ TEST_CASE("T17 read_measure_rows: 真实 fixture 多行 per-row rests（crop.ima
     skeleton::MeasureCrop multi;
     multi.index = base.index;
     multi.deg = base.deg;
-    multi.image = base.image;
     multi.time_beats = 4;
     multi.time_beat_type = 4;
     multi.staff_local_box = local;
     multi.staff_lines = base.staff_lines;
-    multi.staff_image = row_image;
+    skeleton::MeasureCropImages multi_images;
+    multi_images.image = base.image;
+    multi_images.staff_image = row_image;
     for (int row_index = 0; row_index < 2; ++row_index) {
         skeleton::MeasureRow row;
         row.kind = skeleton::RowKind::kStaff;
@@ -266,7 +279,6 @@ TEST_CASE("T17 read_measure_rows: 真实 fixture 多行 per-row rests（crop.ima
             common::Rect{base.box.x + local.x, base.box.y + local.y, local.width, local.height};
         row.local_box = local;
         row.lines = base.staff_lines;
-        row.image = row_image;
         row.row_index = row_index;
         row.target = row_index == 1;
         row.track = row_index == 1 ? "bass" : "vocal";
@@ -276,11 +288,15 @@ TEST_CASE("T17 read_measure_rows: 真实 fixture 多行 per-row rests（crop.ima
         row.key_fifths = row_index == 1 ? -3 : 2;
         row.key_explicit = true;
         multi.rows.push_back(std::move(row));
+        multi_images.rows.push_back(row_image);
     }
-    skeleton::SkeletonResult skeleton = make_skeleton({std::move(multi)});
+    skeleton::ScoreMeta meta = make_meta();
+    skeleton::MeasureCropWindow window;
+    window.measures = {std::move(multi)};
+    window.images = {std::move(multi_images)};
     const std::vector<measure::MeasureCellInput> inputs = {{4, 4, 1}};
-    const auto read = measure::read_measure_rows(skeleton, inputs, measure::StaffSymbolOptions{},
-                                                 measure::RestOptions{});
+    const auto read = measure::read_measure_rows(
+        meta, window, inputs, measure::StaffSymbolOptions{}, measure::RestOptions{});
     REQUIRE(read.ok());
     CHECK(read.value().failures.empty());
     REQUIRE(read.value().rows.size() == 2);

@@ -1,14 +1,19 @@
 #include "write_stage.hpp"
 
+#include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "aiaomr/assemble/api.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "../core/events.hpp"
+#include "../review/review_index.hpp"
 
 namespace aiaomr::cli {
 using common::ErrorCode;
+using common::Json;
 using common::Result;
 
 namespace {
@@ -101,6 +106,110 @@ Result<WriteStageOutput> write_score(const skeleton::SkeletonResult& skeleton,
     }
     output.write = written.take();
     return output;
+}
+
+// --until write 收尾：装配 -> native GP7 编码，写出 <out>/<song>.gp 并暴露 lossy。
+int run_write_stage(PipelineContext& context, const measure::MeasureResult& measures) {
+    const RunOptions& run = context.run;
+    const skeleton::SkeletonResult& skeleton = context.skeleton.value();
+    const std::filesystem::path output_path = run.out / (context.song + ".gp");
+
+    // skeleton 不读 BPM/调弦/作者（outline §1.4），metadata 由 CLI 显式提供；
+    // 缺项由 assemble 记 warning，不在这里编造。
+    assemble::WriterMetadata metadata;
+    metadata.title = run.title.empty() ? context.song : run.title;
+    metadata.artist = run.artist;
+    metadata.tabber = run.tabber;
+    metadata.tuning = run.tuning;
+    metadata.tempo = run.tempo;
+    metadata.fret_count = run.fret_count;
+    metadata.clef_transpose = run.clef_transpose;
+    emit_event(run.json, "write.started",
+               Json{{"out", output_path.string()}, {"strict", run.strict}});
+
+    auto staged = write_score(skeleton, measures, metadata, output_path, run.strict,
+                              context.staff_symbols, context.staff_rows, run.write_tracks);
+    if (!staged) {
+        return fail(staged.error(), run.json);
+    }
+    const writers::WriteResult& written = staged.value().write;
+    std::optional<writers::WriteResult> musicxml_written;
+    if (run.musicxml) {
+        writers::WriteOptions xml_options;
+        xml_options.strict = run.strict;
+        if (run.write_tracks.mode != WriteTracksMode::kTarget) {
+            auto ids = resolve_write_tracks(run.write_tracks, staged.value().layout.document);
+            if (!ids) {
+                return fail(ids.error(), run.json);
+            }
+            xml_options.tracks = ids.take();
+        }
+        const std::filesystem::path xml_path = run.out / (context.song + ".musicxml");
+        auto xml_written =
+            writers::write_musicxml(staged.value().layout.document, xml_path, xml_options);
+        if (!xml_written) {
+            return fail(xml_written.error(), run.json);
+        }
+        musicxml_written = xml_written.take();
+    }
+    // 最终产物是 .gp：review 目录里也放一份，assessment/人工审核能直接打开成品。
+    if (run.review) {
+        const std::filesystem::path unit_dir =
+            std::filesystem::path(context.review_root) / run.review_group / context.song;
+        std::error_code ec;
+        std::filesystem::create_directories(unit_dir, ec);
+        const std::filesystem::path target = unit_dir / (context.song + ".gp");
+        ec.clear();
+        std::filesystem::copy_file(std::filesystem::path(written.output_path), target,
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            record_review_failure(context, "write", "copy",
+                                  "cannot copy final gp: " + ec.message());
+        } else {
+            std::vector<std::string> stages = review_stages_through(ReviewStage::kMeasure);
+            stages.emplace_back("write");
+            if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                   context.review_instrument(), stages);
+                !indexed) {
+                record_review_failure(context, "write", "index", indexed.error().message);
+            }
+        }
+    }
+    if (run.dump) {
+        const common::DumpOptions writers_dump{context.dump_root / "writers", false, true};
+        if (auto dumped = assemble::dump(staged.value().layout.document, writers_dump); !dumped) {
+            return fail(dumped.error(), run.json);
+        }
+        if (auto dumped = assemble::dump_alignment(staged.value().layout, writers_dump); !dumped) {
+            return fail(dumped.error(), run.json);
+        }
+    }
+
+    // write.done 与 run.finished 共用同一份写出摘要（同源字段：out/bytes/measures/
+    // incomplete_beats/lossy/lossy_reasons；warnings 非空时才有；lossy_reasons 始终数组）。
+    const Json data = write_result_json(written);
+    emit_event(run.json, "write.done", data);
+    for (const std::string& warning : written.warnings) {
+        std::cerr << "aiaomr: warning: " << warning << "\n";
+    }
+    for (const assemble::LossyReason& reason : written.lossy_reasons) {
+        std::cerr << "aiaomr: lossy: " << reason.code << ": " << reason.message << "\n";
+    }
+    if (!run.json) {
+        std::cout << "write: out=" << written.output_path << " measures=" << written.measures
+                  << " bytes=" << written.bytes << " incomplete_beats=" << written.incomplete_beats
+                  << " lossy=" << (written.lossy ? "true" : "false") << "\n";
+        if (musicxml_written.has_value()) {
+            std::cout << "write: musicxml=" << musicxml_written->output_path
+                      << " bytes=" << musicxml_written->bytes << "\n";
+        }
+    }
+    // run.finished(until=write) = write.done 的同源摘要 + 通用收尾字段
+    // （song/until/timings_ms/review_errors/review_render_*）。
+    Json finished = data;
+    finished["song"] = context.song;
+    finished["until"] = "write";
+    return finish_event(context, std::move(finished));
 }
 
 } // namespace aiaomr::cli

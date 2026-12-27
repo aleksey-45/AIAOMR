@@ -97,6 +97,9 @@ struct SystemOrigin {
 struct PurifiedPage {
     // 净化后整页，RGB 8-bit；已按内容框裁掉四周白边（restack=true 时为重排页），坐标 = image。
     common::Image image;
+    // 像素尺寸快照（dump/report 用；窗口化释放 page.image 后仍保持原宽高）。由 purify 收尾填入。
+    int image_width{0};
+    int image_height{0};
     Mask mask;                  // 与 image 同尺寸；P 类可全 0
     int index{0};               // 从 0 开始
     std::string source_id;      // 原文件名/帧号/段号（V 优先用输入文件名）

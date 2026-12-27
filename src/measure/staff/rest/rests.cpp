@@ -3,6 +3,7 @@
 #include "aiaomr/common/api.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -84,14 +85,15 @@ namespace detail {
 // crop.image 帧（per-row rests 与 MeasureCell.rests 同帧，供 T18B rhythm 消费）。不合并其它行；
 // 不要求 TAB（非目标 staff-only 行传空 MeasureData）。
 Result<RestData> read_rests_row_in_crop(const skeleton::MeasureInput& crop,
-                                        const skeleton::MeasureRow& row, const MeasureData& tab,
-                                        const RestOptions& options, const StaffSymbols* symbols) {
+                                        const skeleton::MeasureRow& row, std::size_t row_index,
+                                        const MeasureData& tab, const RestOptions& options,
+                                        const StaffSymbols* symbols) {
     skeleton::MeasureInput sub;
     sub.index = crop.index;
     sub.deg = crop.deg;
     sub.box = row.box;
     common::Image row_scratch;
-    const common::Image& row_image = row_input(crop, row, row_scratch);
+    const common::Image& row_image = row_input(crop, row, row_index, row_scratch);
     if (row_image.empty()) {
         return rest_failed("empty staff row image");
     }
@@ -158,8 +160,9 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         if (!target) {
             return target.error();
         }
-        const skeleton::MeasureRow& row = crop.rows[static_cast<std::size_t>(target.value())];
-        return detail::read_rests_row_in_crop(crop, row, tab, options, symbols);
+        const std::size_t row_index = static_cast<std::size_t>(target.value());
+        return detail::read_rests_row_in_crop(crop, crop.rows[row_index], row_index, tab, options,
+                                              symbols);
     }
     RestData data;
     data.index = crop.index;

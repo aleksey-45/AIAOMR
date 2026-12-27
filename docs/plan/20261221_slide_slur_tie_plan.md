@@ -240,4 +240,5 @@ v4 truth 目标：tie 60 个 origin（56 intra-bar + 4 跨小节；`staff_tie_ar
 - 未验证：pre-feature 同机 A/B、分配级归属、线程数扫描、长时泄漏、TAB 滑线单独计时、C3/C4/holdout。
 - 后续优化（2026-12-26）：measure 简单优化 + skeleton 二次分析与优化已落地，见 [20261226_perf_optimization.md](../reports/20261226_perf_optimization.md)。
 - 第二轮（2026-12-27）：staff 阶段 `MeasureInput` 全量快照改轻量投影（plan_b staff 峰值 1947→1374 MiB）、cross-measure 先转灰再拼、staff 临时工作区提前释放/去克隆；全量单进程峰值 3734→2766 MiB（−25.9%），staff −10.3%。见 [20261227_perf_optimization_round2.md](../reports/20261227_perf_optimization_round2.md)。
+- 第三轮（2026-12-27）：页窗口流式化（K=2 默认，可 1–4）——`SkeletonSession` 逐窗消费页图、`MeasureCrop` 去像素、measure 窗口 API、CLI 融合 P 管线与逐窗 review/dump；34 单元单进程峰值 3737→697 MiB（K=2，−81.3%）、进程树 7909→2391 MiB（−69.8%）；plan_b `--until staff` review full 3018→522 MiB；wall 无回归（K2 116.2 vs 基线 117.1s）；K=1/2/3/4 均测且产物互等。见 [20261227_page_window_streaming.md](../reports/20261227_page_window_streaming.md)。
 - 追加尝试（2026-12-26 上午）：skeleton `StackedDigitBand` 模块（精确空行分割剪枝 + 模板范数缓存），见同一报告 §8。

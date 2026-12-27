@@ -20,7 +20,7 @@
 - 容器默认 `vector`；固定长度 `array`；有序 `map`；纯查找 `unordered_*`；输出/golden 不依赖 `unordered_*` 迭代序。
 - 禁用/慎用：`vector<bool>`（用 `vector<uint8_t>`）、`valarray`、`list/forward_list`、需更新键的 `priority_queue`、浮点键 map；位集合/掩码用 `bitset`/`vector<uint8_t>`/`BitMatrix`。
 - 预分配 `reserve`；`string_view`/`span` 不跨调用保存；不用指针/对象身份当键。
-- 中间结构/dump 的字段、坐标帧、单位与证据归属按 [module_contracts.md](module_contracts.md)；measure 生产代码不得直接读 `MeasureCrop`（reader/helper 只收 `MeasureInput`/`MeasureNeighbor`，投影只在 `src/measure/api/cells.cpp`）。
+- 中间结构/dump 的字段、坐标帧、单位与证据归属按 [module_contracts.md](module_contracts.md)；单格 reader/helper 只收 `MeasureInput`/`MeasureNeighbor`（投影只在 measure 阶段编排入口：`src/measure/api/cells.cpp`、`row_cells.cpp`）；measure 只按 `tools/check_layers.py` 白名单读窗口 `MeasureCrop` 几何字段，像素只从窗口 `MeasureCropImages` 取（整曲 `SkeletonResult` 不含像素）。
 
 ## 测试
 

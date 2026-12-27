@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,24 +35,85 @@ using review_detail::review_needs_row_relayout;
 using review_detail::ReviewRow;
 using review_detail::staff_slide_review_item;
 
+// 本窗口的 annotations.json → json/annotations.<stage>.review.json：
+// append=false 覆盖 target（旧行为：删旧文件再改名）；true 读已有 target、把本窗口 items 追加
+// 到尾部后按原键序写回（保留 header/既有 items 顺序）。unit 根只放图和 md；JSON 统一进 json/。
+common::Result<void> publish_annotations(const fs::path& dir, const char* stage_name, bool append) {
+    const fs::path annotations = dir / "annotations.json";
+    std::error_code ec;
+    if (!fs::is_regular_file(annotations, ec)) {
+        return {};
+    }
+    const fs::path json_dir = dir / "json";
+    ec.clear();
+    fs::create_directories(json_dir, ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create review json dir: " + json_dir.string());
+    }
+    const fs::path target = json_dir / (std::string("annotations.") + stage_name + ".review.json");
+    ec.clear();
+    if (append && fs::is_regular_file(target, ec)) {
+        auto previous = common::parse_json_file(target);
+        if (!previous) {
+            return previous.error();
+        }
+        auto current = common::parse_json_file(annotations);
+        if (!current) {
+            return current.error();
+        }
+        common::Json& merged = previous.value();
+        const common::Json& fresh = current.value();
+        if (!merged.is_object() || !merged.contains("items") || !merged["items"].is_array() ||
+            !fresh.is_object() || !fresh.contains("items") || !fresh["items"].is_array()) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "cannot append review annotations: malformed " +
+                                          target.string());
+        }
+        for (const common::Json& item : fresh["items"]) {
+            merged["items"].push_back(item);
+        }
+        // nlohmann 对象键序固定；合并后写出与整批一次性 dump(2) 逐字节相同。
+        if (auto written = common::write_text_file(target, merged.dump(2) + "\n"); !written) {
+            return written.error();
+        }
+        ec.clear();
+        fs::remove(annotations, ec);
+        if (ec) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "cannot remove review annotations.json: " + ec.message());
+        }
+        return {};
+    }
+    ec.clear();
+    fs::remove(target, ec);
+    ec.clear();
+    fs::rename(annotations, target, ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot move review annotations.json: " + ec.message());
+    }
+    return {};
+}
+
 } // namespace
 
-common::Result<common::ReviewRenderStats>
-write_single_measure_review(const skeleton::MeasureCrop& crop, const measure::StaffSymbols& symbols,
-                            const std::filesystem::path& path) {
+common::Result<common::ReviewRenderStats> write_single_measure_review(
+    const skeleton::MeasureCrop& crop, const skeleton::MeasureCropImages& images,
+    const measure::StaffSymbols& symbols, const std::filesystem::path& path) {
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(ReviewStage::kStaff);
     common::ReviewPage page;
     page.file = path.filename().string();
     // 符号恒属目标 staff 行子图帧（原点 = staff_local_box）：底图用 staff_image 时偏移为 0，
-    // 底图用整格 crop.image（多行，或 keep=false 没有 staff_image）时按 staff_frame_offset 平移。
+    // 底图用整格 crop image（多行，或 keep=false 没有 staff_image）时按 staff_frame_offset 平移。
     const bool multi_row = count_staff_rows(crop) > 1;
     int dx = 0;
     int dy = 0;
-    if (!multi_row && !crop.staff_image.empty()) {
-        page.image = crop.staff_image;
+    if (!multi_row && !images.staff_image.empty()) {
+        page.image = images.staff_image;
     } else {
-        page.image = crop.image;
+        page.image = images.image;
         // 回归：此前多行分支按「符号已是整格坐标」用 0,0，双谱表 --measure-index 整体偏移
         // staff_local_box 原点。
         const skeleton::StaffFrame frame = skeleton::staff_frame_offset(crop);
@@ -109,29 +171,28 @@ write_single_measure_review(const skeleton::MeasureCrop& crop, const measure::St
 }
 
 common::Result<common::ReviewRenderStats>
-write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
-                  const measure::MeasureResult* measure_result,
-                  const std::vector<measure::StaffSymbols>* symbols,
-                  const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
-                  const fs::path& dir, std::size_t max_pages) {
+write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::path& dir,
+                    std::size_t max_pages, bool append_annotations) {
     const char* stage_name = review_stage_name(stage);
-    const std::size_t page_limit =
-        max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(stage);
-    auto [source_pages, source_ready] = build_source_pages(
-        purified, skeleton, measure_result, symbols, staff_rows, stage, stage_name, page_limit);
+    auto [source_pages, source_ready] =
+        build_source_pages(window.pages, window.report, window.meta, window.measures, window.cells,
+                           window.symbols, window.staff_rows, stage, stage_name, max_pages);
 
     // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
     // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；
     // P/S 保持“一 purified 页一张图”。行序本来就不对时，同样走这条路按 skeleton 顺序重排。
-    const bool v_content_pages = purified.report.cls == purify::PurifyClass::kV;
-    if (max_pages == 0 && skeleton != nullptr &&
-        (v_content_pages || review_needs_row_relayout(*skeleton))) {
+    // 只在整批（allow_row_relayout && pages 为全部页）且非 minimal（max_pages==0）时启用。
+    const bool v_content_pages =
+        window.report != nullptr && window.report->cls == purify::PurifyClass::kV;
+    if (window.allow_row_relayout && max_pages == 0 && window.meta != nullptr &&
+        (v_content_pages || review_needs_row_relayout(*window.meta))) {
         std::vector<ReviewRow> rows;
-        if (plan_review_rows(purified, *skeleton, &rows)) {
+        if (plan_review_rows(window.pages, *window.meta, window.measures, &rows)) {
             const int page_count = rows.back().dest_page + 1;
-            std::vector<common::Image> images = compose_review_pages(purified, rows, page_count);
+            std::vector<common::Image> images =
+                compose_review_pages(window.pages, rows, page_count);
             if (!images.empty()) {
                 doc.pages =
                     relayout_review_pages(source_pages, rows, std::move(images), stage_name);
@@ -161,29 +222,36 @@ write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonR
     if (!result) {
         return result.error();
     }
-    const fs::path annotations = dir / "annotations.json";
-    ec.clear();
-    if (fs::is_regular_file(annotations, ec)) {
-        // unit 根只放图和 md；JSON 统一进 json/ 子目录。
-        const fs::path json_dir = dir / "json";
-        ec.clear();
-        fs::create_directories(json_dir, ec);
-        if (ec) {
-            return common::make_error(common::ErrorCode::kToolError,
-                                      "cannot create review json dir: " + json_dir.string());
-        }
-        const fs::path target =
-            json_dir / (std::string("annotations.") + stage_name + ".review.json");
-        ec.clear();
-        fs::remove(target, ec);
-        ec.clear();
-        fs::rename(annotations, target, ec);
-        if (ec) {
-            return common::make_error(common::ErrorCode::kToolError,
-                                      "cannot move review annotations.json: " + ec.message());
-        }
+    if (auto published = publish_annotations(dir, stage_name, append_annotations); !published) {
+        return published.error();
     }
     return result.take();
+}
+
+common::Result<common::ReviewRenderStats>
+write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
+                  const measure::MeasureResult* measure_result,
+                  const std::vector<measure::StaffSymbols>* symbols,
+                  const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
+                  const fs::path& dir, std::size_t max_pages) {
+    ReviewWindow window;
+    window.pages = purified.pages;
+    window.report = &purified.report;
+    if (skeleton != nullptr) {
+        window.meta = &skeleton->meta;
+        window.measures = skeleton->measures;
+    }
+    if (measure_result != nullptr) {
+        window.cells = measure_result->cells;
+    }
+    if (symbols != nullptr) {
+        window.symbols = *symbols;
+    }
+    if (staff_rows != nullptr) {
+        window.staff_rows = *staff_rows;
+    }
+    window.allow_row_relayout = true;
+    return write_review_window(window, stage, dir, max_pages, false);
 }
 
 } // namespace aiaomr::cli

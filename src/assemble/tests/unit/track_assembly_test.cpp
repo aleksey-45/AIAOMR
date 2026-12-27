@@ -389,7 +389,7 @@ TEST_CASE("assemble T18B: 目标 TAB/谱面音高不一致记 warning 且不 los
           "[assemble][track][pitch]") {
     // 合成 staff 符头（bass 谱表最下线 G2 的线位=4）+ TAB 列：让两者发声音高不同。
     skeleton::MeasureCrop crop = make_crop(1);
-    crop.image.width = 400;
+    crop.box = common::Rect{0, 0, 400, 200}; // TAB 读取帧宽 = box.width（原 image.width 口径）
     skeleton::SkeletonResult skeleton = make_skeleton_with_crops({crop});
     skeleton.meta.clef = skeleton::Clef::kBass;
     measure::MeasureResult measures = make_tab_measures({1}, {{0, 0, 0, 0}});

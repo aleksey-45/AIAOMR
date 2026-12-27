@@ -14,7 +14,14 @@
 namespace aiaomr::skeleton::detail {
 
 // 全局 meta：首系统值 + 变化点；缺印不等于变化（只在 explicit 且不同时记变化）。
-void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>& headers) {
+// 先清空自己派生的字段：窗口间可重复调用（静默刷新），最终 finish 再带 warning 跑一次。
+void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>& headers,
+                   bool emit_warnings) {
+    result.meta.clef = Clef::kUnknown;
+    result.meta.clef_changes.clear();
+    result.meta.key.reset();
+    result.meta.key_changes.clear();
+    result.meta.multi_rests.clear();
     bool have_clef = false;
     Clef clef = Clef::kUnknown;
     bool have_key = false;
@@ -57,13 +64,13 @@ void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>&
         }
     }
     const bool have_time = !result.meta.time_signatures.empty();
-    if (!have_clef) {
+    if (emit_warnings && !have_clef) {
         result.warnings.push_back({"clef_unknown", "system header clef not read", std::nullopt});
     }
-    if (!have_key) {
+    if (emit_warnings && !have_key) {
         result.warnings.push_back({"key_unknown", "system header key not read", std::nullopt});
     }
-    if (!have_time) {
+    if (emit_warnings && !have_time) {
         result.warnings.push_back({"time_unknown", "system header time not read", std::nullopt});
     }
     // 多小节休止：只记录有计数字形的格；first_measure 用印刷号（无则显示格号）。
@@ -470,6 +477,54 @@ void propagate_effective_meta(SkeletonResult& result,
             result.meta.tracks.push_back(std::move(track));
         }
     }
+}
+
+// SystemRow 的原始 header 证据：只在 system 首次出现时记录（新窗口追加系统时补记）；
+// propagate_effective_meta 会回写生效值，重复刷新前必须先恢复原证据。
+void capture_system_evidence(const SkeletonResult& result,
+                             std::vector<std::vector<SystemRowEvidence>>& evidence) {
+    while (evidence.size() < result.meta.systems.size()) {
+        const SystemLayout& system = result.meta.systems[evidence.size()];
+        std::vector<SystemRowEvidence> rows;
+        rows.reserve(system.rows.size());
+        for (const SystemRow& row : system.rows) {
+            rows.push_back(SystemRowEvidence{row.kind, row.track, row.staff, row.clef,
+                                             row.clef_explicit, row.key_fifths, row.key_explicit});
+        }
+        evidence.push_back(std::move(rows));
+    }
+}
+
+void restore_system_evidence(SkeletonResult& result,
+                             const std::vector<std::vector<SystemRowEvidence>>& evidence) {
+    const std::size_t systems = std::min(result.meta.systems.size(), evidence.size());
+    for (std::size_t index = 0; index < systems; ++index) {
+        SystemLayout& system = result.meta.systems[index];
+        const std::vector<SystemRowEvidence>& rows = evidence[index];
+        const std::size_t count = std::min(system.rows.size(), rows.size());
+        for (std::size_t row_index = 0; row_index < count; ++row_index) {
+            SystemRow& row = system.rows[row_index];
+            const SystemRowEvidence& original = rows[row_index];
+            row.kind = original.kind;
+            row.track = original.track;
+            row.staff = original.staff;
+            row.clef = original.clef;
+            row.clef_explicit = original.clef_explicit;
+            row.key_fifths = original.key_fifths;
+            row.key_explicit = original.key_explicit;
+        }
+    }
+}
+
+void refresh_derived_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers,
+                          const std::vector<SignatureGlyph>& mid_measure_glyphs,
+                          std::vector<std::vector<SystemRowEvidence>>& evidence) {
+    propagate_time_signatures(result, headers, false);
+    finalize_meta(result, headers, false);
+    apply_signature_meta_changes(result, mid_measure_glyphs);
+    capture_system_evidence(result, evidence);
+    restore_system_evidence(result, evidence);
+    propagate_effective_meta(result, mid_measure_glyphs);
 }
 
 // 重排 warning 摘要：只列发生位置变化的行（orig->new），太多时截断。

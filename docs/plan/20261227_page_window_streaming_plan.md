@@ -1,6 +1,6 @@
 # 页窗口流式化计划（skeleton → measure，K=2 默认，可 1–4）
 
-日期：2026-12-27。状态：待开工。前置：`81832a58`（perf round 2：staff 快照/灰度拼接/临时区）。本计划只动内存生命周期与相应 API，不改阈值/判定/输出格式。
+日期：2026-12-27。状态：已实现（2026-12-27，见 [报告](../reports/20261227_page_window_streaming.md)）。前置：`81832a58`（perf round 2：staff 快照/灰度拼接/临时区）。本计划只动内存生命周期与相应 API，不改阈值/判定/输出格式。
 
 ## 1. 目标 / 非目标
 
@@ -110,3 +110,15 @@ finish: session.finish() 数据 pass（normalize_barlines / propagate_time_signa
 ## 7. 交付
 
 提交拆分建议：① `feat(skeleton): page-window SkeletonSession + window_pages` ② `refactor(measure): windowed measure inputs without MeasureCrop images` ③ `perf(cli): page-window pipeline loop + per-window review/dump` ④ 文档/registry。报告：`docs/reports/20261227_page_window_streaming.md`（K=1..4 数据、等价性、未验证项）。
+
+## 8. 实现结果（2026-12-27）
+
+- 已按本计划实现 `SkeletonSession`、`MeasureCrop` 去像素（`MeasureCropImages`/`MeasureCropWindow`）、
+  measure 窗口 API、CLI `--window-pages`（默认 2，1–4）融合循环、逐窗 review（annotations 合并）、
+  逐窗 `dump_crops`、页图/行裁剪片释放与 metadata-only purify dump；`build_skeleton` 保留为会话封装。
+- 结果：34 单元全量（jobs=4）单进程峰值 **3737.3 → 697.2 MiB（K=2，−81.3%）**、进程树
+  **7908.9 → 2391.2 MiB（−69.8%）**；plan_b `--until staff` review full **3017.8 → 522.0 MiB**
+  （K1 393.0 / K4 785.2）；wall 无回归（K2 116.20 vs 基线 117.05s），K1/K3/K4 亦测。
+  34 单元 review 树 data 差异 0；C++ 448 cases/107,477 assertions、pytest 130 pass/1 skip、health 7/7。
+- 偏差：V/S/auto 仍单窗整批（不窗口化）；P `--restack` 整批 purify 后按窗补跑；review 逐窗失败
+  缓冲到 stage 边界；错误路径可能留下更早窗口已写 review 文件；详见报告 §5。

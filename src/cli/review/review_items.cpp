@@ -67,10 +67,12 @@ const char* flag_color(int hook_index) {
 } // namespace
 
 // 多 staff 行（如钢琴双谱表）的符号在 measure 层已换算回整格裁片坐标。
+// 行可读 = staff 行、>=2 条线且行框可用（local_box 非空；像素在窗口 MeasureCropImages 里）。
 int count_staff_rows(const skeleton::MeasureCrop& crop) {
     int count = 0;
     for (const skeleton::MeasureRow& row : crop.rows) {
-        if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() && row.lines.size() >= 2) {
+        if (row.kind == skeleton::RowKind::kStaff && !row.local_box.empty() &&
+            row.lines.size() >= 2) {
             ++count;
         }
     }

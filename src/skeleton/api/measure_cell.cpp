@@ -412,7 +412,8 @@ void fill_measure_meta(const CellContext& ctx, std::size_t box_index, const comm
 } // namespace
 
 bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& measure_index,
-                        int& expected_printed, SkeletonResult& result, MeasureCrop& measure) {
+                        int& expected_printed, SkeletonResult& result, MeasureCrop& measure,
+                        MeasureCropImages& images) {
     // 先裁掉左右边界装饰（小节线/反复记号圆点），再纵向外扩；横向不外扩，
     // 避免把邻格的小节线/反复记号带进裁片（M3 读 TAB 只需要小节内容）。
     common::Rect content = ctx.boxes[box_index];
@@ -423,10 +424,10 @@ bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& meas
     if (!crop_cell_image(ctx, content, result, cell_crop)) {
         return false;
     }
-    measure.image = std::move(cell_crop.image);
+    images.image = std::move(cell_crop.image);
     fill_measure_meta(ctx, box_index, cell_crop.box, measure_index, expected_printed, result,
                       measure);
-    fill_measure_rows(ctx, signature_row_cut, cell_crop.box, box_index, result, measure);
+    fill_measure_rows(ctx, signature_row_cut, cell_crop.box, box_index, result, measure, images);
     return true;
 }
 

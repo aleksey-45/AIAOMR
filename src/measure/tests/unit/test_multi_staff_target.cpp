@@ -2,6 +2,7 @@
 //   - 目标非首行：按 row.target 选目标；目标符号/其它行各自 row-local、不合并；
 //   - 非目标行读失败只进 row_failures，不阻断目标主链；
 //   - 多 staff 0/>1 target、track 与 meta.target_track 不一致 → E_MEASURE_FAILED（不猜/不合并）。
+// 行图在窗口 images.rows（与 rows 同下标）；缺图按 local_box 现裁。
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -64,14 +65,12 @@ bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy) {
     return false;
 }
 
-skeleton::MeasureCrop make_crop(int index, common::Image image) {
+skeleton::MeasureCrop make_crop(int index) {
     skeleton::MeasureCrop crop;
     crop.index = index;
     crop.deg = 20.0f;
-    crop.image = std::move(image);
     crop.staff_lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
     crop.staff_local_box = common::Rect{0, 40, 280, 150};
-    crop.staff_image = common::crop_region(crop.image, crop.staff_local_box);
     return crop;
 }
 
@@ -93,14 +92,20 @@ skeleton::MeasureRow make_row(bool target, const char* track, common::Instrument
     return row;
 }
 
-skeleton::SkeletonResult make_skeleton(std::vector<skeleton::MeasureCrop> crops) {
-    skeleton::SkeletonResult skeleton;
-    skeleton.meta.string_count = 4;
-    skeleton.meta.target_track = "bass";
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    skeleton.meta.key = skeleton::KeySignature{1, -3, true};
-    skeleton.measures = std::move(crops);
-    return skeleton;
+skeleton::ScoreMeta make_meta() {
+    skeleton::ScoreMeta meta;
+    meta.string_count = 4;
+    meta.target_track = "bass";
+    meta.clef = skeleton::Clef::kBass;
+    meta.key = skeleton::KeySignature{1, -3, true};
+    return meta;
+}
+
+skeleton::MeasureCropWindow make_window(std::vector<skeleton::MeasureCrop> crops) {
+    skeleton::MeasureCropWindow window;
+    window.measures = std::move(crops);
+    window.images.resize(window.measures.size());
+    return window;
 }
 
 } // namespace
@@ -117,20 +122,20 @@ TEST_CASE("T16 read_staff_cells: 目标非首行、逐行 row-local、非目标�
         }
     }
     fill_ellipse(image, 70.0, 110.0, 0.66 * 20.0, 0.66 * 20.0 * 0.6, -35.0);
-    skeleton::MeasureCrop crop = make_crop(1, image);
+    skeleton::MeasureCrop crop = make_crop(1);
     skeleton::MeasureRow other =
         make_row(false, "vocal", common::Instrument::kVocal, 0, skeleton::Clef::kTreble, 2, 0, 60);
-    other.image = {}; // keep=false 的越界行：行读失败（row_input 裁出空图）
-    other.local_box = common::Rect{5000, 5000, 10, 10};
+    other.local_box = common::Rect{5000, 5000, 10, 10}; // 越界行盒：行读失败（现裁得空图）
     skeleton::MeasureRow target =
         make_row(true, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass, -3, 1, 60);
-    target.image = common::crop_region(crop.image, target.local_box);
     crop.rows = {other, target};
     crop.staff_local_box = target.local_box;
     crop.staff_lines = target.lines;
-    crop.staff_image = target.image;
-    skeleton::SkeletonResult skeleton = make_skeleton({crop});
-    const auto read = measure::read_staff_cells(skeleton, {});
+    skeleton::MeasureCropWindow window = make_window({crop});
+    window.images[0].image = image;
+    window.images[0].rows = {common::Image{}, common::crop_region(image, target.local_box)};
+    window.images[0].staff_image = window.images[0].rows[1];
+    const auto read = measure::read_staff_cells(make_meta(), window, {});
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 1);
@@ -157,43 +162,43 @@ TEST_CASE("T16 read_staff_cells: 目标非首行、逐行 row-local、非目标�
 }
 
 TEST_CASE("T16 target selection: 缺失/歧义/track 不一致硬错，不合并", "[measure][staff][target]") {
-    common::Image image = white_image(280, 220);
-    skeleton::MeasureCrop crop = make_crop(1, image);
-    crop.rows = {
+    skeleton::MeasureCropWindow window = make_window({make_crop(1)});
+    window.measures[0].rows = {
         make_row(false, "vocal", common::Instrument::kVocal, 0, skeleton::Clef::kTreble, 2, 0, 60),
         make_row(false, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass, -3, 1, 60)};
-    skeleton::SkeletonResult skeleton = make_skeleton({crop});
-    const auto missing = measure::read_staff_cells(skeleton, {});
+    skeleton::ScoreMeta meta = make_meta();
+    const auto missing = measure::read_staff_cells(meta, window, {});
     REQUIRE_FALSE(missing.ok());
     CHECK(missing.error().message.find("no target") != std::string::npos);
-    const auto rows_missing = measure::read_staff_rows(
-        skeleton::measure_crop_input(skeleton.measures[0]), measure::StaffSymbolOptions{});
+    const auto rows_missing =
+        measure::read_staff_rows(skeleton::measure_crop_input(window.measures[0], window.images[0]),
+                                 measure::StaffSymbolOptions{});
     REQUIRE_FALSE(rows_missing.ok());
     CHECK(rows_missing.error().message.find("no target") != std::string::npos);
     const auto measure_missing =
-        measure::read_measure_cells(skeleton, {}, measure::MeasureCellsOptions{});
+        measure::read_measure_cells(meta, window, {}, measure::MeasureCellsOptions{});
     REQUIRE_FALSE(measure_missing.ok());
     CHECK(measure_missing.error().message.find("no target") != std::string::npos);
 
-    skeleton.measures[0].rows[1].target = true; // 恰好一个目标
-    skeleton.meta.target_track = "guitar";      // 与目标行 track=bass 不一致
-    const auto mismatch = measure::read_staff_cells(skeleton, {});
+    window.measures[0].rows[1].target = true; // 恰好一个目标
+    meta.target_track = "guitar";             // 与目标行 track=bass 不一致
+    const auto mismatch = measure::read_staff_cells(meta, window, {});
     REQUIRE_FALSE(mismatch.ok());
     CHECK(mismatch.error().message.find("meta.target_track") != std::string::npos);
 
-    skeleton.meta.target_track = "bass";
-    skeleton.measures[0].rows[0].target = true; // 两个目标 → 歧义
-    const auto ambiguous = measure::read_staff_cells(skeleton, {});
+    meta.target_track = "bass";
+    window.measures[0].rows[0].target = true; // 两个目标 → 歧义
+    const auto ambiguous = measure::read_staff_cells(meta, window, {});
     REQUIRE_FALSE(ambiguous.ok());
     CHECK(ambiguous.error().message.find("multiple target") != std::string::npos);
 }
 
-TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进符号），缺图才按 local_box 现裁",
+TEST_CASE("row_input: 多行优先 row_images 清洗图（外来行墨迹不进符号），缺图才按 local_box 现裁",
           "[measure][staff][multirow][rowcrop]") {
     // 合成两行系统（非页面样本）：raw crop.image 含上下两行；target 的 local_box 覆盖整格
-    // （RowCrop 前的宽行框）。row.image 是 purify RowCrop 清洗后的 owned 行图（只留本行 ink，
-    // 原点 = row.box，与 local_box 同帧）。若 row_input 仍从 raw crop 现裁，target 会读回
-    // 下行符头；修复后只读 row.image 的 4 个上行符头，行内坐标相对 row.box（非页面坐标）。
+    // （RowCrop 前的宽行框）。row_images[0] 是 purify RowCrop 清洗后的 owned 行图（只留本行
+    // ink，原点 = row.box，与 local_box 同帧）。若 row_input 仍从 raw crop 现裁，target 会读回
+    // 下行符头；修复后只读 row_images 的 4 个上行符头，行内坐标相对 row.box（非页面坐标）。
     constexpr int kWidth = 280;
     constexpr int kHeight = 420;
     constexpr double kDeg = 20.0;
@@ -227,12 +232,11 @@ TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进�
     const std::vector<float> bottom_lines = {240.0f, 260.0f, 280.0f, 300.0f, 320.0f};
     const auto make_staff_row = [&](bool target, const char* track, common::Instrument instrument,
                                     int transpose, skeleton::Clef clef, int key, int row_index,
-                                    const std::vector<float>& lines, const common::Image& image) {
+                                    const std::vector<float>& lines) {
         skeleton::MeasureRow row;
         row.kind = skeleton::RowKind::kStaff;
         row.box = row_box;
         row.local_box = row_box;
-        row.image = image;
         row.lines = lines;
         row.target = target;
         row.track = track;
@@ -253,21 +257,23 @@ TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进�
     crop.staff_local_box = row_box;
     crop.staff_lines = top_lines;
     crop.rows = {make_staff_row(true, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass,
-                                -3, 0, top_lines, cleaned_top),
+                                -3, 0, top_lines),
                  make_staff_row(false, "vocal", common::Instrument::kVocal, 0,
-                                skeleton::Clef::kTreble, 2, 1, bottom_lines, cleaned_bottom)};
+                                skeleton::Clef::kTreble, 2, 1, bottom_lines)};
+    crop.row_images = {cleaned_top, cleaned_bottom};
 
     // 返回图必须就是清洗后的 owned 行图（同 local_box 尺寸/帧），且下行位置已去墨。
     common::Image scratch;
-    const common::Image& row_image = measure::detail::row_input(crop, crop.rows[0], scratch);
+    const common::Image& row_image = measure::detail::row_input(crop, crop.rows[0], 0, scratch);
     CHECK(row_image.width == row_box.width);
     CHECK(row_image.height == row_box.height);
     CHECK(row_image.pixels == cleaned_top.pixels);
     CHECK(row_image.row(kBottom - kLocalTop + 50)[45] == 245); // raw 下行符头处已清洗
-    // keep=false 缺 row.image 时仍按 local_box 从 crop.image 现裁（旧行为/坐标帧不变）。
-    skeleton::MeasureRow no_image = crop.rows[0];
-    no_image.image = {};
-    const common::Image& fallback = measure::detail::row_input(crop, no_image, scratch);
+    // keep=false 缺行图时仍按 local_box 从 crop.image 现裁（旧行为/坐标帧不变）。
+    skeleton::MeasureInput no_image = crop;
+    no_image.row_images[0] = {};
+    const common::Image& fallback =
+        measure::detail::row_input(no_image, no_image.rows[0], 0, scratch);
     const common::Image raw_at_box = common::crop_region(crop.image, row_box);
     CHECK(fallback.width == row_box.width);
     CHECK(fallback.height == row_box.height);
@@ -292,22 +298,21 @@ TEST_CASE("row_input: 多行优先 row.image 清洗图（外来行墨迹不进�
 
 TEST_CASE("T16 target selection: 声明的目标行不可读时不回退到另一条可读行",
           "[measure][staff][target]") {
-    common::Image image = white_image(280, 220);
-    skeleton::MeasureCrop crop = make_crop(1, image);
+    skeleton::MeasureCropWindow window = make_window({make_crop(1)});
     skeleton::MeasureRow declared_target =
         make_row(true, "bass", common::Instrument::kBass, -12, skeleton::Clef::kBass, -3, 1, 60);
     declared_target.lines.clear(); // 目标行缺线位 → 不可读
     skeleton::MeasureRow other =
         make_row(false, "vocal", common::Instrument::kVocal, 0, skeleton::Clef::kTreble, 2, 0, 60);
-    crop.rows = {other, declared_target};
-    skeleton::SkeletonResult skeleton = make_skeleton({crop});
+    window.measures[0].rows = {other, declared_target};
 
-    const auto read = measure::read_staff_cells(skeleton, {});
+    const auto read = measure::read_staff_cells(make_meta(), window, {});
     REQUIRE_FALSE(read.ok());
     CHECK(read.error().message.find("target staff row is not readable") != std::string::npos);
 
-    const auto rows = measure::read_staff_rows(skeleton::measure_crop_input(skeleton.measures[0]),
-                                               measure::StaffSymbolOptions{});
+    const auto rows =
+        measure::read_staff_rows(skeleton::measure_crop_input(window.measures[0], window.images[0]),
+                                 measure::StaffSymbolOptions{});
     REQUIRE_FALSE(rows.ok());
     CHECK(rows.error().message.find("target staff row is not readable") != std::string::npos);
 }

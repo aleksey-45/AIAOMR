@@ -157,6 +157,10 @@ int run_cli(int argc, char** argv) {
         "purify: input downscale longest side in px (0=class default: P 8192, V/S 5120)");
     run->add_option("--page-max-side-px", options.page_max_side_px,
                     "purify: output page longest side in px (0=class default: P 8192, V/S 5120)");
+    run->add_option("--window-pages", options.window_pages,
+                    "P pipeline: pages per skeleton/review window, 1..4 (default 2; V/S keep one "
+                    "batch window)")
+        ->check(CLI::Range(1, 4));
     run->add_flag("--strict", options.strict,
                   "writer: refuse lossy output (--until write fails non-zero, no file)");
     run->add_option("--title", options.title, "writer: score title (default: --song)");

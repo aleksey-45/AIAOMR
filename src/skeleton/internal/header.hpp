@@ -74,7 +74,9 @@ struct HeaderRef {
 
 // 逐小节传播拍号：header（系统首格）> 变更事件（同格最高置信）> 继承上一格。
 // 写 measures[].time 并重建 meta.time_signatures；courtesy 事件只作提示（header 优先）。
-void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderRef>& headers);
+// emit_warnings=false 时只刷新数据（窗口期），最终 finish 再带 warning 跑一次。
+void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderRef>& headers,
+                               bool emit_warnings = true);
 
 // 系统内拍号变更检测：每个 staff 行、每个小节起点窗口 + 系统末 courtesy 窗口。
 // first_measure = 该系统第一个 box 的显示格号（1 起）。只产出事件，不改 meta.time_signatures。

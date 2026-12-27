@@ -41,9 +41,6 @@ TEST_CASE("writers rhythm: 孤儿列按 x 交错落拍，休止上数字丢弃�
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton::MeasureCrop crop = make_crop(1);
     crop.box = common::Rect{0, 0, 400, 200};
-    crop.image.width = 400;
-    crop.image.height = 200;
-    crop.image.channels = 1;
     crop.deg = 17.0f;
     skeleton.measures = {crop};
 

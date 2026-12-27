@@ -117,11 +117,15 @@ bool has_hit(const detail::StructureMarks& marks, int box, skeleton::BarlineKind
     return false;
 }
 
-// 用 build_measure_cell 跑一格裁片（页图=gray，单 staff 行），返回 measure 供 box/row/image 断言。
-skeleton::MeasureCrop build_cell(const detail::Gray& gray, const detail::SystemCore& system,
-                                 const std::vector<common::Rect>& boxes,
-                                 const detail::StructureMarks& marks,
-                                 const detail::HeaderCut& header_cut, std::size_t box_index) {
+// 用 build_measure_cell 跑一格裁片（页图=gray，单 staff 行），返回数据与窗口像素供断言。
+struct BuiltCell {
+    skeleton::MeasureCrop measure;
+    skeleton::MeasureCropImages images;
+};
+
+BuiltCell build_cell(const detail::Gray& gray, const detail::SystemCore& system,
+                     const std::vector<common::Rect>& boxes, const detail::StructureMarks& marks,
+                     const detail::HeaderCut& header_cut, std::size_t box_index) {
     common::Image page_image;
     page_image.width = gray.width;
     page_image.height = gray.height;
@@ -133,13 +137,13 @@ skeleton::MeasureCrop build_cell(const detail::Gray& gray, const detail::SystemC
                                   header_cut,  thresholds, kCut,    0,      1,       0,
                                   gray.height, true,       nullptr, nullptr};
     skeleton::SkeletonResult result;
-    skeleton::MeasureCrop measure;
+    BuiltCell cell;
     int measure_index = 1;
     int expected_printed = 0;
     const bool ok = detail::build_measure_cell(ctx, box_index, measure_index, expected_printed,
-                                               result, measure);
+                                               result, cell.measure, cell.images);
     REQUIRE(ok);
-    return measure;
+    return cell;
 }
 
 bool image_has_ink_in_columns(const common::Image& image, int x0, int x1) {
@@ -218,11 +222,11 @@ TEST_CASE("skeleton measure_cell: repeat 装饰按真实 ink 落空白列，不�
         marks.barlines.push_back({0, skeleton::BarlineKind::kRepeatStart, true});
         const std::vector<common::Rect> boxes{common::Rect{20, 20, 280, 160}};
         const detail::HeaderCut header_cut;
-        const skeleton::MeasureCrop measure = build_cell(gray, system, boxes, marks, header_cut, 0);
-        CHECK(measure.box.x == 45); // 旧固定 repeat_trim=40 会切到 60（吃首音 57..）
-        CHECK(measure.box.x < 57);
-        CHECK(measure.rows[0].box.x == 45);
-        CHECK(image_has_ink_in_columns(measure.image, 12, 24)); // 首音 local x 12..23
+        const BuiltCell cell = build_cell(gray, system, boxes, marks, header_cut, 0);
+        CHECK(cell.measure.box.x == 45); // 旧固定 repeat_trim=40 会切到 60（吃首音 57..）
+        CHECK(cell.measure.box.x < 57);
+        CHECK(cell.measure.rows[0].box.x == 45);
+        CHECK(image_has_ink_in_columns(cell.images.image, 12, 24)); // 首音 local x 12..23
     }
 
     SECTION("右侧 :|：圆点后空白列裁剪，圆点清除且末音保留") {
@@ -237,11 +241,11 @@ TEST_CASE("skeleton measure_cell: repeat 装饰按真实 ink 落空白列，不�
         marks.barlines.push_back({0, skeleton::BarlineKind::kRepeatEnd, false});
         const std::vector<common::Rect> boxes{common::Rect{20, 20, 280, 160}};
         const detail::HeaderCut header_cut;
-        const skeleton::MeasureCrop measure = build_cell(gray, system, boxes, marks, header_cut, 0);
-        CHECK(measure.box.x1() == 273); // 旧固定 40 会裁到 260（切末音 260..262）
-        CHECK(measure.rows[0].box.x1() == 273);
-        CHECK(image_has_ink_in_columns(measure.image, 226, 240)); // 末音 local x 230..242 内
-        CHECK(measure.box.x1() > 262);
+        const BuiltCell cell = build_cell(gray, system, boxes, marks, header_cut, 0);
+        CHECK(cell.measure.box.x1() == 273); // 旧固定 40 会裁到 260（切末音 260..262）
+        CHECK(cell.measure.rows[0].box.x1() == 273);
+        CHECK(image_has_ink_in_columns(cell.images.image, 226, 240)); // 末音 local x 230..242 内
+        CHECK(cell.measure.box.x1() > 262);
     }
 
     SECTION("系统首 |: 在 header 切线之后按实际 ink 清圆点，首音保留") {
@@ -258,11 +262,11 @@ TEST_CASE("skeleton measure_cell: repeat 装饰按真实 ink 落空白列，不�
         detail::HeaderCut header_cut;
         header_cut.header_clipped = true;
         header_cut.row_cut_x = {30};
-        const skeleton::MeasureCrop measure = build_cell(gray, system, boxes, marks, header_cut, 0);
-        CHECK(measure.box.x == 84); // 旧固定 40 只到 60，圆点 76..83 留在格内
-        CHECK(measure.rows[0].box.x == 84);
-        CHECK(measure.box.x < 110);
-        CHECK(image_has_ink_in_columns(measure.image, 26, 38)); // 首音 local x 26..37
+        const BuiltCell cell = build_cell(gray, system, boxes, marks, header_cut, 0);
+        CHECK(cell.measure.box.x == 84); // 旧固定 40 只到 60，圆点 76..83 留在格内
+        CHECK(cell.measure.rows[0].box.x == 84);
+        CHECK(cell.measure.box.x < 110);
+        CHECK(image_has_ink_in_columns(cell.images.image, 26, 38)); // 首音 local x 26..37
     }
 
     SECTION("M21 型：内部和弦符干+附点不记 repeat_start，首和弦保留在 raw 左缘") {
@@ -284,10 +288,10 @@ TEST_CASE("skeleton measure_cell: repeat 装饰按真实 ink 落空白列，不�
         CHECK(has_hit(marks, 0, skeleton::BarlineKind::kSingle, false));
         CHECK(has_hit(marks, 1, skeleton::BarlineKind::kSingle, false));
         const detail::HeaderCut header_cut;
-        const skeleton::MeasureCrop measure = build_cell(gray, system, boxes, marks, header_cut, 1);
-        CHECK(measure.box.x == 200); // 旧假 repeat 会把左缘硬切到 240
-        CHECK(measure.box.x < 228);
-        CHECK(measure.rows[0].box.x == 200);
-        CHECK(image_has_ink_in_columns(measure.image, 28, 50)); // 首和弦 local x 28..49
+        const BuiltCell cell = build_cell(gray, system, boxes, marks, header_cut, 1);
+        CHECK(cell.measure.box.x == 200); // 旧假 repeat 会把左缘硬切到 240
+        CHECK(cell.measure.box.x < 228);
+        CHECK(cell.measure.rows[0].box.x == 200);
+        CHECK(image_has_ink_in_columns(cell.images.image, 28, 50)); // 首和弦 local x 28..49
     }
 }

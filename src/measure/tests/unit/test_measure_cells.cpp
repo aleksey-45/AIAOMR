@@ -33,7 +33,6 @@ skeleton::MeasureCrop make_crop(int index) {
     skeleton::MeasureCrop crop;
     crop.index = index;
     crop.deg = 20.0f;
-    crop.image = white_image(160, 120);
     crop.tab_lines = {20.0f, 40.0f, 60.0f, 80.0f};
     crop.staff_lines = {10.0f, 30.0f, 50.0f, 70.0f, 90.0f};
     crop.time_beats = 4;
@@ -45,11 +44,21 @@ measure::MeasureCellInput input_of(const skeleton::MeasureCrop& crop) {
     return {crop.time_beats, crop.time_beat_type, crop.multi_rest_count};
 }
 
-skeleton::SkeletonResult make_skeleton(int strings, std::vector<skeleton::MeasureCrop> crops) {
-    skeleton::SkeletonResult result;
-    result.meta.string_count = strings;
-    result.measures = std::move(crops);
-    return result;
+struct StageInputs {
+    skeleton::ScoreMeta meta;
+    skeleton::MeasureCropWindow window;
+};
+
+// 每格默认一张 160x120 白底整格图；调用方按需覆盖窗口像素/行图。
+StageInputs make_input(int strings, std::vector<skeleton::MeasureCrop> crops) {
+    StageInputs out;
+    out.meta.string_count = strings;
+    out.window.measures = std::move(crops);
+    out.window.images.resize(out.window.measures.size());
+    for (skeleton::MeasureCropImages& images : out.window.images) {
+        images.image = white_image(160, 120);
+    }
+    return out;
 }
 
 // 5 条谱线的合成带（每 20px 一条），只供 staff 读取编排测试。
@@ -110,18 +119,17 @@ TEST_CASE("A2 read_measure_cells: 多小节休止格不读 TAB/休止，audit �
     skeleton::MeasureCrop multi = make_crop(2);
     multi.multi_rest_count = 3;
     // 若误读多小节格会立刻失败（空图/deg=0/无 TAB 线），用失败可观测性反向证明未读。
-    multi.image = {};
     multi.deg = 0.0f;
     multi.tab_lines.clear();
     multi.staff_lines.clear();
-    const skeleton::SkeletonResult skeleton =
-        make_skeleton(4, {std::move(normal), std::move(multi)});
+    StageInputs input = make_input(4, {std::move(normal), std::move(multi)});
+    input.window.images[1] = {}; // 多小节格没有像素
     std::vector<measure::MeasureCellInput> inputs;
-    inputs.reserve(skeleton.measures.size());
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+    inputs.reserve(input.window.measures.size());
+    for (const skeleton::MeasureCrop& crop : input.window.measures) {
         inputs.push_back(input_of(crop));
     }
-    const auto result = measure::read_measure_cells(skeleton, inputs, {});
+    const auto result = measure::read_measure_cells(input.meta, input.window, inputs, {});
     REQUIRE(result.ok());
     const std::vector<measure::MeasureCell>& cells = result.value().cells;
     REQUIRE(cells.size() == 2);
@@ -166,10 +174,10 @@ TEST_CASE("A2 read_measure_cells: 多小节休止格不读 TAB/休止，audit �
 
 TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非 abstain/非失败）",
           "[measure][cells][notab]") {
-    const skeleton::SkeletonResult skeleton = make_skeleton(0, {make_crop(1)});
-    const std::vector<measure::MeasureCellInput> inputs = {input_of(skeleton.measures.front())};
+    StageInputs input = make_input(0, {make_crop(1)});
+    const std::vector<measure::MeasureCellInput> inputs = {input_of(input.window.measures.front())};
     measure::MeasureCellsOptions options;
-    const auto result = measure::read_measure_cells(skeleton, inputs, options);
+    const auto result = measure::read_measure_cells(input.meta, input.window, inputs, options);
     REQUIRE(result.ok());
     REQUIRE(result.value().cells.size() == 1);
     const measure::MeasureCell& cell = result.value().cells.front();
@@ -199,7 +207,8 @@ TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非
     measure::StaffSymbols staff;
     staff.index = 1;
     const std::vector<measure::StaffSymbols> staff_symbols{staff};
-    const auto audited = measure::read_measure_cells(skeleton, inputs, options, staff_symbols);
+    const auto audited =
+        measure::read_measure_cells(input.meta, input.window, inputs, options, staff_symbols);
     REQUIRE(audited.ok());
     const measure::MeasureCell& audited_cell = audited.value().cells.front();
     REQUIRE(audited_cell.audit.has_value());
@@ -211,10 +220,10 @@ TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/du
           "[measure][cells][failure]") {
     skeleton::MeasureCrop broken = make_crop(2);
     broken.tab_lines = {20.0f}; // 只有 1 条 TAB 线 → missing_tab_lines Error
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {make_crop(1), std::move(broken)});
+    StageInputs input = make_input(4, {make_crop(1), std::move(broken)});
     std::vector<measure::MeasureCellInput> inputs;
-    inputs.reserve(skeleton.measures.size());
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+    inputs.reserve(input.window.measures.size());
+    for (const skeleton::MeasureCrop& crop : input.window.measures) {
         inputs.push_back(input_of(crop));
     }
     measure::MeasureCellsOptions options;
@@ -224,7 +233,8 @@ TEST_CASE("A2 read_measure_cells: 整格 TAB 失败不静默丢，进入 cell/du
     measure::StaffSymbols staff2;
     staff2.index = 2;
     const std::vector<measure::StaffSymbols> staff_symbols{staff1, staff2};
-    const auto read = measure::read_measure_cells(skeleton, inputs, options, staff_symbols);
+    const auto read =
+        measure::read_measure_cells(input.meta, input.window, inputs, options, staff_symbols);
     REQUIRE(read.ok());
     const measure::MeasureResult& result = read.value();
     REQUIRE(result.cells.size() == 2);
@@ -277,25 +287,23 @@ TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻
           "[measure][staff][cells]") {
     skeleton::MeasureCrop multi = make_crop(1);
     multi.multi_rest_count = 2;
-    multi.image = {};
     multi.deg = 0.0f;
     multi.tab_lines.clear();
     multi.staff_lines.clear();
     skeleton::MeasureCrop broken = make_crop(2);
     broken.deg = 0.0f;
     skeleton::MeasureCrop good = make_crop(3);
-    good.image = staff_image(160, 120, 10, 20);
     good.tab_lines.clear();
     good.staff_lines = {10.0f, 30.0f, 50.0f, 70.0f, 90.0f};
-    std::vector<skeleton::MeasureCrop> crops = {std::move(multi), std::move(broken),
-                                                std::move(good)};
+    StageInputs input = make_input(4, {std::move(multi), std::move(broken), std::move(good)});
+    input.window.images[0] = {}; // 多小节格没有像素
+    input.window.images[2].image = staff_image(160, 120, 10, 20);
     std::vector<measure::MeasureCellInput> inputs;
-    inputs.reserve(crops.size());
-    for (const skeleton::MeasureCrop& crop : crops) {
+    inputs.reserve(input.window.measures.size());
+    for (const skeleton::MeasureCrop& crop : input.window.measures) {
         inputs.push_back(input_of(crop));
     }
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, std::move(crops));
-    const auto read = measure::read_staff_cells(skeleton, inputs);
+    const auto read = measure::read_staff_cells(input.meta, input.window, inputs);
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 3);
@@ -316,12 +324,12 @@ TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻
     CHECK(stage.cell_ms.size() == 2); // 多小节不记耗时；失败与成功都读了图
 
     // 空投影=全部单小节：多小节格被当单小节读图并显式失败（不静默）。
-    const auto defaults = measure::read_staff_cells(skeleton, {});
+    const auto defaults = measure::read_staff_cells(input.meta, input.window, {});
     REQUIRE(defaults.ok());
     CHECK(defaults.value().failures.size() == 2);
 
     const std::vector<measure::MeasureCellInput> wrong(2);
-    const auto bad = measure::read_staff_cells(skeleton, wrong);
+    const auto bad = measure::read_staff_cells(input.meta, input.window, wrong);
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().code == common::ErrorCode::kMeasureFailed);
     CHECK(bad.error().message.find("inputs size") != std::string::npos);
@@ -349,16 +357,14 @@ TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，p
     skeleton::MeasureCrop crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
-    crop.image = image;
-    const auto staff_row = [&crop](int top, bool target, const char* track, int staff,
-                                   common::Instrument instrument, int transpose,
-                                   skeleton::Clef clef, int key, int row_index) {
+    const auto staff_row = [](int top, bool target, const char* track, int staff,
+                              common::Instrument instrument, int transpose, skeleton::Clef clef,
+                              int key, int row_index) {
         skeleton::MeasureRow row;
         row.kind = skeleton::RowKind::kStaff;
-        row.box = common::Rect{0, top - 20, crop.image.width, 150};
-        row.local_box = common::Rect{0, top - 20, crop.image.width, 150};
+        row.box = common::Rect{0, top - 20, kWidth, 150};
+        row.local_box = common::Rect{0, top - 20, kWidth, 150};
         row.lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
-        row.image = common::crop_region(crop.image, row.local_box);
         row.target = target;
         row.track = track;
         row.staff = staff;
@@ -384,14 +390,17 @@ TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，p
     crop.rows = {number_row, other, target};
     crop.staff_local_box = target.local_box;
     crop.staff_lines = target.lines;
-    crop.staff_image = target.image;
-
-    const std::vector<measure::MeasureCellInput> inputs = {input_of(crop)};
-    skeleton::SkeletonResult skeleton = make_skeleton(4, {crop});
-    skeleton.meta.target_track = "bass";
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    skeleton.meta.key = skeleton::KeySignature{1, -3, true};
-    const auto read = measure::read_staff_cells(skeleton, inputs);
+    StageInputs input = make_input(4, {crop});
+    // 行图与 rows 同下标：number 行无图；other/target 是未清洗的整格现裁（旧 row.image）。
+    input.window.images[0].image = image;
+    input.window.images[0].rows = {common::Image{}, common::crop_region(image, other.local_box),
+                                   common::crop_region(image, target.local_box)};
+    input.window.images[0].staff_image = input.window.images[0].rows[2];
+    input.meta.target_track = "bass";
+    input.meta.clef = skeleton::Clef::kBass;
+    input.meta.key = skeleton::KeySignature{1, -3, true};
+    const std::vector<measure::MeasureCellInput> inputs = {input_of(input.window.measures.front())};
+    const auto read = measure::read_staff_cells(input.meta, input.window, inputs);
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 1);
@@ -416,12 +425,12 @@ TEST_CASE("T16 read_staff_cells: 多 staff 按 row.target 选目标不合并，p
 
 TEST_CASE("D1 read_measure_cells: 缺该格 staff 符号时 audit 显式跳过并记 audit_inputs_missing",
           "[measure][cells][audit]") {
-    const skeleton::SkeletonResult skeleton = make_skeleton(4, {make_crop(1)});
-    const std::vector<measure::MeasureCellInput> inputs = {input_of(skeleton.measures.front())};
+    StageInputs input = make_input(4, {make_crop(1)});
+    const std::vector<measure::MeasureCellInput> inputs = {input_of(input.window.measures.front())};
     measure::MeasureCellsOptions options;
     options.run_audit = true;
     // 不传 staff_symbols：不能用空符号跑 audit 再标 kExecuted（回归）。
-    const auto read = measure::read_measure_cells(skeleton, inputs, options);
+    const auto read = measure::read_measure_cells(input.meta, input.window, inputs, options);
     REQUIRE(read.ok());
     const measure::MeasureCell& cell = read.value().cells.front();
     CHECK(cell.audit_state == measure::CellAuditState::kSkippedMissingInputs);

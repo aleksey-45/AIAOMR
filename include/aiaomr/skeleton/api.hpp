@@ -3,7 +3,10 @@
 // skeleton 层公共 API（M2）：读全局结构、切系统/小节、产出可交付给 measure 的小节裁片。
 // 本层只读件裁图与结构信息，不读音符；判不准返回 warning/空值，不猜。
 
+#include <filesystem>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -208,8 +211,7 @@ struct MeasureRow {
     RowKind kind{RowKind::kStaff};
     common::Rect box;         // 页面坐标
     common::Rect local_box;   // 相对 measure.image 左上角（measure 层多行合并只用这个）
-    common::Image image;      // 行裁片
-    std::vector<float> lines; // 相对 image 左上角
+    std::vector<float> lines; // 相对行裁片左上角（像素见 MeasureCropImages.rows）
     // T15：逐行轨道/目标；legacy pair 路径 rows 为空。
     common::TrackId track;
     int staff{0};
@@ -226,10 +228,11 @@ struct MeasureRow {
     bool key_explicit{false};
 };
 
-// 小节裁片。字段分三类：
-//   - measure 识别输入（创建后只读）：image/staff_image/tab_image/slide_margin_left/
-//     slide_margin_right/rows/staff_local_box/tab_local_box/staff_lines/tab_lines/deg/
-//     index/glyph_exclusions；measure 层只消费这些，不回查页面/全局结构；
+// 小节裁片（几何/数据；像素在窗口的 MeasureCropImages 里，不进整曲结果）。
+// 字段分三类：
+//   - measure 识别输入（创建后只读）：rows/staff_local_box/tab_local_box/staff_lines/
+//     tab_lines/deg/index/glyph_exclusions；像素经 MeasureCropImages 与之一一对应，
+//     measure 层只消费这些，不回查页面/全局结构；
 //   - 坐标/调度契约（A4）：box = 裁片框（页面坐标，= image 左上角，不是切分网格框）；
 //     page/system 供 skeleton 相邻对 helper 使用；multi_rest_count、time_* 是显式传入 measure
 //     的真实输入（A2 起经 MeasureCellInput），经 MeasureInput 投影，不再只是视图字段；
@@ -241,13 +244,6 @@ struct MeasureCrop {
     int page{0};
     int system{0};             // ScoreMeta.systems 的 index
     common::Rect box;          // 裁片框（页面坐标；= image 左上角）
-    common::Image image;       // 整格裁片（crop_image(page, box)；业务层优先用下面的分谱图）
-    common::Image staff_image; // 首个五线谱行裁片（measure 输入）
-    common::Image tab_image;   // 首个 TAB 行裁片（measure 输入）
-    // M-79：滑线检测用的左右邻域像素（各 0.5×TAB spacing，页面坐标裁自邻格）。
-    // 只用于 detect_tab_slides 找跨 cell 边界斜线；不参与任何输出坐标/裁片。
-    common::Image slide_margin_left;
-    common::Image slide_margin_right;
     common::Rect tab_box; // tab_image 的页面坐标（review 标注用）
     // 子图相对 MeasureCrop.image 左上角的局部框；keep_crop_sub_images=false 时 measure 用它现裁。
     common::Rect staff_local_box;
@@ -267,6 +263,25 @@ struct MeasureCrop {
     TimeSigSource time_source{TimeSigSource::kInherit};
 };
 
+// 一个窗口内单个小节的像素帧（与 MeasureCrop 一一对应；窗口结束即可释放）。
+struct MeasureCropImages {
+    common::Image image;       // 整格裁片（crop_image(page, box)）
+    common::Image staff_image; // 首个五线谱行裁片（measure 输入）
+    common::Image tab_image;   // 首个 TAB 行裁片（measure 输入）
+    // M-79：滑线检测用的左右邻域像素（各 0.5×TAB spacing，页面坐标裁自邻格）。
+    // 只用于 detect_tab_slides 找跨 cell 边界斜线；不参与任何输出坐标/裁片。
+    common::Image slide_margin_left;
+    common::Image slide_margin_right;
+    std::vector<common::Image> rows; // 与 MeasureCrop.rows 同下标；行裁片
+};
+
+// 一次页窗口的 measure 输入：全局 index 的数据 + 仅本窗口有效的像素。
+// images 与 measures 同长；由 SkeletonSession::take_window 产出，CLI 按窗口消费后释放。
+struct MeasureCropWindow {
+    std::vector<MeasureCrop> measures;
+    std::vector<MeasureCropImages> images;
+};
+
 // A4：measure 层显式输入投影。只含 measure/writers 可消费的契约字段，不含
 // page/system/printed/header_clipped/tab_box 等页面/全局视图；不改 MeasureCrop 字段/JSON。
 struct MeasureInput {
@@ -283,6 +298,7 @@ struct MeasureInput {
     std::vector<float> staff_lines;
     std::vector<float> tab_lines;
     std::vector<MeasureRow> rows;
+    std::vector<common::Image> row_images; // 与 rows 同下标；行图（空=按 row.local_box 现裁）
     std::vector<common::Rect> glyph_exclusions;
     int time_beats{0};
     int time_beat_type{0};
@@ -290,8 +306,8 @@ struct MeasureInput {
     int multi_rest_count{1};
 };
 
-// A4：显式投影（只复制输入契约字段；不修改 crop，不读/不暴露页面视图字段）。
-MeasureInput measure_crop_input(const MeasureCrop& crop);
+// A4：显式投影（只复制输入契约字段 + 本窗口像素；不修改 crop，不读/不暴露页面视图字段）。
+MeasureInput measure_crop_input(const MeasureCrop& crop, const MeasureCropImages& images);
 
 // A4：相邻对几何投影——同一系统内左右相邻判定只读这里的几何，measure 不再直接读
 // page/system/box。same_system=同 page 且同 system；gap_px=right.box.x-left.box.x1()
@@ -580,10 +596,16 @@ struct SkeletonOptions {
     int string_count_hint{0};
     // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 158 键），由调用方按需设置：
     // CLI 在 --dump/--review 时设 true（导出/画图需要子图），普通运行设 false。
-    // 是否在裁片里预存 staff_image/tab_image/rows[].image 子图；默认 true（历史行为）。
+    // 是否在窗口像素帧里预存 staff_image/tab_image/rows[] 子图；默认 true（历史行为）。
     // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
     // 省掉每格一份子图拷贝。
     bool keep_crop_sub_images{true};
+    // 页窗口大小（运行期选项，不对应 config 键）：1..4；0=整批（回退/整批入口）。
+    // CLI --window-pages 默认 2；V 的 system_sort_printed 整批路径忽略本值。
+    int window_pages{2};
+    // 输入域（purify 判定的类；运行期选项，不对应 config 键）。build_skeleton 从
+    // PurifiedSet.report.cls 覆盖；会话调用方（CLI）按净化结果设置。V 行恢复只在 V 域启用。
+    purify::PurifyClass input_class{purify::PurifyClass::kP};
     // 消费 purify systems 时在 band 内 ±2 px 精修 rows[].lines（不改 band/index/deg），
     // 防重排/缩放带来的线位漂移；精修失败保留 purify 线位并记 warning。
     bool polish_system_lines{true};
@@ -600,8 +622,40 @@ Result<SkeletonOptions> load_options(const common::Json& config);
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options);
 
-// 测试/人工审核导出：skeleton.json + measure_XXX.crop.png；不输出整页 before/after。
+// 页窗口会话：skeleton 逐窗口消费页图并只保留本窗口裁片像素，整曲结果只累计数据。
+// 生命周期：append_window* -> take_window（每个窗口）-> finish -> result/take_result。
+// 页图由调用方持有（PurifiedSet）；会话只借用 append_window 传入的窗口页图。
+class SkeletonSession {
+  public:
+    explicit SkeletonSession(const SkeletonOptions& options);
+    ~SkeletonSession();
+    SkeletonSession(SkeletonSession&&) noexcept;
+    SkeletonSession& operator=(SkeletonSession&&) noexcept;
+    SkeletonSession(const SkeletonSession&) = delete;
+    SkeletonSession& operator=(const SkeletonSession&) = delete;
+
+    // 处理下一段连续页（pages.front() 的全局页下标 = page_index_offset）；随后静默刷新
+    // 跨页派生 meta（拍号/生效谱号调号），供本次 take_window 的 staff/measure 使用。
+    // system_sort_printed=true 时必须一次传入全部页（整批排序）。
+    common::Result<void> append_window(std::span<const purify::PurifiedPage> pages,
+                                       int page_index_offset);
+    // 取走自上次 take 以来追加的窗口：measures 为数据副本（全局 index），images 为移动出的
+    // 本窗口像素；两者同长。每窗口调用一次，用完由调用方释放。
+    common::Result<MeasureCropWindow> take_window();
+    // 收尾：非空校验 + 5 个 finalize pass（warning 只在这一次产出）；之后 result() 有效。
+    common::Result<void> finish();
+    const SkeletonResult& result() const;
+    SkeletonResult take_result();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// 测试/人工审核导出：skeleton.json（整曲数据，无像素）；不输出整页 before/after。
 common::Json to_json(const SkeletonResult& result);
 common::Result<void> dump(const SkeletonResult& result, const common::DumpOptions& options);
+// 窗口裁片 PNG：measure_XXX.crop.png +（有图时）staff/tab 子图；写入 dir。
+common::Result<void> dump_crops(const MeasureCropWindow& window, const std::filesystem::path& dir);
 
 } // namespace aiaomr::skeleton
