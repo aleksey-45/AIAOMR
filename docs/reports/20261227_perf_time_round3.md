@@ -1,4 +1,4 @@
-# 时间性能优化（Round 3）：OpenCV 线程预算、dump/review 并行与热点路径（2026-12-27）
+# 时间性能优化（Round 3）：OpenCV 线程预算、dump/review 并行与热点路径（2026-12-27；含 22:16–22:50 干净窗口复测）
 
 前置：`docs/reports/20261227_page_window_streaming_all.md`（round 2，提交 `35c0beb1`）；本轮用户要求「接下来就做
 时间性能优化」。工作契约：`build/tmp/perf_r3/design.md`（lead 工作笔记，非提交物；要点并入 §1）。
@@ -6,46 +6,63 @@
 4,241,408 bytes；只读保留，DLL 同目录）；**最终/frozen exe** = `build/ninja/src/cli/aiaomr.exe`
 SHA-256 `5EE083CB43C02C50DC8777A3AEAC8A323F426FD7BC94E0B35DAF942EC6735C18`（20:35:10，4,280,832 bytes；
 exe 历史见 §4；全部最终 A/B/门禁在 5EE083CB 上执行）。Windows 20 逻辑 CPU / 31.7 GiB。
-34 单元 assessment：`--until measure --jobs 4 --no-deterministic`、review full、eval dump（子进程
-`AIAOMR_THREADS=2`，harness 在 jobs>1 且未设时自动设 `8//jobs`）；direct CLI 默认镜像该环境
-（`AIAOMR_THREADS=2`），另有 default-env（`AIAOMR_THREADS` 未设）抽测。
+提交：`bc50cf71` 为 Round 3 主体（C++/测试/报告/文档，§7）；22:50 的后续提交只含 22:16–22:50 干净窗口复测结论 +
+评估 harness `jobs=4` 线程默认 2→3（`python/aiaomr_assess/cli/cli.py`）+ 本报告/文档更新——**C++/exe 未再改**，
+仍为 5EE083CB。**最终性能数字取 §3.7 干净窗口**；§3.4–3.6 的 21:16–21:46 under-load 窗口保留作过程记录。
+34 单元 assessment：`--until measure --jobs 4 --no-deterministic`、review full、eval dump（harness 在 jobs>1 且
+未显式设 `AIAOMR_THREADS` 时设置：**jobs=4 自 22:50 起为 3**，之前为 `8//jobs=2`；其它 jobs 仍 `8//jobs`）。
+direct CLI 默认镜像 T=2 环境（`AIAOMR_THREADS=2`）；另有 default-env（`AIAOMR_THREADS` 未设）抽测。
 证据：`build/tmp/perf_r3/verify/**`、`build/tmp/perf_r3/<owner>/**`、报告 `docs/reports/20261227_perf_time_round3.md`；
 全部生成物在 `build/tmp/`（不入库）。不改阈值/判定/truth/输出格式；无新 config/spec 键。
 
 ## 0. 结论摘要
 
-- **落地与等价**：最终 exe `5EE083CB`（20:35:10，冻结）上，34 单元 review 树对 clean 基线（baseA/baseB/baseC）
-  **data 差异 0、missing/extra 0**，statuses 逐单元相等（17/12/5/0）；direct CLI 13 配置成对 A/B 输出
-  **13/13 字节等价**（仅 purify report duration 等 timing 字段差；events/stdout-text/stderr 相等）。owner 快照
-  （1A9B4909/92D53EDB）上另有 25/25、7 V 单元 review 0 diff 的独立等价证据。
-- **时间/CPU（同负载窗口内相邻 base→new 成对；under-load，仅方向性）**：34 单元 sweep baseC 321.04 s / CPU
-  2376.20 s → newA 181.00 s / 1321.64 s（**−43.6% wall / −44.4% CPU**）；newA/newB 均值 177.34 s / 1296.0 s
-  vs baseC → **−44.8% / −45.5%**；进程 threads 36-39→**16**。direct 13 配置：wall **−20.8~−40.5%（均值 −33%）**、
-  CPU **−26~−58%（均值 −46%）**：plan_b measure_review_full 41.70→**25.43 s**（CPU 96.0→50.8）、
-  full_dump_measure 48.69→**34.06**、full_dump_write 43.84→**29.58**、restack measure 45.45→**30.43**、
-  auto→P measure 54.38→**32.37**、tempruyuan 19.03→**12.54**、doukoukai 21.85→**13.30**、tenkyuu 28.91→
-  **18.70**、go_go_maniac 24.20→**15.54**、da_shi 10.84→**8.59**、hanabi 3.28→**2.56**、cut 7.83→**5.66**。
-- **⚠ 环境 caveat（必读）**：21:17:08 起用户启动 Steam，21:17:58 起运行 **OutOfHands.exe** 游戏，且电源方案为
-  **安静模式**，一直持续到本轮结束（CPU load 68-84%）。baseC/newA/baseD/newB 与 direct/t8 全部在该负载下采集：
-  绝对 wall/CPU 较干净基线（baseA/baseB 125.12/128.97 s、CPU 1303/1348 s）膨胀约 2×；base 的 OpenCV 默认池
-  （36-42 线程 × 4 并发）在争用/低功耗下受损更大 → **上述比例高估干净条件收益**。**干净锚点**：lead 同源干净
-  CV 实验 sweep 110.36→99.73 s（−9.6% wall）/ CPU 1202→637（−47%）；owner 分项 ABBA：skeleton 8 单元
-  27.8→16.0 s（−42.5%；同 cv 策略 −34%）、staff CPU-sum −15.4%（candidates+post −32.7%）、audit_sum
-  −37~−49%、dump plan_b −44~−49%、review full−no-review 10.88→7.49 s；pre-game checkpoint（1A9B4909/92D53EDB）
-  plan_b measure 36.16→22.46 s、full_dump_write 38.46→23.35 s、restack measure 36.15→22.11 s。**干净条件下的
-  全量 sweep 绝对数字待下一个安静窗口重测**（§5）。
-- **内存/线程**：threads 36-39→16（sweep）、28-39→10-12（direct）；sweep tree +4.5% / child +3.3%；direct
-  measure 路径 peak 多 +1~7%（no-review −5.2%、cut −4.6%）；**default-env（`AIAOMR_THREADS` 未设）**：new
-  539/551 MB vs base default-env 697/740 MB（**−22.6%/−25.5%**），较 new T=2 仅 +2~5%，threads 43→23-25。
-- **测试/门禁**（最终 exe 5EE083CB）：C++ 8 套件 **470 cases / 110,919 assertions** 全通过；pytest **130 passed /
-  1 skipped**；health **7/7 PASS**；`git diff --check` 干净（§4）。
-- **过程事件**：WIP `3BEACE78` 的数据差异（staff `image.cpp` BFS 重写）在冻结前回退（§2.2）；`audit_masks.cpp`
-  4 个 `k*` 局部 constexpr 改名后重链 `5EE083CB`（`92D53EDB` 仅标识符差）；`baseD` 的 `doukoukai` 命中既有
-  assessment harness `UnsafeCleanError`（非产品，§2.3）；T=3/T=4 线程变体在外部负载下不可解读 → **推迟到干净
-  窗口**（§3.6）。
-- **残余/后续**（详见 §1.4/§5）：TAB slide Hough/Hough2 未落地（仍为 measure 大项）、multi-row `rows.symbols`
-  重复重读、rest 模板 `scan_line`、rest_dots ROI 等；下个干净窗口补：干净 2+2 sweep、T=3/T=4/baseT4 变体、
-  default-env 干净 spot，再决定 harness `8//jobs` 是否调整（本轮不改默认）。
+> 数字口径：**§3.7 干净窗口复测**（22:16–22:50；用户 22:14 放行“可以跑了”，电源切到“野兽模式”，
+> `OutOfHands.exe` 于 22:19:58 退出）是最终数字。§3.4–3.6 的 under-load 窗口（21:16–21:46，Steam +
+> OutOfHands + “安静模式”）保留作过程记录，其比例高估干净收益，不再作为 headline。干净窗口后评估 harness
+> `jobs=4` 的子进程线程预算由 T=2 调为 **T=3**（只改 `python/aiaomr_assess/cli/cli.py`；C++/exe 未变，仍
+> `5EE083CB`）。
+
+- **落地与等价**：最终 exe `5EE083CB`（20:35:10，冻结）上，干净窗口 10 个 sweep rep（baseE/baseF/baseT4/newE/
+  newF/newG/newH/newT3b/newT4/newT4b）两两 review 树 **45/45 data 差异 0、missing/extra 0**；clean new reps 对
+  pre-game baseA/baseB **12/12 PASS**；statuses 逐单元相等（17 pass / 12 fail / 5 pending / 0 error）。clean
+  direct core **16 配置 × 48 run：32 对比对全部 OK**（out/review 仅 `purify/report.json` timing 字段差；
+  events/stdout-text/stderr 相等）；default-env **3/3 OK**。**线程变体 T=3/T=4 输出同样逐字节一致**（含 harness
+  新默认 newH）。§2.3。
+- **干净窗口 34 单元 sweep（`--jobs 4 --no-deterministic`）**：base 3 reps（baseA/baseB/baseF）均值 **125.16 s /
+  CPU 1300.26 s / tree 2391 MiB / 38.7 thr**。new：
+  - **T=3（新 harness 默认；2 reps：newT3b/newH）72.63 s / CPU 712.78 s / tree 2502.7 MiB / 16 thr →
+    wall −42.0%、CPU −45.2%**（vs base 均值）；tree +4.7% / child +5.4%；
+  - T=2（旧默认；2 reps：newF/newG）83.70 s / 636.18 s → wall −33.1%、CPU −51.1%；tree +4.1% / child +3.9%；
+  - T=4（2 reps：newT4/newT4b）72.84 s / 812.67 s → wall −41.8%、CPU −37.5%；tree +6.0% / child +6.2%；
+  - 相邻完全干净对 baseF→newF：121.38→83.98 s（**−30.8%**）、CPU 1249.14→639.06（**−48.8%**）；
+  - T=2→T=3：wall **−13.2%**、CPU **+12.0%**；T=4 vs T=3：wall **+0.3%**（噪声内持平）、CPU **+14.0%** →
+    **T=3 是甜点**：wall 收益与 T=4 相同、CPU 增量约为 T=4 的 43%。base 侧 T=4：107.06 s / 1165.44 s（vs base
+    T=2 均值 −14.5% / −10.4%）。
+- **干净窗口 direct CLI（16 配置；plan_b 8 配置 × 2 对 + 其余 8 × 1 对 = 48 run）**：wall 均值 **−27.4%**（范围
+  −15.7~−35.3%）、CPU 均值 **−46.3%**（−22.7~−57.7%）；threads 30–36→10–12；peak 均值 +2.9%（−6.6~+7.8%，
+  no-review −5.2~−6.6%、cut −3.8%）。plan_b：measure_review_full **26.02→17.08 s**（−34.4%，CPU 75.9→36.0）、
+  full_dump_measure 30.33→19.79、full_dump_write 30.64→19.83、restack measure 30.14→21.51、auto→P 32.13→23.64、
+  measure_no_review 16.71→12.15；tempruyuan 12.43→9.13、doukoukai 14.58→9.94、tenkyuu 19.52→13.11、da_shi
+  8.36→6.72、hanabi 2.51→2.10、cut 5.18→4.08。plan_b review full−no-review 差 9.31→4.93 s（−47.0%）。
+- **default-env（`AIAOMR_THREADS` 未设；clean，3 配置成对）**：plan_b measure 22.88→12.14 s（−46.9%）、CPU
+  72.06→51.30、peak 692.4→569.9 MB（**−17.7%**）、thr 42→22；full_dump 27.73→14.96 s（−46.1%）、peak
+  734.4→569.9（**−22.4%**）；hanabi 2.35→1.74 s。新 default-env 比 new T=2 更快（12.14 vs 17.08 s）但 CPU 高
+  （51.3 vs 36.0）、peak 高约 8%（569.9 vs 528 MB）。
+- **harness 决策（22:50 落地）**：`jobs=4` 的 `AIAOMR_THREADS` 由 `8//jobs=2` 改为 **3**（显式设置 `AIAOMR_THREADS`
+  时仍尊重用户值；**其它 jobs 未实测，保持 `8//jobs`**）。依据：T=3 墙钟 −13.2% vs T=2、CPU 仅 +12.0%；T=4
+  无 wall 收益、CPU +14.0%。改后默认 harness 实测 **newH 70.91 s / CPU 697.08 s / 16 thr**，输出等价。§3.7。
+- **内存/线程**：sweep threads 38.7→16（T=3/T=2）、T=4 20–21；tree/child 略升（T=3 +4.7%/+5.4%；T=2
+  +4.1%/+3.9%）；default-env 峰值较 base default-env −17.7~−22.4%，较 new T=2 高约 8%。§3.7。
+- **测试/门禁**：C++ 8/8 **470 cases / 110,919 assertions**（未再改 C++）；pytest **130 passed / 1 skipped**；
+  health **7/7 PASS**（22:50 改 harness 后复跑）；`ruff check` 通过；`git diff --check` 干净（§4）。
+- **过程事件**：under-load 窗口（21:16–21:46）baseC 321.04→newA 181.00 s（−43.6%/−44.4%）、direct 13 配置
+  （−20.8~−40.5% wall）等保留在 §3.4–3.6（外部游戏 + 安静模式，比例高估）；WIP `3BEACE78` 数据差异已回退
+  （§2.2）；`audit_masks` 常量改名后重链 5EE083CB；`baseD` 与 clean 首次 `newT3` 的 `doukoukai` 命中既有 harness
+  `UnsafeCleanError`（`\\?\` 清理 bug，非产品）→ baseD 排除、newT3 作废后以 newT3b 重跑；T=3/T=4/baseT4 已在
+  干净窗口补测并决定 harness 默认（§3.7）。
+- **残余/后续**（§5）：TAB slide Hough/Hough2、`rows.symbols` 复用、rest `scan_line`、rest_dots ROI 等未做；
+  `jobs≠4` 的 harness 线程映射未实测；clean T=3/T=4 各 2 reps、baseT4 1 rep；C3/C4/soak/故障注入未跑。
 
 ## 1. 改了什么
 
@@ -58,12 +75,15 @@ exe 历史见 §4；全部最终 A/B/门禁在 5EE083CB 上执行）。Windows 2
 - `src/common/image.cpp`（+33/−5）：OpenCV 内部线程池上限策略——`AIAOMR_THREADS=n` 显式时 n≤1 → 1，否则
   `min(hw, 8, 2n)`；未显式设置 → `min(hw, 8)`。**最终代码不含 `AIAOMR_CV_THREADS`**（仅存在于 lead 临时
   探测构建，已移除）；策略只由 `AIAOMR_THREADS` 推导。34 单元 sweep
-  （jobs=4 → `AIAOMR_THREADS=2`）→ cv=4；direct CLI 默认环境（未设）→ cv=8。lead 的 CV 扫描（19:40 探测，
+  （初始 jobs=4 → `AIAOMR_THREADS=2`）→ cv=4；22:50 起 harness jobs=4 默认 T=3 → cv=6（§3.7）；direct CLI 默认环境（未设）→ cv=8。lead 的 CV 扫描（19:40 探测，
   plan_b/34 单元）显示 OpenCV 默认池≈硬件线程数时大量 CPU 无 wall 收益：sweep default 110.36 s / CPU 1202 s
-  → cv2 101.33/554.6、cv4 **99.73/637.0**、cv8 101.26/786.2；本轮实测线程数从基线 38-39 降到 ~10-20（见 §3.4–3.6）。
+  → cv2 101.33/554.6、cv4 **99.73/637.0**、cv8 101.26/786.2；本轮实测线程数从基线 38-39 降到 ~10-20（见 §3.4–3.7）。
 - `src/measure/api/parallel_cells.hpp`、`src/measure/staff/staff_common.cpp`（仅 `parallel_for_pairs`）：主线程
   参与取任务（少建一个 worker）；未做持久池复用；不改判定逻辑。
 - 集成：§2.2 的 `image.cpp` BFS 重写回退；与各 owner 改动合并、清理临时探针、最终构建与门禁（§4）。
+- **harness `jobs=4` 线程默认（干净窗口后，22:50）**：`python/aiaomr_assess/cli/cli.py` 仅在 `jobs>1` 且未显式设
+  `AIAOMR_THREADS` 时生效——`jobs=4` 取 **3**（原 `8//jobs=2`），其它 jobs 保持 `8//jobs`。依据 §3.7 干净窗口
+  T=2/T=3/T=4 对比；只改评估工具，C++/exe 不变（仍 5EE083CB）。
 
 ### 1.2 skeleton-opt（crop-split，task-15）
 
@@ -188,6 +208,8 @@ exe 历史见 §4；全部最终 A/B/门禁在 5EE083CB 上执行）。Windows 2
   （+9）、`docs/plan/20261217_remaining_items.md`（+10）、`docs/spec/calibration_registry.md`（+37/−37）
   （3 文件 +56/−37，lead 更新）+ 新建 `docs/plan/20261227_perf_time_round3_plan.md`（4,864 bytes）+ 本报告
   （后两者为 untracked）。
+- **22:50 干净窗口追加**（相对 `bc50cf71`）：`python/aiaomr_assess/cli/cli.py` +3/−2（仅 harness `jobs=4` → T=3）；
+  报告/计划/`module_contracts`/`remaining_items` 文档更新。C++ 生产/测试/tier/registry 均未再改，生产净行数不变。
 
 ## 2. 等价性验证
 
@@ -239,6 +261,17 @@ da_shi/hanabi/cut_your_rings 的 measure_review_full。full dump/restack/no-revi
 exact。另：review-window 独立 25/25 direct pairs（exe 1A9B4909，同一批 base 目录）PASS；该结果与 verify 最终
 5EE083CB 的 13/13 互相印证（不另做 25-pair 重跑）。
 
+**干净窗口复测（22:16–22:50；最终口径）**：`verify/sweep_clean/` 的 10 个 rep（baseE/baseF/baseT4/newE/newF/
+newG/newH/newT3b/newT4/newT4b）两两 review 树 **45/45 OK：data 差异 0、missing/extra 0**（`sweep_clean/analysis.json`、
+`analysis_clean.txt`；仍仅 4 个 review 根 noise 文件）；clean new reps（newE/newF/newG/newH/newT3b/newT4/newT4b）
+对 pre-game `baseA`/`baseB` 逐一 `compare.py trees` **12/12 PASS**（`sweep_clean/cross_*.txt`）；全部 rep statuses
+均 17 pass / 12 fail / 5 pending / 0 error 且逐单元相等。**harness 新默认 newH**（jobs=4 → `AIAOMR_THREADS=3`）
+与 base/T=2/T=4 输出一致。**clean direct**：`verify/direct_ab_clean/`（16 配置，48 run）`direct_compare.json`
+**32 对全部 OK**（plan_b 8 配置：baseA↔newA、baseA↔newB、baseA↔baseB 各 1 对；其余 8 配置 baseA↔newA）；
+`verify/direct_t8_clean/` **3/3 OK**。clean 首次 `newT3` 因 `doukoukai` 命中 harness `UnsafeCleanError` 作废
+（移入 `sweep_wip/newT3_clean`），重跑 `newT3b` 为 34 单元/exit 1/输出等价。故 §3.7 的 T=2/T=3/T=4 计时与 clean
+direct 的 out/review/events 全部为最终 exe 实测。
+
 ## 3. 时间 / 内存
 
 ### 3.1 34 单元基线 sweep（base_exe 060401EC，quiet）
@@ -255,7 +288,9 @@ measure 69.0 / rests_sum 40.1 / audit_sum 51.8 / dump 73.9 / total 404.8；baseB
 
 > 机器状态提示：同一 base_exe 在 round-2 为 116-117 s / CPU 1202-1299 s，lead 19:40 的 cvdefault 探测为
 > 110.36 s / 1202 s，本轮 quiet 基线为 125-129 s / 1303-1348 s；绝对 wall/CPU 随机器时段漂移约 ±10%，故最终
-> 增益一律以**同一窗口内交替 base/new reps** 为准（§3.4），绝对数值只作上下文。
+> 增益一律以**同一窗口内交替 base/new reps** 为准（§3.4 为 under-load 过程记录；最终见 §3.7 clean），绝对数值
+> 只作上下文。干净窗口新增 baseF（22:19–22:22，游戏退出后）：121.38 s / CPU 1249.14 / tree 2362.5 / child 692.9 /
+> 39 thr；与 baseA/baseB 合成 3-rep clean 均值 125.16 s / CPU 1300.26 s（§3.7）。
 
 ### 3.2 direct CLI 基线参考（base_exe，T=2，混合负载下采集）
 
@@ -281,9 +316,9 @@ measure 69.0 / rests_sum 40.1 / audit_sum 51.8 / dump 73.9 / total 404.8；baseB
 3.43 s / 7.50 s / 149 MB / 36。对比 T=2 抽测（516 MB / 35、507 MB / 35、155 MB / 29）：default-env 峰值 RSS
 **+29~36%**、线程 +5~7（OpenCV 默认池 ≈ 硬件线程）。wall 因采集时段不同不可直接比；成对复测见 §3.6。
 
-### 3.4 34 单元交替 A/B（baseC / newA / baseD / newB）
+### 3.4 34 单元交替 A/B（baseC / newA / baseD / newB；under-load 窗口，过程记录）
 
-> **环境告警（重要）**：21:17:08 起用户在本机启动 Steam（21:17:58 启动 **OutOfHands.exe** 游戏，持续运行至
+> **环境告警（重要；§3.4–3.6 为 21:16–21:46 under-load 过程记录，最终数字见 §3.7）**：21:17:08 起用户在本机启动 Steam（21:17:58 启动 **OutOfHands.exe** 游戏，持续运行至
 > 本轮结束，占用 ~1 核 / ~870 MB），电源方案为 **安静模式**，CPU load 68-84%，电池 ~84-87%。因此
 > baseC/newA/baseD/newB **全部在游戏+安静模式负载下采集**，绝对 wall/CPU 约为安静基线的 2-2.5×
 > （baseC 321.04 s vs baseA/baseB 125.12/128.97 s；baseC CPU 2376 s vs 1303/1348 s）。且 base_exe 的 OpenCV
@@ -329,9 +364,9 @@ measure 69.0 / rests_sum 40.1 / audit_sum 51.8 / dump 73.9 / total 404.8；baseB
   **110.36→99.73 s（−9.6%）**、CPU **1202→637 s（−47.0%）**，可作为"干净条件下线程策略单项收益"的锚点；
   另有 skeleton/staff/audit/dump 的 owner 分项收益（§1、§3.5）。不要将本表的 −44.8% wall 当作干净收益。
 
-### 3.5 direct CLI 成对 A/B（trimmed final 集，13 配置）
+### 3.5 direct CLI 成对 A/B（under-load trimmed final 集，13 配置；过程记录）
 
-最终 exe 5EE083CB；每配置相邻 base→new 一次（trimmed "final" 集，26 run，21:31:50–21:42:31，**同样处于游戏+
+（under-load 过程记录；clean direct 见 §3.7）最终 exe 5EE083CB；每配置相邻 base→new 一次（trimmed "final" 集，26 run，21:31:50–21:42:31，**同样处于游戏+
 安静模式负载下**；base = base_exe 060401EC，T=2；`verify/direct_ab/`、`analysis_ab.txt`、`rows_ab.json`）：
 
 | 单元 / 配置 | wall_s base→new | Δwall | CPU_s base→new | ΔCPU | peak MB b→n | threads b→n |
@@ -368,9 +403,9 @@ measure 69.0 / rests_sum 40.1 / audit_sum 51.8 / dump 73.9 / total 404.8；baseB
   da_shi 8.71→6.87 s；当时有 owner 轻量探针，base 偏高，仅作方向性证据）。最终干净全量数字待下一个游戏结束
   的安静窗口重测（§5）。
 
-### 3.6 线程预算变体（T=3 / T=4 / base T=4）
+### 3.6 线程预算变体（under-load：deferred；clean 结论见 §3.7）
 
-> **deferred（未用于结论）**：lead 决定在用户游戏+安静模式负载下**跳过** `newT3`/`newT4`/`baseT4` 三个 sweep
+> **deferred（未用于结论；已在 §3.7 干净窗口补测并决定 harness jobs=4 → T=3）**：lead 决定在用户游戏+安静模式负载下**跳过** `newT3`/`newT4`/`baseT4` 三个 sweep
 > rep（原计划 1 rep each）；开始执行 `newT3` 后中止并移入 `verify/sweep_wip/newT3`（不完整，不参与分析）。
 > "harness 默认 `8//jobs` 是否应调为 T=3/4" 的干净结论**推迟到下一个干净窗口**，本报告不据此给推荐；
 > 默认行为保持不变（jobs=4 → T=2 → cv=4）。
@@ -393,6 +428,117 @@ measure 69.0 / rests_sum 40.1 / audit_sum 51.8 / dump 73.9 / total 404.8；baseB
   较 base T=2（519.3/523.0 MB）高 +34~41%；新策略（cv8）将其降到 539.4/551.3 MB，**较 base default-env
   −22.6~−25.5%**，较 new T=2 仅 +2~5%；线程 43→23-25。wall/CPU 为 under-load 数值、仅方向性；干净条件下
   default-env 的 wall/CPU 需另测（§5）。
+
+### 3.7 干净窗口复测（22:16–22:50；最终数字）
+
+> **环境**：用户 22:14 放行（“可以跑了”）；电源已由“安静模式”切到 **野兽模式**（`52521609…`）。`OutOfHands.exe`
+> 在 baseE/newE 期间仍后台运行（~0.4–0.7 核），**22:19:58 退出**；baseF/newF 起完全干净（load 0–22，无其它并发
+> 探针/构建）。故 baseE/newE 是“残留游戏负载”对，其余为干净数字。全程 exe 5EE083CB（sha 前后一致），无并发
+> 构建/探针；时间戳见 `verify/clean_ab.log`、`verify/clean_ab2.log`。
+>
+> **窗口经过**：baseE 22:16:07–22:18:21；newE →22:19:58（游戏退出）；baseF 22:19:58–22:22:01；newF →22:23:27；
+> newT3（首次，作废）→22:24:42；newT4 →22:25:56；baseT4 →22:27:45；direct core 48 run →22:40:56；t8 base/new
+> →22:42:20；第二批 newT3b →22:43:49、newT4b →22:45:03、newG →22:46:28；改 harness（jobs=4→T=3）后 newH 于
+> 22:50:24 完成（`sweep_clean/newH/`）。
+
+**34 单元 sweep（单 rep；`verify/sweep_clean/<label>/summary.json`）**
+
+| rep | exe | env | wall_s | cpu_s | tree MiB | child MiB | thr | 备注 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| baseA | 060401EC | unset(T=2) | 125.12 | 1303.17 | 2403.9 | 695.0 | 39 | 19:56 游戏前（§3.1） |
+| baseB | 060401EC | unset(T=2) | 128.97 | 1348.48 | 2407.0 | 692.2 | 38 | 19:58 游戏前（§3.1） |
+| baseE | 060401EC | unset(T=2) | 131.89 | 1276.80 | 2381.3 | 695.7 | 36 | 残留游戏负载 |
+| newE | 5EE083CB | unset(T=2) | 95.27 | 691.09 | 2477.4 | 720.7 | 16 | 残留游戏负载 |
+| baseF | 060401EC | unset(T=2) | 121.38 | 1249.14 | 2362.5 | 692.9 | 39 | **完全干净** |
+| newF | 5EE083CB | unset(T=2) | 83.98 | 639.06 | 2476.3 | 720.0 | 16 | 完全干净 |
+| newG | 5EE083CB | unset(T=2) | 83.42 | 633.30 | 2503.8 | 720.5 | 16 | 完全干净（T=2 rep2） |
+| newT3b | 5EE083CB | T=3 | 74.35 | 728.47 | 2535.1 | 731.6 | 16 | 完全干净（T=3 第 1 个有效 rep；newT3 作废后重跑） |
+| newH | 5EE083CB | **harness 默认** | 70.91 | 697.08 | 2470.3 | 730.1 | 16 | 完全干净（T=3 第 2 个有效 rep；jobs=4→3 默认）；输出等价 |
+| newT4 | 5EE083CB | T=4 | 73.01 | 818.88 | 2529.3 | 735.6 | 20 | 完全干净 |
+| newT4b | 5EE083CB | T=4 | 72.67 | 806.47 | 2542.2 | 736.5 | 21 | 完全干净 |
+| baseT4 | 060401EC | T=4 | 107.06 | 1165.44 | 2368.5 | 694.5 | 43 | 完全干净 |
+
+- **完全干净对 baseF→newF（T=2）**：wall 121.38→83.98 s（**−30.8%**）；CPU 1249.14→639.06（**−48.8%**）；
+  tree 2362.5→2476.3（+4.8%）；child 692.9→720.0（+3.9%）；threads 39→16。
+- **clean 组均值（vs baseA/B/F 3-rep 均值）**：
+
+| group | reps | wall_s | Δwall | CPU_s | ΔCPU | tree MiB | Δtree | child MiB | Δchild | thr |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| base clean | A/B/F | 125.16 | — | 1300.26 | — | 2391.1 | — | 693.4 | — | 38.7 |
+| new T=2 | F/G | 83.70 | −33.1% | 636.18 | −51.1% | 2490.1 | +4.1% | 720.2 | +3.9% | 16 |
+| new T=3 | T3b/H | 72.63 | **−42.0%** | 712.78 | **−45.2%** | 2502.7 | +4.7% | 730.9 | +5.4% | 16 |
+| new T=4 | T4/T4b | 72.84 | −41.8% | 812.67 | −37.5% | 2535.8 | +6.0% | 736.0 | +6.2% | 20.5 |
+| base T=4 | T4 | 107.06 | −14.5% | 1165.44 | −10.4% | 2368.5 | −0.9% | 694.5 | +0.2% | 43 |
+
+- **线程预算（同 exe 5EE083CB）**：T=2→T=3：wall **−13.2%**、CPU **+12.0%**；T=2→T=4：wall −13.0%、CPU
+  +27.7%；T=4 vs T=3：wall **+0.3%**（噪声内，T=3 两 rep 70.91/74.35 波动 ±2.4%）、CPU **+14.0%** →
+  **T=3 是甜点**：wall 收益与 T=4 相同、CPU 增量约为 T=4 的 43%。单 rep 波动：T=2 83.98/83.42；T=4
+  73.01/72.67；base clean 121.38–128.97。**据此 harness `jobs=4` 默认由 2 改为 3**（本节末、§1.1）。
+- **残留负载对 baseE→newE**（baseE 全程游戏、newE 后半段游戏退出）：131.89→95.27 s（−27.8%）、CPU
+  1276.80→691.09（−45.9%）——介于干净对与 under-load 之间。
+- **阶段和（`units.json` timings 累计秒；baseF→new，同 T=2 可比）**：skeleton 70.6→37.2（**−47.3%**）、staff
+  41.7→35.1（−15.8%）、measure 68.9→49.0（−28.9%；rests 40.3→33.8 −16.1%、audit 52.1→29.9 −42.6%）、dump
+  71.8→36.0（**−49.9%**）、decode 29.4→26.6（−9.5%）、purify 38.1→44.3（**+16.2%**，cv4 限 OpenCV 内部并行后
+  单线程段变慢，属预期取舍）、total 401.5→267.3（−33.4%）。T=3 的阶段和（受并行度影响，不与 baseF 直接比）：
+  total 237.9、measure 36.9、staff 26.6、dump 29.0、skeleton 37.4。
+- **V 单元 per-unit（T=2，baseF→newF；total ms / dur s）**：hanabi 3355/3.44→2567/2.64、haruhikage
+  4012/4.10→3365/3.44、stay_with_me 8342/8.43→6923/7.00、yuai 5419/5.51→4361/4.44、cut_your_rings
+  5346/5.42→4365/4.43；T=3 下 hanabi 2378/2.44、cut 4255/4.33（haruhikage/stay/yuai 与 T=2 基本同）。
+- **等价**：clean 10 labels 45/45 tree pairs data=0、statuses 全等（17/12/5/0）；clean new reps vs baseA/baseB
+  12/12 PASS；线程变体与 newH 输出一致（§2.3）。
+
+**direct CLI 成对 A/B（clean，16 配置；`verify/direct_ab_clean/`，48 run，22:27:45–22:40:56）**
+
+每配置相邻 base→new（T=2；plan_b 8 配置各 2 对取均值，其余 8 配置 1 对）：
+
+| 单元 / 配置 | wall_s base→new | Δwall | CPU_s base→new | ΔCPU | peak MB b→n | threads b→n |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| plan_b / measure_review_full | 26.02→17.08 | **−34.4%** | 75.9→36.0 | **−52.6%** | 513→528（+3.0%） | 34→11 |
+| plan_b / measure_no_review | 16.71→12.15 | −27.3% | 64.6→27.3 | −57.7% | 396→370（−6.6%） | 34→11 |
+| plan_b / full_dump_measure | 30.33→19.79 | −34.8% | 78.2→41.8 | −46.6% | 512→529（+3.3%） | 33→11 |
+| plan_b / full_dump_write | 30.64→19.83 | −35.3% | 80.7→41.7 | −48.4% | 512→526（+2.6%） | 34→11 |
+| plan_b / purify_review_full | 7.06→5.38 | −23.8% | 16.5→12.7 | −22.7% | 362→364（+0.5%） | 32→11 |
+| plan_b / restack_measure_review_full | 30.14→21.51 | −28.6% | 79.6→40.8 | −48.8% | 1113→1159（+4.1%） | 34→11 |
+| plan_b / restack_purify_review_full | 11.46→9.66 | −15.7% | 21.6→16.6 | −23.2% | 841→906（+7.7%） | 32→11 |
+| plan_b / auto_measure_review_full | 32.13→23.64 | −26.4% | 83.2→43.8 | −47.4% | 548→544（−0.7%） | 34→11 |
+| tempruyuan / measure_review_full | 12.43→9.13 | −26.5% | 37.1→18.9 | −49.0% | 596→624（+4.6%） | 32→10 |
+| tempruyuan / full_dump_measure | 14.44→9.91 | −31.4% | 44.1→20.4 | −53.8% | 597→623（+4.4%） | 33→12 |
+| doukoukai / measure_review_full | 14.58→9.94 | −31.8% | 40.4→20.4 | −49.4% | 662→685（+3.6%） | 35→10 |
+| doukoukai / full_dump_measure | 17.77→11.92 | −32.9% | 44.4→24.6 | −44.6% | 641→685（+6.9%） | 36→12 |
+| tenkyuu / measure_review_full | 19.52→13.11 | −32.8% | 57.5→26.9 | −53.2% | 657→703（+6.9%） | 33→11 |
+| da_shi / measure_review_full | 8.36→6.72 | −19.6% | 19.3→10.5 | −45.7% | 461→472（+2.3%） | 30→11 |
+| hanabi / measure_review_full | 2.51→2.10 | −16.3% | 5.6→3.2 | −43.4% | 141→151（+7.3%） | 30→10 |
+| cut_your_rings / measure_review_full | 5.18→4.08 | −21.2% | 13.6→6.2 | −54.1% | 354→341（−3.8%） | 30→10 |
+
+- 16 配置均值：wall **17.45→12.25 s（−27.4%）**（范围 −15.7~−35.3%）、CPU **47.64→24.48 s（−46.3%）**
+  （−22.7~−57.7%）；plan_b 8 配置均值 wall −28.3% / CPU −43.4%；peak 均值 +2.9%（−6.6~+7.8%）；threads
+  30–36→10–12。
+- 分桶均值（16 配置；`run.finished.timings_ms`，base→new）：total −29.9%、skeleton **−43.9%**、staff −8.1%、
+  measure −26.7%、rests −6.2%、audit **−45.7%**、dump **−45.3%**、decode −4.0%、purify **+21.3%**（cv4 取舍）、
+  review_ms +46.2%（并行页 draw 的累计和，非总 review 成本；总成本见 plan_b full−no-review 9.31→4.93 s＝−47.0%）。
+- 等价：`direct_compare_ab.json` 32 对全部 OK（out/review 仅 purify report duration；events/stdout-text/stderr
+  相等）。
+
+**default-env（`AIAOMR_THREADS` 未设；clean，3 配置成对；`verify/direct_t8_clean/`）**
+
+| 配置（default-env） | wall_s b→n | Δwall | CPU_s b→n | ΔCPU | peak MB b→n | Δpeak | thr b→n |
+| --- | --- | ---: | --- | ---: | --- | ---: | ---: |
+| plan_b / measure_review_full | 22.88→12.14 | −46.9% | 72.06→51.30 | −28.8% | 692.4→569.9 | **−17.7%** | 42→22 |
+| plan_b / full_dump_measure | 27.73→14.96 | −46.1% | 78.88→56.12 | −28.9% | 734.4→569.9 | **−22.4%** | 40→23 |
+| hanabi / measure_review_full | 2.35→1.74 | −26.0% | 5.91→4.44 | −24.9% | 154.7→145.7 | −5.8% | 36→20 |
+
+- 与 new T=2（clean direct）对比：plan_b measure 17.08→12.14 s（default-env wall −28.9%、CPU 36.0→51.3
+  +42.5%、peak 528→569.9 +7.9%）；full_dump 19.79→14.96 s（−24.4%、CPU 41.8→56.1 +34.3%、peak 529→569.9
+  +7.7%）。即 default-env（外层 8 + cv8）用更多 CPU 换更低 wall。
+- 峰值：base default-env 较 base T=2 高 **+35.0%**（plan_b measure：692.4 vs 513）/+43.4%（full_dump：734.4 vs
+  512）；new default-env 较 base default-env **−17.7~−22.4%**、较 new T=2 仅 +~8%；线程 42→22、40→23。
+- 等价：`direct_compare_t8.txt` 3/3 OK。
+
+**harness `jobs=4` 线程预算决策**：`python/aiaomr_assess/cli/cli.py` 在 `jobs>1` 且未显式设 `AIAOMR_THREADS` 时，
+`jobs=4` 取 **3**（原 `8//jobs=2`）；其它 jobs 保持 `8//jobs`（未实测）。依据即上表：T=2→T=3 wall −13.2%、
+CPU +12.0%；T=4 无额外 wall 收益、CPU +14.0% 相对 T=3；T=3 相对 base 仍 wall −42.0%、CPU −45.2%。改后默认
+harness 实测 newH 70.91 s / CPU 697.08 s / 16 thr，与 T=3 的 newT3b（74.35 s / 728.47 s）同档，确认默认生效
+（T=2 83.42–83.98 s / 633–639 s、T=4 72.67–73.01 s / 806–819 s 均不同）；输出等价（§2.3）。
 
 ## 4. 测试 / 门禁
 
@@ -433,17 +579,26 @@ object 标识符不同）。最终 A/B 全部在 `5EE083CB` 上重跑（§3.4–
 - 本轮不改阈值/决策/truth/输出格式；`tools/calibration_registry.json` 的重建仅行号/引用（语义 0 规则变化）；
   tier 变更：`src/cli/review/review_page.cpp`（389 行）→ M、`src/common/image.cpp` → M、`src/measure/staff/head/candidate.cpp`
   → M（lead 登记）；无新增生产文件。
+- **22:50 干净窗口后续改动**（仅 Python 工具 + 文档）：`python/aiaomr_assess/cli/cli.py`（harness `jobs=4` 未显式设
+  `AIAOMR_THREADS` 时用 3；其它 jobs 保持 `8//jobs`）；C++ 生产/测试/registry/tier 未再改，exe 仍 5EE083CB，
+  C++ 8 套件数字同上（未重跑；无 C++ 改动）。复跑：pytest **130 passed / 1 skipped**（2.22 s）、health **7/7 PASS**、
+  `ruff check` 通过、`git diff --check` 干净。
 
 ## 5. 偏差 / 风险 / 未验证
 
-实现过程事件（均在冻结前处理，§2.2）：
+实现过程事件（§2.2；干净窗口见 §3.7）：
 - **WIP 数据差异**：`3BEACE78`（20:17）上 staff-mem 的 `measure/internal/image.cpp` scanline hysteresis BFS 重写
   不逐字节等价（rests[43].confidence 0.8572→0.8615；audit cells[26]/[38] residual_ink_pixels 580→547/149→68 等）
   → 已回退到 HEAD（该优化未落地），clean 构建 A70C5073 烟雾 PASS；3BEACE78 不用于任何 A/B/报告数字。
 - **C4 常量误判**：workspace 在 `audit_masks.cpp` 新增的 4 个局部 `constexpr int k*`（rounding/sat/bright 等）
   被 C4 解析为新 `k*` 阈值规则 → registry 构建失败；lead 改名为非 `k` 名称（同字面值/语义/代码生成）后重链
   `5EE083CB`（20:35:10）。`92D53EDB`（20:30）与 `5EE083CB` 仅该 object 标识符不同；最终 A/B/门禁全部在
-  `5EE083CB` 上重跑（§2.3、§3.4–3.6、§4）。
+  `5EE083CB` 上重跑（§2.3、§3.4–3.7、§4）。
+- **harness `UnsafeCleanError` 复发**：clean 首次 `newT3` 的 `doukoukai` 再次命中
+  `UnsafeCleanError: refuse to clean uncontrolled path: \\?\E:\...\sweep_clean\newT3\review\P\doukoukai`（`dur=0`、
+  未运行 aiaomr、exit 2、33 单元，wall 73.95 s 不可比）→ 移入 `verify/sweep_wip/newT3_clean`，重跑 `newT3b`
+  （34 单元、exit 1）采用；under-load `baseD` 同一 bug（§2.3）。round 1/2 已记录，本轮未修（非产品；独立 tooling
+  项）——建议下一步把 harness 清理路径的 `\\?\` 前缀归一化并加回归，避免基准/评估随机少一个单元。
 
 设计取舍 / 残余（不改判定、不追收益）：
 - **TAB slide Hough/Hough2 未落地**（仍为 measure 主要项之一；仅 `tab_digits`/`tab_slide_binding` 的 band-ink
@@ -459,29 +614,36 @@ object 标识符不同）。最终 A/B 全部在 `5EE083CB` 上重跑（§3.4–
 - **dump/review**：并行失败时可能已写后续页/文件（错误按页/任务序取首个；成功路径字节不变）；`dump_crops`
   目录创建错误由原语义改为 `kToolError`；`dump_layer_both` copy 假设 layer JSON 与输出目录无关（已验证）；
   annotations splice 快路径仅 canonical 布局，非 canonical/坏 target 走旧 parse+append（新增测试覆盖）。
-- **OpenCV 线程预算**：策略只由 `AIAOMR_THREADS` 推导（未设 → min(hw,8)；n≤1 → 1；否则 min(hw,8,2n)）；
-  `AIAOMR_CV_THREADS` 仅为 lead 临时探测 build 的覆盖（最终代码已移除）；`AIAOMR_THREADS=1`（cv=1）未基准；
-  default-env（未设）峰值：base 默认池较 base T=2 高 +34~41%，new default-env 仅较 new T=2 高 +2~5%、
-  较 base default-env 低 −23~−26%（§3.6），但 new default-env 的 CPU 高于 T=2（cv8 vs cv4；under-load 69.6 vs
-  50.8 s），default-env 的干净 wall/CPU 未测；harness 默认 `8//jobs` 是否调整（T=3/T=4）因外部负载**推迟到
-  干净窗口**，见 §3.6（独立 tooling 项，不改本轮 headline 口径）。
+- **OpenCV 线程预算 / harness**：策略只由 `AIAOMR_THREADS` 推导（未设 → min(hw,8)；n≤1 → 1；否则 min(hw,8,2n)）；
+  `AIAOMR_CV_THREADS` 仅为 lead 临时探测 build 的覆盖（最终代码已移除）；`AIAOMR_THREADS=1`（cv=1）未基准。
+  干净窗口（§3.7）：**harness `jobs=4` 默认由 T=2 调为 T=3**（`python/aiaomr_assess/cli/cli.py`；仅当未显式设
+  `AIAOMR_THREADS`；其它 jobs 仍 `8//jobs`，未实测）。依据：T=2 83.70 s/636 CPU → T=3 72.63 s/713 CPU（wall
+  −13.2%、CPU +12.0%）；T=4 72.84 s/813（vs T=3 wall +0.3%、CPU +14.0%，无 wall 收益）；base 侧 T=4 为
+  107.06 s/1165（vs base T=2 −14.5%/−10.4%）。default-env 干净抽测：peak 较 base default-env −17.7~−22.4%、
+  较 new T=2 高 ~8%；wall 更快但 CPU 更高（§3.7）。
+- **clean 窗口覆盖的取舍**：clean sweep 只测 jobs=4（新 T=2/T=3/T=4 与 base T=4）；`jobs=2/3/5/6` 仍 `8//jobs`
+  未实测；clean T=2/T=3/T=4 各 2 reps、baseT4 1 rep；default-env 抽 3 配置（jobs=1 路径不受 harness jobs=4 改动
+  影响）；clean 首次 newT3 与 under-load baseD 的 harness 事故见上。
 
 未验证 / 已知风险：
-- **机器漂移**：基线 sweep baseA/baseB 125-129 s vs round-2 116-117 s / lead cvdefault 110.4 s；同一 exe 不同时段
-  ±10%。最终结论以同一 quiet 窗口内交替 reps（baseC/newA/baseD/newB）为准；绝对数值只作上下文。
-- **统计强度**：sweep 每边 2 个交替 rep（baseC/baseD 与 newA/newB）；线程变体 0（T=3 中止、T=4 跳过，§3.6）；
-  direct 最终 13 配置各 1 对相邻 base/new（26 run；先前 44-run core 基准与 48-run 计划为计划稿，最终以 trimmed
-  13 配置为准）；单 run 峰值 ±10%；未做更多 reps 的置信区间。
-- **覆盖边界**：34 单元 sweep 为 `--until measure` + review full + eval dump（harness 口径）；full dump /
-  restack / no-review / recognition / auto→P 由 direct 探针覆盖（plan_b 8 配置 + 其他单元子集）；auto→V 未纳入
-  direct 计划；S 无专项（与 round 2 相同，非本轮范围）；C3/C4/soak/泄漏曲线未跑；并行 PNG/review 失败注入与
-  错误顺序只由既有错误路径测试 + 逐字节成功输出保护，未做故障注入专项。
-- **峰值内存**：本轮目标是时间；线程预算/并行 worker 会略改线程栈与池内存——sweep tree +4.5% / child +3.3%
-  （§3.4）；direct measure 路径峰值多为 +1~7%（no-review −5.2%、cut −4.6%）；default-env 峰值见 §3.6（较 base
-  default-env −23~−26%、较 new T=2 +2~5%）；未针对峰值 RSS 做专门优化（线程策略顺带改善 default-env 峰值）。
-  外部游戏负载下测得的峰值会受页面文件/调度影响，±~5%。
+- **机器漂移**：干净 base reps 121.38（baseF 22:19）/125.12（baseA 19:56）/128.97（baseB 19:58）s（±3%），
+  同 exe 不同时段 ±~5–10%（round-2 116–117 s / lead cvdefault 110.4 s）；under-load 窗口 baseC 321 s、baseD
+  235 s（外部游戏）。最终结论取干净窗口 clean 组均值 + 相邻对（§3.7）；绝对数值仅作上下文。
+- **统计强度**：clean sweep base 3 reps（baseA/baseB/baseF）+ 残留负载 baseE；new T=2 2 reps（newF/newG）+ newE；
+  T=3 2 reps（newT3b/newH）；T=4 2 reps（newT4/newT4b）；baseT4 1 rep；单 rep 波动 T=3 ±2.4%、T=4 ±0.2%、
+  base ±3%，未做置信区间。clean direct：16 配置（plan_b 8 配置 × 2 对 + 其余 8 × 1 对 = 48 run，含 purify 路径）
+  + default-env 3 对；under-load 窗口 34 单元 2+2 reps 与 13 配置 direct 为过程记录。
+- **覆盖边界**：clean 34 单元 sweep（`--until measure` + review full + eval dump）+ clean direct 16 配置（含
+  purify/restack/no-review/full dump/write/auto→P）+ default-env 3 配置；auto→V 未纳入；S 无专项（与 round 2 相同，
+  非本轮范围）；C3/C4/soak/泄漏曲线未跑；并行 PNG/review 失败注入与错误顺序只由既有错误路径测试 + 逐字节成功
+  输出保护，未做故障注入专项；`jobs≠4` 的 harness 线程映射未实测。
+- **峰值内存**：本轮目标是时间；线程预算/并行 worker 会略改线程栈与池内存——clean sweep T=3 tree +4.7% /
+  child +5.4%、T=2 +4.1%/+3.9%、T=4 +6.0%/+6.2%（§3.7）；clean direct peak 均值 +2.9%（−6.6~+7.8%，no-review
+  −6.6%、cut −3.8%）；default-env 峰值较 base default-env −17.7~−22.4%、较 new T=2 +~8%；未针对峰值 RSS 做
+  专门优化（线程策略顺带改善 default-env 峰值）；clean 下峰值 ±~5%。
 - **exe 历史**：最终证据在 `5EE083CB`；`92D53EDB` 与它仅差常量重命名（同代码生成），owner 快照
-  1A9B4909/2CDEDFB5 含相同的已落地改动（个别收尾差异以最终 A/B 为准）；WIP `3BEACE78` 已废弃。
+  1A9B4909/2CDEDFB5 含相同的已落地改动（个别收尾差异以最终 A/B 为准）；WIP `3BEACE78` 已废弃。22:50 的 harness
+  改动只动 Python，exe 仍 `5EE083CB`。
 - 未改阈值/判定/truth/输出格式；`tools/calibration_registry.json` 仅行号/引用更新（语义 0 规则变化）。
 
 ## 6. 复现命令与证据位置
@@ -503,15 +665,27 @@ object 标识符不同）。最终 A/B 全部在 `5EE083CB` 上重跑（§3.4–
   21:16:30 启动、按 lead 决定在 newT3 开始后中止（`verify/final_ab.log` 记录 shas；`sweep_wip/` 保存 20:37
   首次被中断/受污染的 baseC/newA/baseD 与 newT3 部分副本，不用于结论；`sweep/{baseC,newA,baseD,newB}` 为
   21:16–21:31 最终采用，时间戳见 §3.4）。
+- **22:16–22:50 干净窗口（最终数字）**：`verify/run_clean_ab.ps1`（baseE,newE,baseF,newF,newT3,newT4,baseT4 →
+  direct_ab_clean core → direct_t8_clean）、`verify/run_clean_ab2.ps1`（newT3b,newT4b,newG）；日志 `verify/clean_ab.log`、
+  `verify/clean_ab2.log`；sweep reps `verify/sweep_clean/{baseE,newE,baseF,newF,newG,newH,newT3b,newT4,newT4b,baseT4}`
+  （首次 `newT3` 作废 → `verify/sweep_wip/newT3_clean/`）；分析 `verify/sweep_clean/analysis_clean.txt` /
+  `analysis.json`；对 pre-game baseA/baseB 的跨目录比较 `verify/sweep_clean/cross_*.txt`（12/12 PASS）；clean
+  direct `verify/direct_ab_clean/**`（`direct_compare_ab.txt`、`analysis_ab.txt`、`rows_ab.json`、
+  `direct_compare.json`）与 `verify/direct_t8_clean/**`（`direct_compare_t8.txt`）；改 harness 后默认实测
+  `verify/sweep_clean/newH/`。分析辅助脚本 `build/tmp/perf_r3/{clean_summary,clean_final,clean_direct}.py`（不入库）。
 - 各 owner 内的 profile / 微基准：`build/tmp/perf_r3/{skeleton,staff,rest_audit,dump_review}/**`（各自报告摘要并入 §1/§3）。
 - 测试/门禁命令见 §4；exe sha 在每次 run 的 `probe.json` / `summary.json`（`exe_sha256`）中记录。
 
 ## 7. 交付 / 提交
 
-- 本轮在前置提交 `35c0beb1` 之后；lead 执行单个原子提交（提交消息由 lead 定稿）。含生产代码（common/measure/
-  skeleton/rest/audit/dump/review/cli）、新增/适配测试、tier 登记、本报告 + plan/文档更新（lead）。
-- 未改阈值/校准/px/truth/config spec；生产净行数见 §1.6；未入库：`build/tmp/perf_r3/**`。
+- Round 3 主体提交 **`bc50cf71`**（父 `35c0beb1`）：52 文件 +2283/−598；生产代码（common/measure/skeleton/rest/
+  audit/dump/review/cli）、新增/适配测试、tier 登记、本报告初版 + plan/文档更新。未改阈值/校准/px/truth/config
+  spec；生产净行数见 §1.6；未入库：`build/tmp/perf_r3/**`。
+- **干净窗口后续提交**（22:50，含本报告更新）：`python/aiaomr_assess/cli/cli.py` +3/−2（harness `jobs=4` →
+  `AIAOMR_THREADS=3`；其它 jobs 保持 `8//jobs`）；本报告 §0/§2.3/§3.1/§3.4–3.7/§4–§7；`docs/plan/
+  20261227_perf_time_round3_plan.md` 状态/结果、`docs/plan/20261217_remaining_items.md` P2-1、`docs/architecture/
+  module_contracts.md` 线程预算段同步。**C++/exe 未改**，最终 exe 仍 `5EE083CB`（20:35:10，4,280,832 bytes）。
 - 文档同步（lead）：新建 `docs/plan/20261227_perf_time_round3_plan.md`；`docs/plan/20261217_remaining_items.md`
-  P2-1/P2-3 更新（OpenCV 池预算 + round-3 部分收口、残余清单）；`docs/architecture/module_contracts.md`
-  新增「时间性能 / 线程预算 round 3」段；`docs/spec/calibration_registry.md`（registry 重建行号/引用）+
-  本报告。
+  P2-1/P2-3 更新；`docs/architecture/module_contracts.md` 新增「时间性能 / 线程预算 round 3」段；
+  `docs/spec/calibration_registry.md`（registry 重建行号/引用）+ 本报告。
+- 未改阈值/判定/truth/输出格式；无新 config/spec 键；未入库：`build/tmp/perf_r3/**`。

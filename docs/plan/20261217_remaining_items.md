@@ -83,6 +83,12 @@
   34 单元 sweep（jobs=4）29 组对比：wall 110.4→99.7 s、CPU 1202→637 s；单进程墙钟不回归、CPU −41%。
   measure/staff 单元格并行原语改为调用线程参与（少建一个 worker）。旧 S2「OpenCV 默认保持」的结论
   仅指外层 8 + 当时未限 OpenCV 池；详见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)。
+- 2026-12-27 22:16–22:50 干净窗口复测（用户放行；游戏退出后）：base clean 3 reps 125.16 s / CPU 1300.26 s；
+  new T=2 83.70 s/636（wall −33.1%、CPU −51.1%）；new T=3 **72.63 s/713（wall −42.0%、CPU −45.2%）**；
+  new T=4 72.84 s/813（wall 与 T=3 持平、CPU +14.0%）；相邻 clean 对 baseF→newF −30.8% wall/−48.8% CPU。
+  **评估 harness `jobs=4` 的 `AIAOMR_THREADS` 由 `8//jobs=2` 调为 3**（`python/aiaomr_assess/cli/cli.py`；
+  仅未显式设 env 时生效；其它 jobs 未实测，保持 `8//jobs`）；改后默认实测 70.91 s/697 s CPU。clean direct
+  16 配置均值 wall −27.4% / CPU −46.3%；default-env 峰值较 base default-env −17.7~−22.4%。详见报告 §3.7。
 
 ### P2-2 — per-cell 预处理/线 mask 复用（部分完成：Otsu 单源；跨 reader `CellInk` 未做）
 - 2026-12-20：measure Otsu 收成 `otsu_threshold`/`make_ink_masks` 一套；staff 单行一次 Otsu

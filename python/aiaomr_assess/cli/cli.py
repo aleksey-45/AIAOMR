@@ -610,8 +610,10 @@ def main(argv: list[str] | None = None) -> int:
         previous_threads = os.environ.get("AIAOMR_THREADS")
         try:
             if jobs > 1 and previous_threads is None:
-                # 并行 unit 时下调每个子进程的格级线程数，避免 CPU 过订阅。
-                os.environ["AIAOMR_THREADS"] = str(max(1, 8 // jobs))
+                # 并行 unit 时下调每个子进程的格级线程数，避免 CPU 过订阅。jobs=4 是评估默认：
+                # 干净窗口 sweep 实测 T=3 最划算（74.4 s / 728 s CPU；T=2 83.7 s / 636 s，
+                # T=4 72.8 s / 813 s，T=4 多 28% CPU 只换 2% 墙钟）；其它 jobs 未实测，保持 8//jobs。
+                os.environ["AIAOMR_THREADS"] = "3" if jobs == 4 else str(max(1, 8 // jobs))
             if jobs == 1 or len(units) <= 1:
                 results: list[dict[str, Any]] = [run_unit(unit) for unit in units]
             else:

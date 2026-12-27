@@ -1,6 +1,7 @@
 # 时间性能优化计划（Round 3，2026-12-27）
 
-状态：已实现（结果见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)）。前置：`35c0beb1`
+状态：已实现；22:16–22:50 干净窗口复测完成，harness `jobs=4` 线程默认 T=2→T=3（结果见
+[时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)）。前置：`35c0beb1`
 （页窗口全路径化，round 2）。本计划只动线程/并行、重复工作与等价快路径；不改阈值/判定/truth/
 输出格式，不改 config/spec 键；所有产物逐字节等价。
 
@@ -50,11 +51,14 @@
 2. 冻结前：全量构建 + 8 个 C++ 套件 + pytest + health 7/7 + `git diff --check` + registry 重建且语义差异
    仅行号引用（`--strict-evidence` PASS）。
 3. 最终 exe 上：交替 base/new 34 单元 sweep（≥2 reps 各）、direct CLI 成对 A/B、线程预算变体（T=3/T=4 / base T=4）、
-   输出等价性（review 树 34 单元 + out 文件 + events + stderr）。
+   输出等价性（review 树 34 单元 + out 文件 + events + stderr）。干净窗口已补：T=2/T=3/T=4 各 2 reps + baseT4
+   1 rep、clean direct 16 配置 48 run、default-env 3 对；据此 harness `jobs=4` → T=3。
 4. 报告：真实命令/数字（wall/CPU/peak/分桶/逐单元）、等价性、偏差/风险/未验证、生产净行数。
 
 ## 5. 结果摘要
 
 见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)：OpenCV 线程预算 + dump/review 并行 +
-skeleton/staff/audit/rests 热点优化；34 单元交替 A/B、direct CLI 成对 A/B 与线程变体数字、逐字节等价性、
-测试/门禁、未验证项（TAB slides Hough、`rows.symbols` 复用、rest `scan_line`、V/S 回退等）。
+skeleton/staff/audit/rests 热点优化；干净窗口（§3.7）34 单元 base 125.16 s/CPU 1300.26 s → new T=3
+72.63 s/712.78 s（wall −42.0%、CPU −45.2%）；T=2 83.70/636.18（−33.1%/−51.1%）；T=4 72.84/812.67（wall 与
+T=3 持平、CPU +14.0%）；clean direct 16 配置均值 wall −27.4%/CPU −46.3%；逐字节等价性、测试/门禁、未验证项
+（TAB slides Hough、`rows.symbols` 复用、rest `scan_line`、V/S 回退、jobs≠4 映射等）。
