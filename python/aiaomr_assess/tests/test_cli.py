@@ -57,6 +57,16 @@ def test_clean_refuses_dangerous_paths_and_keeps_content(tmp_path: Path) -> None
     assert corpus_keep.is_file()
 
 
+def test_clean_accepts_windows_extended_prefix(tmp_path: Path) -> None:
+    """`Path.resolve()` 可能返回 `\\\\?\\` 前缀；同一受控单元目录仍应按普通路径校验/清理。"""
+    review_root, unit_file, other_keep, corpus_keep = _make_safety_fixture(tmp_path)
+    unit_dir = review_root / "P" / "song"
+    cli._clean(Path("\\\\?\\" + str(unit_dir)))
+    assert not unit_file.exists()
+    assert other_keep.is_file()
+    assert corpus_keep.is_file()
+
+
 def test_clean_review_root_only_removes_known_artifacts(tmp_path: Path) -> None:
     review_root, _unit_file, other_keep, corpus_keep = _make_safety_fixture(tmp_path)
     (review_root / "report.json").write_text("{}", encoding="utf-8")

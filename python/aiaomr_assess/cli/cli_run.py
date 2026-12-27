@@ -38,13 +38,26 @@ class UnsafeCleanError(ValueError):
     """拒绝清理受控生成目录之外的路径；抛出前不执行任何删除。"""
 
 
+def _strip_win_extended_prefix(path: Path) -> Path:
+    """去掉 Windows `\\\\?\\` 扩展长度前缀再比较；`Path.resolve()` 偶尔会瞬时给出该前缀。
+
+    仅用于路径归属比较；真正删除仍用 resolve 后的原路径（长路径保留扩展前缀）。
+    """
+    text = str(path)
+    if text.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + text[len("\\\\?\\UNC\\"):])
+    if text.startswith("\\\\?\\"):
+        return Path(text[4:])
+    return path
+
+
 def _base_root() -> Path:
-    return Path(ROOT).resolve()
+    return _strip_win_extended_prefix(Path(ROOT).resolve())
 
 
 def controlled_roots(root: Path | None = None) -> tuple[Path, Path]:
     """受控生成根：(<base>/assessment/review, <base>/build/tmp)。"""
-    base = Path(root).resolve() if root is not None else _base_root()
+    base = _strip_win_extended_prefix(Path(root).resolve()) if root is not None else _base_root()
     return (base / "assessment" / "review", base / "build" / "tmp")
 
 
@@ -59,7 +72,7 @@ def _relative_parts(target: Path, root: Path) -> tuple[str, ...] | None:
 
 def review_root_allowed(path: Path, root: Path | None = None) -> bool:
     """review 根必须位于受控生成目录：<base>/assessment/review（含自身/子目录）或 <base>/build/tmp 的严格子目录。"""
-    target = Path(path).resolve()
+    target = _strip_win_extended_prefix(Path(path).resolve())
     if target in _REVIEW_ROOTS:
         return True
     review, tmp = controlled_roots(root)
@@ -70,14 +83,14 @@ def review_root_allowed(path: Path, root: Path | None = None) -> bool:
 
 def register_review_root(path: Path) -> Path:
     """登记已通过 review_root_for 校验的 review 根（供 review 清理/单元清理使用）。"""
-    resolved = Path(path).resolve()
+    resolved = _strip_win_extended_prefix(Path(path).resolve())
     _REVIEW_ROOTS.add(resolved)
     return resolved
 
 
 def allow_clean_root(root: Path) -> None:
     """登记 --out 输出根：只用于清理其下 <class>/<unit> 形式的两段单元目录（--out 不限制位置）。"""
-    _OUT_ROOTS.add(Path(root).resolve())
+    _OUT_ROOTS.add(_strip_win_extended_prefix(Path(root).resolve()))
 
 
 def _review_roots() -> set[Path]:
@@ -97,8 +110,8 @@ def _reject_protected_path(target: Path) -> None:
         corpus / "V",
         corpus / "S",
     }
-    cwd = Path.cwd().resolve()
-    home = Path.home().resolve()
+    cwd = _strip_win_extended_prefix(Path.cwd().resolve())
+    home = _strip_win_extended_prefix(Path.home().resolve())
     anchors = {Path(target.anchor).resolve()} if target.anchor else set()
     # 语料目录下除 assessment/review 生成区外一律不清理（防止 --out 指进语料后误删）。
     in_corpus = corpus in target.parents and review not in target.parents and target != review
@@ -246,7 +259,8 @@ def _clean(path: Path, *, allowed_root: Path | None = None) -> None:
     - 未给定时：目标必须位于受控 review 根或已登记输出根下且为两段单元目录；
     - 受控根自身、仓库根、语料目录、任意系统目录一律拒绝（抛 UnsafeCleanError，不删任何内容）。
     """
-    target = Path(path).resolve()
+    raw = Path(path).resolve()
+    target = _strip_win_extended_prefix(raw)
     _reject_protected_path(target)
     if allowed_root is not None:
         guard = Path(allowed_root).resolve()
@@ -257,18 +271,19 @@ def _clean(path: Path, *, allowed_root: Path | None = None) -> None:
     elif not (_unit_dir_allowed(target, _OUT_ROOTS)
               or _unit_dir_allowed(target, _review_roots())):
         raise UnsafeCleanError(f"refuse to clean uncontrolled path: {target}")
-    if target.exists():
-        shutil.rmtree(target, ignore_errors=True)
+    if raw.exists():
+        shutil.rmtree(raw, ignore_errors=True)
 
 
 def _clean_review_root(review_root: Path, root: Path | None = None) -> None:
     """清空 review 根：只删已知产物子项（P/V/S/single 与 report/index），其它内容保留（如 other/keep）。"""
-    target = Path(review_root).resolve()
+    raw = Path(review_root).resolve()
+    target = _strip_win_extended_prefix(raw)
     _reject_protected_path(target)
     if not review_root_allowed(target, root):
         raise UnsafeCleanError(f"refuse to clean non-controlled review root: {target}")
     for name in REVIEW_GENERATED_ENTRIES:
-        entry = target / name
+        entry = raw / name
         if entry.is_symlink() or entry.is_file():
             entry.unlink(missing_ok=True)
         elif entry.is_dir():
