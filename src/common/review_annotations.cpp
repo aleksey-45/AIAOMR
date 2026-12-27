@@ -30,11 +30,32 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
                           "cannot create review dir: " + stage_dir.string());
     }
 
+    const std::filesystem::path annotations_path = stage_dir / "annotations.json";
+    std::error_code exists_error;
+    const bool append_existing = options.annotations && options.append_annotations &&
+                                 std::filesystem::is_regular_file(annotations_path, exists_error);
     Json annotations;
-    annotations["schema_version"] = 1;
-    annotations["layer"] = doc.layer;
-    annotations["stage_dir"] = stage_dir.filename().string();
-    annotations["items"] = Json::array();
+    if (append_existing) {
+        // 窗口化逐窗写出：保留既有 header（schema_version/layer/stage_dir），只把本窗口
+        // items 接到尾部。既有文件损坏或结构不符时明确报错，不能静默覆盖丢前窗。
+        auto loaded = parse_json_file(annotations_path);
+        if (!loaded) {
+            return make_error(ErrorCode::kToolError,
+                              "cannot append review annotations: " + loaded.error().message);
+        }
+        annotations = std::move(loaded.value());
+        if (!annotations.is_object() || !annotations.contains("items") ||
+            !annotations["items"].is_array()) {
+            return make_error(ErrorCode::kToolError,
+                              "cannot append review annotations: malformed " +
+                                  annotations_path.string());
+        }
+    } else {
+        annotations["schema_version"] = 1;
+        annotations["layer"] = doc.layer;
+        annotations["stage_dir"] = stage_dir.filename().string();
+        annotations["items"] = Json::array();
+    }
 
     for (const auto& page : doc.pages) {
         // annotations-only（images=false）允许 metadata-only 页（窗口化后页图已释放）：

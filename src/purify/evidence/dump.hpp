@@ -12,4 +12,9 @@ namespace aiaomr::purify::detail {
 
 common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions& options);
 
+// 页窗口写出：只写本窗口页图/接缝图与 annotations（append_annotations 合并前窗）；
+// report.json/systems.json/stitch_assembly.json 留给收尾的整批 dump_set。
+common::Result<void> dump_window(std::span<const PurifiedPage> pages, const PurifyReport& report,
+                                 const common::DumpOptions& options, bool append_annotations);
+
 }  // namespace aiaomr::purify::detail

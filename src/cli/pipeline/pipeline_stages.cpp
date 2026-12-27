@@ -117,9 +117,12 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     return options;
 }
 
-// recognition + purify：解码、识别、净化，以及两层的 dump/review 与 --until=recognition 早退。
-// on_window：P 流式净化的页窗口回调（每攒满 run.window_pages 页或到尾页时调用一次；回调
-// 内不 emit 事件，失败由调用方在收尾统一报错）。
+// recognition + purify：解码、识别、净化与 recognition dump；until==recognition 早退时
+// 不保留页图、不净化。purify 的 dump/report/review 与后续阶段事件在窗口化路径里由
+// WindowPipeline 按窗口/收尾落盘与补发；本函数只发 recognition.done* 与 purify.done。
+// on_window：P 流式净化的页窗口回调（非 restack：每攒满 run.window_pages 页或到尾页时调用
+// 一次；restack 的页在 purify_finish 后才完整，由调用方在净化后按窗口消费）。回调内不
+// emit 事件，失败由调用方在收尾统一报错。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                                                 const WindowCallback& on_window) {
     const RunOptions& run = context.run;
@@ -148,8 +151,9 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
     }
     recognize_options.cache_dir = run.out / "cache" / "recognition";
 
-    // 流式净化只对显式 --class P 生效：auto 的分类尚未确定，V/S 需要整批帧。
-    // restack 需要全部页的边界才能重排，也必须走批量入口（否则流式到一半才报错）。
+    // 显式 --class P（含 restack）：识别循环内逐页 purify_append；restack 的布局/重排在
+    // purify_finish 整批做一次。auto 在首屏 profile 判定为 P 后切同一路径；V/S/Unknown
+    // 保留批量 purify_owned（跨帧拼接/滚动分段需要整批帧）。
     std::optional<purify::PurifyOptions> purify_options;
     if (run.class_arg == "P" && run.until != "recognition") {
         auto prepared = prepare_purify_options(context, recognition::InputClass::kP);
@@ -158,11 +162,14 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
         }
         purify_options = prepared.take();
     }
-    const bool stream_purify = purify_options.has_value() && !purify_options->restack;
+    bool streaming = purify_options.has_value();
+    // until==recognition 不保留解码图（不预解码、不净化）；其余路径批量时保留原图给
+    // purify_owned（占用式：产出页后输入帧释放）。
+    const bool retain_images = run.until != "recognition";
 
-    // 流式时每页解码后立刻释放；批量路径仍保留原图给一次性的 purify(span)。
+    // 流式时每页解码后立刻释放；批量路径保留原图给一次性的 purify_owned。
     std::vector<Image> images;
-    if (!stream_purify) {
+    if (retain_images && !streaming) {
         images.reserve(context.image_paths.size());
     }
     // 直接写 context.profiles：窗口回调（P 融合）在识别循环内就要用 profiles.front()
@@ -170,6 +177,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
     context.profiles.reserve(context.image_paths.size());
     // 流式 P：下一页在 worker 里预解码，与当前页 recognition+purify 重叠。worker 只返回
     // {Image, decode_ms, Error}；计时、报错、事件都在主线程，StageTimings 仍是单线程访问。
+    // 批量路径同样提前 1 帧解码：全部原图本来就要保留到 purify，峰值不变；until==recognition
+    // 不预解码、不保留。
     struct DecodedPage {
         Image image;
         common::Error error;
@@ -201,7 +210,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
         }
         timings.add("decode", decoded_page.decode_ms);
         Image page_image = std::move(decoded_page.image);
-        if (stream_purify && index + 1 < context.image_paths.size()) {
+        if (retain_images && index + 1 < context.image_paths.size()) {
             const std::size_t next_index = index + 1;
             next_decode =
                 std::async(std::launch::async, [&, next_index] { return decode_page(next_index); });
@@ -226,7 +235,20 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                             {"confidence", profile.confidence},
                             {"duration_ms", page_ms}});
         }
-        if (stream_purify) {
+        // auto 首屏判定为 P：装配 P 类净化选项，切流式 append（restack 与否都流式；restack
+        // 的布局/重排延迟到 purify_finish）。V/S/Unknown 不切，保持批量。
+        if (!streaming && run.class_arg == "auto" && run.until != "recognition" &&
+            !purify_options.has_value() &&
+            context.profiles.back().cls == recognition::InputClass::kP) {
+            auto prepared = prepare_purify_options(context, recognition::InputClass::kP);
+            if (!prepared) {
+                return fail(prepared.error(), run.json);
+            }
+            purify_options = prepared.take();
+            streaming = true;
+        }
+        bool purified_inline = false;
+        if (streaming) {
             {
                 // 与批量口径一致：P 的缩放下限取首个 profile（批量入口只用 profiles.front()）。
                 // purify 桶只含 purify_append 本身；窗口回调里的 skeleton/staff/measure/dump
@@ -239,8 +261,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                     return fail(appended.error(), run.json);
                 }
             }
-            // 窗口就绪（攒满 K 页或最后一页）：立刻交给窗口流水线，之后页图/裁片可释放。
-            if (on_window) {
+            purified_inline = true;
+            // 非 restack 流式：窗口就绪（攒满 K 页或最后一页）立刻交给窗口流水线，之后页图/
+            // 裁片可释放。restack 的页 systems 尚待 purify_finish 重排，不能在循环内消费。
+            if (on_window && !purify_options->restack) {
                 const int page_count = static_cast<int>(context.purified.pages.size());
                 const bool window_ready =
                     page_count - window_start >= static_cast<int>(window_pages) ||
@@ -253,7 +277,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                     window_start = page_count;
                 }
             }
-        } else {
+        }
+        if (!purified_inline && retain_images) {
             images.push_back(std::move(page_image));
         }
     }
@@ -298,21 +323,29 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
         }
         purify_options = prepared.take();
     }
-    if (!stream_purify) {
+    if (streaming) {
+        // P（含 restack）：append 已在循环内逐页做完；restack 的 apply_system_layout/重排整批
+        // 做一次（purify_finish），输出与批量 purify 相同；非 restack 无需收尾。
+        if (purify_options->restack) {
+            ScopedTimer purify_timer(timings, "purify");
+            auto finished = purify::purify_finish(context.purified, context.profiles.front(),
+                                                  purify_options.value());
+            if (!finished) {
+                return fail(finished.error(), run.json);
+            }
+        }
+    } else {
         ScopedTimer purify_timer(timings, "purify");
-        // V 批量走占用式入口：预处理/逐帧清洗原地移走帧，原始帧只在 raw-deskew 回退时
-        // 按 image_paths 惰性重解码（不再保留原图 + 预处理/清洗帧两份）。
-        const bool owned_video = context.profiles.front().cls == recognition::InputClass::kV;
+        // V/S/auto→V/S 批量：占用式入口把输入帧移入（原地预处理/逐帧清洗）；产出页后输入帧
+        // 释放（V 的 raw-deskew 回退只在需要时按 image_paths 惰性重解码）。
         auto purified_result =
-            owned_video ? purify::purify_owned(std::move(images),
-                                               std::span<const fs::path>(context.image_paths),
-                                               context.profiles.front(), purify_options.value())
-                        : purify::purify(std::span<const Image>(images.data(), images.size()),
-                                         context.profiles.front(), purify_options.value());
+            purify::purify_owned(std::move(images), std::span<const fs::path>(context.image_paths),
+                                 context.profiles.front(), purify_options.value());
         if (!purified_result) {
             return fail(purified_result.error(), run.json);
         }
         context.purified = purified_result.take();
+        std::vector<Image>{}.swap(images);
     }
 
     emit_event(run.json, "purify.done",
@@ -323,43 +356,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                      purify_options.has_value() ? purify_options->input_max_side_px : 0},
                     {"page_max_side_px",
                      purify_options.has_value() ? purify_options->page_max_side_px : 0}});
-
-    if (run.dump || run.review) {
-        ScopedTimer dump_timer(timings, "dump");
-        if (run.dump) {
-            const fs::path stage = context.dump_root / "purify";
-            if (auto written =
-                    purify::dump(context.purified, DumpOptions{stage, dump_page_images(run), true});
-                !written) {
-                return fail(written.error(), run.json);
-            }
-            const auto written = write_text_file(
-                stage / "report.json",
-                common::write_json_string(purify::to_json(context.purified)) + "\n");
-            if (!written) {
-                return fail(written.error(), run.json);
-            }
-        }
-        // 只输出 --until 停下的最后一个环节的 review 图：后阶段图已叠加前阶段内容。
-        if (run.review && review_stage_is_final(run, ReviewStage::kPurify)) {
-            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
-            auto rendered =
-                write_page_review(context.purified, nullptr, nullptr, nullptr, nullptr,
-                                  ReviewStage::kPurify, stage, review_minimal(run) ? 1 : 0);
-            if (!rendered) {
-                record_review_failure(context, "purify", "write", rendered.error().message);
-            } else {
-                context.review_stats.total_ms += rendered.value().total_ms;
-                context.review_stats.pages += rendered.value().pages;
-                if (auto indexed = update_review_index(context.review_index_root, run, context.song,
-                                                       context.review_instrument(),
-                                                       review_stages_through(ReviewStage::kPurify));
-                    !indexed) {
-                    record_review_failure(context, "purify", "index", indexed.error().message);
-                }
-            }
-        }
-    }
     return std::nullopt;
 }
 

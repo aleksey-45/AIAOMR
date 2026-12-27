@@ -413,14 +413,49 @@ T12/T14 多 staff 行/RowPlan/行归属的完整契约与 `RowCrop`、`shared_ba
   **不输出 mask.png**；UI 掩码作为 `annotations.json` 的 mask 区域在 purified.png 上品红叠加。
 - 颜色/线型按 manual_review_spec；不复制输入/truth 到 review。
 
-## 7.1 流式入口（只对 P）
+## 7.1 流式入口（P：append / finish）与窗口 dump
 
 `purify_append(sink, frame, profile, options)` 逐页累加：`sink.pages` 追加一页、
 `report.input_frames/output_pages/warnings` 同步更新。P 类逐页独立（无跨页状态），
-所以同一组帧按顺序 append 与 `purify(span)` 等价：页面图/内容框/掩码/`source_id` 全同，
-唯一差别是 `report.duration_ms` 变成“各页耗时之和”，不是整批墙钟。
+所以（非 restack 时）同一组帧按顺序 append 与 `purify(span)` 等价：页面图/内容框/掩码/
+`source_id` 全同，唯一差别是 `report.duration_ms` 变成“各页耗时之和”，不是整批墙钟。
 V/S 需要跨帧拼接状态，非 P 的 profile 传入返回 `kPurifyFailed`，必须走批量入口。
-CLI 只在显式 `--class P` 且不停在 recognition 时启用流式，其余仍批量。
+
+restack（`options.restack=true`）要等全曲页边界都确定后才能重排：append 期**只净化/追加**
+（`pages[].systems` 为空，不做逐页 `apply_system_layout_to_page` 与尺寸快照），随后必须调用
+`purify_finish(sink, profile, options)` 一次性执行 `detail::apply_system_layout`（系统识别/
+重排/编号/行归属，与批量 `finalize_batch` 同一入口），并把 finish 耗时并入
+`report.duration_ms`、回填 `output_pages` 与每页 `image_width/height` 快照。非 restack 的
+append 逐页布局，不调用 finish（finish 对非 P 或 `restack=false` 返回 `kPurifyFailed`）。
+append（+ finish）与批量 `purify(span)` 的页面/systems/warnings 逐字段一致（`duration_ms` 除外）。
+
+CLI 路径：显式 `--class P` 与 `auto`（首屏 profile 判为 P 后切换，含首屏）在 `--until` 非
+recognition 时都走 `purify_append` 流式（restack 再走 `purify_finish`）；V/S 与 `auto→V/S` 保持
+批量，经 `purify_owned`（占用式：产出页后输入帧在 finalize 前释放；V 的 raw-deskew 回退只在
+需要时按 `image_paths` 惰性重解码）。`--until recognition` 不保留解码页图、不净化。
+
+### 7.1.1 窗口 dump：`purify::dump_window` 与 `append_annotations`
+
+`dump_window(pages, report, options, append_annotations)` 按页窗口写出审核证据：逐页
+`ReviewPage`（mask/system/seam 标注、帧标签、footer 用 `report.cls/input_frames/dropped_frames`）
+与 `dump` 同口径（共用构建函数，文件名按全局 `page.index`）。`options.images` 写
+`page_XXX.purified.png` 与 `page_XXX.stitch.png`（仅带 `seams` 的页）；`options.json` 写
+`annotations.json`（`write_review` 传 `append_annotations`）。`report.json`/`systems.json`/
+`stitch_assembly.json` **不在窗口写**：仍由收尾的整批 metadata
+`dump(set, {dir,false,true})` 覆盖重建 `annotations.json` 并写 `systems.json`/
+`stitch_assembly.json`（CLI 再写 `report.json`）。
+
+- `images=true` 需要页像素（缺页图返回 `E_IMAGE_INVALID`，不静默丢页）；`images=false` 允许
+  metadata-only（页图已释放，用 `image_width/height` 快照；二者都没有的页跳过，同 `dump`）。
+- `common::ReviewWriteOptions` 增第三字段 `append_annotations{false}`（既有两字段聚合初始化
+  仍可编译）。`append_annotations=true` 且 `stage_dir/annotations.json` 已存在时：保留既有
+  header（`schema_version/layer/stage_dir`）只追加本窗口 `items`，两窗合并后与整批一次写出
+  逐字节一致；既有 JSON 损坏或不是带 `items` 数组的对象 → `kToolError`（不覆盖既有文件）；
+  缺文件时按普通覆盖写。
+- CLI 只在 `--dump-level full` 的 `run.dump` 路径逐窗调 `dump_window`：首窗
+  `append_annotations=false`（覆盖），后续窗 `true`；页 PNG/stitch PNG 由窗口写，
+  `annotations.json` 窗口追加、收尾 metadata dump 覆盖为整曲最终内容。`--dump-level json/crops`
+  不写窗口页 PNG，收尾同样重建 `annotations.json`。
 
 ## 7.2 行模式 assembly dump（M1，只读诊断）
 

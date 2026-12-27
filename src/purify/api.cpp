@@ -192,6 +192,10 @@ Result<PurifiedSet> purify_owned(std::vector<common::Image> frames,
         }
         return detail::purify_pages(std::span<const common::Image>(frames), options);
     }();
+    // 输入帧在流程返回后即无用：V 已 move 接管；P/S 仍持有解码输入，在 finalize（系统识别/
+    // restack 可能再分配重排页）前释放，压低批处理峰值；结果已产出，不影响输出字节。
+    frames.clear();
+    frames.shrink_to_fit();
     if (auto finalized = finalize_batch(result, profile, options, std::move(scale_events), started);
         !finalized) {
         return finalized.error();
@@ -227,7 +231,8 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
     if (!appended) {
         return appended;
     }
-    if (!sink.pages.empty()) {
+    // P restack 要等全曲页边界确定后才能重排：append 期只净化/追加，布局交给 purify_finish。
+    if (!options.restack && !sink.pages.empty()) {
         int first_index = 1;
         for (std::size_t index = 0; index + 1 < sink.pages.size(); ++index) {
             first_index += static_cast<int>(sink.pages[index].systems.size());
@@ -247,8 +252,38 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
     return {};
 }
 
+Result<void> purify_finish(PurifiedSet& sink, const recognition::ImageProfile& profile,
+                           const PurifyOptions& options) {
+    // 只服务 P restack 流式：append 期把布局推迟到全曲页边界可知后一次性做（与批量
+    // finalize_batch 的 apply_system_layout 同一入口）。非 restack 流式逐页已布局，不调用。
+    if (to_purify_class(profile.cls) != PurifyClass::kP || !options.restack) {
+        return common::make_error(
+            common::ErrorCode::kPurifyFailed,
+            "purify_finish: only valid for P restack streaming; non-restack streaming lays out "
+            "each page in purify_append");
+    }
+    const auto started = std::chrono::steady_clock::now();
+    if (auto applied = detail::apply_system_layout(sink, effective_row_plan(profile), options);
+        !applied) {
+        return applied.error();
+    }
+    const auto finished = std::chrono::steady_clock::now();
+    sink.report.duration_ms +=
+        std::chrono::duration<double, std::milli>(finished - started).count();
+    sink.report.output_pages = static_cast<int>(sink.pages.size());
+    for (PurifiedPage& page : sink.pages) {
+        snapshot_page_size(page);
+    }
+    return {};
+}
+
 common::Result<void> dump(const PurifiedSet& set, const common::DumpOptions& options) {
     return detail::dump_set(set, options);
+}
+
+common::Result<void> dump_window(std::span<const PurifiedPage> pages, const PurifyReport& report,
+                                 const common::DumpOptions& options, bool append_annotations) {
+    return detail::dump_window(pages, report, options, append_annotations);
 }
 
 namespace detail {

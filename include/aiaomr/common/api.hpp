@@ -279,9 +279,13 @@ struct ReviewDoc {
 
 // review 写出选项：images=false 只写 annotations.json（不渲染、不编码 PNG）；
 // annotations=false 只写 PNG。默认两项全开，与旧行为逐字节一致。
+// append_annotations=true 且 stage_dir/annotations.json 已存在时（窗口化逐窗写出）：保留既有
+// header 并把本窗口 items 接到尾部；既有文件损坏或不是带 items 数组的对象时报 kToolError。
+// 缺文件时与 append_annotations=false 相同（覆盖写）。
 struct ReviewWriteOptions {
     bool images{true};
     bool annotations{true};
+    bool append_annotations{false};
 };
 
 // review 画布渲染统计：只覆盖 render 绘制本身，不含 PNG 编码/落盘。

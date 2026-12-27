@@ -296,16 +296,59 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     CHECK(std::filesystem::is_regular_file(original_dir / "page_002.original.png"));
 }
 
-TEST_CASE("purify API: 流式 + restack 返回 kPurifyFailed", "[purify][api][system]") {
+TEST_CASE("purify API: P restack 流式 append+finish 与批量逐字段一致",
+          "[purify][api][system][restack]") {
+    std::vector<common::Image> frames{make_score_page(), make_score_page(), make_score_page()};
     purify::PurifyOptions options = base_options();
     options.detect_systems = true;
     options.restack = true;
+    // gap = 10deg 让三条系统各自成页（与 restack 端到端用例同口径）。
+    options.restack_gap_deg = 10.0;
+    options.keep_page_mask = true;
+    const recognition::ImageProfile profile = profile_with_rows();
+    const auto batch = purify::purify(std::span<const common::Image>(frames.data(), frames.size()),
+                                      profile, options);
+    REQUIRE(batch.ok());
+    purify::PurifiedSet streamed;
+    for (const common::Image& frame : frames) {
+        REQUIRE(purify::purify_append(streamed, frame, profile, options).ok());
+    }
+    // restack 流式：append 期推迟布局（无 systems），finish 一次性做系统识别/重排。
+    REQUIRE(streamed.pages.size() == frames.size());
+    CHECK(streamed.pages.front().systems.empty());
+    REQUIRE(purify::purify_finish(streamed, profile, options).ok());
+
+    const purify::PurifiedSet& expected = batch.value();
+    REQUIRE(streamed.pages.size() == expected.pages.size());
+    REQUIRE(streamed.pages.size() == 3);
+    // to_json 覆盖页面/来源/掩码/接缝/尺度事件/warnings；duration_ms 是流式累计差异，剔除。
+    common::Json expected_report = purify::to_json(expected);
+    common::Json streamed_report = purify::to_json(streamed);
+    expected_report.erase("duration_ms");
+    streamed_report.erase("duration_ms");
+    CHECK(expected_report == streamed_report);
+    // systems.json 口径覆盖 systems/rows/band/core/重排标志；另核对重排页来源与尺寸快照。
+    CHECK(purify::detail::to_systems_json(expected) == purify::detail::to_systems_json(streamed));
+    for (std::size_t index = 0; index < expected.pages.size(); ++index) {
+        CHECK(streamed.pages[index].restacked == expected.pages[index].restacked);
+        CHECK(streamed.pages[index].source_id == expected.pages[index].source_id);
+        CHECK(streamed.pages[index].image_width == expected.pages[index].image_width);
+        CHECK(streamed.pages[index].image_height == expected.pages[index].image_height);
+    }
+}
+
+TEST_CASE("purify API: purify_finish 仅接受 P restack 流式", "[purify][api][restack][error]") {
     purify::PurifiedSet sink;
-    const auto appended =
-        purify::purify_append(sink, make_score_page(), profile_with_rows(), options);
-    REQUIRE_FALSE(appended.ok());
-    CHECK(appended.error().code == common::ErrorCode::kPurifyFailed);
-    CHECK(appended.error().message.find("restack") != std::string::npos);
+    const auto non_restack = purify::purify_finish(sink, profile_with_rows(), base_options());
+    REQUIRE_FALSE(non_restack.ok());
+    CHECK(non_restack.error().code == common::ErrorCode::kPurifyFailed);
+    CHECK(non_restack.error().message.find("restack") != std::string::npos);
+    purify::PurifyOptions restack = base_options();
+    restack.restack = true;
+    const auto wrong_class =
+        purify::purify_finish(sink, profile_of(recognition::InputClass::kV), restack);
+    REQUIRE_FALSE(wrong_class.ok());
+    CHECK(wrong_class.error().code == common::ErrorCode::kPurifyFailed);
 }
 
 TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",

@@ -27,4 +27,35 @@ StaffStageResult read_staff_stage(const skeleton::ScoreMeta& meta,
     return stage;
 }
 
+StaffAggregate aggregate_staff(const std::vector<measure::StaffSymbols>& symbols) {
+    StaffAggregate aggregate;
+    for (const measure::StaffSymbols& item : symbols) {
+        aggregate.noteheads += static_cast<int>(item.noteheads.size());
+        aggregate.stems += static_cast<int>(item.stems.size());
+        aggregate.beams += static_cast<int>(item.beams.size());
+        aggregate.flags += static_cast<int>(item.flags.size());
+        aggregate.timings += item.timings;
+        aggregate.counts.thresholded += item.counts.thresholded;
+        aggregate.counts.local_max += item.counts.local_max;
+        aggregate.counts.verified += item.counts.verified;
+        aggregate.counts.hollow_checked += item.counts.hollow_checked;
+    }
+    return aggregate;
+}
+
+bool has_multiple_staff_rows(std::span<const skeleton::MeasureCrop> measures) {
+    for (const skeleton::MeasureCrop& crop : measures) {
+        int count = 0;
+        for (const skeleton::MeasureRow& row : crop.rows) {
+            if (row.kind == skeleton::RowKind::kStaff && row.lines.size() >= 2) {
+                ++count;
+            }
+        }
+        if (count > 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace aiaomr::cli

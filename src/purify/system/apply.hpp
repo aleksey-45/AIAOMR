@@ -15,6 +15,7 @@ namespace aiaomr::purify::detail {
 
 // 对整集做系统行识别（plan 为有效 RowPlan，空=推断）；options.restack=true 时再重排成只含
 // 乐谱行的新页（重排前原页只在 options.original_png_dir 非空时落盘，不进内存）。
+// 重排成功时原页像素在最后一条 band 搬完后即释放（成功后不得再读 set.pages[...].image）。
 // 显式 detect_systems=false 时不动 set；行识别失败只记 warning；RowPlan 歧义返回 kPurifyFailed。
 Result<void> apply_system_layout(PurifiedSet& set, const common::RowPlan& plan,
                                  const PurifyOptions& options);

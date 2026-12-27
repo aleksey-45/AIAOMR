@@ -137,26 +137,19 @@ int run_command(const RunOptions& run_in) {
     context.review_root = review_root;
     context.review_index_root = review_root / run.review_group;
 
-    // 阶段实现见 pipeline_stages.cpp / pipeline_measure_stages.cpp；
-    // 这里只做编排、早退传播与收尾。各阶段返回退出码时 fail/finish 已写好事件。
-    if (run.until == "skeleton" || run.until == "staff" || run.until == "measure" ||
-        run.until == "write") {
-        // 窗口化 skeleton/staff/measure/write：P 在识别净化循环内逐窗融合处理；V/S/auto
-        // 净化整批后单窗处理；skeleton/staff/measure/write 事件按批处理顺序补发。
-        return run_window_stages(context);
+    // 阶段实现见 pipeline_stages.cpp / pipeline_measure_stages.cpp；这里只做编排与早退。
+    if (run.until == "recognition") {
+        // --until recognition：识别后早退，不保留页图、不净化；dump/report/事件与旧路径一致。
+        if (auto exit_code = run_recognition_purify_stage(context)) {
+            return *exit_code;
+        }
+        return kExitCodeOk;
     }
-    if (auto exit_code = run_recognition_purify_stage(context)) {
-        return *exit_code;
-    }
-    // --until recognition 已在阶段内返回；--until purify 在这里收尾。
-    const int exit_code = finish_event(
-        context,
-        Json{{"song", song}, {"pages", context.purified.pages.size()}, {"until", "purify"}});
-    if (!run.json) {
-        std::cout << "run: song=" << song << " pages=" << context.purified.pages.size()
-                  << " warnings=" << context.purified.report.warnings.size() << "\n";
-    }
-    return exit_code;
+    // --until purify 与 skeleton|staff|measure|write 统一走窗口化流水线：
+    // P/auto→P 在识别净化循环内逐窗融合（restack 在 purify_finish 后按窗口消费）；
+    // V/S/auto→V/S 批量净化后按 K 页窗口消费；purify 的 dump/report/review 与各阶段事件
+    // 在窗口/收尾按批处理顺序落盘与补发。
+    return run_window_stages(context);
 }
 
 } // namespace aiaomr::cli

@@ -449,6 +449,14 @@ wall（s；K=1..4 相对 base 均在 ±0.7 s 内，多数略降）：
   1/8 run 出现一次；本报告已排除并用新 exe 重跑 2 个 K=2 clean rep；建议另开 harness 修复（resolve
   结果归一化 `\\?\` 前缀）。
 
+**后续（round 2，2026-12-27）**：本报告记录的「V/S/auto 不窗口化、auto→P 不融合、`--until purify` /
+`--until recognition` / full dump / P `--restack` 未窗口化」等限制已由
+`docs/reports/20261227_page_window_streaming_all.md`（round 2：V/S/auto、full dump、until purify、P restack
+全路径窗口化）处理：V/S/auto→V 批量 purify 后按页窗口消费（V full review 增量行重排）、auto→P 切流式、
+`--until purify`/`--until recognition`/`--dump-level full` 逐窗写、P `--restack` 流式 restack。
+该报告的等价性/内存/测试证据与新的已知偏差（auto→P `out/dump/purify/report.json` `warnings` 数组顺序，
+已接受不修）见其 §2–§5；本轮（round 1）行为/数字仍以本报告为准。
+
 ## 6. 复现命令与证据位置
 
 （全部脚本/产物在 `build/tmp/window_verify/`，不入库。）

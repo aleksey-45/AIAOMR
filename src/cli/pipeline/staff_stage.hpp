@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -21,5 +22,21 @@ struct StaffStageResult {
 
 StaffStageResult read_staff_stage(const skeleton::ScoreMeta& meta,
                                   const skeleton::MeasureCropWindow& window);
+
+// staff 汇总：staff.done 的计数与 timings 聚合；窗口累加后整曲一次发出。
+struct StaffAggregate {
+    int noteheads{0};
+    int stems{0};
+    int beams{0};
+    int flags{0};
+    measure::StaffSymbolTimings timings;
+    measure::StaffSymbolCounts counts;
+};
+
+StaffAggregate aggregate_staff(const std::vector<measure::StaffSymbols>& symbols);
+
+// 多 staff 行系统（如钢琴双谱表）：review 需按行取 T17 StaffRowSymbols 才能画全部行；单行/legacy
+// 仍走既有目标符号路径。窗口按页切，单行/多行混排单元见交付报告（34 单元均整曲同构）。
+bool has_multiple_staff_rows(std::span<const skeleton::MeasureCrop> measures);
 
 } // namespace aiaomr::cli

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -55,6 +56,46 @@ write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonR
                   const std::vector<measure::StaffSymbols>* symbols,
                   const std::vector<measure::StaffRowSymbols>* staff_rows, ReviewStage stage,
                   const std::filesystem::path& dir, std::size_t max_pages = 0);
+
+// V 内容页 full review 的增量行重排 writer：整批重排需要全部源页（按 skeleton system 行重新分页），
+// 这里让逐窗口处理的调用方在每窗结束即可释放页图。语义与
+// write_review_window(allow_row_relayout=true, max_pages=0) 对同一整曲数据/meta 逐字节一致：
+//   - 每完成一张目标页就写 page_%03d.<stage>.review.png；第一张覆盖
+//     json/annotations.<stage>.review.json，之后追加 items（保留 header 与既有顺序）；
+//   - 行按 meta.systems 顺序、用与 plan_review_rows 相同公式增量规划（band ∪ 本系统 crops /
+//     signature glyphs / time-sig events，裁到源页；页高上限 = 当前目标页最大行宽 × 1.5；
+//     行不拆分）；页级 items（seam 等）放在该源页第一行的目标页并夹紧 seam；
+//   - 目标页图按行条带增量拼接（宽/累计高度增长，255 底），行坐标与整批 relayout 同公式平移。
+// 前置条件（调用方预检；违反时 append_window/finish 返回错误，已写出的页不回收）：
+//   - 窗口按全局页升序、从 0 开始连续覆盖全部页；window.pages[i].index == page_offset + i；
+//   - 每个源页有非空页图、至少一个 system；meta 为前缀完整（skeleton 按页追加 systems、不重排：
+//     已规划前缀不变，新 systems 不得回落到已处理窗口）；全部页窗口调用后再 finish；
+//   - 本窗口 items 的 system 归属都能落到同一源页的行上（crop/glyph/event 的 system 必须属于
+//     其所在页；有 items 的源页必须有行）。
+// 生命周期：append_window* -> finish；finish 写最后一张目标页并发布/合并 annotations；未 finish
+// 析构不写盘。出错后状态置失败，后续 append_window/finish 直接返回首个错误、不再写页。
+// 统计：每次调用返回本次写出的目标页的 ReviewRenderStats；调用方累加。
+class RowRelayoutReviewWriter {
+  public:
+    RowRelayoutReviewWriter(ReviewStage stage, std::filesystem::path dir);
+    ~RowRelayoutReviewWriter();
+    RowRelayoutReviewWriter(RowRelayoutReviewWriter&&) noexcept;
+    RowRelayoutReviewWriter& operator=(RowRelayoutReviewWriter&&) noexcept;
+    RowRelayoutReviewWriter(const RowRelayoutReviewWriter&) = delete;
+    RowRelayoutReviewWriter& operator=(const RowRelayoutReviewWriter&) = delete;
+
+    // window.pages=窗口页切片（全局 page.index）；window.meta=前缀完整 ScoreMeta；
+    // window.measures/cells/symbols/staff_rows=窗口切片；page_offset=窗口起始全局页下标。
+    // 只规划 page 落在本窗口的 systems（按 meta.systems 顺序追加行），并放置本窗口 items。
+    common::Result<common::ReviewRenderStats> append_window(const ReviewWindow& window,
+                                                            int page_offset);
+    // 写最后一张目标页；发布/合并 annotations；返回本次写出的页统计。
+    common::Result<common::ReviewRenderStats> finish();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 // 单个显示格的 staff 调试图：裁片原图 + 品红椭圆。像素从窗口的 MeasureCropImages 取
 // （底图优先 staff_image；多行/keep=false 无 staff_image 时用整格 image 并按 staff 帧平移）。

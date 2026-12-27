@@ -11,7 +11,6 @@
 #include "aiaomr/common/api.hpp"
 #include "../internal/image_ops.hpp"
 #include "../internal/page_ops.hpp"
-#include "../mask/overlay.hpp"
 #include "../page_finalize.hpp"
 #include "../warnings.hpp"
 #include "cut.hpp"
@@ -142,32 +141,32 @@ std::string restacked_source_id(const PurifiedSet& original,
     return joined;
 }
 
-std::vector<PurifiedPage> build_restacked_pages(const PurifiedSet& original,
-                                                std::vector<RestackedPage> restacked,
-                                                const common::RowPlan& plan,
-                                                const PurifyOptions& options,
-                                                std::vector<PurifyWarning>& warnings) {
-    std::vector<PurifiedPage> pages;
-    pages.reserve(restacked.size());
-    for (RestackedPage& source : restacked) {
-        PurifiedPage page;
-        page.image = std::move(source.image);
-        if (page.image.empty()) {
-            continue;
-        }
-        page.index = static_cast<int>(pages.size());
-        if (options.keep_page_mask) {
-            page.mask = make_mask(page.image.width, page.image.height);
-        }
-        page.systems = std::move(source.systems);
-        page.restacked = true;
-        page.layout = common::legacy_rows(plan);
-        page.source_id = restacked_source_id(original, page.systems);
-        // 重排页也按内容框裁白边：systems 的 band/core/rows 跟随平移到裁剪后页坐标。
-        crop_page_to_content(page, options.content_margin, warnings);
-        pages.push_back(std::move(page));
+// 一张重排页 → 最终 PurifiedPage。字段与旧批量 build_restacked_pages 完全一致；唯一的
+// 差别是源页 image/mask 已在 restack 搬完最后一条 band 后释放，这里只读 source_id 等元数据。
+PurifiedPage build_restacked_page(RestackedPage&& source, const PurifiedSet& original,
+                                  const common::RowPlan& plan, const PurifyOptions& options,
+                                  std::vector<PurifyWarning>& warnings, int index) {
+    PurifiedPage page;
+    page.image = std::move(source.image);
+    if (page.image.empty()) {
+        return page;
     }
-    return pages;
+    page.index = index;
+    page.systems = std::move(source.systems);
+    page.restacked = true;
+    page.layout = common::legacy_rows(plan);
+    page.source_id = restacked_source_id(original, page.systems);
+    // 重排只搬 band 像素，重排页掩码恒为全 0：report 只记尺寸与 coverage=0，dump 对全 0
+    // 掩码不产 mask 标注。这里只保留与最终页同尺寸的“无区域”掩码（bits 为空），不再分配
+    // 一整张 W×H 零掩码（plan_b restack 约 202 MB）；裁剪后按最终页尺寸回填。
+    const bool keep_mask_dims = options.keep_page_mask;
+    // 重排页也按内容框裁白边：systems 的 band/core/rows 跟随平移到裁剪后页坐标。
+    crop_page_to_content(page, options.content_margin, warnings);
+    if (keep_mask_dims) {
+        page.mask.width = page.image.width;
+        page.mask.height = page.image.height;
+    }
+    return page;
 }
 
 void number_restacked_systems(std::vector<PurifiedPage>& pages) {
@@ -216,13 +215,21 @@ Result<void> apply_system_layout(PurifiedSet& set, const common::RowPlan& plan,
         restack_params.gap_deg = options.restack_gap_deg;
         restack_params.margin_deg = options.system_margin_deg;
         restack_params.max_side_px = effective_page_max_side(options);
-        auto restacked = restack_systems(set.pages, restack_params, warnings);
+        // 逐张产出重排页并直接建最终 PurifiedPage：不常驻整份 RestackedPage 向量，源页在
+        // 其最后一条 band 搬完后即释放像素。布局/告警/错误仍在任何搬像素之前完成。
+        std::vector<PurifiedPage> pages;
+        auto restacked =
+            restack_systems_each(set.pages, restack_params, warnings, [&](RestackedPage&& source) {
+                PurifiedPage page = build_restacked_page(std::move(source), set, plan, options,
+                                                         warnings, static_cast<int>(pages.size()));
+                if (!page.image.empty()) {
+                    pages.push_back(std::move(page));
+                }
+            });
         if (!restacked) {
             append_warnings(set.report.warnings, warnings);
             return restacked.error();
         }
-        std::vector<PurifiedPage> pages =
-            build_restacked_pages(set, restacked.take(), plan, options, warnings);
         if (!pages.empty()) {
             number_restacked_systems(pages);
             set.pages = std::move(pages);

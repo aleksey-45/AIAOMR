@@ -219,14 +219,22 @@ Result<PurifiedSet> purify(const common::Image& image,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);
 
-// 流式净化（目前只有 P 类）：把一页净化结果累加进 sink，并更新 report 的
+// 流式净化（P 类）：把一页净化结果累加进 sink，并更新 report 的
 // input_frames/output_pages/warnings。调用方可以在每页净化后立刻释放原图，
 // 峰值内存从“全部原图 + 全部净化页”降到“单页原图 + 已净化页”。
 // 逐页等价于批量 purify：同一组帧按顺序 append，结果与 purify(span) 相同
 // （report.duration_ms 例外，它是各页耗时之和，不是整批墙钟）。
-// 非 P 类返回 kPurifyFailed：V/S 需要跨帧拼接状态，必须走批量入口。
+// options.restack=true 时 append 期不做逐页布局（空 systems），须再调用 purify_finish 一次性
+// 做系统识别/重排；非 restack 时逐页布局、不调用 purify_finish。非 P 返回 kPurifyFailed。
 Result<void> purify_append(PurifiedSet& sink, common::Image frame,
                            const recognition::ImageProfile& profile, const PurifyOptions& options);
+
+// 流式收尾（仅 P restack 流式）：全曲页边界确定后一次性执行系统识别/重排/编号/裁行
+// （detail::apply_system_layout，与批量 finalize 同一份逻辑），计时并入 report.duration_ms，
+// 回填 output_pages 与每页 image_width/height 快照。非 P 或 options.restack=false 返回
+// kPurifyFailed（非 restack 流式已在 purify_append 逐页布局，不能再跑一次）。
+Result<void> purify_finish(PurifiedSet& sink, const recognition::ImageProfile& profile,
+                           const PurifyOptions& options);
 
 // 从合并后的 config JSON 读取本层参数（缺键/坏类型回退默认值）。
 Result<PurifyOptions> load_options(const common::Json& config);
@@ -243,5 +251,13 @@ common::Json to_json(const PurifiedSet& set);
 // 审核输出：page_XXX.purified.png、page_XXX.stitch.png（仅拼接页）与 annotations.json；
 // 不输出 before 对照图与 mask.png。
 common::Result<void> dump(const PurifiedSet& set, const common::DumpOptions& options);
+
+// 页窗口审核输出：只写本窗口的 page_XXX.purified.png / page_XXX.stitch.png（options.images 时）
+// 与 annotations.json（options.json 时；append_annotations=true 且已有文件时保留既有 header 并
+// 追加 items）。逐页标注与 dump 相同（mask/system/seam/frame、footer 用 report 的 cls/
+// input_frames/dropped_frames）；不写 report.json/systems.json/stitch_assembly.json（收尾
+// dump(set,{dir,false,true}) 写）。images=true 要求有像素；images=false 允许 metadata-only。
+common::Result<void> dump_window(std::span<const PurifiedPage> pages, const PurifyReport& report,
+                                 const common::DumpOptions& options, bool append_annotations);
 
 }  // namespace aiaomr::purify

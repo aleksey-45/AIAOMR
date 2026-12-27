@@ -95,4 +95,12 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const purify::Pu
                    std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit);
 
+// ---- annotations 发布（review_page.cpp）----
+
+// 把本次写出的 dir/annotations.json 发布为 json/annotations.<stage>.review.json：
+// append=false 覆盖 target（旧行为：删旧+改名）；true 读已有 target、把本次 items 追加到尾部后
+// 按原键序写回并删除 tmp annotations.json（target 不存在时等价覆盖）。
+common::Result<void> publish_review_annotations(const std::filesystem::path& dir,
+                                                const char* stage_name, bool append);
+
 } // namespace aiaomr::cli::review_detail

@@ -40,6 +40,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_page.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_page_build.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_relayout.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/review/review_relayout_writer.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/events.cpp"
             LABELS cli
         )

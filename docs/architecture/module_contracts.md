@@ -46,7 +46,7 @@
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `values` | 公共值/IO：`Result/Error`、`Image/Rect/PointF/Warning`、JSON/TOML、sha256、`RowKind`、`DumpOptions` | `common/api.hpp`；`gray_pixels` | 值/文件 → 通用值、JSON、错误 | 无（标准库/三方） | 业务判定、层策略 | `include/aiaomr/common/api.hpp`；`src/common/{error,image,json,config,row_kind,sha256}.cpp` |
-| `review` | 审核画布/图元/overlay/annotations 的唯一渲染与写出 | `common::write_review`（`ReviewDoc`） | `ReviewPage/ReviewItem` → PNG + annotations | values | 生成判定/数据、决定 stage/layout | `src/common/review/{canvas,items,overlay,tint}.cpp`、`review_annotations.cpp`、`review_draw.*` |
+| `review` | 审核画布/图元/overlay/annotations 的唯一渲染与写出 | `common::write_review`（`ReviewDoc`、`ReviewWriteOptions{images,annotations,append_annotations}`） | `ReviewPage/ReviewItem` → PNG + annotations | values | 生成判定/数据、决定 stage/layout | `src/common/review/{canvas,items,overlay,tint}.cpp`、`review_annotations.cpp`、`review_draw.*` |
 
 ### 2.2 recognition（图片类别/乐器/行结构）
 
@@ -62,14 +62,14 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api/flows` | 入口编排；P/V/S 流程与 page_finalize（限边/内容框/mask/seams 同步/拼接页追加） | `purify`、`purify_append`、`to_json/dump` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 `.gp`/MusicXML | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
+| `api/flows` | 入口编排；P/V/S 流程与 page_finalize（限边/内容框/mask/seams 同步/拼接页追加）；占用式批量与 P 流式（含 restack 延迟布局） | `purify`、`purify_owned`、`purify_append`、`purify_finish`、`to_json/dump/dump_window` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 `.gp`/MusicXML | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
 | `normalize` | 方向/色彩统一/轻去噪 | `normalize_orientation`、`denoise`、color 内部入口 | `Image` → `Image` | values | 几何/系统/符号 | `src/purify/normalize/**` |
 | `crop/deskew` | 内容框/滚动区；倾斜估计与转正；尺度归一 | `find_content_box`、`estimate_skew`、`rotate_to_level` | `Image` → `Rect`/角度/`Image` | values | 切小节、读谱 | `src/purify/crop/**`、`deskew/**` |
 | `mask` | UI/滚动条掩码与 overlay 证据 | `mask_ui` 等 | `Image` → `Mask`/overlay | values、internal | 语义判定 | `src/purify/mask/**` |
 | `stitch` | 帧序/去重/重叠/接缝/系统带拼接/切段 | `stitch_*`、`order_*`、`overlap` | 帧/页 → 拼接页/mask/seams | internal、mask、system | 识谱；小节切分 | `src/purify/stitch/**`（`row/*`、`system/*`） |
-| `system` | 乐谱行（系统）检测、按 rows 严格配对、重排、apply | `build_systems`、`detect_systems`、`restack_pages` | 净化页 + rows 声明 → `ScoreSystem[]` | detect/layout/apply、internal | 读符号、切小节 | `src/purify/system/**` |
+| `system` | 乐谱行（系统）检测、按 rows 严格配对、重排（逐张产出并提前释放已搬完源页）、apply | `build_systems`、`detect_systems`、`restack_pages`、`restack_systems_each` | 净化页 + rows 声明 → `ScoreSystem[]` | detect/layout/apply、internal | 读符号、切小节 | `src/purify/system/**` |
 | `video` | V/S 帧内清理、music ROI、帧准备、拼接规划 | video_flow 内部入口 | 帧 → 清理帧/ROI/规划 | mask、crop、deskew、stitch、normalize | 系统最终配对 | `src/purify/video/**` |
-| `evidence` | dump/serialize，只读 sink | `dump`、`to_json` | `PurifiedSet` → JSON/PNG | values、mask、internal | 判定/改结果 | `src/purify/evidence/**` |
+| `evidence` | dump/serialize，只读 sink；整批 dump 与逐窗 `dump_window`（页 PNG/stitch/annotations 追加） | `dump`、`dump_window`、`to_json` | `PurifiedSet`/窗口页 → JSON/PNG | values、mask、internal | 判定/改结果 | `src/purify/evidence/**` |
 | `config` | TOML/JSON → `PurifyOptions` | `load_options` | `Json` → `PurifyOptions` | public 类型 | 调参策略/检测 | `src/purify/config.cpp` |
 
 ### 2.4 skeleton（全局信息/切小节/裁片）
@@ -186,9 +186,20 @@
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
 | `core` | 参数/配置合并、事件信封、IO、路径安全、计时 | `RunOptions`、事件/路径/IO 工具（`core/*`） | argv/TOML → options/events | common | 业务判定、读像素、编码 | `src/cli/core/**` |
-| `pipeline` | `run`/`write` 编排：投影输入 → 调六层 public API → dump/review → 汇总事件；T11/`--rows` RowPlan 覆盖/`--write-tracks` 解析、T19B 写轨选择映射/`staff_rows` 读取与透传；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`resolve_write_tracks`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
-| `review` | 审核图/annotations 的批量组装、重排与索引（渲染交 common::write_review） | `review_page*`、`review_items`、`review_index` | 值对象 + skeleton 坐标 helper → `ReviewDoc`/PNG | core、common、各层 public 值 | 独立重判/另算页面 x（用 skeleton 单源） | `src/cli/review/**` |
+| `pipeline` | `run`/`write` 编排：投影输入 → 调六层 public API → dump/review → 汇总事件；页窗口流水线（P/auto→P 流式、restack 在 `purify_finish` 后按窗、V/S/auto→V/S 批量后按窗、`--until purify` purify-only）；T11/`--rows` RowPlan 覆盖/`--write-tracks` 解析、T19B 写轨选择映射/`staff_rows` 读取与透传；measure_cells/staff_stage 只投影与映射 | `run_command`、`write_command`、`resolve_write_tracks`、`build_measure_cells` 等 | options + 输入 → 产物/事件/退出码 | core、各层 public API、review | 识别/判定/阈值/编码、以 `MeasureCrop` 做业务 | `src/cli/pipeline/**` |
+| `review` | 审核图/annotations 的批量组装、V 行重排（整批与增量 `RowRelayoutReviewWriter`）与索引（渲染交 common::write_review） | `review_page*`、`RowRelayoutReviewWriter`、`review_items`、`review_index` | 值对象 + skeleton 坐标 helper → `ReviewDoc`/PNG | core、common、各层 public 值 | 独立重判/另算页面 x（用 skeleton 单源） | `src/cli/review/**` |
 | `main` | 子命令入口（run/write/--version） | `main` | argv → exit code | core、pipeline | 业务 | `src/cli/main.cpp` |
+
+**页窗口流水线（2026-12-27 Round 2，P/V/S/auto 全类、全路径）**：`--until purify|skeleton|staff|measure|write`
+统一走 `WindowPipeline`（窗口 = `run.window_pages` 页，默认 2，1–4）。P 与 auto→P 在识别净化循环内
+`purify_append` 流式消费并逐窗处理；P restack 的 append 只延后布局，`purify_finish` 整批重排后按窗；
+V/S 与 auto→V/S 用 `purify_owned` 批量净化（产出页后输入帧即释放）后按窗。每窗：`dump_window`
+（仅 `--dump-level full` 写 purify 页 PNG/stitch 并追加 annotations）→ skeleton 裁片/`dump_crops` →
+staff → measure → 终审 review；窗口结束释放页图与行裁片（`run.dump` 时保留 mask 供收尾 metadata
+dump 重建 annotations）。V full review 用增量行重排 writer（与整批重排逐字节一致；预检失败整曲
+回退单窗整批），S 自然顺序逐窗（预检失败回退单窗），minimal 只写首窗 1 页。`--until purify` 为
+purify-only 流水线（逐窗 purify 审核 + 收尾 metadata dump/report/index）；`--until recognition`
+不保留解码页图、不净化。purify 内部 V/S 帧拼接/滚动分段与 restack 重排仍需整批，页窗口从页产出后开始。
 
 ## 3. measure 详细契约（A12 试点）
 

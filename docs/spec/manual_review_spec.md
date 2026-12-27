@@ -17,7 +17,8 @@
 - 标注只叠加在副本上；原图/裁片不修改。
 - 一页一图；不要把多页拼成超长图。需要并排对比时另出 `compare_*.png`。
 - 每首曲子一个 `json/annotations.<stage>.review.json`，记录该阶段所有标注项；
-  图是 JSON 的可视化，不是唯一真相。
+  图是 JSON 的可视化，不是唯一真相。窗口化逐窗写出：首窗覆盖发布，后续窗把本窗口 items
+  追加到尾部（保留既有 header 与 items 顺序），整曲结果与整批一次写出逐字节一致（§0.1）。
 - 颜色是辅助，**文字标签是主证据**；不允许只靠颜色区分。
 - 同一输入重复运行，PNG 必须逐字节一致（固定字体、固定压缩、无时间戳）。
 - recognition 没有坐标可画，不生成图片，只输出 `json/page_XXX.profile.json`。
@@ -34,8 +35,8 @@
 | | `core` | JSON + skeleton 裁片 PNG（含 staff/tab 子图） |
 | | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写；purify 也不渲染） |
 | | `full` | 与旧行为一致（默认） |
-| `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（仅冒烟/快速调试用）；不做 V 行重排 |
-| | `full` | 与旧行为一致（默认）；V 类按行重排（§1.5.2），页数随行数变化 |
+| `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（首窗，后续窗跳过；仅冒烟/快速调试用）；不做 V 行重排 |
+| | `full` | 与旧行为一致（默认）；V 类按行重排（§1.5.2），页数随行数变化；P/V/S/auto 按 K 页窗口逐窗写，V 重排由 `RowRelayoutReviewWriter` 增量完成（字节与整批重排一致） |
 | `--no-review` | flag | 即使传了 `--review` 也不写任何 review 产物（deterministic 第二跑用） |
 | `--review-root` | `<dir>` | review 根；默认 `assessment/review`。只允许 `assessment/review` 自身/子目录，或 `build/tmp` 的严格子目录（不含 `build/tmp` 本身）；空串/含 `..`/仓库根/语料目录/任意系统目录 → 参数错误 3，不删除任何内容 |
 | `--review-group` | `single\|P\|V\|S` | review 分组白名单（区分大小写）；非法值 → 参数错误 3 |
@@ -49,10 +50,21 @@
   `page_XXX.purified.png`（A9 已修）；`crops` 同样跳过 purify 整页图。`--review` 路径的审核图
   由 review 发布点单独写出，与 dump 分级无关。
 - 发布点（A9）：review PNG 与 annotations 统一由 `common::write_review` 写出
-  （`ReviewWriteOptions{images,annotations}` 控制写哪一种；`write_review` 返回本次
-  `ReviewRenderStats`）。`<dump>/purify/annotations.json` 是 purify dump 的附属证据（与
-  `page_XXX.purified.png` 同源；`--dump-level json` 下只有 JSON、无同源 PNG），不进入 review
-  目录；review 目录只认 `json/annotations.<stage>.review.json`。`index.json` 的 per-unit
+  （`ReviewWriteOptions{images,annotations,append_annotations}` 控制写哪一种/是否追加；
+  `write_review` 返回本次 `ReviewRenderStats`）。窗口化后 P/V/S/auto 都按 K 页窗口
+  （`--window-pages`，默认 2，1–4）逐窗写 review：首窗覆盖发布
+  `json/annotations.<stage>.review.json`（旧行为），后续窗 `append_annotations=true` 把本窗口
+  items 追加到尾部并保留既有 header/键序；合并结果与整批一次写出逐字节一致；
+  `--review-level minimal` 仍只写 1 页（首窗，后续窗跳过）。V `full` review 的行重排由
+  `RowRelayoutReviewWriter` 逐窗增量完成（`append_window`/`finish`），公式、页高上限与整批
+  重排相同，输出字节一致。
+- `<dump>/purify/annotations.json` 是 purify dump 的附属证据（与 `page_XXX.purified.png` 同源；
+  `--dump-level json` 下只有 JSON、无同源 PNG）：`--dump-level full` 时由
+  `purify::dump_window` 逐窗写页 PNG/stitch PNG 并追加 annotations（`append_annotations`、
+  保留 header），收尾的整批 metadata `purify::dump(set,{dir,false,true})` 覆盖重建
+  `annotations.json` 并写 `systems.json`/`stitch_assembly.json`（`json`/`crops` 等非 `full` 级别
+  不走窗口页 PNG，收尾同样重建 annotations）。不进入 review 目录；review 目录只认
+  `json/annotations.<stage>.review.json`。`index.json` 的 per-unit
   `stages` 由 C++ 增量写，顶层摘要与 units 集合由 assessment 以 `report.units` 为准重建（旧
   unit 不残留，index 与 report units 一致）；per-unit key 为 `(class, instrument, id)` 并写入
   `instrument`（`report.units` 的每个 unit 都带 instrument）。
@@ -247,6 +259,11 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
   没有椭圆/符干/beam/TAB 数字；这是数据驱动而非重排丢 item，几何脚本对此只打 INFO。
   若这类格底图实际是普通音符（skeleton 多小节休止误判），属检测层问题（printed 号链 /
   `has_multirest_bar`），review 不能凭空补叠加。
+- 窗口化（2026-12-27 页窗口轮）：V `--review-level full` 的行重排由 `RowRelayoutReviewWriter`
+  按 K 页窗口增量完成（`append_window` 追加各窗口 systems 的 rows/items 并增量写目的页 PNG，
+  `finish` 写最后一页并发布/合并 annotations）；行矩形、页高上限与 items 顺序沿用上述公式，
+  输出与整批重排逐字节一致。调用方预检每页有图且有 systems，任一不满足时该曲回退单窗口旧整批
+  重排口径（`write_review_window(allow_row_relayout=true)`）。
 
 ### 1.6 writers
 

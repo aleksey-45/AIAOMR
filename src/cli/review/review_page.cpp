@@ -35,10 +35,15 @@ using review_detail::review_needs_row_relayout;
 using review_detail::ReviewRow;
 using review_detail::staff_slide_review_item;
 
+} // namespace
+
+namespace review_detail {
+
 // 本窗口的 annotations.json → json/annotations.<stage>.review.json：
 // append=false 覆盖 target（旧行为：删旧文件再改名）；true 读已有 target、把本窗口 items 追加
 // 到尾部后按原键序写回（保留 header/既有 items 顺序）。unit 根只放图和 md；JSON 统一进 json/。
-common::Result<void> publish_annotations(const fs::path& dir, const char* stage_name, bool append) {
+common::Result<void> publish_review_annotations(const fs::path& dir, const char* stage_name,
+                                                bool append) {
     const fs::path annotations = dir / "annotations.json";
     std::error_code ec;
     if (!fs::is_regular_file(annotations, ec)) {
@@ -96,7 +101,7 @@ common::Result<void> publish_annotations(const fs::path& dir, const char* stage_
     return {};
 }
 
-} // namespace
+} // namespace review_detail
 
 common::Result<common::ReviewRenderStats> write_single_measure_review(
     const skeleton::MeasureCrop& crop, const skeleton::MeasureCropImages& images,
@@ -222,7 +227,9 @@ write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::pat
     if (!result) {
         return result.error();
     }
-    if (auto published = publish_annotations(dir, stage_name, append_annotations); !published) {
+    if (auto published =
+            review_detail::publish_review_annotations(dir, stage_name, append_annotations);
+        !published) {
         return published.error();
     }
     return result.take();

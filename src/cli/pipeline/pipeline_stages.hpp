@@ -148,17 +148,21 @@ int finish_event(PipelineContext& context, common::Json data);
 // 阶段函数返回 optional<int>：nullopt 表示继续流水线；有值即本 run 的退出码
 // （0 = --until 早退完成；非 0 = fail 的返回码，fail 已写好事件与 stderr）。
 //
-// 页窗口回调（仅 P 流式净化使用）：每攒满 K 页（或尾窗）调用一次，参数为本窗口页切片
-// （context.purified.pages 的连续片段）与首页全局下标。回调期间不 emit 事件；失败写入
+// 页窗口回调（P/auto→P 非 restack 流式净化）：每攒满 K 页（或尾窗）调用一次，参数为本窗口
+// 页切片（context.purified.pages 的连续片段）与首页全局下标。回调期间不 emit 事件；失败写入
 // 窗口流水线内部状态后返回 nullopt，让净化循环跑完（purify.done 照常发出），收尾统一报错。
+// restack 的页在 purify_finish 后才完整，循环内不回调，由调用方在净化后按窗口消费。
 using WindowCallback =
     std::function<std::optional<int>(std::span<const purify::PurifiedPage> pages, int page_offset)>;
 
-// recognition + purify；P 流式路径在页攒满窗口时调用 on_window（为空则只净化）。
+// recognition + purify；P/auto→P 非 restack 流式在页攒满窗口时调用 on_window。purify 的
+// dump/report/review 不在这里写出（由 WindowPipeline 按窗口/收尾落盘）；until==recognition
+// 在本函数内早退（不净化、不保留页图）。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                                                 const WindowCallback& on_window = {});
-// skeleton/staff/measure/write 的窗口化实现（until 为 skeleton|staff|measure|write 时进入）：
-// P 在识别净化循环内逐窗融合处理；V/S/auto 净化整批后单窗处理；事件按批处理顺序补发。
+// 窗口化实现（until 为 purify|skeleton|staff|measure|write 时进入）：P/auto→P 在识别净化
+// 循环内逐窗融合；restack P 在 purify_finish 后按窗口消费；V/S/auto→V/S 批量净化后按 K 页
+// 窗口消费；purify 的 dump/report/review 与各阶段事件在窗口/收尾按批处理顺序落盘与补发。
 // 返回本 run 的退出码（成功/失败均在此收尾）。
 int run_window_stages(PipelineContext& context);
 

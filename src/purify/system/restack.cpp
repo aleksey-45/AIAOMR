@@ -195,11 +195,17 @@ ScoreSystem blit(common::Image& target, std::span<const PurifiedPage> pages,
 
 } // namespace
 
-Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage> pages,
-                                                   const RestackParams& params,
-                                                   std::vector<PurifyWarning>& warnings) {
+namespace {
+
+// 先布局、后搬像素的共用实现：layout_pages 的校验/告警先全部跑完（坏带在任何像素搬运前
+// 返回错误），再按输出页顺序搬像素。release(page_pos) 在某源页最后一条 band 搬完后调用；
+// sink 按输出页顺序接管每张重排页。两条公开入口只在这两个回调上不同，保证逐字节一致。
+template <typename Sink, typename Release>
+Result<void> restack_each_impl(std::span<const PurifiedPage> pages, const RestackParams& params,
+                               std::vector<PurifyWarning>& warnings, Sink&& sink,
+                               Release&& release) {
     if (pages.empty()) {
-        return std::vector<RestackedPage>{};
+        return {};
     }
     if (params.max_side_px <= 0) {
         return restack_error("purify restack: max_side_px must be positive");
@@ -213,10 +219,8 @@ Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage>
         return ordered.error();
     }
     if (ordered.value().empty()) {
-        return std::vector<RestackedPage>{};
+        return {};
     }
-
-    // 先只做几何校验/落位；任何一条带不可搬运都在搬像素之前返回错误。
     auto laid_out =
         layout_pages(pages, ordered.value(), params, gap_deg, margin_deg, width, warnings);
     if (!laid_out) {
@@ -224,8 +228,13 @@ Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage>
     }
     const std::vector<OutputPage> output_pages = laid_out.take();
 
-    std::vector<RestackedPage> result;
-    result.reserve(output_pages.size());
+    // 每条源页还剩多少条 band 没搬；归零后该源页不再被任何落位引用，可立即释放。
+    std::vector<std::size_t> remaining(pages.size(), 0);
+    for (const OutputPage& out_page : output_pages) {
+        for (const Placement& place : out_page.placements) {
+            ++remaining[place.page];
+        }
+    }
     for (const OutputPage& out_page : output_pages) {
         RestackedPage restacked;
         restacked.image.width = width;
@@ -235,10 +244,41 @@ Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage>
         restacked.systems.reserve(out_page.placements.size());
         for (const Placement& place : out_page.placements) {
             restacked.systems.push_back(blit(restacked.image, pages, place));
+            if (--remaining[place.page] == 0) {
+                release(place.page);
+            }
         }
-        result.push_back(std::move(restacked));
+        sink(std::move(restacked));
+    }
+    return {};
+}
+
+} // namespace
+
+Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage> pages,
+                                                   const RestackParams& params,
+                                                   std::vector<PurifyWarning>& warnings) {
+    std::vector<RestackedPage> result;
+    auto built = restack_each_impl(
+        pages, params, warnings,
+        [&result](RestackedPage&& page) { result.push_back(std::move(page)); }, [](std::size_t) {});
+    if (!built) {
+        return built.error();
     }
     return result;
+}
+
+Result<void> restack_systems_each(std::span<PurifiedPage> pages, const RestackParams& params,
+                                  std::vector<PurifyWarning>& warnings,
+                                  const std::function<void(RestackedPage&&)>& sink) {
+    return restack_each_impl(
+        std::span<const PurifiedPage>(pages), params, warnings,
+        [&sink](RestackedPage&& page) { sink(std::move(page)); },
+        [pages](std::size_t page_pos) {
+            // 只清像素/掩码；source_id、systems 等元数据留给重排页的 source_id / 编号读取。
+            pages[page_pos].image = common::Image{};
+            pages[page_pos].mask = Mask{};
+        });
 }
 
 } // namespace aiaomr::purify::detail

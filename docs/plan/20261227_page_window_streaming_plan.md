@@ -122,3 +122,52 @@ finish: session.finish() 数据 pass（normalize_barlines / propagate_time_signa
   34 单元 review 树 data 差异 0；C++ 448 cases/107,477 assertions、pytest 130 pass/1 skip、health 7/7。
 - 偏差：V/S/auto 仍单窗整批（不窗口化）；P `--restack` 整批 purify 后按窗补跑；review 逐窗失败
   缓冲到 stage 边界；错误路径可能留下更早窗口已写 review 文件；详见报告 §5。
+
+## 9. Round 2：全类 / 全路径（2026-12-27 后续）
+
+用户要求「V/S/auto 也要，一切都要」，随后明确「S 不测试了」。因此第二轮把同一套页窗口生命周期
+扩展到 V/S/auto 与所有用户路径；S 走同一份窗口代码但不做 S 专项测试。结果见
+[全类全路径报告](../reports/20261227_page_window_streaming_all.md)（完整命令/数字/未验证项）；本轮
+未改阈值/判定/输出格式，仍为「只动内存生命周期 + 相应 API」。
+
+范围与实现：
+
+- **auto → P 融合**：首屏 profile 判为 P 后装配 P 类净化选项并切流式（首屏即走 `purify_append`）；
+  auto→V/S 保持批量（`purify_owned`）后按 K 页窗口消费；`--until recognition` 不保留解码页图、不净化。
+- **V/S/auto 窗口**：`--until purify|skeleton|staff|measure|write` 统一走 `WindowPipeline`（每窗
+  `dump_window`（仅 full 页 PNG/stitch，annotations 追加）→ skeleton/staff/measure/review；窗口结束
+  释放页图与行裁片；`run.dump` 时保留 mask 供收尾 metadata dump 重建 annotations）。
+- **V full review**：新增增量 `RowRelayoutReviewWriter`（逐窗规划行、增量拼目标页并写盘），与整批
+  `write_review_window(allow_row_relayout=true)` 逐字节一致；预检（每页有图且有 systems）失败时
+  整曲回退单窗整批。S 自然顺序逐窗（预检失败回退单窗）；minimal 仍只写首窗 1 页。
+- **`--until purify` / 全量 dump**：`--until purify` 走 purify-only 窗口流水线（逐窗 purify 审核 +
+  收尾 metadata dump/report/index）；`--dump-level full` 的页 PNG/stitch 逐窗写出
+  （`purify::dump_window` + `ReviewWriteOptions.append_annotations`）。
+- **P restack 流式化**：`purify_append` 对 `restack=true` 延后布局，`purify_finish` 整批做一次
+  `apply_system_layout`；restack 逐张产出重排页，源页在其最后一条 band 搬完后即释放像素/掩码；
+  重排页恒全 0 的掩码只保留最终尺寸与 `coverage=0`（不分配 W×H 零位图）。`purify_owned` 在
+  finalize 前释放输入帧。
+
+结果摘要（最终 exe `45ADE274`，基线 `6CFC29C7`；单次/清理窗口测量，详见报告 §3）：
+
+- plan_b `--restack --until purify --review full` 峰值 **3124.5 → 841.7 MiB（−73.1%）**；
+  `--until measure --review full` **3041.0 → 1106.2 MiB（−63.6%）**；`--until write` **3170.6 → 1103.2**；
+  `measure --no-review` **3093.6 → 885.3**。输出/事件/stderr 除 purify `report.json` 的 `duration_ms`
+  外逐字节相同。
+- plan_b `auto→P`（stub P）`measure --review full` **2707.8 → 684.1 MiB（−74.7%）**，与显式 P K=2
+  （633.8）同量级；`auto→P --until purify` **2859.0 → 542.2**。
+- plan_b `--dump-level full --until write` **1368.6 → 666.1 MiB（−51.3%）**；`--until purify --review full`
+  **1266.9 → 335.6（−73.5%）**。
+- V 7 单元 `--until measure --review full` 峰值均下降或持平：da_shi 670.2→451.5（−32.6%）、hanabi
+  224.0→141.3、haruhikage 300.1→231.1、stay_with_me 612.9→464.2、tenshi 511.3→412.9、yuai
+  431.5→329.9、cut_your_rings 372.6→345.6；`write`/`full_dump_measure` 同向。purify-only 与
+  minimal 在 2–6 页小 V 单元上有 +2–17% 的小幅回退（逐窗 review/dump 固定开销），见报告 §5。
+- 34 单元 K=1..4 全量 sweep、V/auto/full-dump/until-purify/restack 的 K=1..4 直接 CLI 矩阵、
+  等价性与测试/门禁结果见报告。
+
+偏差：V/S 的 purify 内部帧拼接/滚动分段仍批量（页窗口从页产出后开始）；S 未做专项测试（按用户要求，
+代码路径与 V/auto 共享）；V/S/P 的 `run.dump` 路径仍保留 mask 到收尾；review 失败缓冲/错误路径可能
+留下更早窗口已写文件；非 `--json` 的 `timings:` 行桶顺序/数值为诊断信息（随流水线首插序变化）。
+`auto→P` 现与显式 P 同走流式：`dump/purify/report.json` 的 `warnings` 数组顺序由旧 auto 批量
+（先全部 `p_scale_normalized` 再逐页布局告警）变为流式逐页交错（与显式 P 基线一致）；warning
+多重集/内容相同，其余产物、事件、stdout/stderr 逐字节相同。

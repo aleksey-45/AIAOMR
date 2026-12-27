@@ -100,71 +100,102 @@ void append_system_items(common::ReviewPage& review, const PurifiedPage& page) {
     }
 }
 
-}  // namespace
+// 逐页构建审核页（整批 dump 与窗口 dump_window 同口径）：images=true 必须有页图；
+// images=false 允许 metadata-only（页图已释放，用 image_width 快照 + 元数据出 annotations）。
+// 无页图且无尺寸快照的页返回 nullopt（跳过）；带接缝且出图时先写 stitch PNG。
+common::Result<std::optional<common::ReviewPage>>
+build_review_page(const PurifiedPage& page, std::size_t position, const PurifyReport& report,
+                  const common::DumpOptions& options) {
+    const bool has_pixels = !page.image.empty();
+    if (!has_pixels && (page.image_width <= 0 || page.image_height <= 0)) {
+        return std::optional<common::ReviewPage>{};
+    }
+    if (options.images && !has_pixels) {
+        return common::make_error(common::ErrorCode::kImageInvalid,
+                                  "purify dump: page " + std::to_string(position) +
+                                      " has no image for PNG output");
+    }
+    const int page_width = has_pixels ? page.image.width : page.image_width;
+    const int page_index = page.index >= 0 ? page.index : static_cast<int>(position);
+    const std::string base = "page_" + page_number(page_index);
+    if (options.images && !page.seams.empty()) {
+        if (auto written = common::encode_png(page.image, options.dir / (base + ".stitch.png"));
+            !written) {
+            return written.error();
+        }
+    }
+    common::ReviewPage review;
+    review.file = base + ".purified.png";
+    review.image = page.image;
+    review.footer = "page=" + page_number(page_index) +
+                    " layer=purify class=" + std::string(purify_class_name(report.cls)) +
+                    " source=" + page.source_id + " in=" + std::to_string(report.input_frames) +
+                    " dropped=" + std::to_string(report.dropped_frames);
+    // 顺序：掩码填充 -> 接缝 -> 帧标签（与 manual_review_spec 绘制顺序一致）。
+    for (const common::Rect& region : mask_regions_limited(page.mask, kMaxMaskRegions)) {
+        common::ReviewItem item;
+        item.kind = "mask";
+        item.bbox = region;
+        item.color = "#FF00FF";
+        item.label = "ui_mask";
+        review.items.push_back(std::move(item));
+    }
+    // 只有带 JSON 的 review 才叠系统行标注：纯图 dump 保持轻量、不产出多余 item。
+    if (options.json) {
+        append_system_items(review, page);
+    }
+    for (const int seam : page.seams) {
+        common::ReviewItem item;
+        item.kind = "seam";
+        item.bbox = common::Rect{0, seam, page_width, 1};
+        item.color = "#FFD400";
+        item.label = "seam";
+        review.items.push_back(std::move(item));
+    }
+    add_frame_label(review, page.source_id, base);
+    return std::optional<common::ReviewPage>{std::move(review)};
+}
+
+common::Result<common::ReviewDoc> build_review_doc(std::span<const PurifiedPage> pages,
+                                                   const PurifyReport& report,
+                                                   const common::DumpOptions& options) {
+    common::ReviewDoc doc;
+    doc.layer = "purify";
+    // dump 与 review 同口径：按净化页原生像素出图（不缩放）。
+    for (std::size_t position = 0; position < pages.size(); ++position) {
+        auto built = build_review_page(pages[position], position, report, options);
+        if (!built) {
+            return built.error();
+        }
+        if (built.value().has_value()) {
+            doc.pages.push_back(std::move(*built.value()));
+        }
+    }
+    return doc;
+}
+
+// 只要图不要 JSON：写未标注的 purified.png（不依赖 write_review）。
+common::Result<void> write_raw_pngs(const common::ReviewDoc& doc,
+                                    const std::filesystem::path& dir) {
+    for (const common::ReviewPage& review : doc.pages) {
+        if (auto written = common::encode_png(review.image, dir / review.file); !written) {
+            return written;
+        }
+    }
+    return {};
+}
+
+} // namespace
 
 common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions& options) {
     if (set.pages.empty() || options.dir.empty()) {
         return {};
     }
-
-    common::ReviewDoc doc;
-    doc.layer = "purify";
-    // dump 与 review 同口径：按净化页原生像素出图（不缩放）。
-    for (std::size_t position = 0; position < set.pages.size(); ++position) {
-        const PurifiedPage& page = set.pages[position];
-        // 窗口化后页图可被释放（metadata-only）：report/systems 走 image_width/height 快照；
-        // JSON-only 路径仍需为本页产出 annotations（系统/接缝/页脚都是元数据），所以只有
-        // 完全没有尺寸快照的页才跳过。需要 PNG 时缺页图按调用错误显式失败，不静默丢页。
-        const bool has_pixels = !page.image.empty();
-        if (!has_pixels && (page.image_width <= 0 || page.image_height <= 0)) {
-            continue;
-        }
-        if (options.images && !has_pixels) {
-            return common::make_error(common::ErrorCode::kImageInvalid,
-                                      "purify dump: page " + std::to_string(position) +
-                                          " has no image for PNG output");
-        }
-        const int page_width = has_pixels ? page.image.width : page.image_width;
-        const int page_index = page.index >= 0 ? page.index : static_cast<int>(position);
-        const std::string base = "page_" + page_number(page_index);
-        if (options.images && !page.seams.empty()) {
-            if (auto written =
-                    common::encode_png(page.image, options.dir / (base + ".stitch.png"));
-                !written) {
-                return written;
-            }
-        }
-        common::ReviewPage review;
-        review.file = base + ".purified.png";
-        review.image = page.image;
-        review.footer = "page=" + page_number(page_index) + " layer=purify class=" +
-                        std::string(purify_class_name(set.report.cls)) + " source=" +
-                        page.source_id + " in=" + std::to_string(set.report.input_frames) +
-                        " dropped=" + std::to_string(set.report.dropped_frames);
-        // 顺序：掩码填充 -> 接缝 -> 帧标签（与 manual_review_spec 绘制顺序一致）。
-        for (const common::Rect& region : mask_regions_limited(page.mask, kMaxMaskRegions)) {
-            common::ReviewItem item;
-            item.kind = "mask";
-            item.bbox = region;
-            item.color = "#FF00FF";
-            item.label = "ui_mask";
-            review.items.push_back(std::move(item));
-        }
-        // 只有带 JSON 的 review 才叠系统行标注：纯图 dump 保持轻量、不产出多余 item。
-        if (options.json) {
-            append_system_items(review, page);
-        }
-        for (const int seam : page.seams) {
-            common::ReviewItem item;
-            item.kind = "seam";
-            item.bbox = common::Rect{0, seam, page_width, 1};
-            item.color = "#FFD400";
-            item.label = "seam";
-            review.items.push_back(std::move(item));
-        }
-        add_frame_label(review, page.source_id, base);
-        doc.pages.push_back(std::move(review));
+    auto built_doc = build_review_doc(set.pages, set.report, options);
+    if (!built_doc) {
+        return built_doc.error();
     }
+    common::ReviewDoc& doc = built_doc.value();
     if (doc.pages.empty()) {
         return {};
     }
@@ -193,12 +224,37 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
     }
     // 只要图不要 JSON：写未标注的 purified.png（不依赖 write_review）。
     if (options.images) {
-        for (const common::ReviewPage& review : doc.pages) {
-            if (auto written = common::encode_png(review.image, options.dir / review.file);
-                !written) {
-                return written;
-            }
+        return write_raw_pngs(doc, options.dir);
+    }
+    return {};
+}
+
+common::Result<void> dump_window(std::span<const PurifiedPage> pages, const PurifyReport& report,
+                                 const common::DumpOptions& options, bool append_annotations) {
+    if (pages.empty() || options.dir.empty()) {
+        return {};
+    }
+    auto built_doc = build_review_doc(pages, report, options);
+    if (!built_doc) {
+        return built_doc.error();
+    }
+    common::ReviewDoc& doc = built_doc.value();
+    if (doc.pages.empty()) {
+        return {};
+    }
+    // 窗口只写本窗页图/接缝图与 annotations（append_annotations 合并前窗）；report.json/
+    // systems.json/stitch_assembly.json 由收尾的整批 metadata dump 写。
+    if (options.json) {
+        if (auto written = common::write_review(
+                doc, options.dir,
+                common::ReviewWriteOptions{options.images, true, append_annotations});
+            !written) {
+            return written.error();
         }
+        return {};
+    }
+    if (options.images) {
+        return write_raw_pngs(doc, options.dir);
     }
     return {};
 }
