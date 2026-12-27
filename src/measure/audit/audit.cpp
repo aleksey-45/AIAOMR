@@ -26,10 +26,13 @@
 #include "internal.hpp"
 
 namespace aiaomr::measure {
+namespace detail {
 
-Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const MeasureData& data,
-                                    const RestData& rests, const StaffSymbols& symbols,
-                                    const AuditOptions& options) {
+Result<CoverageAudit> audit_measure_from_ink(const skeleton::MeasureInput& crop,
+                                             const MeasureData& data, const RestData& rests,
+                                             const StaffSymbols& symbols,
+                                             const AuditOptions& options,
+                                             const cv::Mat* precomputed_ink) {
     CoverageAudit audit;
     audit.index = crop.index;
     if (crop.image.empty() || crop.deg <= 0.0f) {
@@ -42,13 +45,20 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const Me
 
     // 输入坐标统一到 crop.image：行线并入裁片坐标，各子图偏移按 CropFrame 的帧标记只加一次。
     const detail::CropFrame frame = detail::resolve_crop_frame(crop);
-    const cv::Mat bgr = detail::image_to_bgr(crop.image);
-    const cv::Mat ink = detail::make_ink_masks(detail::to_gray(crop.image)).ink_rich;
+    cv::Mat bgr = detail::image_to_bgr(crop.image);
+    cv::Mat ink;
+    if (precomputed_ink != nullptr) {
+        // 调用方（read_measure_cells）已为 rest 算过同一张 crop.image 的 InkMasks：直接复用
+        // ink_rich，不再重复 to_gray+Otsu+hysteresis。
+        ink = *precomputed_ink;
+    } else {
+        ink = detail::make_ink_masks(detail::to_gray(crop.image)).ink_rich;
+    }
 
     // 1) 四通道 mask；2) 残差像素与 mask 覆盖率指标（写入 audit）。
-    const detail::AuditMasks masks =
+    detail::AuditMasks masks =
         detail::build_audit_masks(crop, data, rests, symbols, frame, bgr, ink, deg);
-    const detail::CoverageStats stats =
+    detail::CoverageStats stats =
         detail::compute_coverage_metrics(ink, masks, frame, symbols, rests, data, deg, audit);
 
     // warning：只保留像素覆盖率类（uncovered_ink / mask_blindspot），无候选明细。
@@ -76,6 +86,21 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const Me
         audit.warnings.push_back({"mask_blindspot", message, std::nullopt});
     }
     return audit;
+}
+
+Result<CoverageAudit> audit_measure_with_ink(const skeleton::MeasureInput& crop,
+                                             const MeasureData& data, const RestData& rests,
+                                             const StaffSymbols& symbols,
+                                             const AuditOptions& options, const cv::Mat& ink) {
+    return audit_measure_from_ink(crop, data, rests, symbols, options, &ink);
+}
+
+} // namespace detail
+
+Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const MeasureData& data,
+                                    const RestData& rests, const StaffSymbols& symbols,
+                                    const AuditOptions& options) {
+    return detail::audit_measure_from_ink(crop, data, rests, symbols, options, nullptr);
 }
 
 } // namespace aiaomr::measure

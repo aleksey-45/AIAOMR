@@ -56,10 +56,12 @@ template <typename Body> void parallel_for_cells(std::size_t cells, Body&& body)
         }
     };
     std::vector<std::thread> pool;
-    pool.reserve(threads);
-    for (unsigned worker_index = 0; worker_index < threads; ++worker_index) {
+    pool.reserve(threads - 1);
+    for (unsigned worker_index = 1; worker_index < threads; ++worker_index) {
         pool.emplace_back(worker);
     }
+    // 调用线程自己也参与取格：比"另起 threads 个 worker 后干等"少建一个线程，也避免主线程空转。
+    worker();
     for (std::thread& thread : pool) {
         thread.join();
     }

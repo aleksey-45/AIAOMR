@@ -86,7 +86,20 @@ struct Hit {
     int width{0};
     int height{0};
     float weighted_ncc{0};
+    cv::Rect wz_patch;                 // 延迟 WZNCC 的 patch（accepted 后按需在 refine 计算）
+    int wz_template{-1};               // templates 下标（2*group+best_index）
     std::vector<DecisionTrace> traces; // B6：该候选的检查/placement 评估（只观测）
+};
+
+// 复核失败候选的重核提示：仅当“邻头豁免/和弦成员”可能改变结论时 retry 才有意义；
+// influence 是重核会读取 exemption 的区域（ring 窗口 ∪ patch ∪ 和弦邻接窗口 ∪ 中心）。
+// retry 循环只在 occluder 掩码（本轮已接受/暂定头椭圆）与 influence 有交集时复核。
+struct RetryHint {
+    bool possible{false};
+    // 该失败候选每次被（原实现）重核时是否会计入 stats.hollow_checked（空心且 raw>=几何入口门）：
+    // 剪掉复核调用时必须补记这个计数，保证 staff.done.counts 与基线一致。
+    bool hollow_checked{false};
+    cv::Rect influence;
 };
 
 // 单个候选的复核上下文：只读输入 + 可复用缓冲。masks 始终存在（无外部 scratch 时用本格局部）。
@@ -232,7 +245,7 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
 bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
                       TemplateGroup group, const cv::Rect& patch_rect, Hit* hit,
                       const cv::Mat* ring_exemption = nullptr, HeadDecision* decision_out = nullptr,
-                      bool chord_member = false);
+                      bool chord_member = false, RetryHint* retry_hint = nullptr);
 
 // 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);

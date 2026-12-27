@@ -3,12 +3,15 @@
 // CLI 流水线各阶段的实现与共享运行状态；只允许 src/cli/ 内部 include。
 // 对外入口仍是 pipeline.hpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -114,21 +117,86 @@ inline bool review_stage_is_final(const RunOptions& run, ReviewStage stage) {
 void record_review_failure(PipelineContext& context, std::string stage, std::string operation,
                            const std::string& message);
 
+// dump/review 双写去重：两层产物是同一份 JSON 字节（层 dump 只依赖数据、不依赖目标目录；
+// 例外：measure 的 audit.json 历来只进 dump 目录、不进 review/json）。先写 dump 目录一次，
+// 再把本次新增/改写的 JSON 复制到 review/json，避免整层二次构建+序列化。
+struct JsonFileStamp {
+    std::filesystem::file_time_type mtime{};
+    std::uintmax_t size{0};
+};
+
+inline std::map<std::string, JsonFileStamp> json_file_stamps(const std::filesystem::path& dir) {
+    std::map<std::string, JsonFileStamp> stamps;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec) || ec) {
+        return stamps;
+    }
+    std::filesystem::recursive_directory_iterator it(
+        dir, std::filesystem::directory_options::skip_permission_denied, ec);
+    const std::filesystem::recursive_directory_iterator end;
+    while (!ec && it != end) {
+        std::error_code entry_ec;
+        if (it->is_regular_file(entry_ec) && !entry_ec && it->path().extension() == ".json") {
+            const auto size = it->file_size(entry_ec);
+            const auto mtime = it->last_write_time(entry_ec);
+            const auto rel = std::filesystem::relative(it->path(), dir, entry_ec);
+            if (!entry_ec) {
+                stamps[rel.generic_string()] = JsonFileStamp{mtime, size};
+            }
+        }
+        it.increment(ec);
+    }
+    return stamps;
+}
+
 template <typename Write>
 common::Result<void> dump_layer_both(PipelineContext& context, std::string_view stage, bool images,
                                      Write&& write) {
     const RunOptions& run = context.run;
+    const std::filesystem::path dump_dir = context.dump_root / std::string(stage);
+    const std::filesystem::path review_json_dir =
+        std::filesystem::path(context.review_root) / run.review_group / context.song / "json";
     if (run.dump) {
-        if (auto written = write(
-                common::DumpOptions{context.dump_root / std::string(stage), images, true}, false);
-            !written) {
+        const auto before = json_file_stamps(dump_dir);
+        if (auto written = write(common::DumpOptions{dump_dir, images, true}, false); !written) {
             return written;
         }
+        if (run.review) {
+            const auto after = json_file_stamps(dump_dir);
+            std::error_code ec;
+            std::filesystem::create_directories(review_json_dir, ec);
+            if (ec) {
+                record_review_failure(context, std::string(stage), "write",
+                                      "cannot create review json dir: " + review_json_dir.string());
+            } else {
+                for (const auto& [name, stamp] : after) {
+                    // audit 只进 dump 目录；review 侧历来不写 audit.json。
+                    if (name == "audit.json") {
+                        continue;
+                    }
+                    const auto previous = before.find(name);
+                    if (previous != before.end() && previous->second.size == stamp.size &&
+                        previous->second.mtime == stamp.mtime) {
+                        continue;
+                    }
+                    std::error_code copy_ec;
+                    std::filesystem::copy_file(dump_dir / name, review_json_dir / name,
+                                               std::filesystem::copy_options::overwrite_existing,
+                                               copy_ec);
+                    if (copy_ec) {
+                        record_review_failure(context, std::string(stage), "write",
+                                              "cannot copy review json: " + name + ": " +
+                                                  copy_ec.message());
+                        break;
+                    }
+                }
+            }
+        }
+        return {};
     }
     if (run.review) {
-        const std::filesystem::path dir =
-            std::filesystem::path(context.review_root) / run.review_group / context.song / "json";
-        if (auto written = write(common::DumpOptions{dir, false, true}, true); !written) {
+        if (auto written = write(common::DumpOptions{review_json_dir, false, true}, true);
+            !written) {
             record_review_failure(context, std::string(stage), "write", written.error().message);
         }
     }

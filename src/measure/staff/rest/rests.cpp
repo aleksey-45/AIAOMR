@@ -77,96 +77,17 @@ bool overlaps_exclusion(const common::Rect& box, const std::vector<common::Rect>
     return false;
 }
 
-} // namespace
-
-namespace detail {
-
-// T17：单个 kept staff 行的休止：构造行图子裁片 → 单行 rest 读取（row-local）→ 平移回
-// crop.image 帧（per-row rests 与 MeasureCell.rests 同帧，供 T18B rhythm 消费）。不合并其它行；
-// 不要求 TAB（非目标 staff-only 行传空 MeasureData）。
-Result<RestData> read_rests_row_in_crop(const skeleton::MeasureInput& crop,
-                                        const skeleton::MeasureRow& row, std::size_t row_index,
-                                        const MeasureData& tab, const RestOptions& options,
-                                        const StaffSymbols* symbols) {
-    skeleton::MeasureInput sub;
-    sub.index = crop.index;
-    sub.deg = crop.deg;
-    sub.box = row.box;
-    common::Image row_scratch;
-    const common::Image& row_image = row_input(crop, row, row_index, row_scratch);
-    if (row_image.empty()) {
-        return rest_failed("empty staff row image");
-    }
-    sub.image = row_image;
-    sub.staff_lines = row.lines;
-    // 行图即本行内容区；显式内容框让多小节条门/整小节休止不回退父格或页宽。
-    sub.staff_local_box = common::Rect{0, 0, sub.image.width, sub.image.height};
-    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
-    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
-    for (const common::Rect& exclusion : crop.glyph_exclusions) {
-        sub.glyph_exclusions.push_back(
-            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
-    }
-    auto part = read_rests(sub, tab, options, symbols);
-    if (!part) {
-        return part.error();
-    }
-    RestData data = part.take();
-    // 行图 row-local → crop.image 帧（rest 框/证据/trace 平移）。
-    for (StaffRest& rest : data.rests) {
-        rest.box.x += dx;
-        rest.box.y += dy;
-        for (common::Rect& hook : rest.hook_boxes) {
-            hook.x += dx;
-            hook.y += dy;
-        }
-        for (common::Rect& dot : rest.dot_boxes) {
-            dot.x += dx;
-            dot.y += dy;
-        }
-    }
-    for (Evidence& evidence : data.evidence) {
-        evidence.box.x += dx;
-        evidence.box.y += dy;
-    }
-    for (DecisionTrace& trace : data.decision_trace) {
-        if (trace.box.has_value()) {
-            trace.box->x += dx;
-            trace.box->y += dy;
-        }
-    }
-    return data;
-}
-
-} // namespace detail
-
-Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureData& tab,
-                            const RestOptions& options, const StaffSymbols* symbols) {
-    const common::Image& image = crop.image;
-    if (image.empty()) {
-        return rest_failed("empty crop image");
-    }
-    if (const auto valid = common::validate_image(image); !valid) {
-        return rest_failed("invalid crop image: " + valid.error().message);
-    }
-    if (!(crop.deg > 0.0f)) {
-        return rest_failed("invalid deg: " + std::to_string(crop.deg));
-    }
-
-    // T16/T17：目标链只读目标 staff 行（不合并）；per-row 全部行由 read_measure_rows 走
-    // detail::read_rests_row_in_crop。
-    if (!crop.rows.empty()) {
-        const auto target = detail::target_staff_row_index(crop);
-        if (!target) {
-            return target.error();
-        }
-        const std::size_t row_index = static_cast<std::size_t>(target.value());
-        return detail::read_rests_row_in_crop(crop, crop.rows[row_index], row_index, tab, options,
-                                              symbols);
-    }
+// 单行（legacy / 行子裁片）休止核心：image 是 rest 坐标帧（legacy=crop.image；行读=行图），
+// crop 只提供元数据/线位/排除区/内容框；ink 由调用方算好（cells.cpp 与 audit 共享同一张）。
+// keep_ink_rich=true 时模板路径用 clone 保留 ink.ink_rich（audit 之后还要读未擦版本）。
+Result<RestData> read_rests_legacy_from_image(const skeleton::MeasureInput& crop,
+                                              const common::Image& image, const MeasureData& tab,
+                                              const RestOptions& options,
+                                              const StaffSymbols* symbols, detail::InkMasks& ink,
+                                              bool keep_ink_rich) {
     RestData data;
     data.index = crop.index;
-    // 单行休止读 crop.image 帧；staff_local_box.y≠0 时先平移线位（staff_lines 相对 staff 子图）。
+    // 单行休止读 image 帧；staff_local_box.y≠0 时先平移线位（staff_lines 相对 staff 子图）。
     std::vector<float> lines = crop.staff_lines;
     const int line_offset_y = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.y;
     if (line_offset_y != 0) {
@@ -174,7 +95,7 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
             line += static_cast<float>(line_offset_y);
         }
     }
-    // 单行符号在 staff 子图帧、rest 框在 crop.image 帧；重叠否决/模板擦除前先平移。
+    // 单行符号在 staff 子图帧、rest 框在 image 帧；重叠否决/模板擦除前先平移。
     StaffSymbols symbols_scratch;
     const StaffSymbols* symbols_in_crop = symbols;
     const int symbol_dx = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.x;
@@ -217,9 +138,7 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         data.abstain = Abstain{"staff_band_too_small"};
         return data;
     }
-    // 本格只做一次全图 Otsu：结构路径只用 gray，模板路径用 rich，附点用 full。
-    detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(image));
-    const std::vector<detail::rest::Component> components =
+    std::vector<detail::rest::Component> components =
         detail::rest::find_components(ink.gray, lines, deg, thresholds);
     // find_components 是 gray 的最后使用点；模板路径只用 rich、附点只用 full，提前释放 gray。
     ink.gray.release();
@@ -280,10 +199,10 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         shifted_crop.staff_lines = lines;
         template_crop = &shifted_crop;
     }
-    // ink.ink_rich 只服务模板匹配（内部会擦已检出符号框），之后不再读：移交所有权就地擦，
-    // 免掉模板路径每格一次整帧 clone。
+    // 模板路径会擦已检出符号框：保持共享给 audit 的 ink.ink_rich 时先 clone 一份，否则直接移交。
+    cv::Mat template_ink = keep_ink_rich ? ink.ink_rich.clone() : std::move(ink.ink_rich);
     detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop,
-                                       std::move(ink.ink_rich), components);
+                                       std::move(template_ink), components);
 
     // 整小节休止 guard/缺内容框回退由 rest decision 给出，这里只应用结果与诊断证据。
     for (StaffRest& rest : rests) {
@@ -312,6 +231,115 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         data.decision_trace.push_back(*trace);
     }
     return data;
+}
+
+} // namespace
+
+namespace detail {
+
+// T17：单个 kept staff 行的休止：构造行图子裁片 → 单行 rest 读取（row-local）→ 平移回
+// crop.image 帧（per-row rests 与 MeasureCell.rests 同帧，供 T18B rhythm 消费）。不合并其它行；
+// 不要求 TAB（非目标 staff-only 行传空 MeasureData）。行图直接引用传参，不深拷进 MeasureInput。
+Result<RestData> read_rests_row_in_crop(const skeleton::MeasureInput& crop,
+                                        const skeleton::MeasureRow& row, std::size_t row_index,
+                                        const MeasureData& tab, const RestOptions& options,
+                                        const StaffSymbols* symbols) {
+    skeleton::MeasureInput sub;
+    sub.index = crop.index;
+    sub.deg = crop.deg;
+    sub.box = row.box;
+    common::Image row_scratch;
+    const common::Image& row_image = row_input(crop, row, row_index, row_scratch);
+    if (row_image.empty()) {
+        return rest_failed("empty staff row image");
+    }
+    if (const auto valid = common::validate_image(row_image); !valid) {
+        return rest_failed("invalid crop image: " + valid.error().message);
+    }
+    if (!(sub.deg > 0.0f)) {
+        return rest_failed("invalid deg: " + std::to_string(sub.deg));
+    }
+    sub.staff_lines = row.lines;
+    // 行图即本行内容区；显式内容框让多小节条门/整小节休止不回退父格或页宽。
+    sub.staff_local_box = common::Rect{0, 0, row_image.width, row_image.height};
+    const int dx = row.local_box.empty() ? 0 : row.local_box.x;
+    const int dy = row.local_box.empty() ? 0 : row.local_box.y;
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        sub.glyph_exclusions.push_back(
+            common::Rect{exclusion.x - dx, exclusion.y - dy, exclusion.width, exclusion.height});
+    }
+    detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(row_image));
+    auto part = read_rests_legacy_from_image(sub, row_image, tab, options, symbols, ink, false);
+    if (!part) {
+        return part.error();
+    }
+    RestData data = part.take();
+    // 行图 row-local → crop.image 帧（rest 框/证据/trace 平移）。
+    for (StaffRest& rest : data.rests) {
+        rest.box.x += dx;
+        rest.box.y += dy;
+        for (common::Rect& hook : rest.hook_boxes) {
+            hook.x += dx;
+            hook.y += dy;
+        }
+        for (common::Rect& dot : rest.dot_boxes) {
+            dot.x += dx;
+            dot.y += dy;
+        }
+    }
+    for (Evidence& evidence : data.evidence) {
+        evidence.box.x += dx;
+        evidence.box.y += dy;
+    }
+    for (DecisionTrace& trace : data.decision_trace) {
+        if (trace.box.has_value()) {
+            trace.box->x += dx;
+            trace.box->y += dy;
+        }
+    }
+    return data;
+}
+
+namespace rest {
+
+Result<RestData> read_rests_with_ink(const skeleton::MeasureInput& crop, const MeasureData& tab,
+                                     const RestOptions& options, const StaffSymbols* symbols,
+                                     InkMasks& ink, bool keep_ink_rich) {
+    return read_rests_legacy_from_image(crop, crop.image, tab, options, symbols, ink,
+                                        keep_ink_rich);
+}
+
+} // namespace rest
+
+} // namespace detail
+
+Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureData& tab,
+                            const RestOptions& options, const StaffSymbols* symbols) {
+    const common::Image& image = crop.image;
+    if (image.empty()) {
+        return rest_failed("empty crop image");
+    }
+    if (const auto valid = common::validate_image(image); !valid) {
+        return rest_failed("invalid crop image: " + valid.error().message);
+    }
+    if (!(crop.deg > 0.0f)) {
+        return rest_failed("invalid deg: " + std::to_string(crop.deg));
+    }
+
+    // T16/T17：目标链只读目标 staff 行（不合并）；per-row 全部行由 read_measure_rows 走
+    // detail::read_rests_row_in_crop。
+    if (!crop.rows.empty()) {
+        const auto target = detail::target_staff_row_index(crop);
+        if (!target) {
+            return target.error();
+        }
+        const std::size_t row_index = static_cast<std::size_t>(target.value());
+        return detail::read_rests_row_in_crop(crop, crop.rows[row_index], row_index, tab, options,
+                                              symbols);
+    }
+    // 本格只做一次全图 Otsu：结构路径只用 gray，模板路径用 rich，附点用 full。
+    detail::InkMasks ink = detail::make_ink_masks(detail::to_gray(image));
+    return read_rests_legacy_from_image(crop, image, tab, options, symbols, ink, false);
 }
 
 } // namespace aiaomr::measure

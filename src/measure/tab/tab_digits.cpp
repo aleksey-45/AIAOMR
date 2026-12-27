@@ -47,6 +47,10 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     std::vector<std::vector<Candidate*>> groups = group_tab_candidates(candidates, spacing, digits);
     build_tab_blocks(groups, context, options, scan.blocks);
     sort_tab_blocks(scan.blocks);
+    // 滑线检测复用同一张 band ink（原先 detect_tab_slides 会重算整图 min/max + band ink）。
+    scan.band_ink = std::move(band.ink);
+    scan.band_top = band.top;
+    scan.band_height = band.height;
     return scan;
 }
 

@@ -177,8 +177,9 @@ std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& pag
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 // header 提供全系统 header 切线右缘：T14 shared_barlines 落在 header 区内的一律丢弃
-// （谱号/拍号竖笔可能被 ownership 误当共享小节线）。
-void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
+// （谱号/拍号竖笔可能被 ownership 误当共享小节线）。page.gray 需可写：切分闭运算就地改写
+// 系统带 ROI 像素并在返回前恢复（find_measure_boxes_inplace），避免每系统复制整页灰度。
+void ensure_plan_boxes(SystemPlan& plan, PageRuntime& page, const SkeletonOptions& options,
                        SkeletonResult& result, const SystemHeader& header);
 
 // 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。header 提供首格
@@ -189,11 +190,13 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
 // 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
 // T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
-common::Result<void> process_system_plan(
-    SystemPlan& plan, const PageRuntime& page, int neighbor_top, int neighbor_bottom,
-    const SkeletonOptions& options, SkeletonResult& result, std::vector<HeaderRef>& headers,
-    std::vector<SignatureGlyph>& mid_measure_glyphs, std::vector<MeasureCropImages>& window_images,
-    TargetState& targets, int& system_index, int& measure_index, int& expected_printed);
+common::Result<void> process_system_plan(SystemPlan& plan, PageRuntime& page, int neighbor_top,
+                                         int neighbor_bottom, const SkeletonOptions& options,
+                                         SkeletonResult& result, std::vector<HeaderRef>& headers,
+                                         std::vector<SignatureGlyph>& mid_measure_glyphs,
+                                         std::vector<MeasureCropImages>& window_images,
+                                         TargetState& targets, int& system_index,
+                                         int& measure_index, int& expected_printed);
 
 // V 行模式页兜底：在未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行
 // 检测并把行补回 systems；require_origin=true 时只处理带跨帧合并证据的空档。

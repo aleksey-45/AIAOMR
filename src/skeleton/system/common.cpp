@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -39,9 +40,22 @@ std::vector<GlyphComponent> glyph_components(const InkBand& band) {
         return components;
     }
     cv::Mat mask(band.height, band.width, CV_8UC1);
-    for (int row = 0; row < band.height; ++row) {
-        for (int column = 0; column < band.width; ++column) {
-            mask.at<uchar>(row, column) = band.at_without_line_rows(column, row) != 0 ? 1 : 0;
+    if (!band.line_rows.empty()) {
+        // 预计算行掩码：线带行整行清零，其余行直接复制 band.bits（0/1）。
+        for (int row = 0; row < band.height; ++row) {
+            uchar* target = mask.ptr<uchar>(row);
+            if (band.line_rows[static_cast<std::size_t>(row)] != 0) {
+                std::memset(target, 0, static_cast<std::size_t>(band.width));
+            } else {
+                std::memcpy(target, band.bits.data() + static_cast<std::size_t>(row) * band.width,
+                            static_cast<std::size_t>(band.width));
+            }
+        }
+    } else {
+        for (int row = 0; row < band.height; ++row) {
+            for (int column = 0; column < band.width; ++column) {
+                mask.at<uchar>(row, column) = band.at_without_line_rows(column, row) != 0 ? 1 : 0;
+            }
         }
     }
     cv::Mat labels;
@@ -68,11 +82,25 @@ std::vector<ColumnRun> column_runs(const InkBand& band, int min_width) {
     }
     std::vector<int> ink_columns;
     ink_columns.reserve(static_cast<std::size_t>(band.width));
-    for (int column = 0; column < band.width; ++column) {
-        for (int row = 0; row < band.height; ++row) {
-            if (band.at_without_line_rows(column, row) != 0) {
-                ink_columns.push_back(column);
-                break;
+    if (!band.line_rows.empty()) {
+        const uint8_t* bits = band.bits.data();
+        for (int column = 0; column < band.width; ++column) {
+            for (int row = 0; row < band.height; ++row) {
+                if (band.line_rows[static_cast<std::size_t>(row)] == 0 &&
+                    bits[static_cast<std::size_t>(row) * band.width +
+                         static_cast<std::size_t>(column)] != 0) {
+                    ink_columns.push_back(column);
+                    break;
+                }
+            }
+        }
+    } else {
+        for (int column = 0; column < band.width; ++column) {
+            for (int row = 0; row < band.height; ++row) {
+                if (band.at_without_line_rows(column, row) != 0) {
+                    ink_columns.push_back(column);
+                    break;
+                }
             }
         }
     }

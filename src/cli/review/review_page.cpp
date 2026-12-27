@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -35,6 +37,108 @@ using review_detail::review_needs_row_relayout;
 using review_detail::ReviewRow;
 using review_detail::staff_slide_review_item;
 
+// 读整文件文本；失败返回 nullopt（调用方走 JSON parse 路径给出既有错误）。
+std::optional<std::string> read_whole_file(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// 规范 annotations 文本（common::write_review 的 dump(2)+"\n"）的 items 数组区间。
+// 只接受键序/缩进规范的文本（以 {"items": 开头、items 后紧跟 "layer" 且以 "}\n" 结尾）；
+// 其它合法但非规范的 JSON 返回 nullopt，由调用方退回 parse+append+dump 旧路径。
+struct ItemsRegion {
+    std::size_t open{0};  // '[' 下标
+    std::size_t close{0}; // 匹配 ']' 下标
+};
+
+std::optional<ItemsRegion> find_items_region(const std::string& text) {
+    static constexpr const char* kPrefix = "{\n  \"items\": ";
+    const std::size_t prefix_size = std::char_traits<char>::length(kPrefix);
+    if (text.compare(0, prefix_size, kPrefix) != 0 || text.size() <= prefix_size ||
+        text[prefix_size] != '[') {
+        return std::nullopt;
+    }
+    const std::size_t open = prefix_size;
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (std::size_t index = open; index < text.size(); ++index) {
+        const char ch = text[index];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+        } else if (ch == '[' || ch == '{') {
+            ++depth;
+        } else if (ch == ']' || ch == '}') {
+            --depth;
+            if (depth == 0) {
+                if (ch != ']' || text.compare(index + 1, 14, ",\n  \"layer\": \"") != 0) {
+                    return std::nullopt;
+                }
+                if (text.size() < 2 || text[text.size() - 2] != '}' || text.back() != '\n') {
+                    return std::nullopt;
+                }
+                return ItemsRegion{open, index};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// 文本拼接：target 的 items + fresh 的 items；与 parse(target)+追加(fresh items)+dump(2)+"\n"
+// 逐字节相同（两边都是规范文本时）。任一侧不是规范布局返回 nullopt。
+std::optional<std::string> splice_annotations_text(const std::string& target,
+                                                   const std::string& fresh) {
+    const auto target_region = find_items_region(target);
+    const auto fresh_region = find_items_region(fresh);
+    if (!target_region || !fresh_region) {
+        return std::nullopt;
+    }
+    const std::string target_items =
+        target.substr(target_region->open + 1, target_region->close - target_region->open - 1);
+    const std::string fresh_items =
+        fresh.substr(fresh_region->open + 1, fresh_region->close - fresh_region->open - 1);
+    const auto canonical_items = [](const std::string& items) {
+        if (items.empty()) {
+            return true;
+        }
+        return items.size() > 4 && items.rfind("\n    {", 0) == 0 &&
+               items.compare(items.size() - 3, 3, "\n  ") == 0;
+    };
+    if (!canonical_items(target_items) || !canonical_items(fresh_items)) {
+        return std::nullopt;
+    }
+    if (fresh_items.empty()) {
+        return target;
+    }
+    std::string merged;
+    merged.reserve(target.size() + fresh_items.size());
+    merged.append(target, 0, target_region->open + 1);
+    if (!target_items.empty()) {
+        merged.append(target_items, 0, target_items.size() - 3);
+        merged.push_back(',');
+        merged.append(fresh_items, 0, fresh_items.size() - 3);
+        merged.append("\n  ");
+    } else {
+        merged.append(fresh_items, 0, fresh_items.size() - 3);
+        merged.append("\n  ");
+    }
+    merged.append(target, target_region->close, std::string::npos);
+    return merged;
+}
+
 } // namespace
 
 namespace review_detail {
@@ -59,6 +163,26 @@ common::Result<void> publish_review_annotations(const fs::path& dir, const char*
     const fs::path target = json_dir / (std::string("annotations.") + stage_name + ".review.json");
     ec.clear();
     if (append && fs::is_regular_file(target, ec)) {
+        // 快速路径：target 与本窗 annotations.json 都是 write_review 的规范文本 → 只拼接 items
+        // 文本（不解析/重排既有 JSON）；结构不符（外部/损坏/非规范）退回下面 parse 路径，
+        // 保持既有错误语义与字节。
+        const auto target_text = read_whole_file(target);
+        const auto fresh_text = read_whole_file(annotations);
+        if (target_text && fresh_text) {
+            if (auto merged_text = splice_annotations_text(*target_text, *fresh_text)) {
+                if (auto written = common::write_text_file(target, *merged_text); !written) {
+                    return written.error();
+                }
+                ec.clear();
+                fs::remove(annotations, ec);
+                if (ec) {
+                    return common::make_error(common::ErrorCode::kToolError,
+                                              "cannot remove review annotations.json: " +
+                                                  ec.message());
+                }
+                return {};
+            }
+        }
         auto previous = common::parse_json_file(target);
         if (!previous) {
             return previous.error();
@@ -79,7 +203,8 @@ common::Result<void> publish_review_annotations(const fs::path& dir, const char*
             merged["items"].push_back(item);
         }
         // nlohmann 对象键序固定；合并后写出与整批一次性 dump(2) 逐字节相同。
-        if (auto written = common::write_text_file(target, merged.dump(2) + "\n"); !written) {
+        const std::string merged_text = merged.dump(2) + "\n";
+        if (auto written = common::write_text_file(target, merged_text); !written) {
             return written.error();
         }
         ec.clear();

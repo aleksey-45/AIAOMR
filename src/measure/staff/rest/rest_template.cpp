@@ -219,7 +219,9 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureInput& crop,
                                             const StaffSymbols* symbols, cv::Mat ink_rich,
                                             const std::vector<Component>& components) {
     std::vector<StaffRest> rests;
-    if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
+    // 调用方（rests.cpp）已按实际读取帧校验图；行读时 crop.image 为空、行图由调用方另行持有，
+    // 这里只要求线位/deg/墨图可用。
+    if (crop.deg <= 0.0f || crop.staff_lines.size() < 5 || ink_rich.empty()) {
         return rests;
     }
     // 调用方移交的可丢弃 hysteresis 墨图（强墨 + 连通弱墨）：原地擦已检出的符头/符干/梁框，

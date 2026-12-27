@@ -13,6 +13,7 @@
 #include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "../internal/image.hpp"
 
 namespace aiaomr::measure::detail::rest {
 
@@ -76,5 +77,12 @@ void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::Measure
 // 附点休止：只在已检出休止字形的右侧找小圆点；不整格扫描。
 void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                       std::vector<StaffRest>& rests);
+
+// cells.cpp 专用：传入已从 crop.image（legacy 单行）算好的 InkMasks（与 audit 共用同一张
+// ink_rich）；keep_ink_rich=true 时模板路径不 move 这张图（内部 clone，保留给 audit 读）。
+common::Result<RestData> read_rests_with_ink(const skeleton::MeasureInput& crop,
+                                             const MeasureData& tab, const RestOptions& options,
+                                             const StaffSymbols* symbols, InkMasks& ink,
+                                             bool keep_ink_rich);
 
 } // namespace aiaomr::measure::detail::rest

@@ -31,8 +31,10 @@ namespace cli = aiaomr::cli;
 
 using aiaomr::test_support::fill_rect;
 using aiaomr::test_support::read_bytes;
+using aiaomr::test_support::read_text;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::white_image;
+using aiaomr::test_support::write_text;
 
 namespace {
 
@@ -376,4 +378,44 @@ TEST_CASE("V relayout writer: 前置条件不满足时报错且不写半成品",
         }
         CHECK_FALSE(fs::exists(dir));
     }
+}
+
+TEST_CASE("review window annotations: 非规范 target 回退 parse/append/dump、损坏 target 报错",
+          "[cli][review][relayout][annotations]") {
+    ScratchDir root("cli_review_annotations_fallback");
+    const RelayoutFixture f = make_v_fixture();
+    const fs::path relative = fs::path("json") / "annotations.measure.review.json";
+    // 本窗 canonical items：先写到独立目录取回。
+    const fs::path fresh_dir = root / "fresh" / "unit";
+    REQUIRE(cli::write_review_window(make_window(f, 0, 1), cli::ReviewStage::kMeasure, fresh_dir, 0,
+                                     false)
+                .ok());
+    const auto fresh = common::parse_json_file(fresh_dir / relative);
+    REQUIRE(fresh.ok());
+    // 非规范但合法的既有 target（compact JSON + 1 个旧 item）：append=true 必须回退
+    // parse+append+dump，结果为旧 items + 本窗 items 的规范 dump(2)。
+    const fs::path dir = root / "fallback" / "unit";
+    fs::create_directories(dir / "json");
+    const std::string old_text =
+        "{\"items\":[{\"bbox\":[0,0,1,1],\"color\":\"#40A9FF\",\"image\":\"legacy.png\","
+        "\"kind\":\"measure\",\"label\":\"old\",\"scale\":1.0}],\"layer\":\"measure\","
+        "\"schema_version\":1,\"stage_dir\":\"unit\"}";
+    REQUIRE(write_text(dir / relative, old_text));
+    REQUIRE(cli::write_review_window(make_window(f, 0, 1), cli::ReviewStage::kMeasure, dir, 0, true)
+                .ok());
+    common::Json expected = common::Json::parse(old_text);
+    for (const auto& item : fresh.value().at("items")) {
+        expected["items"].push_back(item);
+    }
+    CHECK(read_text(dir / relative) == expected.dump(2) + "\n");
+    CHECK_FALSE(fs::exists(dir / "annotations.json"));
+    // 损坏 target：回退 parse 路径仍报 kToolError，不覆盖既有文件。
+    const fs::path broken = root / "broken" / "unit";
+    fs::create_directories(broken / "json");
+    REQUIRE(write_text(broken / relative, "{not json"));
+    const auto bad =
+        cli::write_review_window(make_window(f, 0, 1), cli::ReviewStage::kMeasure, broken, 0, true);
+    REQUIRE_FALSE(bad.ok());
+    CHECK(bad.error().code == common::ErrorCode::kInputError);
+    CHECK(read_text(broken / relative) == "{not json");
 }

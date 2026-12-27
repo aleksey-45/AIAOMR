@@ -161,6 +161,7 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
               });
     const int w = head_template.image.cols;
     const int h = head_template.image.rows;
+    cv::Mat refined; // 复核小窗各 5×5 响应复用同一缓冲（尺寸相同的调用不再分配）
     for (std::size_t point_index = 0; point_index < points.size(); ++point_index) {
         const cv::Point& point = points[point_index];
         if (context.stats != nullptr) {
@@ -197,7 +198,6 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
             continue;
         }
         const cv::Mat search = context.ink(cv::Rect(sx, sy, sw, sh));
-        cv::Mat refined;
         cv::matchTemplate(search, head_template.image, refined, cv::TM_CCOEFF_NORMED);
         double max_score = 0.0;
         cv::Point max_loc;
@@ -227,14 +227,18 @@ struct HeadEllipse {
 
 // 和弦叠置重核：已接受符头（实心+空心）与暂定邻头的框内椭圆是相邻符头本体（上下叠置），
 // 不是梁/黑块；并进白环豁免区（与临时记号豁免同一机制），再复核被白环门拒掉的候选。
+void add_head_occluder(cv::Mat& exemption, const Hit& accepted) {
+    cv::ellipse(exemption,
+                cv::Point(static_cast<int>(std::lround(accepted.cx)),
+                          static_cast<int>(std::lround(accepted.cy))),
+                cv::Size(std::max(1, accepted.width / 2), std::max(1, accepted.height / 2)),
+                accepted.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+}
+
 void add_head_occluders(cv::Mat& exemption, const std::vector<Hit>& hits,
                         const std::vector<HeadEllipse>& tentative) {
     for (const Hit& accepted : hits) {
-        cv::ellipse(exemption,
-                    cv::Point(static_cast<int>(std::lround(accepted.cx)),
-                              static_cast<int>(std::lround(accepted.cy))),
-                    cv::Size(std::max(1, accepted.width / 2), std::max(1, accepted.height / 2)),
-                    accepted.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+        add_head_occluder(exemption, accepted);
     }
     for (const HeadEllipse& ellipse : tentative) {
         cv::ellipse(exemption,
@@ -418,6 +422,12 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         PendingCandidate entry;
         std::size_t trace_begin{0};
         std::size_t trace_count{0};
+        // 重核剪枝：possible=false 的候选永不可能因邻头豁免改变结论；possible 时只在
+        // occluder 掩码（已接受/暂定邻头椭圆）与 influence 有交集才复核（无交集 ⇒ 读取区域
+        // 的 exemption 与首轮相同、结论必同，留待后续轮次 occluder 增长后再判）。
+        bool retry_possible{false};
+        bool counts_hollow_checked{false};
+        cv::Rect influence;
     };
     std::vector<FailedSolid> failed_solids;
     for (const PendingCandidate& entry : ordered) {
@@ -439,7 +449,9 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         candidate_context.trace = &candidate_trace;
         const std::size_t trace_begin = context.trace != nullptr ? context.trace->size() : 0;
         Hit hit;
-        if (!verify_candidate(candidate_context, templates, entry.group, patch_rect, &hit)) {
+        headscan::RetryHint retry_hint;
+        if (!verify_candidate(candidate_context, templates, entry.group, patch_rect, &hit, nullptr,
+                              nullptr, false, &retry_hint)) {
             if (context.trace != nullptr) {
                 // B6：复核被拒的检查尝试保留 accepted=false 负样例。
                 for (DecisionTrace& trace : candidate_trace) {
@@ -453,7 +465,9 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             }
             const std::size_t trace_count =
                 context.trace != nullptr ? context.trace->size() - trace_begin : 0;
-            failed_solids.push_back(FailedSolid{entry, trace_begin, trace_count});
+            failed_solids.push_back(FailedSolid{entry, trace_begin, trace_count,
+                                                retry_hint.possible, retry_hint.hollow_checked,
+                                                retry_hint.influence});
             continue;
         }
         hit.traces = std::move(candidate_trace);
@@ -490,8 +504,12 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         std::vector<DecisionTrace> candidate_trace;
         candidate_context.trace = &candidate_trace;
         Hit hit;
-        if (!verify_candidate(candidate_context, templates, group, patch_rect, &hit)) {
-            failed_solids.push_back(FailedSolid{PendingCandidate{group, candidate}, 0, 0});
+        headscan::RetryHint retry_hint;
+        if (!verify_candidate(candidate_context, templates, group, patch_rect, &hit, nullptr,
+                              nullptr, false, &retry_hint)) {
+            failed_solids.push_back(FailedSolid{PendingCandidate{group, candidate}, 0, 0,
+                                                retry_hint.possible, retry_hint.hollow_checked,
+                                                retry_hint.influence});
             continue;
         }
         hit.traces = std::move(candidate_trace);
@@ -506,17 +524,40 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
     // 豁免图首轮从 ring_exemption 拷一次；之后只看已接受/暂定邻头单调增长，复用它继续叠加
     // （重画同一批椭圆幂等），省掉每轮一次整帧 clone。
     cv::Mat exemption;
+    // 仅“已接受/暂定邻头”的掩码（不含首轮临时记号豁免）：重核剪枝只关心本轮 exemption
+    // 相对首轮新增的像素；它单调增长，所以本轮无交集的可留到后续轮次再判。
+    cv::Mat occluders;
     while (!failed_solids.empty() && !hits.empty()) {
         if (exemption.empty()) {
             exemption = context.ring_exemption != nullptr && !context.ring_exemption->empty()
                             ? context.ring_exemption->clone()
                             : cv::Mat::zeros(context.ink.size(), CV_8U);
         }
+        if (occluders.empty()) {
+            occluders = cv::Mat::zeros(context.ink.size(), CV_8U);
+        }
         add_head_occluders(exemption, hits, tentative);
+        add_head_occluders(occluders, hits, tentative);
         std::vector<FailedSolid> remaining;
         std::vector<std::pair<std::size_t, std::size_t>> erased_traces;
         bool progressed = false;
         for (const FailedSolid& failed : failed_solids) {
+            if (!failed.retry_possible) {
+                // 保留在 failed_solids 里维持原实现的轮次/退出条件；只跳过 verify，补记原本
+                // 每次重核都会计入的 hollow_checked。
+                if (failed.counts_hollow_checked && context.stats != nullptr) {
+                    ++context.stats->hollow_checked;
+                }
+                remaining.push_back(failed);
+                continue;
+            }
+            if (failed.influence.empty() || cv::countNonZero(occluders(failed.influence)) == 0) {
+                if (failed.counts_hollow_checked && context.stats != nullptr) {
+                    ++context.stats->hollow_checked;
+                }
+                remaining.push_back(failed);
+                continue;
+            }
             const cv::Rect& patch_rect = failed.entry.candidate.patch;
             std::vector<DecisionTrace> candidate_trace;
             candidate_context.trace = &candidate_trace;
@@ -551,6 +592,9 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             }
             hit.traces = std::move(candidate_trace);
             hits.push_back(std::move(hit));
+            // 本轮新接受的头立即并入 occluder 掩码：后续候选的 chord_member_between 读的是
+            // 含本轮新头的 hits（原实现如此），若其影响框只覆盖这个新头则不能跳过。
+            add_head_occluder(occluders, hits.back());
             progressed = true;
         }
         failed_solids = std::move(remaining);
@@ -630,6 +674,8 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
         head.weighted_ncc = hit.weighted_ncc;
         head.extended = hit.extended;
         head.circularity = hit.score;
+        head.wz_patch = hit.wz_patch;
+        head.wz_template = hit.wz_template;
         head.traces = std::move(hit.traces);
         raw.push_back(head);
     }

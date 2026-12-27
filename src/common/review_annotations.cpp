@@ -1,13 +1,27 @@
 #include "aiaomr/common/api.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include <opencv2/imgcodecs.hpp>
 
+#include "review/internal.hpp"
 #include "review_draw.hpp"
 
 namespace aiaomr::common {
+
+namespace {
+
+// 单页 PNG 输出结果：渲染/编码在 worker 内完成，错误与统计由调用方按页序归并（与串行同优先级）。
+struct ImageOutcome {
+    bool empty_image{false};
+    bool write_failed{false};
+    double draw_ms{0.0};
+};
+
+} // namespace
 
 Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
                                        const ReviewWriteOptions& options) {
@@ -26,8 +40,7 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
     std::error_code fs_error;
     std::filesystem::create_directories(stage_dir, fs_error);
     if (fs_error) {
-        return make_error(ErrorCode::kToolError,
-                          "cannot create review dir: " + stage_dir.string());
+        return make_error(ErrorCode::kToolError, "cannot create review dir: " + stage_dir.string());
     }
 
     const std::filesystem::path annotations_path = stage_dir / "annotations.json";
@@ -57,26 +70,44 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
         annotations["items"] = Json::array();
     }
 
-    for (const auto& page : doc.pages) {
-        // annotations-only（images=false）允许 metadata-only 页（窗口化后页图已释放）：
-        // 标注全由 items/元数据决定；需要渲染 PNG 时才要求页图像素。
-        if (options.images && page.image.empty()) {
-            return make_error(ErrorCode::kImageInvalid, "review page has no image");
-        }
-        if (options.images) {
-            // 按页面原生像素出图：不做二次缩放，annotations 的 bbox/scale 与图同坐标。
+    // 页与页互不依赖：渲染+PNG 编码并行（annotations 仍按页序在下面构建/写出；统计按页序
+    // 归并，错误取页序最早者，与串行路径一致）。png 压缩参数与逐页字节不变。
+    if (options.images) {
+        std::vector<ImageOutcome> outcomes(doc.pages.size());
+        detail::parallel_for_outputs(doc.pages.size(), [&](std::size_t index) {
+            const ReviewPage& page = doc.pages[index];
+            ImageOutcome& outcome = outcomes[index];
+            if (page.image.empty()) {
+                outcome.empty_image = true;
+                return;
+            }
             double draw_ms = 0.0;
             const cv::Mat canvas = detail::render_review_page(page, &draw_ms);
-            stats.total_ms += draw_ms;
-            ++stats.pages;
             const std::filesystem::path out = stage_dir / page.file;
             const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
             if (!cv::imwrite(out.string(), canvas, params)) {
-                return make_error(ErrorCode::kToolError,
-                                  "cannot write review png: " + out.string());
+                outcome.write_failed = true;
+                return;
             }
+            outcome.draw_ms = draw_ms;
+        });
+        for (std::size_t index = 0; index < outcomes.size(); ++index) {
+            const ImageOutcome& outcome = outcomes[index];
+            if (outcome.empty_image) {
+                return make_error(ErrorCode::kImageInvalid, "review page has no image");
+            }
+            if (outcome.write_failed) {
+                return make_error(ErrorCode::kToolError,
+                                  "cannot write review png: " +
+                                      (stage_dir / doc.pages[index].file).string());
+            }
+            stats.total_ms += outcome.draw_ms;
+            ++stats.pages;
         }
-        if (options.annotations) {
+    }
+
+    if (options.annotations) {
+        for (const auto& page : doc.pages) {
             for (const auto& item : page.items) {
                 Json entry;
                 entry["image"] = page.file;
@@ -95,9 +126,6 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
                 annotations["items"].push_back(std::move(entry));
             }
         }
-    }
-
-    if (options.annotations) {
         // 走共享写盘 helper：打开成功但写入失败（磁盘满/配额）也必须报错，不能留下截断 JSON
         // 却返回成功 stats（CLI 的 review.write_failed / 退出码依赖这里的错误）。
         if (auto written =
@@ -109,4 +137,4 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
     return stats;
 }
 
-}  // namespace aiaomr::common
+} // namespace aiaomr::common

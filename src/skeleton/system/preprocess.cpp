@@ -77,10 +77,29 @@ std::vector<int> tile_paper_levels(const Gray& gray, int tile, int tiles_x, int 
             const int x1 = std::min(gray.width, x0 + tile);
             const int y1 = std::min(gray.height, y0 + tile);
             Histogram histogram{};
-            for (int y = y0; y < y1; ++y) {
-                const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
-                for (int x = x0; x < x1; ++x) {
-                    ++histogram[row[x]];
+            {
+                // 纸底长 run（255）会让单直方图 ++hist[row[x]] 产生 store-forwarding 依赖链；
+                // 4 路交错后合并，桶计数与逐像素累加完全相同（整数求和）。
+                Histogram h0{};
+                Histogram h1{};
+                Histogram h2{};
+                Histogram h3{};
+                for (int y = y0; y < y1; ++y) {
+                    const uint8_t* row =
+                        gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
+                    int x = x0;
+                    for (; x + 3 < x1; x += 4) {
+                        ++h0[row[x]];
+                        ++h1[row[x + 1]];
+                        ++h2[row[x + 2]];
+                        ++h3[row[x + 3]];
+                    }
+                    for (; x < x1; ++x) {
+                        ++h0[row[x]];
+                    }
+                }
+                for (std::size_t value = 0; value < 256; ++value) {
+                    histogram[value] = h0[value] + h1[value] + h2[value] + h3[value];
                 }
             }
             const std::size_t total =

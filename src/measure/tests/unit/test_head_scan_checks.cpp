@@ -302,9 +302,9 @@ TEST_CASE("head scan: 顶缘 deg 门只滤顶缘梁残片，不误杀真实高�
         const staff::NoteGrid grid =
             staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
         measure::StaffSymbols result;
-        const auto heads =
-            staff::refine_noteheads(crop, kDeg, ink, {raw_box(c.raw_x, c.raw_y, 36, 36, kDeg)},
-                                    grid, measure::StaffSymbolOptions{}, result);
+        const auto heads = staff::refine_noteheads(crop, kDeg, ink, ink, cv::Mat(),
+                                                   {raw_box(c.raw_x, c.raw_y, 36, 36, kDeg)}, grid,
+                                                   measure::StaffSymbolOptions{}, result);
         if (c.keep) {
             REQUIRE(heads.size() == 1);
             CHECK(heads[0].box.y == c.ink_y);

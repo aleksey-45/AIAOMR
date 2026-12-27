@@ -68,8 +68,21 @@ TabSlideBinding detect_block_slides(const skeleton::MeasureInput& crop, const co
                                     const TabScan& scan, const ReadOptions& options) {
     TabSlideBinding binding;
     // 先跑本格原图（保持既有输出/行为），再用邻域扩展图补“跨 cell 边界”的滑线。
-    binding.slides =
-        detect_tab_slides(image, crop.tab_lines, scan.blocks, scan.spacing, options.thresholds);
+    // base 检测直接复用 scan_tab_digits 已算好的同口径 band ink（同一 (min+max)/2 阈值与
+    // TAB 带），跳过 detect_tab_slides 里的整图 min/max 扫描与 band ink 重建；band 缺失时
+    // （手工构造的 TabScan/测试）退回旧路径。
+    const bool band_reusable =
+        !scan.band_ink.empty() && scan.band_height > 2 &&
+        scan.band_ink.size() ==
+            static_cast<std::size_t>(image.width) * static_cast<std::size_t>(scan.band_height);
+    if (band_reusable) {
+        binding.slides =
+            detect_slides_in_ink(scan.band_ink, image.width, scan.band_height, scan.band_top,
+                                 scan.blocks, scan.spacing, options.thresholds.tab_slides);
+    } else {
+        binding.slides =
+            detect_tab_slides(image, crop.tab_lines, scan.blocks, scan.spacing, options.thresholds);
+    }
     merge_margin_slides(crop, image, scan, options, binding.slides);
 
     binding.block_slides.resize(scan.blocks.size());

@@ -226,7 +226,7 @@ struct SkeletonSession::Impl {
             std::vector<detail::SystemPlanKey> keys;
             keys.reserve(plans.size());
             for (detail::SystemPlan& plan : plans) {
-                const detail::PageRuntime& page =
+                detail::PageRuntime& page =
                     page_runtime[static_cast<std::size_t>(plan.page_index - page_index_offset)];
                 const detail::SystemHeader header = detail::detect_system_header(
                     page.gray, plan.consumed.core, page.cut, options.thresholds);

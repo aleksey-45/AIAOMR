@@ -51,10 +51,6 @@ struct MaskStats {
     double header_ratio{0.0};
 };
 
-// 各 mask 通道 / 内容墨迹（valid_region ∩ ink）的覆盖率；分母不含纸白。
-MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
-                             const AuditMasks& masks);
-
 // 输出坐标帧（P0-14）：measure 不同子阶段的输出原点不同，audit 必须按帧换算一次：
 //   - staff 符号：单 staff 行在 staff_input（staff_image / staff_local_box 裁片）帧；
 //     多 staff 行（>1）合并后已在 crop.image 帧；
@@ -109,5 +105,12 @@ CoverageStats compute_coverage_metrics(const cv::Mat& ink, const AuditMasks& mas
                                        const CropFrame& frame, const StaffSymbols& symbols,
                                        const RestData& rests, const MeasureData& data, double deg,
                                        CoverageAudit& audit);
+
+// read_measure_cells 复用已为 rest 算好的 crop.image ink_rich（与 audit_measure 同语义）。
+common::Result<CoverageAudit> audit_measure_with_ink(const skeleton::MeasureInput& crop,
+                                                     const MeasureData& data, const RestData& rests,
+                                                     const StaffSymbols& symbols,
+                                                     const AuditOptions& options,
+                                                     const cv::Mat& ink);
 
 } // namespace aiaomr::measure::detail

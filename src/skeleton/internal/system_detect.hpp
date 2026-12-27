@@ -54,6 +54,13 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
                                              std::vector<SkeletonWarning>& warnings,
                                              const SkeletonThresholds& thresholds = {},
                                              const std::vector<int>* shared_barlines = nullptr);
+// 同一算法的可写入口：闭运算就地改系统带 ROI 像素，返回前恢复，避免每系统复制整页灰度。
+// 生产路径（ensure_plan_boxes）用它；const 入口仅作单测/只读兼容封装。
+std::vector<common::Rect>
+find_measure_boxes_inplace(Gray& gray, const SystemCore& system, const common::Rect& content,
+                           double cut, std::vector<SkeletonWarning>& warnings,
+                           const SkeletonThresholds& thresholds = {},
+                           const std::vector<int>* shared_barlines = nullptr);
 
 // 行模式合并行兜底（recover.cpp）：在 [gap_top,gap_bottom) 的横线 run 里找一条完整系统行
 // （staff 5 连 + TAB 4–6 连）。允许线组窗口里混入 1–2 条杂线：页缝处残留的视频 UI 横条

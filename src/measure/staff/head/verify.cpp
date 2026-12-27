@@ -24,6 +24,11 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
     const double radians = angle_deg * 3.14159265358979323846 / 180.0;
     const double cs = std::cos(radians);
     const double sn = std::sin(radians);
+    const double rx2 = rx * rx;
+    const double ry2 = ry * ry;
+    const double irx2 = irx * irx;
+    const double iry2 = iry * iry;
+    const bool has_exemption = exemption != nullptr && !exemption->empty();
     const int x0 = std::max(0, static_cast<int>(std::floor(cx - rx)));
     const int x1 = std::min(binary.cols - 1, static_cast<int>(std::ceil(cx + rx)));
     const int y0 = std::max(0, static_cast<int>(std::floor(cy - ry)));
@@ -38,8 +43,9 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
         // 符头（尤其和弦）会因此掉到 side white 门下。line_mask 只可能落在谱线行上：
         // 本行只要还有被认作纯谱线的像素，就视为谱线行整行跳过。
         bool staff_line_row = false;
+        const uint8_t* line_row = line_mask.ptr<uint8_t>(y);
         for (int x = x0; x <= x1; ++x) {
-            if (line_mask.at<uint8_t>(y, x) != 0) {
+            if (line_row[x] != 0) {
                 staff_line_row = true;
                 break;
             }
@@ -47,23 +53,25 @@ double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
         if (staff_line_row) {
             continue;
         }
+        const uint8_t* binary_row = binary.ptr<uint8_t>(y);
+        const uint8_t* exemption_row = has_exemption ? exemption->ptr<uint8_t>(y) : nullptr;
         for (int x = x0; x <= x1; ++x) {
             // 已提前检出的 ♯/♭/♮ 字形区域：白环统计豁免（不把紧贴符头的临时记号墨迹
             // 当成梁/黑块拒绝符头）。
-            if (exemption != nullptr && !exemption->empty() && exemption->at<uint8_t>(y, x) != 0) {
+            if (exemption_row != nullptr && exemption_row[x] != 0) {
                 continue;
             }
             const double dx = static_cast<double>(x) - cx;
             const double dy = static_cast<double>(y) - cy;
             const double lx = dx * cs + dy * sn;
             const double ly = -dx * sn + dy * cs;
-            const double outer = (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry);
-            const double inner = (lx * lx) / (irx * irx) + (ly * ly) / (iry * iry);
+            const double outer = (lx * lx) / rx2 + (ly * ly) / ry2;
+            const double inner = (lx * lx) / irx2 + (ly * ly) / iry2;
             if (outer > 1.0 || inner <= 1.0) {
                 continue;
             }
             ++total;
-            const bool dark = binary.at<uchar>(y, x) != 0;
+            const bool dark = binary_row[x] != 0;
             if (!dark) {
                 ++white;
             }

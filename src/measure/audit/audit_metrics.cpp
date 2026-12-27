@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -96,29 +97,49 @@ struct MetricsContext {
     int component_count{0};
 };
 
+// 归一化指标：把原实现的 4 组整帧图（hard_ui_header/inverse、content_mask、symbol_ink、
+// residual_content、near/near_ink/symbol_inverse/undercovered）收敛成两遍按像素统计。
+// 所有 mask 与 ink 值均为 0/255，逐像素位运算与 countNonZero 口径与旧实现逐位相同。
 void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit) {
     const AuditMasks& masks = context.masks;
-    // task-36 口径：分母只用内容墨迹/已检符号数，不用整页像素。
-    cv::Mat content_mask;
-    cv::Mat hard_ui_header;
-    cv::bitwise_or(masks.hard_structure, masks.ui, hard_ui_header);
-    cv::bitwise_or(hard_ui_header, masks.header, hard_ui_header);
-    cv::Mat hard_ui_header_inverse;
-    cv::bitwise_not(hard_ui_header, hard_ui_header_inverse);
-    cv::bitwise_and(context.ink, hard_ui_header_inverse, content_mask);
-    cv::Mat symbol_ink;
-    cv::bitwise_and(content_mask, masks.symbol_shape, symbol_ink);
-    cv::Mat residual_content;
-    cv::bitwise_and(context.residual, hard_ui_header_inverse, residual_content);
-    const int symbol_ink_pixels = cv::countNonZero(symbol_ink);
-    const int residual_ink_pixels = cv::countNonZero(residual_content);
-    audit.metrics.residual_ink_pixels = residual_ink_pixels;
-    audit.metrics.symbol_ink_pixels = symbol_ink_pixels;
-    const int ink_denominator = residual_ink_pixels + symbol_ink_pixels;
+    const cv::Mat& hard = masks.hard_structure;
+    const cv::Mat& ui = masks.ui;
+    const cv::Mat& header = masks.header;
+    const cv::Mat& symbol = masks.symbol_shape;
+    const int width = context.ink.cols;
+    const int height = context.ink.rows;
+    long long symbol_ink_pixels = 0;
+    long long residual_ink_pixels = 0;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* ink_row = context.ink.ptr<uint8_t>(y);
+        const uint8_t* residual_row = context.residual.ptr<uint8_t>(y);
+        const uint8_t* hard_row = hard.ptr<uint8_t>(y);
+        const uint8_t* ui_row = ui.ptr<uint8_t>(y);
+        const uint8_t* header_row = header.ptr<uint8_t>(y);
+        const uint8_t* symbol_row = symbol.ptr<uint8_t>(y);
+        for (int x = 0; x < width; ++x) {
+            if ((hard_row[x] | ui_row[x] | header_row[x]) != 0) {
+                continue;
+            }
+            if (ink_row[x] != 0 && symbol_row[x] != 0) {
+                ++symbol_ink_pixels;
+            }
+            if (residual_row[x] != 0) {
+                ++residual_ink_pixels;
+            }
+        }
+    }
+    audit.metrics.residual_ink_pixels = static_cast<int>(residual_ink_pixels);
+    audit.metrics.symbol_ink_pixels = static_cast<int>(symbol_ink_pixels);
+    const long long ink_denominator = residual_ink_pixels + symbol_ink_pixels;
     audit.metrics.unexplained_ink_rate =
-        ink_denominator > 0 ? static_cast<double>(residual_ink_pixels) / ink_denominator : 0.0;
+        ink_denominator > 0
+            ? static_cast<double>(residual_ink_pixels) / static_cast<double>(ink_denominator)
+            : 0.0;
     audit.metrics.explained_coverage =
-        ink_denominator > 0 ? static_cast<double>(symbol_ink_pixels) / ink_denominator : 0.0;
+        ink_denominator > 0
+            ? static_cast<double>(symbol_ink_pixels) / static_cast<double>(ink_denominator)
+            : 0.0;
     audit.metrics.detected_symbol_count =
         detected_symbol_count(context.symbols, context.rests, context.data);
     audit.metrics.residual_components = std::max(0, context.component_count - 1);
@@ -127,18 +148,29 @@ void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit
         const int near_px = std::max(1, static_cast<int>(std::lround(0.6 * context.deg)));
         cv::Mat near;
         cv::dilate(
-            masks.symbol_shape, near,
+            symbol, near,
             cv::getStructuringElement(cv::MORPH_RECT, cv::Size(near_px * 2 + 1, near_px * 2 + 1)));
-        cv::Mat near_ink;
-        cv::bitwise_and(near, content_mask, near_ink);
-        cv::Mat symbol_inverse;
-        cv::bitwise_not(masks.symbol_shape, symbol_inverse);
-        cv::Mat undercovered;
-        cv::bitwise_and(near_ink, symbol_inverse, undercovered);
-        const int undercovered_pixels = cv::countNonZero(undercovered);
+        long long undercovered_pixels = 0;
+        for (int y = 0; y < height; ++y) {
+            const uint8_t* ink_row = context.ink.ptr<uint8_t>(y);
+            const uint8_t* near_row = near.ptr<uint8_t>(y);
+            const uint8_t* hard_row = hard.ptr<uint8_t>(y);
+            const uint8_t* ui_row = ui.ptr<uint8_t>(y);
+            const uint8_t* header_row = header.ptr<uint8_t>(y);
+            const uint8_t* symbol_row = symbol.ptr<uint8_t>(y);
+            for (int x = 0; x < width; ++x) {
+                if ((hard_row[x] | ui_row[x] | header_row[x]) != 0) {
+                    continue;
+                }
+                if (ink_row[x] != 0 && near_row[x] != 0 && symbol_row[x] == 0) {
+                    ++undercovered_pixels;
+                }
+            }
+        }
         audit.metrics.mask_undercover_rate = undercovered_pixels + symbol_ink_pixels > 0
                                                  ? static_cast<double>(undercovered_pixels) /
-                                                       (undercovered_pixels + symbol_ink_pixels)
+                                                       (static_cast<double>(undercovered_pixels) +
+                                                        static_cast<double>(symbol_ink_pixels))
                                                  : 0.0;
     }
     audit.metrics.mask_coverage_hard = context.mask_stats.hard_ratio;
@@ -150,73 +182,86 @@ void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit
 
 } // namespace
 
-// 分母只用内容墨迹（valid_region ∩ ink），不用行区带面积：纸白会把比例稀释到 0，
-// 让 kMaskSuspicious* 阈值永远不可达。
-MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
-                             const AuditMasks& masks) {
-    MaskStats stats;
-    cv::Mat valid_ink;
-    cv::bitwise_and(ink, valid_region, valid_ink);
-    const int ink_pixels = cv::countNonZero(valid_ink);
-    if (ink_pixels <= 0) {
-        return stats;
-    }
-    const auto ratio = [ink_pixels, &valid_ink](const cv::Mat& mask) {
-        cv::Mat both;
-        cv::bitwise_and(mask, valid_ink, both);
-        return static_cast<double>(cv::countNonZero(both)) / ink_pixels;
-    };
-    stats.hard_ratio = ratio(masks.hard_structure);
-    stats.soft_ratio = ratio(masks.soft_structure);
-    stats.symbol_ratio = ratio(masks.symbol_shape);
-    stats.ui_ratio = ratio(masks.ui);
-    stats.header_ratio = ratio(masks.header);
-    return stats;
-}
-
 CoverageStats compute_coverage_metrics(const cv::Mat& ink, const AuditMasks& masks,
                                        const CropFrame& frame, const StaffSymbols& symbols,
                                        const RestData& rests, const MeasureData& data, double deg,
                                        CoverageAudit& audit) {
     const int width = ink.cols;
     const int height = ink.rows;
-
-    // explained = hard ∪ symbol ∪ ui ∪ header；soft 只做降权/adjacent 标记，不删除像素。
-    cv::Mat explained = cv::Mat::zeros(ink.size(), CV_8U);
-    cv::bitwise_or(masks.hard_structure, masks.symbol_shape, explained);
-    cv::bitwise_or(explained, masks.ui, explained);
-    cv::bitwise_or(explained, masks.header, explained);
-    cv::Mat residual;
-    cv::Mat explained_inverse;
-    cv::bitwise_not(explained, explained_inverse);
-    cv::bitwise_and(ink, explained_inverse, residual);
-
-    // 行区带（ratio 分母）与有效字形墨迹：行区带内、去掉 hard mask（谱线/边界）。
-    const ContentZone zone = content_zone(frame.staff_lines, frame.tab_lines, deg, height);
-    cv::Mat valid_region = cv::Mat::zeros(ink.size(), CV_8U);
-    cv::rectangle(valid_region, cv::Point(0, static_cast<int>(zone.top)),
-                  cv::Point(width - 1, static_cast<int>(zone.bottom)), 255, -1);
-    cv::Mat valid_ink;
-    cv::Mat hard_inverse;
-    cv::bitwise_not(masks.hard_structure, hard_inverse);
-    cv::bitwise_and(ink, valid_region, valid_ink);
-    cv::bitwise_and(valid_ink, hard_inverse, valid_ink);
     CoverageStats coverage;
-    coverage.valid_pixels = cv::countNonZero(valid_ink);
-    cv::bitwise_and(residual, valid_region, residual);
-    coverage.residual_pixels = cv::countNonZero(residual);
+    // 行区带（ratio 分母）：旧实现是 valid_region 整行带（rectangle y0..y1 取整后夹到图像、
+    // 含上下界）。这里直接按行区间统计，不再建 valid_region / hard_inverse / valid_ink 三张图。
+    const ContentZone zone = content_zone(frame.staff_lines, frame.tab_lines, deg, height);
+    const int y0 = static_cast<int>(zone.top);
+    const int y1 = static_cast<int>(zone.bottom);
+    const int row_begin = std::max(0, std::min(y0, height));
+    const int row_end = std::min(height - 1, y1);
+    // 残差图（后面给残差连通域计数用）：(row 区间内) ink & ~(hard|symbol|ui|header)，
+    // 区间外保持 0 —— 与旧实现 residual = ink & ~explained 再 &= valid_region 逐位相同。
+    cv::Mat residual = cv::Mat::zeros(ink.size(), CV_8U);
+    const cv::Mat& hard = masks.hard_structure;
+    const cv::Mat& soft = masks.soft_structure;
+    const cv::Mat& symbol = masks.symbol_shape;
+    const cv::Mat& ui = masks.ui;
+    const cv::Mat& header = masks.header;
+    long long valid_pixels = 0;
+    long long residual_pixels = 0;
+    long long ink_pixels = 0;
+    long long mask_hits[5] = {0, 0, 0, 0, 0};
+    for (int y = row_begin; y <= row_end; ++y) {
+        const uint8_t* ink_row = ink.ptr<uint8_t>(y);
+        uint8_t* residual_row = residual.ptr<uint8_t>(y);
+        const uint8_t* hard_row = hard.ptr<uint8_t>(y);
+        const uint8_t* soft_row = soft.ptr<uint8_t>(y);
+        const uint8_t* symbol_row = symbol.ptr<uint8_t>(y);
+        const uint8_t* ui_row = ui.ptr<uint8_t>(y);
+        const uint8_t* header_row = header.ptr<uint8_t>(y);
+        for (int x = 0; x < width; ++x) {
+            const uint8_t value = ink_row[x];
+            if (value == 0) {
+                continue;
+            }
+            ++ink_pixels;
+            const bool on_hard = hard_row[x] != 0;
+            if (on_hard) {
+                ++mask_hits[0];
+            } else {
+                ++valid_pixels;
+            }
+            if (soft_row[x] != 0) {
+                ++mask_hits[1];
+            }
+            if (symbol_row[x] != 0) {
+                ++mask_hits[2];
+            }
+            if (ui_row[x] != 0) {
+                ++mask_hits[3];
+            }
+            if (header_row[x] != 0) {
+                ++mask_hits[4];
+            }
+            if (!on_hard && symbol_row[x] == 0 && ui_row[x] == 0 && header_row[x] == 0) {
+                residual_row[x] = value;
+                ++residual_pixels;
+            }
+        }
+    }
+    coverage.valid_pixels = static_cast<int>(valid_pixels);
+    coverage.residual_pixels = static_cast<int>(residual_pixels);
     audit.uncovered_ink_ratio =
-        coverage.valid_pixels > 0
-            ? static_cast<double>(coverage.residual_pixels) / coverage.valid_pixels
-            : 0.0;
-    coverage.mask_stats = compute_mask_stats(ink, valid_region, masks);
-
-    // 残差连通域：只统计像素/连通域数量。
+        valid_pixels > 0 ? static_cast<double>(residual_pixels) / static_cast<double>(valid_pixels)
+                         : 0.0;
+    if (ink_pixels > 0) {
+        const double denominator = static_cast<double>(ink_pixels);
+        coverage.mask_stats.hard_ratio = static_cast<double>(mask_hits[0]) / denominator;
+        coverage.mask_stats.soft_ratio = static_cast<double>(mask_hits[1]) / denominator;
+        coverage.mask_stats.symbol_ratio = static_cast<double>(mask_hits[2]) / denominator;
+        coverage.mask_stats.ui_ratio = static_cast<double>(mask_hits[3]) / denominator;
+        coverage.mask_stats.header_ratio = static_cast<double>(mask_hits[4]) / denominator;
+    }
+    // 残差连通域：只统计分量数量；用 NoOp stats 的 connectedComponents（不再累计质心/stats）。
     cv::Mat labels;
-    cv::Mat component_stats;
-    cv::Mat centroids;
-    const int component_count =
-        cv::connectedComponentsWithStats(residual, labels, component_stats, centroids, 8);
+    const int component_count = cv::connectedComponents(residual, labels, 8);
     const MetricsContext context{
         ink, residual, masks, symbols, rests, data, deg, coverage.mask_stats, component_count};
     fill_normalized_metrics(context, audit);

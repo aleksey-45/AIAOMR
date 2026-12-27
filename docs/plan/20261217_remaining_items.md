@@ -78,6 +78,11 @@
 
 ### P2-1 — 线程嵌套（未做）
 - `cv::setNumThreads` 线程策略/worker 嵌套评估；kletka timings A/B，稳定字段/GP5 一致。
+- 2026-12-27（round 3）：**OpenCV 内部线程池预算已落地**（`src/common/image.cpp`）：默认
+  `min(hw, 8)`；显式 `AIAOMR_THREADS=n` 时 n≤1 → 1、否则 `min(hw, 8, 2n)`（评估 jobs=4 → n=2 → cv4）。
+  34 单元 sweep（jobs=4）29 组对比：wall 110.4→99.7 s、CPU 1202→637 s；单进程墙钟不回归、CPU −41%。
+  measure/staff 单元格并行原语改为调用线程参与（少建一个 worker）。旧 S2「OpenCV 默认保持」的结论
+  仅指外层 8 + 当时未限 OpenCV 池；详见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)。
 
 ### P2-2 — per-cell 预处理/线 mask 复用（部分完成：Otsu 单源；跨 reader `CellInk` 未做）
 - 2026-12-20：measure Otsu 收成 `otsu_threshold`/`make_ink_masks` 一套；staff 单行一次 Otsu
@@ -89,6 +94,11 @@
 
 ### P2-3 — rest 热点与 S/V 回退性能（未做）
 - rest 粗筛/早拒/响应复用、`find_multi_rests` 复算；V `match_vertical`/`stitch_sequence`/row assembly 按需化；S/整帧/多行基线。
+- 2026-12-27（round 3 部分完成）：rest/audit 共享一次 Otsu+ink（legacy 单行）；audit 去掉 cvtColor/split/双阈值/
+  全帧 CC，改整数 S/V 公式 + seed flood fill + 融合 residual pass（audit 桶 −37~−49%）；rest_dots 复用共享
+  dot 候选；`read_measure_rows` 首循环按 cell 并行；row_cells 跨 measure 拷贝缩减。仍未做：rest 模板
+  `scan_line`（common/glyph_match）、TAB slide Hough/Hough2 优化、`rows.symbols` 重复 staff 读（需 API 改动）、
+  V `match_vertical`/row assembly 等；详见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)。
 
 ### P2-5 — 测试拓扑（未做）
 - 跨层 golden / env-gated fixture / CLI 参数/退出码表驱动 / 多行、窄尾 6/8、窄首格、TAB-only、单 TAB 线、休止后/dead tie、跨小节 tie 金丝雀；非 env-gated 小静态 fixture。

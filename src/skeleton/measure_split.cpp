@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -532,84 +533,106 @@ namespace {
 // ROI 做二值 3×3 闭运算（dilate→erode），只把闭合新填的像素置 0（黑）：下游所有消费 gray 的
 // 判据（scan_bar_runs / 附着 / 反复圆点 / 左缘）看到闭后的图——双线并成单 run、空心线变实心。
 // 只补 1px 缝；整体加粗 1px 的影响见 P/V 全量对比（doukoukai 9→2 failures、stay 121→120）。
-Gray close_binary_3x3(const Gray& gray, double cut, int x0, int x1, int y0, int y1) {
+// 直接就地改 ROI 像素并登记 (index, old)，由 find_measure_boxes 的 RAII 守卫在返回时恢复：
+// 避免每个 system 复制整页灰度（原实现 Gray out = gray）。dilate/erode 用可分离 3×3（结果
+// 与逐像素 9 邻域相同，边界按 0 处理）。saved 为空表示未改动。
+void close_binary_3x3_inplace(Gray& gray, double cut, int x0, int x1, int y0, int y1,
+                              std::vector<std::pair<std::size_t, uint8_t>>& saved) {
     const int rw = x1 - x0;
     const int rh = y1 - y0;
     if (rw <= 2 || rh <= 2 || gray.empty()) {
-        return gray;
+        return;
     }
+    const int cut_i = static_cast<int>(std::ceil(cut)); // value < cut ⟺ value < cut_i（整数取值）
     const std::size_t n = static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh);
-    std::vector<uint8_t> dark(n, 0), dil(n, 0), ero(n, 0);
+    // 三个 ROI 缓冲每像素都会被完整写入后再读，不需要零初始化（省掉每 system 数 MB 的清零）。
+    const auto dark = std::make_unique_for_overwrite<uint8_t[]>(n);
+    const auto dil = std::make_unique_for_overwrite<uint8_t[]>(n);
+    const auto tmp = std::make_unique_for_overwrite<uint8_t[]>(n);
     for (int ry = 0; ry < rh; ++ry) {
+        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y0 + ry) * gray.width +
+                             static_cast<std::size_t>(x0);
+        const std::size_t base = static_cast<std::size_t>(ry) * rw;
         for (int rx = 0; rx < rw; ++rx) {
-            dark[static_cast<std::size_t>(ry) * rw + rx] = gray.at(x0 + rx, y0 + ry) < cut ? 1 : 0;
+            dark[base + rx] = row[rx] < cut_i ? 1 : 0;
         }
     }
+    // 水平膨胀 → tmp。
     for (int ry = 0; ry < rh; ++ry) {
+        const std::size_t base = static_cast<std::size_t>(ry) * rw;
+        tmp[base] = dark[base] | dark[base + 1];
+        for (int rx = 1; rx + 1 < rw; ++rx) {
+            tmp[base + rx] = dark[base + rx - 1] | dark[base + rx] | dark[base + rx + 1];
+        }
+        tmp[base + rw - 1] = dark[base + rw - 2] | dark[base + rw - 1];
+    }
+    // 垂直膨胀 → dil。
+    for (int ry = 0; ry < rh; ++ry) {
+        const std::size_t base = static_cast<std::size_t>(ry) * rw;
+        const bool has_up = ry > 0;
+        const bool has_down = ry + 1 < rh;
+        const std::size_t up = has_up ? base - rw : 0;
+        const std::size_t down = has_down ? base + rw : 0;
         for (int rx = 0; rx < rw; ++rx) {
-            if (dark[static_cast<std::size_t>(ry) * rw + rx] == 0) {
+            uint8_t value = tmp[base + rx];
+            if (has_up) {
+                value |= tmp[up + rx];
+            }
+            if (has_down) {
+                value |= tmp[down + rx];
+            }
+            dil[base + rx] = value;
+        }
+    }
+    // 水平腐蚀 → tmp（边界为 0，与逐像素 9 邻域越界判否一致）。
+    for (int ry = 0; ry < rh; ++ry) {
+        const std::size_t base = static_cast<std::size_t>(ry) * rw;
+        tmp[base] = 0;
+        for (int rx = 1; rx + 1 < rw; ++rx) {
+            tmp[base + rx] = dil[base + rx - 1] & dil[base + rx] & dil[base + rx + 1];
+        }
+        tmp[base + rw - 1] = 0;
+    }
+    // 垂直腐蚀 + 就地置黑：仅对闭合新填（closed=1 且 dark=0）的像素。
+    for (int ry = 1; ry + 1 < rh; ++ry) {
+        const std::size_t base = static_cast<std::size_t>(ry) * rw;
+        const std::size_t up = base - rw;
+        const std::size_t down = base + rw;
+        for (int rx = 1; rx + 1 < rw; ++rx) {
+            if ((tmp[up + rx] & tmp[base + rx] & tmp[down + rx]) == 0 || dark[base + rx] != 0) {
                 continue;
             }
-            for (int dy = -1; dy <= 1; ++dy) {
-                const int ny = ry + dy;
-                if (ny < 0 || ny >= rh) {
-                    continue;
-                }
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const int nx = rx + dx;
-                    if (nx < 0 || nx >= rw) {
-                        continue;
-                    }
-                    dil[static_cast<std::size_t>(ny) * rw + nx] = 1;
-                }
-            }
+            const std::size_t index =
+                static_cast<std::size_t>(y0 + ry) * gray.width + static_cast<std::size_t>(x0 + rx);
+            saved.emplace_back(index, gray.pixels[index]);
+            gray.pixels[index] = 0;
         }
     }
-    for (int ry = 0; ry < rh; ++ry) {
-        for (int rx = 0; rx < rw; ++rx) {
-            if (dil[static_cast<std::size_t>(ry) * rw + rx] == 0) {
-                continue;
-            }
-            bool all = true;
-            for (int dy = -1; dy <= 1 && all; ++dy) {
-                const int ny = ry + dy;
-                if (ny < 0 || ny >= rh) {
-                    all = false;
-                    break;
-                }
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const int nx = rx + dx;
-                    if (nx < 0 || nx >= rw || dil[static_cast<std::size_t>(ny) * rw + nx] == 0) {
-                        all = false;
-                        break;
-                    }
-                }
-            }
-            if (all) {
-                ero[static_cast<std::size_t>(ry) * rw + rx] = 1;
-            }
-        }
-    }
-    Gray out = gray;
-    for (int ry = 0; ry < rh; ++ry) {
-        for (int rx = 0; rx < rw; ++rx) {
-            const std::size_t i = static_cast<std::size_t>(ry) * rw + rx;
-            if (ero[i] != 0 && dark[i] == 0) {
-                out.pixels[static_cast<std::size_t>(y0 + ry) * out.width +
-                           static_cast<std::size_t>(x0 + rx)] = 0;
-            }
-        }
-    }
-    return out;
 }
 
 } // namespace
 
-std::vector<common::Rect> find_measure_boxes(const Gray& gray_in, const SystemCore& system,
-                                             const common::Rect& content, double cut,
-                                             std::vector<SkeletonWarning>& warnings,
-                                             const SkeletonThresholds& thresholds,
-                                             const std::vector<int>* shared_barlines) {
+namespace {
+
+// 闭运算就地改写系统带 ROI 像素；本守卫在 find_measure_boxes_inplace 返回（含所有早退）时恢复，
+// 保证 page.gray 在函数外仍是原始灰度。
+struct ClosedPixelGuard {
+    Gray& gray;
+    std::vector<std::pair<std::size_t, uint8_t>> saved;
+    ~ClosedPixelGuard() {
+        for (const auto& [index, value] : saved) {
+            gray.pixels[index] = value;
+        }
+    }
+};
+
+} // namespace
+
+std::vector<common::Rect> find_measure_boxes_inplace(Gray& gray_in, const SystemCore& system,
+                                                     const common::Rect& content, double cut,
+                                                     std::vector<SkeletonWarning>& warnings,
+                                                     const SkeletonThresholds& thresholds,
+                                                     const std::vector<int>* shared_barlines) {
     std::vector<common::Rect> boxes;
     if (gray_in.empty()) {
         return boxes;
@@ -626,9 +649,10 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray_in, const SystemCo
         return boxes;
     }
     // T18：split 的消费者统一看二值 3×3 闭运算后的图（ROI = 系统带上下各 4px）。
-    const Gray closed = close_binary_3x3(gray_in, cut, x0, x1, std::max(0, system.top - 4),
-                                         std::min(gray_in.height, system.bottom + 4));
-    const Gray& gray = closed;
+    ClosedPixelGuard restore{gray_in, {}};
+    close_binary_3x3_inplace(gray_in, cut, x0, x1, std::max(0, system.top - 4),
+                             std::min(gray_in.height, system.bottom + 4), restore.saved);
+    const Gray& gray = gray_in;
     const std::vector<Run> staff_runs =
         split_staff_band_runs(gray, system, x0, x1, cut, thresholds);
     const TabBandRuns tab = split_tab_band_runs(gray, system, x0, x1, cut, thresholds);
@@ -683,5 +707,16 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray_in, const SystemCo
     }
     return split_build_measure_boxes(gray, system, content, runs, x0, x1, cut, thresholds,
                                      warnings);
+}
+
+// const 入口（单测/外部只读调用）：复制一份灰度走就地版本，结果与原逐次净化路径逐字节一致。
+std::vector<common::Rect> find_measure_boxes(const Gray& gray_in, const SystemCore& system,
+                                             const common::Rect& content, double cut,
+                                             std::vector<SkeletonWarning>& warnings,
+                                             const SkeletonThresholds& thresholds,
+                                             const std::vector<int>* shared_barlines) {
+    Gray copy = gray_in;
+    return find_measure_boxes_inplace(copy, system, content, cut, warnings, thresholds,
+                                      shared_barlines);
 }
 } // namespace aiaomr::skeleton::detail

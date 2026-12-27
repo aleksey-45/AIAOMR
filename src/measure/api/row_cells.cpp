@@ -35,6 +35,14 @@ std::string row_label(const skeleton::MeasureRow& row) {
            std::to_string(row.row_index);
 }
 
+// 单格逐行读取产物（按 cell 并行回填，join 时按 index 顺序拼回，保证 rows/failures 顺序与
+// 串行实现一致）。
+struct CellRowRead {
+    std::vector<StaffRowSymbols> rows;
+    std::vector<CellFailure> failures;
+    std::vector<std::pair<std::string, int>> keys; // 与 rows 同序：每行 (track, staff)
+};
+
 } // namespace
 
 Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
@@ -53,26 +61,27 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
         return *invalid;
     }
     StaffRowsReadResult result;
-    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不常驻：首循环逐格建
-    // staff 轻量投影、读完即弃，per-key 跨小节补检按对现建行帧引用（见下）。
+    // 相邻对几何只读 box/page/system（轻量）；整份 MeasureInput 不常驻：逐格在 worker 内
+    // 建 staff 轻量投影、读完即弃，per-key 跨小节补检按对现建行帧引用（见下）。
     std::vector<skeleton::MeasureNeighbor> neighbors;
     neighbors.reserve(count > 1 ? count - 1 : 0);
     for (std::size_t index = 0; index + 1 < count; ++index) {
         neighbors.push_back(
             skeleton::measure_neighbor(window.measures[index], window.measures[index + 1]));
     }
-    // (track, staff) → 该行在各 cell 的 entries 位置（用于逐行跨小节 tie/slur）。
-    std::map<std::pair<std::string, int>, std::vector<std::pair<std::size_t, std::size_t>>>
-        entries_by_key;
-    for (std::size_t index = 0; index < count; ++index) {
+    // 首循环按 cell 并行（原先串行；多行单元每行读 symbols+rests 是独立的）。每格里 rows 仍按
+    // 原顺序 push，失败列表保持“逐行：staff_row 失败或 rest_row 失败”的原顺序。
+    std::vector<CellRowRead> cell_rows(count);
+    detail::parallel_for_cells(count, [&](std::size_t index) {
         // legacy 单 staff+TAB（rows 空）：无其它 kept 轨，目标链不变；rows 保持空。
         if (window.measures[index].rows.empty()) {
-            continue;
+            return;
         }
         const skeleton::MeasureInput crop =
             detail::staff_crop_input(window.measures[index], window.images[index]);
         const MeasureCellInput cell_input = cell_input_at(inputs, index);
         const bool skipped = cell_input.multi_rest_count > 1;
+        CellRowRead& out = cell_rows[index];
         for (std::size_t row_index = 0; row_index < crop.rows.size(); ++row_index) {
             const skeleton::MeasureRow& row = crop.rows[row_index];
             if (!detail::is_symbol_staff_row(row)) {
@@ -80,36 +89,54 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
             }
             StaffRowSymbols entry = detail::row_meta(row, crop.index);
             if (!skipped) {
-                auto symbols =
-                    detail::staff::read_staff_symbol_row(crop, row, row_index, staff_options);
+                auto symbols = [&]() {
+                    return detail::staff::read_staff_symbol_row(crop, row, row_index,
+                                                                staff_options);
+                }();
                 if (symbols) {
                     entry.symbols = symbols.take();
                     // 其它轨 staff-only：不读目标 TAB（空 MeasureData，TAB-clear 约束空转）；
                     // 目标行 rows 条目也走 staff-only；目标 TAB 链仍以 T16 为准。
                     MeasureData staff_only;
                     staff_only.index = crop.index;
-                    auto rests = detail::read_rests_row_in_crop(crop, row, row_index, staff_only,
-                                                                rest_options, &entry.symbols);
+                    auto rests = [&]() {
+                        return detail::read_rests_row_in_crop(crop, row, row_index, staff_only,
+                                                              rest_options, &entry.symbols);
+                    }();
                     if (rests) {
                         entry.rests = rests.take();
                     } else {
-                        result.failures.push_back({crop.index, "rest_row",
-                                                   error_code_text(rests.error()),
-                                                   row_label(row) + ": " + rests.error().message});
+                        out.failures.push_back({crop.index, "rest_row",
+                                                error_code_text(rests.error()),
+                                                row_label(row) + ": " + rests.error().message});
                     }
                 } else {
-                    result.failures.push_back({crop.index, "staff_row",
-                                               error_code_text(symbols.error()),
-                                               row_label(row) + ": " + symbols.error().message});
+                    out.failures.push_back({crop.index, "staff_row",
+                                            error_code_text(symbols.error()),
+                                            row_label(row) + ": " + symbols.error().message});
                 }
             }
+            out.keys.emplace_back(row.track, row.staff);
+            out.rows.push_back(std::move(entry));
+        }
+    });
+    // join：按 cell 顺序搬回 rows / failures / (track,staff) 索引；entries_by_key 的插入顺序
+    // 与串行一致（cell 升序、格内行升序）。
+    std::map<std::pair<std::string, int>, std::vector<std::pair<std::size_t, std::size_t>>>
+        entries_by_key;
+    result.failures.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        CellRowRead& cell = cell_rows[index];
+        for (const CellFailure& failure : cell.failures) {
+            result.failures.push_back(failure);
+        }
+        for (std::size_t row = 0; row < cell.rows.size(); ++row) {
             const std::size_t pos = result.rows.size();
-            result.rows.push_back(std::move(entry));
-            const std::pair<std::string, int> key{row.track, row.staff};
-            entries_by_key[key].push_back({index, pos});
+            result.rows.push_back(std::move(cell.rows[row]));
+            entries_by_key[cell.keys[row]].push_back({index, pos});
         }
     }
-    // 逐行跨小节 tie/slur：按 track+staff 跨 cell 匹配（行数跨 system 可变），用小节行帧引用
+    // 逐行跨小节 tie/slur：按 track+staff 跨 cell 匹配（行数跨 system 可变），用行帧引用
     // 调公共补检；只回写 connectors。目标行也补（与 T16 目标链一致）；多小节休止格不参与。
     for (const auto& item : entries_by_key) {
         const std::pair<std::string, int>& key = item.first;
@@ -123,9 +150,9 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
             const std::size_t pos = ref.second;
             const skeleton::MeasureRow* match = nullptr;
             std::size_t match_index = 0;
-            const std::vector<skeleton::MeasureRow>& cell_rows = window.measures[cell].rows;
-            for (std::size_t row_index = 0; row_index < cell_rows.size(); ++row_index) {
-                const skeleton::MeasureRow& row = cell_rows[row_index];
+            const std::vector<skeleton::MeasureRow>& rows_in_cell = window.measures[cell].rows;
+            for (std::size_t row_index = 0; row_index < rows_in_cell.size(); ++row_index) {
+                const skeleton::MeasureRow& row = rows_in_cell[row_index];
                 if (detail::is_symbol_staff_row(row) && row.track == key.first &&
                     row.staff == key.second) {
                     match = &row;
@@ -138,7 +165,15 @@ Result<StaffRowsReadResult> read_measure_rows(const skeleton::ScoreMeta& meta,
             }
             rows_by_cell[cell] = match;
             row_index_by_cell[cell] = match_index;
-            row_symbols[cell] = result.rows[pos].symbols;
+            // 跨小节补检只读 noteheads/stems/beams/flags/connectors：只拷这五个向量，不整份
+            // 深拷 StaffSymbols（slides/slide_pairs/evidence/traces 等不参与）。
+            const StaffSymbols& source = result.rows[pos].symbols;
+            StaffSymbols& light = row_symbols[cell];
+            light.noteheads = source.noteheads;
+            light.stems = source.stems;
+            light.beams = source.beams;
+            light.flags = source.flags;
+            light.connectors = source.connectors;
             positions[cell] = pos;
         }
         // 相邻对彼此独立、只写右格 connectors（左格 connectors 不参与去重）：每对在 worker 内

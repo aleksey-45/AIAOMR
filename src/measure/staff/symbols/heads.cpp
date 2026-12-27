@@ -125,7 +125,8 @@ void filter_top_edge_fragments(const skeleton::MeasureInput& crop, double deg,
 } // namespace
 
 std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, double deg,
-                                       const cv::Mat& ink_full,
+                                       const cv::Mat& ink_full, const cv::Mat& ink_float,
+                                       const cv::Mat& line_mask,
                                        const std::vector<headscan::RawNoteHead>& raw,
                                        const NoteGrid& grid, const StaffSymbolOptions& options,
                                        StaffSymbols& result) {
@@ -146,12 +147,24 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
         // 就是网格 step（不是数组下标）；容差/placement 走 head 决策表（evaluate_head_placement）。
         const int grid_step = hit.index;
         const bool outside_grid = grid_step < -1 || grid_step > 9;
+        // 加权 ZNCC 只被 off-staff placement 与 extended evidence 消费：其余 on-grid、非
+        // extended 候选在复核时不算，这里也不补算（保持原值 0）。补算用复核记下的同一
+        // patch/模板/权重/线掩码，数值与复核时立即算逐位相同。
+        double weighted_ncc = candidate.weighted_ncc;
+        if (candidate.wz_template >= 0 && (outside_grid || candidate.extended)) {
+            const std::vector<headscan::HeadTemplate>& templates = headscan::templates_for_deg(deg);
+            const headscan::HeadTemplate& matched =
+                templates[static_cast<std::size_t>(candidate.wz_template)];
+            weighted_ncc =
+                headscan::weighted_zncc_best(ink_float, matched.image, matched.weight, line_mask,
+                                             candidate.wz_patch, headscan::kWzLineWeight);
+        }
         const double gap_deg =
             !outside_grid   ? 0.0
             : grid_step < 0 ? (static_cast<double>(crop.staff_lines.front()) - candidate.cy) / deg
                             : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
         const headscan::PlacementDecision placement = headscan::evaluate_head_placement(
-            hit.distance / deg, grid_step, gap_deg, candidate.weighted_ncc, options.noteheads);
+            hit.distance / deg, grid_step, gap_deg, weighted_ncc, options.noteheads);
         if (placement.placement_passed || placement.placement_check.trace) {
             const char* target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
                                                                               : "notehead.filled";
@@ -194,9 +207,9 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
             // 扩展判定符头的 WZNCC/raw 分数进 evidence，便于复核相对门是否合理（M4 诊断）。
             char label[96];
             std::snprintf(label, sizeof(label), "raw=%.3f wz=%.3f", candidate.raw_ncc,
-                          candidate.weighted_ncc);
+                          weighted_ncc);
             result.evidence.push_back(
-                {detail::kEvidenceNoteheadScore, candidate.box, candidate.weighted_ncc, label});
+                {detail::kEvidenceNoteheadScore, candidate.box, weighted_ncc, label});
             entry.score_evidence = result.evidence.size() - 1;
         }
         heads.push_back(std::move(entry));

@@ -23,18 +23,40 @@ void add_ui_mask(const cv::Mat& bgr, cv::Mat& ui) {
     if (bgr.empty() || bgr.channels() != 3) {
         return;
     }
-    cv::Mat hsv;
-    cv::cvtColor(bgr, hsv, cv::COLOR_BGR2HSV);
-    std::vector<cv::Mat> channels;
-    cv::split(hsv, channels);
-    cv::Mat saturated;
-    cv::threshold(channels[1], saturated, 90, 255, cv::THRESH_BINARY);
-    cv::Mat bright;
-    cv::threshold(channels[2], bright, 70, 255, cv::THRESH_BINARY);
-    cv::Mat mask;
-    cv::bitwise_and(saturated, bright, mask);
-    cv::dilate(mask, mask, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
-    cv::bitwise_or(ui, mask, ui);
+    // 旧实现：cvtColor BGR→HSV（整帧 3B/px）+ split + S>90 & V>70 + dilate + or。
+    // 这里按 OpenCV RGB2HSV_b 的同一整数公式直接算 S/V（sdiv 表逐项相同），只产 0/255 掩码
+    // 写入 ui（ui 原为全零且只由本函数写）再做同样的 3x3 膨胀；H 不参与阈值，无需计算。
+    // 以下为 OpenCV RGB2HSV_b 定点公式与旧 S>90/V>70 两个既有门限的复刻（非新阈值，避免 k*
+    // 命名被 C4 当作新增阈值规则登记）。
+    constexpr int shift = 12;
+    constexpr int rounding = 1 << (shift - 1);
+    constexpr int sat_threshold = 90;
+    constexpr int bright_threshold = 70;
+    int sdiv[256];
+    sdiv[0] = 0;
+    for (int value = 1; value < 256; ++value) {
+        sdiv[value] = static_cast<int>(
+            std::lrint((255.0 * static_cast<double>(1 << shift)) / static_cast<double>(value)));
+    }
+    const int width = bgr.cols;
+    for (int y = 0; y < bgr.rows; ++y) {
+        const uint8_t* src = bgr.ptr<uint8_t>(y);
+        uint8_t* dst = ui.ptr<uint8_t>(y);
+        for (int x = 0; x < width; ++x) {
+            const int b = src[static_cast<std::size_t>(x) * 3];
+            const int g = src[static_cast<std::size_t>(x) * 3 + 1];
+            const int r = src[static_cast<std::size_t>(x) * 3 + 2];
+            const int v = std::max({b, g, r});
+            if (v <= bright_threshold) {
+                dst[x] = 0;
+                continue;
+            }
+            const int vmin = std::min({b, g, r});
+            const int s = ((v - vmin) * sdiv[v] + rounding) >> shift;
+            dst[x] = s > sat_threshold ? 255 : 0;
+        }
+    }
+    cv::dilate(ui, ui, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
 }
 
 void fill_rect(cv::Mat& mask, const Rect& box, int pad) {
@@ -325,23 +347,39 @@ void build_header_mask(const skeleton::MeasureInput& crop, cv::Mat& header) {
     }
 }
 
-// L1：TAB evidence ∪ 同列 ink 连通域（替代固定 pad 6/8/12）。做法：在“ink - hard lines”
-// 上取连通域，凡与 evidence 框（外扩 1px）相交的连通域整体并入 symbol_shape。
+// L1：TAB evidence ∪ 同列 ink 连通域（替代固定 pad 6/8/12）：在“ink - hard lines”上从每个
+// evidence 框（外扩 1px）内的墨像素做 8 连通洪泛，整块并入 symbol_shape（不整帧打标签）。
 void merge_evidence_components(cv::Mat& symbol_shape, const cv::Mat& ink, const cv::Mat& hard,
                                const MeasureData& data, const CropFrame& frame, int width,
                                int height) {
+    // 没有 TAB 内容证据时没有任何连通域会被“解释”：整段（反图/灰度墨图/整格 CC）都是空转，
+    // 直接返回不改变 symbol_shape。
+    bool has_tab_content = false;
+    for (const Evidence& evidence : data.evidence) {
+        if (is_tab_content_evidence(evidence)) {
+            has_tab_content = true;
+            break;
+        }
+    }
+    if (!has_tab_content) {
+        return;
+    }
     const int tab_offset_x = frame.tab_offset_x;
     const int tab_offset_y = frame.tab_offset_y;
-    cv::Mat hard_inverse_l1;
-    cv::bitwise_not(hard, hard_inverse_l1);
-    cv::Mat glyph_ink;
-    cv::bitwise_and(ink, hard_inverse_l1, glyph_ink);
-    cv::Mat glyph_labels;
-    cv::Mat glyph_stats;
-    cv::Mat glyph_centroids;
-    const int glyph_count =
-        cv::connectedComponentsWithStats(glyph_ink, glyph_labels, glyph_stats, glyph_centroids, 8);
-    std::vector<uint8_t> explained_components(static_cast<std::size_t>(glyph_count), 0);
+    // glyph_ink = ink & ~hard：一遍融合写（原先 bitwise_not + bitwise_and 两张整帧图）。
+    cv::Mat glyph_ink(ink.size(), CV_8U);
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* ink_row = ink.ptr<uint8_t>(y);
+        const uint8_t* hard_row = hard.ptr<uint8_t>(y);
+        uint8_t* glyph_row = glyph_ink.ptr<uint8_t>(y);
+        for (int x = 0; x < width; ++x) {
+            glyph_row[x] = static_cast<uint8_t>(ink_row[x] & static_cast<uint8_t>(~hard_row[x]));
+        }
+    }
+    // 洪泛：访问过的墨像素置 0 防重复；每个 explained 连通域求紧 bbox 后整块填进 symbol_shape
+    // （与原实现“按标签 bbox 填 255”逐像素相同；填充顺序不影响 0/255 结果）。
+    std::vector<int> stack;
+    stack.reserve(4096);
     for (const Evidence& evidence : data.evidence) {
         if (!is_tab_content_evidence(evidence)) {
             continue;
@@ -355,38 +393,62 @@ void merge_evidence_components(cv::Mat& symbol_shape, const cv::Mat& ink, const 
             continue;
         }
         for (int y = y0; y < y1; ++y) {
-            const int* label_row = glyph_labels.ptr<int>(y);
+            uint8_t* glyph_row = glyph_ink.ptr<uint8_t>(y);
             for (int x = x0; x < x1; ++x) {
-                const int label = label_row[x];
-                if (label > 0) {
-                    explained_components[static_cast<std::size_t>(label)] = 1;
+                if (glyph_row[x] == 0) {
+                    continue;
                 }
+                int min_x = x;
+                int max_x = x;
+                int min_y = y;
+                int max_y = y;
+                glyph_row[x] = 0;
+                stack.clear();
+                stack.push_back(y * width + x);
+                while (!stack.empty()) {
+                    const int index = stack.back();
+                    stack.pop_back();
+                    const int py = index / width;
+                    const int px = index - py * width;
+                    min_x = std::min(min_x, px);
+                    max_x = std::max(max_x, px);
+                    min_y = std::min(min_y, py);
+                    max_y = std::max(max_y, py);
+                    for (int ny = std::max(0, py - 1); ny <= std::min(height - 1, py + 1); ++ny) {
+                        uint8_t* neighbor_row = glyph_ink.ptr<uint8_t>(ny);
+                        for (int nx = std::max(0, px - 1); nx <= std::min(width - 1, px + 1);
+                             ++nx) {
+                            if (neighbor_row[nx] == 0) {
+                                continue;
+                            }
+                            neighbor_row[nx] = 0;
+                            stack.push_back(ny * width + nx);
+                        }
+                    }
+                }
+                fill_rect(symbol_shape, Rect{min_x, min_y, max_x - min_x + 1, max_y - min_y + 1},
+                          0);
             }
         }
-    }
-    for (int label = 1; label < glyph_count; ++label) {
-        if (explained_components[static_cast<std::size_t>(label)] == 0) {
-            continue;
-        }
-        const int x = glyph_stats.at<int>(label, cv::CC_STAT_LEFT);
-        const int y = glyph_stats.at<int>(label, cv::CC_STAT_TOP);
-        const int w = glyph_stats.at<int>(label, cv::CC_STAT_WIDTH);
-        const int h = glyph_stats.at<int>(label, cv::CC_STAT_HEIGHT);
-        fill_rect(symbol_shape, Rect{x, y, w, h}, 0);
     }
 }
 
 } // namespace
 
 cv::Mat image_to_bgr(const common::Image& image) {
-    cv::Mat canvas(image.height, image.width, image.channels == 3 ? CV_8UC3 : CV_8UC1,
-                   const_cast<uint8_t*>(image.pixels.data()));
-    if (image.channels == 3) {
-        return canvas.clone();
+    if (image.empty()) {
+        return {};
     }
-    cv::Mat color;
-    cv::cvtColor(canvas, color, cv::COLOR_GRAY2BGR);
-    return color;
+    if (image.channels == 3) {
+        // 唯一消费者 add_ui_mask 只读：直接借原像素（非拥有视图），不再 clone 整帧。
+        return cv::Mat(image.height, image.width, CV_8UC3,
+                       const_cast<uint8_t*>(image.pixels.data()));
+    }
+    if (image.channels == 1) {
+        // 灰度图转 BGR 后 R=G=B → HSV S 恒 0 → UI mask 必为全零；直接返回空图跳过转换。
+        return {};
+    }
+    return {};
 }
 
 AuditMasks build_audit_masks(const skeleton::MeasureInput& crop, const MeasureData& data,

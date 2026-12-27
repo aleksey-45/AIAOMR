@@ -1,11 +1,15 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <utility>
+#include <vector>
 
 // skeleton 结果序列化：只读 model 直出（不重算、不改字段名/顺序/数值）。
 // skeleton.json 的字段是对外契约（assessment/review 工具读它），改动先改
@@ -14,6 +18,53 @@
 
 namespace aiaomr::skeleton {
 namespace {
+
+// 裁片 PNG 逐文件独立；渲染/编码的线程预算与工程其它并行口径一致：AIAOMR_THREADS 显式时
+// min(n, hw)，默认 min(hw, 8)，不超过任务数；调用线程参与取任务。
+unsigned output_thread_count(std::size_t tasks) {
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    unsigned threads = std::min(hardware, 8u);
+    if (const char* env = std::getenv("AIAOMR_THREADS")) {
+        char* end = nullptr;
+        const long value = std::strtol(env, &end, 10);
+        if (end != env && *end == '\0' && value > 0) {
+            threads = std::min(static_cast<unsigned>(value), hardware);
+        }
+    }
+    return static_cast<unsigned>(std::min<std::size_t>(threads, std::max<std::size_t>(1, tasks)));
+}
+
+template <typename Body> void parallel_for_outputs(std::size_t tasks, Body&& body) {
+    if (tasks == 0) {
+        return;
+    }
+    const unsigned threads = output_thread_count(tasks);
+    if (threads <= 1) {
+        for (std::size_t index = 0; index < tasks; ++index) {
+            body(index);
+        }
+        return;
+    }
+    std::atomic<std::size_t> next{0};
+    const auto worker = [&]() {
+        for (;;) {
+            const std::size_t index = next.fetch_add(1, std::memory_order_relaxed);
+            if (index >= tasks) {
+                return;
+            }
+            body(index);
+        }
+    };
+    std::vector<std::thread> pool;
+    pool.reserve(threads - 1);
+    for (unsigned worker_index = 1; worker_index < threads; ++worker_index) {
+        pool.emplace_back(worker);
+    }
+    worker();
+    for (std::thread& thread : pool) {
+        thread.join();
+    }
+}
 
 const char* time_sig_source_name(TimeSigSource source) {
     switch (source) {
@@ -371,6 +422,13 @@ common::Result<void> dump(const SkeletonResult& result, const common::DumpOption
 }
 
 common::Result<void> dump_crops(const MeasureCropWindow& window, const std::filesystem::path& dir) {
+    // 逐裁片/子图 PNG 互不依赖：按原顺序收集任务后并行 encode_png（输出文件名/压缩参数/字节
+    // 不变）；错误按任务序取最早一个（与串行返回的首错一致）。
+    struct CropPng {
+        const common::Image* image{nullptr};
+        std::string name;
+    };
+    std::vector<CropPng> files;
     for (std::size_t i = 0; i < window.measures.size(); ++i) {
         const MeasureCrop& measure = window.measures[i];
         const MeasureCropImages& images = window.images[i];
@@ -378,22 +436,33 @@ common::Result<void> dump_crops(const MeasureCropWindow& window, const std::file
             continue;
         }
         const std::string prefix = "measure_" + std::to_string(measure.index);
-        if (auto written = common::encode_png(images.image, dir / (prefix + ".crop.png"));
-            !written) {
-            return written;
-        }
+        files.push_back(CropPng{&images.image, prefix + ".crop.png"});
         if (!images.staff_image.empty()) {
-            if (auto written =
-                    common::encode_png(images.staff_image, dir / (prefix + ".staff.png"));
-                !written) {
-                return written;
-            }
+            files.push_back(CropPng{&images.staff_image, prefix + ".staff.png"});
         }
         if (!images.tab_image.empty()) {
-            if (auto written = common::encode_png(images.tab_image, dir / (prefix + ".tab.png"));
-                !written) {
-                return written;
-            }
+            files.push_back(CropPng{&images.tab_image, prefix + ".tab.png"});
+        }
+    }
+    if (files.empty()) {
+        return {};
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create crop dump dir: " + dir.string());
+    }
+    std::vector<common::Error> errors(files.size());
+    parallel_for_outputs(files.size(), [&](std::size_t index) {
+        auto written = common::encode_png(*files[index].image, dir / files[index].name);
+        if (!written) {
+            errors[index] = written.error();
+        }
+    });
+    for (std::size_t index = 0; index < files.size(); ++index) {
+        if (errors[index].code != common::ErrorCode::kNone) {
+            return errors[index];
         }
     }
     return {};

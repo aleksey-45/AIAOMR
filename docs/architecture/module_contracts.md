@@ -201,6 +201,15 @@ dump 重建 annotations）。V full review 用增量行重排 writer（与整批
 purify-only 流水线（逐窗 purify 审核 + 收尾 metadata dump/report/index）；`--until recognition`
 不保留解码页图、不净化。purify 内部 V/S 帧拼接/滚动分段与 restack 重排仍需整批，页窗口从页产出后开始。
 
+**时间性能 / 线程预算（2026-12-27 round 3）**：进程级并行预算统一由 `AIAOMR_THREADS` 控制
+（默认 `min(hw, 8)`；评估 harness `jobs>1` 时设 `8//jobs`）：measure 单元格/相邻对与 staff 相邻对
+并行（调用线程参与取任务）、review 输出页并行（`common::write_review` render+encode、`dump_crops`
+裁片 PNG 并行）、以及 **OpenCV 内部线程池**（`common/image.cpp` 首次 decode/encode 时设置：显式
+`AIAOMR_THREADS=n` 时 n≤1→1、否则 `min(hw, 8, 2n)`；默认 `min(hw, 8)`，避免 OpenCV 按硬件线程建池
+在 jobs>1 时放大 CPU 而无 wall 收益）。`dump_layer_both` 对 layer JSON 只序列化一次再逐字节复制到
+review/json；annotations 发布走 canonical 文本 splice 快路径（非 canonical/坏 JSON 回退旧解析合并）。
+输出字节、事件字段/顺序与失败语义不变；详见 `docs/reports/20261227_perf_time_round3.md`。
+
 ## 3. measure 详细契约（A12 试点）
 
 ### 3.1 模块与入口

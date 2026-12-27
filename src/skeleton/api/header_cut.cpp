@@ -69,21 +69,24 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     }
     const std::vector<uint8_t>& line_rows = *precomputed_line_rows;
     const int gap_rows = y1 - y0 + 1;
+    const int cut_i = static_cast<int>(std::ceil(cut));
+    const uint8_t* pixels = gray.pixels.data();
     std::vector<uint8_t> vertical(static_cast<std::size_t>(x1 - x0), 0);
-    for (int x = x0; x < x1; ++x) {
-        int ink_rows = 0;
+    {
+        // 行主序累计每列墨迹行数（与按列扫描计数相同，缓存更友好）。
+        std::vector<int> column_ink(static_cast<std::size_t>(x1 - x0), 0);
         for (int y = y0; y <= y1; ++y) {
-            if (line_rows[static_cast<std::size_t>(y)] != 0) {
+            if (line_rows[static_cast<std::size_t>(y)] != 0)
                 continue;
-            }
-            if (static_cast<double>(gray.at(x, y)) < cut) {
-                ++ink_rows;
-            }
+            const uint8_t* row = pixels + static_cast<std::size_t>(y) * gray.width;
+            for (int x = x0; x < x1; ++x)
+                column_ink[static_cast<std::size_t>(x - x0)] += row[x] < cut_i ? 1 : 0;
         }
-        // 贯穿大部分间隙的竖线（小节线/反复线，含被阈值当墨迹的浅灰小节线）；
-        // 音符符干/符梁只穿过间隙一小段，不会命中。
-        if (ink_rows * 100 >= gap_rows * 70) {
-            vertical[static_cast<std::size_t>(x - x0)] = 1;
+        for (int i = 0; i < x1 - x0; ++i) {
+            // 贯穿大部分间隙的竖线（小节线/反复线，含被阈值当墨迹的浅灰小节线）；
+            // 音符符干/符梁只穿过间隙一小段，不会命中。
+            if (column_ink[static_cast<std::size_t>(i)] * 100 >= gap_rows * 70)
+                vertical[static_cast<std::size_t>(i)] = 1;
         }
     }
     int best_start = -1;
@@ -92,11 +95,9 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     for (int y = y0; y <= y1 + 1; ++y) {
         bool blank = y <= y1;
         if (blank) {
+            const uint8_t* row = pixels + static_cast<std::size_t>(y) * gray.width;
             for (int x = scan_x0; x < scan_x1; ++x) {
-                if (vertical[static_cast<std::size_t>(x - x0)] != 0) {
-                    continue;
-                }
-                if (static_cast<double>(gray.at(x, y)) < cut) {
+                if (vertical[static_cast<std::size_t>(x - x0)] == 0 && row[x] < cut_i) {
                     blank = false;
                     break;
                 }

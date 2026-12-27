@@ -109,8 +109,8 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     if (grid.y.empty()) {
         return result;
     }
-    result.noteheads =
-        detail::staff::refine_noteheads(crop, deg, ink_full, raw, grid, options, result);
+    result.noteheads = detail::staff::refine_noteheads(crop, deg, ink_full, ink_float,
+                                                       ink.line_mask, raw, grid, options, result);
     result.timings.postprocess =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_post_start)
             .count();

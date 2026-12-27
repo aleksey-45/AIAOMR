@@ -42,6 +42,9 @@ struct InkBand {
     std::vector<uint8_t> bits;
     std::vector<uint8_t> erased;         // band-local 逐像素：1=判为纯线并清零
     std::vector<LineInkSpan> line_spans; // 线带几何（页面绝对行），供 time split 忽略线带行
+    // 预计算：局部 y 是否落在 line_spans 内（ink_band 生成，O(1) 查询）。空=未预计算（手工构造
+    // 的 band 走 line_spans 线性检查）；at_without_line_rows 的两种路径结果逐位相同。
+    std::vector<uint8_t> line_rows;
 
     bool empty() const {
         return width <= 0 || height <= 0 || bits.size() != static_cast<std::size_t>(width) * height;
@@ -51,6 +54,11 @@ struct InkBand {
     }
     // 供拍号等沿用旧“线带行清空”口径的读取器：线带几何行内的墨不参与该视图。
     uint8_t at_without_line_rows(int x, int y) const {
+        if (!line_rows.empty()) {
+            return line_rows[static_cast<std::size_t>(y)] != 0
+                       ? 0
+                       : bits[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
+        }
         const int abs_y = origin_y + y;
         for (const LineInkSpan& span : line_spans) {
             if (span.valid() && abs_y >= span.top && abs_y <= span.bottom) {

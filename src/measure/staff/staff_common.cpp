@@ -255,16 +255,19 @@ void parallel_for_pairs(std::size_t pairs, const std::function<void(std::size_t)
         return;
     }
     std::atomic<std::size_t> next{0};
+    const auto worker = [&]() {
+        for (std::size_t index = next.fetch_add(1, std::memory_order_relaxed); index < pairs;
+             index = next.fetch_add(1, std::memory_order_relaxed)) {
+            body(index);
+        }
+    };
     std::vector<std::thread> pool;
-    pool.reserve(threads);
-    for (unsigned worker_index = 0; worker_index < threads; ++worker_index) {
-        pool.emplace_back([&]() {
-            for (std::size_t index = next.fetch_add(1, std::memory_order_relaxed); index < pairs;
-                 index = next.fetch_add(1, std::memory_order_relaxed)) {
-                body(index);
-            }
-        });
+    pool.reserve(threads - 1);
+    for (unsigned worker_index = 1; worker_index < threads; ++worker_index) {
+        pool.emplace_back(worker);
     }
+    // 调用线程参与取对：少建一个线程，主线程不空等。
+    worker();
     for (std::thread& thread : pool) {
         thread.join();
     }

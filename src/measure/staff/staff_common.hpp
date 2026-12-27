@@ -10,11 +10,16 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "../internal/image.hpp"
+#include "../internal/dot_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
 
 // 灰度与 Otsu/墨图原语共用 measure::detail 的一份实现；保留 staff:: 名字给现有调用方。
 using ::aiaomr::measure::detail::to_gray;
+
+// 已擦纯谱线字形墨图上的小圆点候选（实现留在 marks/dot_scan.cpp；音符/休止附点共用）。
+std::vector<DotCandidate> collect_dot_candidates_from_ink(const cv::Mat& glyph_ink, double deg,
+                                                          const StaffSymbolOptions::Dots& options);
 
 double median(std::vector<double> values);
 

@@ -177,16 +177,28 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
         return glyphs;
     }
     cv::Mat mask(y1 - y0, x1 - x0, CV_8UC1);
-    for (int y = 0; y < mask.rows; ++y) {
-        for (int x = 0; x < mask.cols; ++x) {
-            mask.at<uchar>(y, x) = static_cast<double>(gray.at(x0 + x, y0 + y)) < cut ? 255 : 0;
+    {
+        const int cut_i = static_cast<int>(std::ceil(cut));
+        const uint8_t* pixels = gray.pixels.data();
+        for (int y = 0; y < mask.rows; ++y) {
+            const uint8_t* source = pixels + static_cast<std::size_t>(y0 + y) * gray.width +
+                                    static_cast<std::size_t>(x0);
+            uchar* target = mask.ptr<uchar>(y);
+            for (int x = 0; x < mask.cols; ++x) {
+                target[x] = source[x] < cut_i ? 255 : 0;
+            }
         }
     }
-    const LineInkMask line_mask = line_ink_mask(gray, cut, x0, y0, x1, y1, staff_lines);
-    for (int y = 0; y < mask.rows; ++y) {
-        for (int x = 0; x < mask.cols; ++x) {
-            if (line_mask.at(x, y) != 0) {
-                mask.at<uchar>(y, x) = 0;
+    {
+        const LineInkMask line_mask = line_ink_mask(gray, cut, x0, y0, x1, y1, staff_lines);
+        for (int y = 0; y < mask.rows; ++y) {
+            uchar* target = mask.ptr<uchar>(y);
+            const uint8_t* erased =
+                line_mask.erased.data() + static_cast<std::size_t>(y) * line_mask.width;
+            for (int x = 0; x < mask.cols; ++x) {
+                if (erased[x] != 0) {
+                    target[x] = 0;
+                }
             }
         }
     }

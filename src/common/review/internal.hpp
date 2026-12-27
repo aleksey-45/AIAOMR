@@ -3,7 +3,12 @@
 // review 绘制内部头：只给 src/common/review/*.cpp 与 review_draw.cpp 共享画布/图元
 // helper，不进入 public API，也不跨层暴露。绘图行为（颜色/线宽/坐标/顺序）由这些
 // helper 的唯一实现保证，review PNG 不因 TU 划分变化。
+#include <algorithm>
+#include <atomic>
+#include <cstddef>
+#include <cstdlib>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -39,5 +44,56 @@ void tint_glyph_ink(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& col
 void draw_item(cv::Mat& canvas, const ReviewItem& item);
 void draw_legend(cv::Mat& canvas, const std::vector<ReviewItem>& items);
 void draw_footer(cv::Mat& canvas, const std::string& footer);
+
+// ---- 输出并行（review/dump 的逐页 PNG 渲染+编码）----
+
+// 线程预算与 measure 单元格并行同口径：AIAOMR_THREADS 显式给定时取 min(n, hw)；默认
+// min(hw, 8)；不超过任务数。调用线程参与取任务（少建一个线程、不空等）。
+inline unsigned output_thread_count(std::size_t tasks) {
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    unsigned threads = std::min(hardware, 8u);
+    if (const char* env = std::getenv("AIAOMR_THREADS")) {
+        char* end = nullptr;
+        const long value = std::strtol(env, &end, 10);
+        if (end != env && *end == '\0' && value > 0) {
+            threads = std::min(static_cast<unsigned>(value), hardware);
+        }
+    }
+    return static_cast<unsigned>(std::min<std::size_t>(threads, std::max<std::size_t>(1, tasks)));
+}
+
+// 并发执行 tasks 个互不依赖的输出任务（body(index) 把结果写回调用方按 index 分配的槽位）；
+// 全部 join 后返回。顺序/统计/错误由调用方按原顺序归并，不在此处做任何共享写入。
+template <typename Body> void parallel_for_outputs(std::size_t tasks, Body&& body) {
+    if (tasks == 0) {
+        return;
+    }
+    const unsigned threads = output_thread_count(tasks);
+    if (threads <= 1) {
+        for (std::size_t index = 0; index < tasks; ++index) {
+            body(index);
+        }
+        return;
+    }
+    std::atomic<std::size_t> next{0};
+    const auto worker = [&]() {
+        for (;;) {
+            const std::size_t index = next.fetch_add(1, std::memory_order_relaxed);
+            if (index >= tasks) {
+                return;
+            }
+            body(index);
+        }
+    };
+    std::vector<std::thread> pool;
+    pool.reserve(threads - 1);
+    for (unsigned worker_index = 1; worker_index < threads; ++worker_index) {
+        pool.emplace_back(worker);
+    }
+    worker();
+    for (std::thread& thread : pool) {
+        thread.join();
+    }
+}
 
 } // namespace aiaomr::common::detail

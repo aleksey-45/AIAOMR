@@ -26,6 +26,10 @@ struct RawNoteHead {
     // 诊断：复核 prototype_score（2 个 verifier 原型 max NCC）与 accepted 后测得的 WZNCC。
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
+    // 加权 ZNCC 延迟到按需（off-staff placement 或 extended evidence）再算：复核时只记
+    // 命中原型下标与 patch；refine 用同一模板/权重/线掩码补算，数值与立即算逐位相同。
+    cv::Rect wz_patch;
+    int wz_template{-1};
     bool extended{false}; // B1 决策表扩展结果：raw 主门之外经具名检查放行（dump 诊断用）
     // B6：该候选的检查/placement 规则评估（只观测）；由 refine_noteheads 回填 accepted 后
     // 写入 StaffSymbols.decision_trace。

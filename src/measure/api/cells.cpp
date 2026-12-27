@@ -12,6 +12,9 @@
 #include <vector>
 
 #include "../internal/row_frame.hpp"
+#include "../internal/image.hpp"
+#include "../audit/internal.hpp"
+#include "../staff/rest_internal.hpp"
 #include "../staff/symbols/internal.hpp"
 #include "parallel_cells.hpp"
 
@@ -34,6 +37,38 @@ std::string error_code_text(const common::Error& error) {
 
 MeasureCellInput input_at(std::span<const MeasureCellInput> inputs, std::size_t index) {
     return index < inputs.size() ? inputs[index] : MeasureCellInput{};
+}
+
+// measure 读取专用投影：只复制 read_measure/read_rests/audit 实际消费的字段与图。
+// 与 skeleton::measure_crop_input 的区别：不拷 staff_image（measure 读取不用它）；多行只拷
+// 目标行行图（read_rests 目标链只读目标行；其它行由 read_measure_rows 负责）。像素内容与
+// 原投影逐字节相同，只是不再搬运无用副本。
+skeleton::MeasureInput measure_read_input(const skeleton::MeasureCrop& source,
+                                          const skeleton::MeasureCropImages& images) {
+    skeleton::MeasureInput input;
+    input.index = source.index;
+    input.image = images.image;
+    input.tab_image = images.tab_image;
+    input.slide_margin_left = images.slide_margin_left;
+    input.slide_margin_right = images.slide_margin_right;
+    input.staff_local_box = source.staff_local_box;
+    input.tab_local_box = source.tab_local_box;
+    input.deg = source.deg;
+    input.staff_lines = source.staff_lines;
+    input.tab_lines = source.tab_lines;
+    input.rows = source.rows;
+    input.glyph_exclusions = source.glyph_exclusions;
+    if (!source.rows.empty()) {
+        const auto target = detail::target_staff_row_index(source.rows);
+        input.row_images.resize(source.rows.size());
+        if (target && target.value() >= 0 &&
+            static_cast<std::size_t>(target.value()) < images.rows.size() &&
+            !images.rows[static_cast<std::size_t>(target.value())].empty()) {
+            input.row_images[static_cast<std::size_t>(target.value())] =
+                images.rows[static_cast<std::size_t>(target.value())];
+        }
+    }
+    return input;
 }
 
 // 行读取前的空占位（多小节休止不读图，但保留每行身份；目标行符号稍后同步 stage.symbols）。
@@ -106,7 +141,6 @@ Result<StaffReadResult> read_staff_cells(const skeleton::ScoreMeta& meta,
             StaffRowSymbols entry = detail::legacy_row_meta(meta, crop.index);
             if (read) {
                 item = read.take();
-                entry.symbols = item;
             } else {
                 errors[index] = read.error();
             }
@@ -123,7 +157,6 @@ Result<StaffReadResult> read_staff_cells(const skeleton::ScoreMeta& meta,
                 if (read) {
                     if (row.target) {
                         item = read.take();
-                        entry.symbols = item;
                         target_row_pos[index] = static_cast<int>(rows.size());
                     } else {
                         entry.symbols = read.take();
@@ -225,7 +258,7 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
     const int string_count = meta.string_count;
     detail::parallel_for_cells(count, [&](std::size_t index) {
         const skeleton::MeasureInput crop =
-            skeleton::measure_crop_input(window.measures[index], window.images[index]);
+            measure_read_input(window.measures[index], window.images[index]);
         const MeasureCellInput cell_input = input_at(inputs, index);
         const auto symbols_it = staff_by_index.find(crop.index);
         const StaffSymbols* symbols =
@@ -246,7 +279,9 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
             measure_context.time_beats = cell_input.time_beats;
             measure_context.time_beat_type = cell_input.time_beat_type;
             const auto started = std::chrono::steady_clock::now();
-            auto measure_data = read_measure(crop, measure_context, options.read);
+            auto measure_data = [&]() {
+                return read_measure(crop, measure_context, options.read);
+            }();
             cell.read_ms = elapsed_ms(started);
             cell.read_attempted = true;
             if (!measure_data) {
@@ -264,9 +299,22 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
         cell.measure = std::move(data);
         RestData rest_data;
         rest_data.index = cell_index;
+        detail::InkMasks shared_ink;
+        const bool share_rest_ink =
+            crop.rows.empty() && cell_input.multi_rest_count <= 1 && !crop.image.empty();
         if (cell_input.multi_rest_count <= 1) {
             const auto started = std::chrono::steady_clock::now();
-            auto rests = read_rests(crop, *cell.measure, options.rests, symbols);
+            auto rests = [&]() {
+                if (share_rest_ink) {
+                    // legacy 单行：rest 与 audit 都读 crop.image 的同一张 InkMasks —— 只算一次
+                    // （to_gray+Otsu+hysteresis），rest 模板路径保留 ink_rich 给 audit。
+                    shared_ink = detail::make_ink_masks(detail::to_gray(crop.image));
+                    return detail::rest::read_rests_with_ink(
+                        crop, *cell.measure, options.rests, symbols, shared_ink,
+                        options.run_audit && symbols != nullptr);
+                }
+                return read_rests(crop, *cell.measure, options.rests, symbols);
+            }();
             cell.rests_ms = elapsed_ms(started);
             if (rests) {
                 rest_data = rests.take();
@@ -296,8 +344,14 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
             cell.audit_state = CellAuditState::kSkippedMissingInputs;
         } else if (options.run_audit) {
             const auto started = std::chrono::steady_clock::now();
-            auto audit_result =
-                audit_measure(crop, *cell.measure, *cell.rests, *symbols, options.audit);
+            auto audit_result = [&]() {
+                if (share_rest_ink) {
+                    return detail::audit_measure_with_ink(crop, *cell.measure, *cell.rests,
+                                                          *symbols, options.audit,
+                                                          shared_ink.ink_rich);
+                }
+                return audit_measure(crop, *cell.measure, *cell.rests, *symbols, options.audit);
+            }();
             cell.audit_ms = elapsed_ms(started);
             if (audit_result) {
                 audit = audit_result.take();

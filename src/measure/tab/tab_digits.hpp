@@ -42,6 +42,11 @@ struct TabScan {
     std::vector<TabBlock> blocks; // 按 (块中心 x, string, reason) 升序，确定性
     std::string reason;           // 整格不可扫原因码；空 = 可扫
     double spacing{0.0};          // TAB 弦距（裁片像素）；0 = 不可用
+    // 滑线检测（tab_slide_binding）复用：本格同一张裁片 (min+max)/2 阈值与 TAB 带二值 ink，
+    // 与 build_tab_band 逐像素相同；reason 非空时为空。只读，不参与输出。
+    std::vector<uint8_t> band_ink;
+    int band_top{0};
+    int band_height{0};
 };
 
 // 扫描一个小节裁片的 TAB 数字块。输入只有小节图与相对弦线（measure 输入契约）；

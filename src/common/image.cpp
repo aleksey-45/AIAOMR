@@ -4,9 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
+#include <thread>
 
 #include <opencv2/core.hpp>
+#include <opencv2/core/utility.hpp>
 #include <opencv2/core/version.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -16,11 +19,34 @@ namespace {
 
 bool try_decode_rgb_single_buffer(const std::filesystem::path& path, Image* out);
 
+// OpenCV 内部 parallel_for_ 线程池的进程级预算。OpenCV 默认按硬件线程数建池；评估/批处理并发
+// 多个进程时（harness jobs>1 会用 AIAOMR_THREADS 收紧 staff/measure 的单元格并行）它会放大成
+// 每进程 20+ 线程，CPU 翻倍而 wall 无收益。这里把 OpenCV 池与同一预算对齐：默认
+// min(hw, 8)（与单元格并行上限一致）；显式 AIAOMR_THREADS=n 时 n<=1 取 1（严格串行/复现），
+// 否则 min(hw, 8, 2n)（jobs=4 → n=2 → 4 线程）。首次解码/编码前设置一次。
+void configure_opencv_threads() {
+    static const bool done = [] {
+        const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+        unsigned budget = std::min(hardware, 8u);
+        if (const char* env = std::getenv("AIAOMR_THREADS")) {
+            char* end = nullptr;
+            const long value = std::strtol(env, &end, 10);
+            if (end != env && *end == '\0' && value > 0) {
+                const unsigned requested = static_cast<unsigned>(value);
+                budget = requested <= 1 ? 1u : std::min(hardware, std::min(8u, 2u * requested));
+            }
+        }
+        cv::setNumThreads(static_cast<int>(budget));
+        return true;
+    }();
+    (void)done;
+}
+
 Error image_error(std::string message) {
     return make_error(ErrorCode::kImageInvalid, std::move(message));
 }
 
-}  // namespace
+} // namespace
 
 Rect intersect(const Rect& a, const Rect& b) {
     const int x0 = std::max(a.x, b.x);
@@ -121,6 +147,7 @@ Image crop_region(const Image& image, const Rect& rect) {
 // 快路径只换像素搬运方式：解码像素与原 imread(IMREAD_COLOR_RGB)+assign 逐字节一致
 // （72 页 microbench 逐字节 memcmp 0 diff；staff 138/measure 223 dump 等价）。
 Result<Image> decode_image(const std::filesystem::path& path) {
+    configure_opencv_threads();
     if (!std::filesystem::is_regular_file(path)) {
         return make_error(ErrorCode::kInputError, "image not found: " + path.string());
     }
@@ -141,7 +168,9 @@ Result<Image> decode_image(const std::filesystem::path& path) {
     return image;
 }
 
-Result<void> encode_png(const Image& image, const std::filesystem::path& path) {    if (auto valid = validate_image(image); !valid) {
+Result<void> encode_png(const Image& image, const std::filesystem::path& path) {
+    configure_opencv_threads();
+    if (auto valid = validate_image(image); !valid) {
         return valid;
     }
     cv::Mat bgr;
@@ -176,8 +205,7 @@ void gray_pixels(const Image& image, uint8_t* out) {
         return;
     }
     if (channels == 3) {
-        cv::Mat rgb(image.height, image.width, CV_8UC3,
-                    const_cast<uint8_t*>(image.pixels.data()));
+        cv::Mat rgb(image.height, image.width, CV_8UC3, const_cast<uint8_t*>(image.pixels.data()));
         cv::Mat gray(image.height, image.width, CV_8UC1, out);
         cv::cvtColor(rgb, gray, cv::COLOR_RGB2GRAY);
         return;
@@ -297,4 +325,4 @@ bool try_decode_rgb_single_buffer(const std::filesystem::path& path, Image* out)
 }
 } // namespace
 
-}  // namespace aiaomr::common
+} // namespace aiaomr::common

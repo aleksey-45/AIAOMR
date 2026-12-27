@@ -31,8 +31,11 @@ StaffInk prepare_staff_ink(const skeleton::MeasureInput& crop, const common::Ima
 
 // 模板扫描原始候选 → 线/间吸附、谱线外放宽、去重、排序、形状精修、裁片顶缘残片过滤；
 // 被拒候选与救援分数写 result.evidence。调用方需先确认 grid.y 非空。
+// ink_float/line_mask 只用于按需补算 off-staff placement / extended evidence 的加权 ZNCC
+// （raw 候选在复核时已记下 patch/模板下标，on-grid 非 extended 候选不再需要）。
 std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, double deg,
-                                       const cv::Mat& ink_full,
+                                       const cv::Mat& ink_full, const cv::Mat& ink_float,
+                                       const cv::Mat& line_mask,
                                        const std::vector<headscan::RawNoteHead>& raw,
                                        const NoteGrid& grid, const StaffSymbolOptions& options,
                                        StaffSymbols& result);

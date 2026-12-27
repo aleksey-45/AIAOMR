@@ -12,9 +12,7 @@
 
 namespace aiaomr::measure::detail::staff {
 
-// 复用预处理字形墨图的附点入口（marks/dot_scan.cpp 实现）。
-std::vector<DotCandidate> collect_dot_candidates_from_ink(const cv::Mat& glyph_ink, double deg,
-                                                          const StaffSymbolOptions::Dots& options);
+// collect_dot_candidates_from_ink 声明在 staff_common.hpp（跨 marks/symbols/rest 共享）。
 void detect_dots(std::vector<DotCandidate> candidates, double deg, std::vector<NoteHead>& noteheads,
                  const std::vector<Stem>& stems, const StaffSymbolOptions::Dots& options,
                  std::vector<DotMark>& dots);
