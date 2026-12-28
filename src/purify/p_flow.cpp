@@ -14,6 +14,7 @@
 #include "normalize/denoise.hpp"
 #include "normalize/orientation.hpp"
 #include "page_finalize.hpp"
+#include "system/apply.hpp"
 #include "warnings.hpp"
 
 namespace aiaomr::purify::detail {
@@ -338,7 +339,7 @@ Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions
 } // namespace
 
 Result<void> append_clean_page(PurifiedSet& sink, common::Image frame,
-                               const PurifyOptions& options) {
+                               const PurifyOptions& options, const common::RowPlan& plan) {
     const std::size_t index = static_cast<std::size_t>(sink.report.input_frames);
     auto page = process_clean_page(std::move(frame), options, sink.report.warnings,
                                    &sink.report.input_scale_events, static_cast<int>(index));
@@ -353,6 +354,13 @@ Result<void> append_clean_page(PurifiedSet& sink, common::Image frame,
     purified.source_id = index < options.source_ids.size()
                              ? options.source_ids[index]
                              : frame_source_id(static_cast<int>(index));
+    int next_index = static_cast<int>(sink.systems.size()) + 1;
+    if (auto recognized =
+            recognize_page(purified, plan, options, next_index, sink.report.warnings,
+                           sink.systems);
+        !recognized) {
+        return recognized;
+    }
     sink.report.cls = PurifyClass::kP;
     sink.report.input_frames = static_cast<int>(index) + 1;
     sink.pages.push_back(std::move(purified));
@@ -361,7 +369,7 @@ Result<void> append_clean_page(PurifiedSet& sink, common::Image frame,
 }
 
 Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
-                                 const PurifyOptions& options) {
+                                 const PurifyOptions& options, const common::RowPlan& plan) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kP;
     const int max_pages = effective_max_pages(options.max_pages);
@@ -380,7 +388,7 @@ Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
             ++set.report.dropped_frames;
             continue;
         }
-        auto appended = append_clean_page(set, frames[index], options);
+        auto appended = append_clean_page(set, frames[index], options, plan);
         if (!appended) {
             return appended.error();
         }

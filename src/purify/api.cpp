@@ -69,14 +69,12 @@ common::Result<void> finalize_batch(Result<PurifiedSet>& result,
     if (!scale_events.empty()) {
         result.value().report.input_scale_events = std::move(scale_events);
     }
-    // 系统行识别/重排放在各流程产出页之后统一做：V/S 要先拼页才有稳定的行几何，
-    // 行结构来自有效 RowPlan（profile.row_plan，退回 flat profile.rows），不从 options 传。
-    if (auto applied =
-            detail::apply_system_layout(result.value(), effective_row_plan(profile), options);
-        !applied) {
-        return applied.error();
+    // 检测/ownership/裁条已在各流程逐页收口完成；这里只补 binding warning 与 restack 投影。
+    if (auto finished_layout = detail::finish_system_layout(result.value(),
+                                                            effective_row_plan(profile), options);
+        !finished_layout) {
+        return finished_layout.error();
     }
-    detail::rebuild_system_records(result.value());
     const auto finished = std::chrono::steady_clock::now();
     result.value().report.duration_ms =
         std::chrono::duration<double, std::milli>(finished - started).count();
@@ -141,17 +139,18 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
     }
     const std::span<const common::Image> effective_frames =
         any_prepared ? std::span<const common::Image>(prepared_frames) : frames;
+    const common::RowPlan plan = effective_row_plan(profile);
     Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
         switch (cls) {
         case PurifyClass::kP:
             // P 的尺度由页面内实测 staff 线距决定；recognition 不再提供页级尺度估计。
-            return detail::purify_pages(effective_frames, options);
+            return detail::purify_pages(effective_frames, options, plan);
         case PurifyClass::kV:
-            return detail::purify_video(effective_frames, profile, options);
+            return detail::purify_video(effective_frames, profile, options, plan);
         case PurifyClass::kS:
-            return detail::purify_scroll(effective_frames, options);
+            return detail::purify_scroll(effective_frames, options, plan);
         }
-        return detail::purify_pages(effective_frames, options);
+        return detail::purify_pages(effective_frames, options, plan);
     }();
     if (auto finalized = finalize_batch(result, profile, options, std::move(scale_events), started);
         !finalized) {
@@ -182,17 +181,19 @@ Result<PurifiedSet> purify_owned(std::vector<common::Image> frames,
             scale_events.push_back(std::move(*change.event));
         }
     }
+    const common::RowPlan plan = effective_row_plan(profile);
     Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
         switch (cls) {
         case PurifyClass::kV:
             // V 接管所有权：预处理/清洗原地移走帧；raw_paths 只服务惰性 raw 回退。
-            return detail::purify_video_owned(std::move(frames), raw_paths, profile, options);
+            return detail::purify_video_owned(std::move(frames), raw_paths, profile, options,
+                                               plan);
         case PurifyClass::kP:
-            return detail::purify_pages(std::span<const common::Image>(frames), options);
+            return detail::purify_pages(std::span<const common::Image>(frames), options, plan);
         case PurifyClass::kS:
-            return detail::purify_scroll(std::span<const common::Image>(frames), options);
+            return detail::purify_scroll(std::span<const common::Image>(frames), options, plan);
         }
-        return detail::purify_pages(std::span<const common::Image>(frames), options);
+        return detail::purify_pages(std::span<const common::Image>(frames), options, plan);
     }();
     // 输入帧在流程返回后即无用：V 已 move 接管；P/S 仍持有解码输入，在 finalize（系统识别/
     // restack 可能再分配重排页）前释放，压低批处理峰值；结果已产出，不影响输出字节。
@@ -228,25 +229,12 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
         }
     }
     const auto started = std::chrono::steady_clock::now();
-    // P 的尺度归一化（实测 staff 线距 → 20–30deg）在 append_clean_page/p_flow 内完成。
-    auto appended = detail::append_clean_page(sink, std::move(frame), options);
+    // P 的尺度归一化（实测 staff 线距 → 20–30deg）与单页识别收口均在 append 内完成；
+    // restack 要等全曲页边界确定，append 期保留原始页条，purify_finish 再做条投影。
+    auto appended = detail::append_clean_page(sink, std::move(frame), options,
+                                               effective_row_plan(profile));
     if (!appended) {
         return appended;
-    }
-    // P restack 要等全曲页边界确定后才能重排：append 期只净化/追加，布局交给 purify_finish。
-    if (!options.restack && !sink.pages.empty()) {
-        int first_index = 1;
-        for (std::size_t index = 0; index + 1 < sink.pages.size(); ++index) {
-            first_index += static_cast<int>(sink.pages[index].systems.size());
-        }
-        if (auto applied =
-                detail::apply_system_layout_to_page(sink.pages.back(), effective_row_plan(profile),
-                                                    options, first_index, sink.report.warnings);
-            !applied) {
-            return applied;
-        }
-        detail::append_system_records(sink, sink.pages.back());
-        snapshot_page_size(sink.pages.back());
     }
     const auto finished = std::chrono::steady_clock::now();
     sink.report.duration_ms +=
@@ -257,8 +245,8 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
 
 Result<void> purify_finish(PurifiedSet& sink, const recognition::ImageProfile& profile,
                            const PurifyOptions& options) {
-    // 只服务 P restack 流式：append 期把布局推迟到全曲页边界可知后一次性做（与批量
-    // finalize_batch 的 apply_system_layout 同一入口）。非 restack 流式逐页已布局，不调用。
+    // 只服务 P restack 流式：append 期逐页完成检测/ownership/裁条；这里把全曲原始页条
+    // 投影为重排页条（与批量 finalize_batch 同一入口）。非 restack 流式已在 append 收口。
     if (to_purify_class(profile.cls) != PurifyClass::kP || !options.restack) {
         return common::make_error(
             common::ErrorCode::kPurifyFailed,
@@ -266,11 +254,10 @@ Result<void> purify_finish(PurifiedSet& sink, const recognition::ImageProfile& p
             "each page in purify_append");
     }
     const auto started = std::chrono::steady_clock::now();
-    if (auto applied = detail::apply_system_layout(sink, effective_row_plan(profile), options);
+    if (auto applied = detail::finish_system_layout(sink, effective_row_plan(profile), options);
         !applied) {
         return applied.error();
     }
-    detail::rebuild_system_records(sink);
     const auto finished = std::chrono::steady_clock::now();
     sink.report.duration_ms +=
         std::chrono::duration<double, std::milli>(finished - started).count();

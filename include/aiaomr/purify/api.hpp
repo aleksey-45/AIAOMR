@@ -95,12 +95,13 @@ struct SystemOrigin {
 };
 
 struct PurifiedPage {
-    // 净化后整页，RGB 8-bit；已按内容框裁掉四周白边（restack=true 时为重排页），坐标 = image。
+    // 展示投影图（RGB 8-bit）；T4 起默认识别路径为空，仅零系统页在 keep_page_images 时保留
+    // fallback（review/dump 无法从系统条重建该页）。有系统的页需要页图时用 compose_pages。
     common::Image image;
-    // 像素尺寸快照（dump/report 用；窗口化释放 page.image 后仍保持原宽高）。由 purify 收尾填入。
+    // 页面最终尺寸（始终填入；image 释放/默认不产时 dump/report/投影仍依赖它）。
     int image_width{0};
     int image_height{0};
-    Mask mask;                  // 与 image 同尺寸；P 类可全 0
+    Mask mask;                  // 与页同尺寸；默认空；keep_page_mask 时保留供 dump 证据
     int index{0};               // 从 0 开始
     std::string source_id;      // 原文件名/帧号/段号（V 优先用输入文件名）
     std::vector<int> source_frames;  // 本页原始输入帧索引列表（assessment 严格门用）
@@ -202,7 +203,10 @@ struct PurifyOptions {
     // recognition 声明的行结构（V 行模式用；0=未声明，退回 fragment 统计，不猜）。
     int declared_staff_lines{0};
     int declared_tab_strings{0};
-    bool keep_page_mask{false};  // 仅 dump/review 证据；默认不产（省 1 B/px）
+    bool keep_page_mask{false};  // 仅 dump 页 mask 证据；默认不产（省 1 B/px）
+    // 运行期开关（不进 TOML/C4）：允许保留无法从系统条投影的页（当前=零系统页）的
+    // page.image/mask 供 review/dump fallback；有系统的页收尾后仍释放页像素。
+    bool keep_page_images{false};
     bool evaluation_mode{false}; // 评估模式：只能告警/降级，置 report.degraded；默认 false
     // 系统行识别默认开启（契约见 purify_system_contract_spec.md）；显式 false 仅 API/契约测试。
     bool detect_systems{true};
@@ -240,10 +244,11 @@ Result<PurifiedSet> purify(const common::Image& image,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);
 
-// 展示投影：只从 PurifiedSet.systems 的系统条按 page_rect 重建指定虚拟页（不读
-// pages[].image/mask）。page_indices 必须升序且不重复；with_mask 时从系统条 mask 合成
-// 页面 mask（所有条均无 mask 则结果仍为空）。缺系统条、页面越界/覆盖不全、条尺寸不符
-// 或页面无系统时显式返回 kPurifyFailed，不补白页。
+// 展示投影：只从 PurifiedSet.systems 的系统条按 page_rect 重建指定虚拟页。零系统页是例外：
+// 若 pages[].image 仍保留（keep_page_images fallback），原样返回该页（mask 同理）；否则显式
+// 报错。page_indices 必须升序且不重复；with_mask 时从系统条 mask 合成页面 mask（所有条均无
+// mask 时保留元数据 mask 的宽高、bits 为空）。缺系统条、页面越界/覆盖不全、条尺寸不符时显式
+// 返回 kPurifyFailed，不补白页。
 Result<std::vector<PurifiedPage>> compose_pages(const PurifiedSet& set,
                                                  std::span<const int> page_indices,
                                                  bool with_mask);

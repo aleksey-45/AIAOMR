@@ -15,6 +15,7 @@
 #include "internal/page_ops.hpp"
 #include "mask/overlay.hpp"
 #include "stitch/overlap.hpp"
+#include "system/apply.hpp"
 #include "warnings.hpp"
 
 namespace aiaomr::purify::detail {
@@ -339,9 +340,11 @@ inline std::vector<int> collect_unique_source_indices(const StitchedPage& page,
 }
 
 // 把切好的段逐段收口为页；返回 true 表示达到 max_pages 截断（已记 warning）。
-inline bool append_split_parts(std::vector<SplitPart>&& parts, const std::string& base_source_id,
-                               const std::vector<int>& original_indices,
-                               const PurifyOptions& options, int max_pages, PurifiedSet& set) {
+inline Result<bool> append_split_parts(std::vector<SplitPart>&& parts,
+                                       const std::string& base_source_id,
+                                       const std::vector<int>& original_indices,
+                                       const PurifyOptions& options, const common::RowPlan& plan,
+                                       int max_pages, PurifiedSet& set) {
     for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
         if (static_cast<int>(set.pages.size()) >= max_pages) {
             add_warning(set.report.warnings, "max_pages_exceeded",
@@ -362,6 +365,12 @@ inline bool append_split_parts(std::vector<SplitPart>&& parts, const std::string
         }
         page.index = static_cast<int>(set.pages.size());
         page.source_frames = original_indices;
+        int next_index = static_cast<int>(set.systems.size()) + 1;
+        if (auto recognized = recognize_page(page, plan, options, next_index,
+                                             set.report.warnings, set.systems);
+            !recognized) {
+            return recognized.error();
+        }
         set.pages.push_back(std::move(page));
     }
     return false;
@@ -528,9 +537,9 @@ std::string source_names_for_page(const std::vector<int>& indices, const PurifyO
     return joined;
 }
 
-void append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
-                           const std::string& prefix, const PurifyOptions& options,
-                           PurifiedSet& set) {
+Result<void> append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
+                                  const std::string& prefix, const PurifyOptions& options,
+                                  const common::RowPlan& plan, PurifiedSet& set) {
     const int max_pages = detail::effective_max_pages(options.max_pages);
     const int max_side = effective_page_max_side(options);
     bool truncated = false;
@@ -557,12 +566,17 @@ void append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_
         stitched_page.mask = Mask{};
         stitched_page.seams.clear();
         stitched_page.system_origins.clear();
-        if (append_split_parts(std::move(parts), base_source_id, original_indices, options,
-                               max_pages, set)) {
+        auto appended = append_split_parts(std::move(parts), base_source_id, original_indices,
+                                           options, plan, max_pages, set);
+        if (!appended) {
+            return appended.error();
+        }
+        if (appended.value()) {
             truncated = true;
         }
     }
     mark_degraded_report(options, set);
+    return {};
 }
 
 } // namespace aiaomr::purify::detail

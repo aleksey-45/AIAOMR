@@ -124,10 +124,16 @@ TEST_CASE("purify API: ±2° 旋转页先去斜救回几何，再归一化并可
                           }));
 
         const purify::PurifiedPage& page = set.pages.front();
-        CHECK(page.image.channels == 3);
-        // 放大到 20deg 后页面应明显大于原图；白边在收口处裁掉。
-        CHECK(page.image.width > kParadeWidth);
-        CHECK(page.image.height > kParadeHeight);
+        // T4：默认不保留页图，用尺寸快照与按需投影检查。
+        CHECK(page.image.empty());
+        CHECK(page.image_width > kParadeWidth);
+        CHECK(page.image_height > kParadeHeight);
+        const std::vector<int> indices{0};
+        const auto projected = purify::compose_pages(set, indices, true);
+        REQUIRE(projected.ok());
+        CHECK(projected.value().front().image.channels == 3);
+        CHECK(projected.value().front().image.width == page.image_width);
+        CHECK(projected.value().front().image.height == page.image_height);
         // 系统行可检出：净化页可继续进入 skeleton/measure（未改 skeleton/measure）。
         CHECK_FALSE(page.systems.empty());
     }
@@ -162,11 +168,18 @@ TEST_CASE("purify API: 正常可测页不进入几何救回，输出与基线一
     const purify::PurifiedPage& off_page = off.value().pages.front();
 
     // 正常页（0°、几何可测）走原顺序，不触发救回；固定既有基线尺寸/线距，且与关闭去斜一致。
-    CHECK(on_page.image.width == kBaselinePageWidth);
-    CHECK(on_page.image.height == kBaselinePageHeight);
-    CHECK(on_page.image.width == off_page.image.width);
-    CHECK(on_page.image.height == off_page.image.height);
-    CHECK(on_page.image.pixels == off_page.image.pixels);
+    CHECK(on_page.image.width == 0);
+    CHECK(on_page.image_width == kBaselinePageWidth);
+    CHECK(on_page.image_height == kBaselinePageHeight);
+    CHECK(on_page.image_width == off_page.image_width);
+    CHECK(on_page.image_height == off_page.image_height);
+    const std::vector<int> indices{0};
+    const auto on_projected = purify::compose_pages(on.value(), indices, true);
+    const auto off_projected = purify::compose_pages(off.value(), indices, true);
+    REQUIRE(on_projected.ok());
+    REQUIRE(off_projected.ok());
+    CHECK(on_projected.value().front().image.pixels ==
+          off_projected.value().front().image.pixels);
     REQUIRE(on.value().report.input_scale_events.size() == 1);
     REQUIRE(off.value().report.input_scale_events.size() == 1);
     CHECK(on.value().report.input_scale_events.front().estimated_deg == kBaselineStaffSpacing);

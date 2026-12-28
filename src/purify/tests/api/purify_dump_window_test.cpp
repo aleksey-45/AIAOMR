@@ -133,16 +133,23 @@ TEST_CASE("purify dump_window: P 两页逐窗写出与整批 dump 逐字节一�
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
     REQUIRE(set.pages.size() == 2);
+    REQUIRE(set.pages.front().image.empty());
+    // T4：dump images=true 需要先按需投影（CLI 同路径）。
+    const std::vector<int> page_indices{0, 1};
+    auto projected = purify::compose_pages(set, page_indices, true);
+    REQUIRE(projected.ok());
+    purify::PurifiedSet projected_set = set;
+    projected_set.pages = projected.take();
     ScratchDir root(trace_dir("p_window"));
     // 同 basename：annotations.json 的 stage_dir 取目录名，整批与逐窗才能逐字节对比。
     const std::filesystem::path batch_dir = root.path() / "batch" / "purify";
     const std::filesystem::path window_dir = root.path() / "window" / "purify";
-    REQUIRE(purify::dump(set, common::DumpOptions{batch_dir, true, true}).ok());
+    REQUIRE(purify::dump(projected_set, common::DumpOptions{batch_dir, true, true}).ok());
     // 第一窗 append=false 覆盖，第二窗 append=true 合并。
-    REQUIRE(purify::dump_window(page_window(set, 0, 1), set.report,
+    REQUIRE(purify::dump_window(page_window(projected_set, 0, 1), projected_set.report,
                                 common::DumpOptions{window_dir, true, true}, false)
                 .ok());
-    REQUIRE(purify::dump_window(page_window(set, 1, 1), set.report,
+    REQUIRE(purify::dump_window(page_window(projected_set, 1, 1), projected_set.report,
                                 common::DumpOptions{window_dir, true, true}, true)
                 .ok());
     // 窗口阶段不写整批汇总文件；页图与合并 annotations 与整批一致。
@@ -153,7 +160,7 @@ TEST_CASE("purify dump_window: P 两页逐窗写出与整批 dump 逐字节一�
     }
     // 收尾 metadata dump 覆盖重建 annotations（内容不变）并写 systems.json。
     const std::string merged = read_text(window_dir / "annotations.json");
-    REQUIRE(purify::dump(set, common::DumpOptions{window_dir, false, true}).ok());
+    REQUIRE(purify::dump(projected_set, common::DumpOptions{window_dir, false, true}).ok());
     CHECK(read_text(window_dir / "annotations.json") == merged);
     CHECK(same_bytes(batch_dir / "annotations.json", window_dir / "annotations.json"));
     CHECK(same_bytes(batch_dir / "systems.json", window_dir / "systems.json"));

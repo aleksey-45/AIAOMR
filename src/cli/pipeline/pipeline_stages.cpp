@@ -99,6 +99,8 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     // 页面级 mask 只服务 --dump 的 annotations/systems 证据（review 不读 mask）；默认不产，
     // 省每页 1 B/px。
     options.keep_page_mask = run.dump;
+    // 零系统页无法由系统条投影：仅在 review/full dump 需要页证据时让 purify 保留其整页图。
+    options.keep_page_images = needs_page_images(run);
     if (run.input_max_side_px > 0)
         options.input_max_side_px = run.input_max_side_px;
     if (run.page_max_side_px > 0)

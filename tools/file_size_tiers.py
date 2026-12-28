@@ -205,7 +205,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/system/detect/internal.hpp",
         "src/purify/system/detect/line_scan.cpp",
         "src/purify/system/detect.cpp",
-        "src/purify/system/restack.cpp",
         "src/purify/system/strip.cpp",
         "src/purify/tests/api/purify_dump_window_test.cpp",
         "src/purify/tests/api/purify_rotation_recovery_test.cpp",
@@ -313,6 +312,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp7/zip.cpp",
     ),
     "M": (
+        "src/purify/system/restack.cpp",
         "src/measure/api/cells.cpp",
         "src/cli/review/review_page.cpp",
         "src/common/image.cpp",

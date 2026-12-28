@@ -19,7 +19,7 @@ common::Rect detect_music_roi(const common::Image& image, int* spacing_out, int*
 
 Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
                                  const recognition::ImageProfile& profile,
-                                 const PurifyOptions& options) {
+                                 const PurifyOptions& options, const common::RowPlan& plan) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kV;
     set.report.input_frames = static_cast<int>(frames.size());
@@ -40,7 +40,11 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
     prepared.images.shrink_to_fit();
     prepared.masks.clear();
     prepared.masks.shrink_to_fit();
-    append_stitched_pages(std::move(stitched.output), prepared.source_map, "frame_", options, set);
+    if (auto appended = append_stitched_pages(std::move(stitched.output), prepared.source_map,
+                                               "frame_", options, plan, set);
+        !appended) {
+        return appended.error();
+    }
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");
@@ -52,7 +56,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
 Result<PurifiedSet> purify_video_owned(std::vector<common::Image> frames,
                                        std::span<const std::filesystem::path> raw_paths,
                                        const recognition::ImageProfile& profile,
-                                       const PurifyOptions& options) {
+                                       const PurifyOptions& options, const common::RowPlan& plan) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kV;
     set.report.input_frames = static_cast<int>(frames.size());
@@ -74,7 +78,11 @@ Result<PurifiedSet> purify_video_owned(std::vector<common::Image> frames,
     prepared.images.shrink_to_fit();
     prepared.masks.clear();
     prepared.masks.shrink_to_fit();
-    append_stitched_pages(std::move(stitched.output), prepared.source_map, "frame_", options, set);
+    if (auto appended = append_stitched_pages(std::move(stitched.output), prepared.source_map,
+                                               "frame_", options, plan, set);
+        !appended) {
+        return appended.error();
+    }
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");

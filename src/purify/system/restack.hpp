@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/row_spec.hpp"
 #include "aiaomr/purify/api.hpp"
 
 namespace aiaomr::purify::detail {
@@ -38,5 +39,12 @@ Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage>
 Result<void> restack_systems_each(std::span<PurifiedPage> pages, const RestackParams& params,
                                   std::vector<PurifyWarning>& warnings,
                                   const std::function<void(RestackedPage&&)>& sink);
+
+// T4：识别后的系统条/虚拟页投影。输入 set.pages（元数据 + systems 镜像）与 set.systems（条）；
+// 按 RestackParams 重排虚拟页，平移系统几何/RowCrop 盒，只从源条复制 band 重建目标条；
+// 不分配整页 RGB、不重新检测/ownership。成功后 set.pages/set.systems 替换为重排结果。
+Result<void> restack_system_records(PurifiedSet& set, const common::RowPlan& plan,
+                                    const PurifyOptions& options,
+                                    std::vector<PurifyWarning>& warnings);
 
 }  // namespace aiaomr::purify::detail

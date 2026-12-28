@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "aiaomr/common/row_spec.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "internal/image_ops.hpp"
 #include "stitch/overlap.hpp"
@@ -31,8 +32,8 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
                            const PurifyOptions& options, std::vector<PurifyWarning>& warnings,
                            const GrayImage* precomputed_gray = nullptr);
 
-void append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
-                           const std::string& prefix, const PurifyOptions& options,
-                           PurifiedSet& set);
+Result<void> append_stitched_pages(StitchOutput&& stitched, std::span<const int> source_map,
+                                  const std::string& prefix, const PurifyOptions& options,
+                                  const common::RowPlan& plan, PurifiedSet& set);
 
 } // namespace aiaomr::purify::detail

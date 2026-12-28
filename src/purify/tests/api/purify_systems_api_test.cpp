@@ -223,8 +223,10 @@ TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][ap
         const purify::PurifiedPage& batch_page = batch_set.pages[index];
         const purify::PurifiedPage& streamed_page = streamed.pages[index];
         CHECK(batch_page.index == streamed_page.index);
-        CHECK(batch_page.image.width == streamed_page.image.width);
-        CHECK(batch_page.image.height == streamed_page.image.height);
+        CHECK(batch_page.image.empty());
+        CHECK(streamed_page.image.empty());
+        CHECK(batch_page.image_width == streamed_page.image_width);
+        CHECK(batch_page.image_height == streamed_page.image_height);
         CHECK(batch_page.layout == streamed_page.layout);
         REQUIRE(batch_page.systems.size() == streamed_page.systems.size());
         REQUIRE(batch_page.systems.size() == 1);
@@ -259,18 +261,22 @@ TEST_CASE("purify API: PurifiedSystems mirror page crops and virtual page geomet
     REQUIRE(set.systems.size() == 1);
     const purify::PurifiedSystem& record = set.systems.front();
     CHECK(same_system(record.system, page.systems.front()));
-    // 单系统页：系统条覆盖整页，像素与页图/坐标一致。
+    // 单系统页：系统条覆盖整页，投影与条像素/坐标一致。
+    CHECK(page.image.empty());
     CHECK(record.frame.page_rect.x == 0);
     CHECK(record.frame.page_rect.y == 0);
-    CHECK(record.frame.page_rect.width == page.image.width);
-    CHECK(record.frame.page_rect.height == page.image.height);
-    CHECK(record.frame.page_width == page.image.width);
-    CHECK(record.frame.page_height == page.image.height);
+    CHECK(record.frame.page_rect.width == page.image_width);
+    CHECK(record.frame.page_rect.height == page.image_height);
+    CHECK(record.frame.page_width == page.image_width);
+    CHECK(record.frame.page_height == page.image_height);
     CHECK(record.frame.neighbor_top == 0);
-    CHECK(record.frame.neighbor_bottom == page.image.height);
-    CHECK(record.frame.image.width == page.image.width);
-    CHECK(record.frame.image.height == page.image.height);
-    CHECK(record.frame.image.pixels == page.image.pixels);
+    CHECK(record.frame.neighbor_bottom == page.image_height);
+    CHECK(record.frame.image.width == page.image_width);
+    CHECK(record.frame.image.height == page.image_height);
+    const std::vector<int> page_indices{0};
+    const auto projected = purify::compose_pages(set, page_indices, true);
+    REQUIRE(projected.ok());
+    CHECK(record.frame.image.pixels == projected.value().front().image.pixels);
     CHECK(record.frame.mask.empty());
     CHECK(record.source_frames == page.source_frames);
 
@@ -300,13 +306,19 @@ TEST_CASE("purify compose_pages: system strips reconstruct the exact virtual pag
     for (std::size_t index = 0; index < 2; ++index) {
         const purify::PurifiedPage& source = set.pages[index];
         const purify::PurifiedPage& page = projected.value()[index];
+        CHECK(source.image.empty());
         CHECK(page.index == source.index);
         CHECK(page.image_width == source.image_width);
         CHECK(page.image_height == source.image_height);
-        CHECK(page.image.width == source.image.width);
-        CHECK(page.image.height == source.image.height);
-        CHECK(page.image.channels == source.image.channels);
-        CHECK(page.image.pixels == source.image.pixels);
+        CHECK(page.image.width == source.image_width);
+        CHECK(page.image.height == source.image_height);
+        CHECK(page.image.channels == 3);
+        // 单系统页：整页条即投影；mask 也随条重建。
+        const purify::PurifiedSystem& strip = set.systems[index];
+        CHECK(strip.frame.image.pixels == page.image.pixels);
+        CHECK(page.mask.width == source.mask.width);
+        CHECK(page.mask.height == source.mask.height);
+        CHECK(page.mask.bits == source.mask.bits);
         CHECK(page.systems.size() == source.systems.size());
         CHECK(page.source_frames == source.source_frames);
         CHECK(page.source_id == source.source_id);
@@ -321,7 +333,8 @@ TEST_CASE("purify compose_pages: system strips reconstruct the exact virtual pag
     const auto stripped_projection = purify::compose_pages(stripped, indices, true);
     REQUIRE(stripped_projection.ok());
     for (std::size_t index = 0; index < 2; ++index) {
-        CHECK(stripped_projection.value()[index].image.pixels == set.pages[index].image.pixels);
+        CHECK(stripped_projection.value()[index].image.pixels ==
+              projected.value()[index].image.pixels);
     }
     // 页码必须升序且无重复，越界显式失败。
     const std::vector<int> reversed{1, 0};
@@ -370,12 +383,17 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
     REQUIRE(set.pages.size() == 2);
+    const std::vector<int> page_indices{0, 1};
+    const auto projected = purify::compose_pages(set, page_indices, true);
+    REQUIRE(projected.ok());
 
     int expected_index = 1;
-    for (const purify::PurifiedPage& page : set.pages) {
+    for (std::size_t page_pos = 0; page_pos < set.pages.size(); ++page_pos) {
+        const purify::PurifiedPage& page = set.pages[page_pos];
         CHECK(page.restacked == true);
-        CHECK(page.image.channels == 3);
-        CHECK(page.image.height <= kPageWidth); // page_max_side_px = 200
+        CHECK(page.image.empty());
+        CHECK(projected.value()[page_pos].image.channels == 3);
+        CHECK(page.image_height <= kPageWidth); // restack 分组预算 page_max_side_px = 200
         REQUIRE(page.systems.size() == 1);
         const purify::ScoreSystem& system = page.systems.front();
         CHECK(system.index == expected_index++);
@@ -384,8 +402,8 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
         CHECK(system.band.height == kCroppedPageHeight);
         CHECK(system.band.x >= 0);
         CHECK(system.band.y >= 0);
-        CHECK(system.band.x1() <= page.image.width);
-        CHECK(system.band.y1() <= page.image.height);
+        CHECK(system.band.x1() <= page.image_width);
+        CHECK(system.band.y1() <= page.image_height);
         CHECK(system.core.x >= system.band.x);
         CHECK(system.core.y >= system.band.y);
         CHECK(system.core.x1() <= system.band.x1());
@@ -433,9 +451,10 @@ TEST_CASE("purify API: P restack 流式 append+finish 与批量逐字段一致",
     for (const common::Image& frame : frames) {
         REQUIRE(purify::purify_append(streamed, frame, profile, options).ok());
     }
-    // restack 流式：append 期推迟布局（无 systems），finish 一次性做系统识别/重排。
+    // restack 流式：append 期完成原页检测/ownership/裁条（页仍为原始页），finish 再做条投影。
     REQUIRE(streamed.pages.size() == frames.size());
-    CHECK(streamed.pages.front().systems.empty());
+    CHECK_FALSE(streamed.pages.front().systems.empty());
+    CHECK_FALSE(streamed.systems.empty());
     REQUIRE(purify::purify_finish(streamed, profile, options).ok());
 
     const purify::PurifiedSet& expected = batch.value();
@@ -543,7 +562,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK(down_set.report.input_scale_events.front().target_deg == 30);
     CHECK(down_set.report.input_scale_events.front().scale == Catch::Approx(0.75));
     CHECK(down_set.report.input_scale_events.front().code == "input_downscaled");
-    CHECK(down_set.pages.front().image.width == 300);
+    CHECK(down_set.pages.front().image_width == 300);
+    CHECK(down_set.pages.front().image.empty());
 
     // 线距 25px 已在 20–30 区间内 → 不缩放。
     const purify::PurifyOptions ok = scale_options(8192);
@@ -554,7 +574,7 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK(kept.value().report.input_scale_events.front().target_deg == 25);
     CHECK(kept.value().report.input_scale_events.front().scale == 1.0);
     CHECK(kept.value().report.input_scale_events.front().code == "input_scale_ok");
-    CHECK(kept.value().pages.front().image.width == 400);
+    CHECK(kept.value().pages.front().image_width == 400);
     CHECK_FALSE(has_warning(kept.value(), "p_scale_normalized"));
 
     // 测不到 staff 5 线组 → 明确失败，不静默输出未归一化巨页。

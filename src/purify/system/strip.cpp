@@ -18,10 +18,12 @@ namespace {
 // 判定。3deg 覆盖系统 band 底以下的高谱号带/header cut 下探范围（约 1.3–2.5deg）。
 constexpr double kSystemFrameContextDeg = 3.0;
 
+} // namespace
+
 // 系统条上下界：相邻系统 core 为页面级硬边界（与 skeleton neighbor_top/bottom 同源），
 // 同时至少覆盖本系统 band，避免 header/号行落在条外。首/末系统扩到页边。
-common::Rect system_strip_rect(const PurifiedPage& page, std::size_t index) {
-    const std::vector<ScoreSystem>& systems = page.systems;
+common::Rect system_strip_rect(const std::vector<ScoreSystem>& systems, int page_width,
+                               int page_height, std::size_t index) {
     const ScoreSystem& system = systems[index];
     const int context = std::max(
         1, static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
@@ -32,17 +34,15 @@ common::Rect system_strip_rect(const PurifiedPage& page, std::size_t index) {
     if (index > 0) {
         top = std::min(systems[index - 1].band.y1(), system.band.y - band_roi_margin);
     }
-    int bottom = page.image.height;
+    int bottom = page_height;
     if (index + 1 < systems.size()) {
         bottom = std::max(systems[index + 1].band.y,
                           system.band.y1() + std::max(band_roi_margin, context));
     }
-    top = std::clamp(top, 0, std::max(0, page.image.height - 1));
-    bottom = std::clamp(bottom, top + 1, page.image.height);
-    return common::Rect{0, top, page.image.width, bottom - top};
+    top = std::clamp(top, 0, std::max(0, page_height - 1));
+    bottom = std::clamp(bottom, top + 1, page_height);
+    return common::Rect{0, top, page_width, bottom - top};
 }
-
-} // namespace
 
 std::vector<PurifiedSystem> build_system_records(const PurifiedPage& page) {
     std::vector<PurifiedSystem> records;
@@ -51,7 +51,8 @@ std::vector<PurifiedSystem> build_system_records(const PurifiedPage& page) {
     }
     records.reserve(page.systems.size());
     for (std::size_t index = 0; index < page.systems.size(); ++index) {
-        const common::Rect rect = system_strip_rect(page, index);
+        const common::Rect rect =
+            system_strip_rect(page.systems, page.image.width, page.image.height, index);
         PurifiedSystem record;
         record.system = page.systems[index];
         record.frame.image = crop_image(page.image, rect);
@@ -107,6 +108,19 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
         if (width <= 0 || height <= 0) {
             return common::make_error(common::ErrorCode::kPurifyFailed,
                                       "compose_pages: page has no size metadata");
+        }
+        if (metadata.systems.empty()) {
+            // 零系统页无法从系统条重建：只有保留 fallback 页图时才可投影。
+            if (metadata.image.empty()) {
+                return common::make_error(common::ErrorCode::kPurifyFailed,
+                                          "compose_pages: page has no system frames");
+            }
+            PurifiedPage fallback = metadata;
+            if (!with_mask) {
+                fallback.mask = Mask{};
+            }
+            pages.push_back(std::move(fallback));
+            continue;
         }
         PurifiedPage page = metadata;
         page.image = common::Image{};
@@ -182,6 +196,11 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
                               page.mask.bits.data() + page.mask.index(0, y0 + y));
                 }
             }
+        } else if (with_mask && metadata.mask.width == width &&
+                   metadata.mask.height == height) {
+            // 重排页等无条 mask 的页：保留元数据里的“无区域”mask 宽高（bits 空）。
+            page.mask.width = width;
+            page.mask.height = height;
         }
         pages.push_back(std::move(page));
     }

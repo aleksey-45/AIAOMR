@@ -9,6 +9,9 @@
 
 namespace aiaomr::purify::detail {
 
+// 条上下界（虚拟页坐标；首/末到页边，相邻覆盖 neighbor/4px/3deg 上下文）。
+common::Rect system_strip_rect(const std::vector<ScoreSystem>& systems, int page_width,
+                               int page_height, std::size_t index);
 std::vector<PurifiedSystem> build_system_records(const PurifiedPage& page);
 void rebuild_system_records(PurifiedSet& set);
 void append_system_records(PurifiedSet& set, const PurifiedPage& page);

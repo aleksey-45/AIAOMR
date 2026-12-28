@@ -1,10 +1,9 @@
 #pragma once
 
-// purify/system/apply：净化页产出后的收口——系统行识别（build_systems）与可选重排。
-// 批量入口（V/S/P 直接调 purify(span)）整集处理；流式入口（P 的 purify_append）
-// 只能逐页识别、不支持重排。契约见 docs/spec/purify_system_contract_spec.md。
+// purify/system/apply：页级识别收口——一页的检测/ownership/裁条一次完成，然后释放页像素；
+// restack 只在识别后做系统条/虚拟页投影（不拼整页、不再重算 ownership）。
+// 契约见 docs/spec/purify_system_contract_spec.md。
 
-#include <span>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -13,17 +12,17 @@
 
 namespace aiaomr::purify::detail {
 
-// 对整集做系统行识别（plan 为有效 RowPlan，空=推断）；options.restack=true 时再重排成只含
-// 乐谱行的新页（重排前原页只在 options.original_png_dir 非空时落盘，不进内存）。
-// 重排成功时原页像素在最后一条 band 搬完后即释放（成功后不得再读 set.pages[...].image）。
-// 显式 detect_systems=false 时不动 set；行识别失败只记 warning；RowPlan 歧义返回 kPurifyFailed。
-Result<void> apply_system_layout(PurifiedSet& set, const common::RowPlan& plan,
-                                 const PurifyOptions& options);
+// 单页收口：在 page.image 仍是临时缓冲时检测/裁行/ownership，并把系统条追加到 out_systems。
+// 有系统的页随后释放 page.image；零系统页仅 options.keep_page_images 时保留 fallback 图。
+// page.mask 仅 options.keep_page_mask 时保留；restack+original_png_dir 时先落盘原页。
+Result<void> recognize_page(PurifiedPage& page, const common::RowPlan& plan,
+                            const PurifyOptions& options, int& next_index,
+                            std::vector<PurifyWarning>& warnings,
+                            std::vector<PurifiedSystem>& out_systems);
 
-// 流式入口：只对刚追加的一页做系统行识别（first_index = 该页首条系统的 index），
-// warnings 追加到调用方的 report。restack=true 返回 kPurifyFailed：重排需要全集的页边界。
-Result<void> apply_system_layout_to_page(PurifiedPage& page, const common::RowPlan& plan,
-                                         const PurifyOptions& options, int first_index,
-                                         std::vector<PurifyWarning>& warnings);
+// 所有页收口后的整理：补 row_plan_binding_missing；options.restack 时把 set.systems /
+// set.pages 投影为第排页（不读页图像素）。
+Result<void> finish_system_layout(PurifiedSet& set, const common::RowPlan& plan,
+                                 const PurifyOptions& options);
 
 }  // namespace aiaomr::purify::detail

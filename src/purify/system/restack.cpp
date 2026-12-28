@@ -12,6 +12,7 @@
 #include "../internal/image_ops.hpp"
 #include "../page_finalize.hpp"
 #include "../warnings.hpp"
+#include "strip.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {
@@ -54,6 +55,14 @@ std::string page_label(const PurifiedPage& page) {
     return "purify restack: page " + std::to_string(page.index);
 }
 
+int page_width_px(const PurifiedPage& page) {
+    return page.image_width > 0 ? page.image_width : page.image.width;
+}
+
+int page_height_px(const PurifiedPage& page) {
+    return page.image_height > 0 ? page.image_height : page.image.height;
+}
+
 // 按 (页顺序, band.y0) 收集系统：页顺序取输入 span 顺序（apply 按页下标递增传入），
 // 页内再按 band.y0 升序，保证同一页的系统仍按读者顺序堆叠。
 Result<std::vector<OrderedSystem>> collect_order(std::span<const PurifiedPage> pages, int& width) {
@@ -63,10 +72,12 @@ Result<std::vector<OrderedSystem>> collect_order(std::span<const PurifiedPage> p
         if (page.systems.empty()) {
             continue;
         }
-        if (auto valid = common::validate_image(page.image); !valid) {
-            return restack_error(page_label(page) + " " + valid.error().message);
+        const int page_width = page_width_px(page);
+        const int page_height = page_height_px(page);
+        if (page_width <= 0 || page_height <= 0) {
+            return restack_error(page_label(page) + " has no page size metadata");
         }
-        width = std::max(width, page.image.width);
+        width = std::max(width, page_width);
         std::vector<std::size_t> order(page.systems.size());
         std::iota(order.begin(), order.end(), std::size_t{0});
         std::stable_sort(order.begin(), order.end(), [&page](std::size_t a, std::size_t b) {
@@ -89,7 +100,7 @@ Result<common::Rect> placeable_band(const PurifiedPage& page, const ScoreSystem&
         return restack_error(page_label(page) + " system index " + std::to_string(system.index) +
                              " has an empty band");
     }
-    const common::Rect page_rect{0, 0, page.image.width, page.image.height};
+    const common::Rect page_rect{0, 0, page_width_px(page), page_height_px(page)};
     const common::Rect clipped = common::intersect(system.band, page_rect);
     if (clipped.empty()) {
         return restack_error(page_label(page) + " system index " + std::to_string(system.index) +
@@ -279,6 +290,191 @@ Result<void> restack_systems_each(std::span<PurifiedPage> pages, const RestackPa
             pages[page_pos].image = common::Image{};
             pages[page_pos].mask = Mask{};
         });
+}
+
+namespace {
+
+void translate_row_crops(ScoreSystem& system, int dx, int dy) {
+    for (RowLine& row : system.rows) {
+        if (row.crop.has_value()) {
+            row.crop->box.x += dx;
+            row.crop->box.y += dy;
+        }
+    }
+    for (int& barline : system.shared_barlines) {
+        barline += dx;
+    }
+}
+
+std::string restacked_source_id(const std::vector<PurifiedPage>& pages,
+                                const std::vector<ScoreSystem>& systems) {
+    std::vector<int> source_pages;
+    for (const ScoreSystem& system : systems) {
+        if (std::find(source_pages.begin(), source_pages.end(), system.source_page) ==
+            source_pages.end()) {
+            source_pages.push_back(system.source_page);
+        }
+    }
+    std::string joined;
+    for (const int source_page : source_pages) {
+        if (source_page < 0 || static_cast<std::size_t>(source_page) >= pages.size()) {
+            continue;
+        }
+        if (!joined.empty()) {
+            joined += "+";
+        }
+        joined += pages[static_cast<std::size_t>(source_page)].source_id;
+    }
+    if (joined.empty()) {
+        joined = "restacked";
+    }
+    return joined;
+}
+
+} // namespace
+
+Result<void> restack_system_records(PurifiedSet& set, const common::RowPlan& plan,
+                                    const PurifyOptions& options,
+                                    std::vector<PurifyWarning>& warnings) {
+    if (set.pages.empty() || set.systems.empty()) {
+        return {};
+    }
+    RestackParams params;
+    params.gap_deg = options.restack_gap_deg;
+    params.margin_deg = options.system_margin_deg;
+    params.max_side_px = effective_page_max_side(options);
+    if (params.max_side_px <= 0) {
+        return restack_error("purify restack: max_side_px must be positive");
+    }
+    int width = 0;
+    auto ordered = collect_order(set.pages, width);
+    if (!ordered) {
+        return ordered.error();
+    }
+    if (ordered.value().empty()) {
+        return {};
+    }
+    auto laid_out = layout_pages(set.pages, ordered.value(), params,
+                                 non_negative(params.gap_deg), non_negative(params.margin_deg),
+                                 width, warnings);
+    if (!laid_out) {
+        return laid_out.error();
+    }
+    const std::vector<OutputPage> output_pages = laid_out.take();
+    // set.systems 是页内 systems 展平：建立 (page, system_pos) -> strip 下标映射。
+    std::vector<std::vector<std::size_t>> strip_index(set.pages.size());
+    std::size_t cursor = 0;
+    for (std::size_t page_pos = 0; page_pos < set.pages.size(); ++page_pos) {
+        strip_index[page_pos].reserve(set.pages[page_pos].systems.size());
+        for (std::size_t system_pos = 0; system_pos < set.pages[page_pos].systems.size();
+             ++system_pos) {
+            if (cursor >= set.systems.size()) {
+                return restack_error("purify restack: systems do not match pages");
+            }
+            strip_index[page_pos].push_back(cursor++);
+        }
+    }
+    if (cursor != set.systems.size()) {
+        return restack_error("purify restack: systems do not match pages");
+    }
+    std::vector<PurifiedSystem> source = std::move(set.systems);
+    std::vector<PurifiedPage> new_pages;
+    std::vector<PurifiedSystem> new_systems;
+    new_pages.reserve(output_pages.size());
+    int next_index = 1;
+    for (const OutputPage& out_page : output_pages) {
+        PurifiedPage page;
+        page.index = static_cast<int>(new_pages.size());
+        page.restacked = true;
+        page.layout = common::legacy_rows(plan);
+        page.image_width = width;
+        page.image_height = out_page.height;
+        if (options.keep_page_mask) {
+            page.mask.width = width;
+            page.mask.height = out_page.height;
+        }
+        struct SourceRef {
+            std::size_t strip{0};
+            common::Rect src_band;
+            common::Rect dest_band;
+        };
+        std::vector<SourceRef> refs;
+        refs.reserve(out_page.placements.size());
+        page.systems.reserve(out_page.placements.size());
+        for (const Placement& place : out_page.placements) {
+            const std::size_t src_index = strip_index[place.page][place.system];
+            const ScoreSystem& source_system = source[src_index].system;
+            const int dx = place.band.x - source_system.band.x;
+            const int dy = place.top - source_system.band.y;
+            ScoreSystem translated = source_system;
+            translate_system(translated, dx, dy);
+            translate_row_crops(translated, dx, dy);
+            translated.index = next_index++;
+            translated.page = page.index;
+            translated.band =
+                common::Rect{place.band.x, place.top, place.band.width, place.band.height};
+            page.systems.push_back(translated);
+            refs.push_back(SourceRef{src_index, place.band, translated.band});
+        }
+        page.source_id = restacked_source_id(set.pages, page.systems);
+        for (std::size_t system_pos = 0; system_pos < page.systems.size(); ++system_pos) {
+            const common::Rect rect =
+                system_strip_rect(page.systems, width, out_page.height, system_pos);
+            common::Image strip;
+            strip.width = width;
+            strip.height = rect.height;
+            strip.channels = 3;
+            strip.pixels.assign(static_cast<std::size_t>(width) * rect.height * 3, 255);
+            // 重排页 = 白底 + 各 band；条是该页在 page_rect 内的像素，故复制所有相交 band。
+            for (std::size_t band_pos = 0; band_pos < refs.size(); ++band_pos) {
+                const SourceRef& ref = refs[band_pos];
+                const common::Rect& dest_band = ref.dest_band;
+                const int y0 = std::max(dest_band.y, rect.y);
+                const int y1 = std::min(dest_band.y1(), rect.y1());
+                if (y0 >= y1) {
+                    continue;
+                }
+                const PurifiedSystem& src = source[ref.strip];
+                const common::Image& src_image = src.frame.image;
+                const common::Rect& src_rect = src.frame.page_rect;
+                if (src_image.empty() || src_image.channels != 3 ||
+                    src_image.width != src_rect.width ||
+                    src_image.height != src_rect.height || ref.src_band.x < src_rect.x ||
+                    ref.src_band.x1() > src_rect.x1() || ref.src_band.y < src_rect.y ||
+                    ref.src_band.y1() > src_rect.y1()) {
+                    return restack_error("purify restack: source system strip does not cover "
+                                         "its band");
+                }
+                const int copy_width = ref.src_band.width;
+                for (int y = y0; y < y1; ++y) {
+                    const int src_y = ref.src_band.y + (y - dest_band.y);
+                    const uint8_t* src_row =
+                        src_image.row(src_y - src_rect.y) +
+                        static_cast<std::size_t>(ref.src_band.x - src_rect.x) * 3;
+                    uint8_t* dst_row = strip.row(y - rect.y) +
+                                       static_cast<std::size_t>(dest_band.x) * 3;
+                    std::copy(src_row, src_row + static_cast<std::size_t>(copy_width) * 3,
+                              dst_row);
+                }
+            }
+            PurifiedSystem record;
+            record.system = page.systems[system_pos];
+            record.frame.image = std::move(strip);
+            record.frame.page_rect = rect;
+            record.frame.page_width = width;
+            record.frame.page_height = out_page.height;
+            record.frame.neighbor_top =
+                system_pos > 0 ? page.systems[system_pos - 1].band.y1() : 0;
+            record.frame.neighbor_bottom = system_pos + 1 < page.systems.size()
+                                               ? page.systems[system_pos + 1].band.y
+                                               : out_page.height;
+            new_systems.push_back(std::move(record));
+        }
+        new_pages.push_back(std::move(page));
+    }
+    set.pages = std::move(new_pages);
+    set.systems = std::move(new_systems);
+    return {};
 }
 
 } // namespace aiaomr::purify::detail
