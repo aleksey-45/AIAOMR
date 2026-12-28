@@ -1,7 +1,7 @@
 #pragma once
 
 // deskew/rotate：白底双三次旋转。
-// correction_deg 与 estimate_skew_deg 返回值同一约定（正=逆时针）。
+// correction_deg 与估角返回值同一约定（正=逆时针）。
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"

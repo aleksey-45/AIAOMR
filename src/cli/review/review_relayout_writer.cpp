@@ -259,9 +259,9 @@ struct RowRelayoutReviewWriter::Impl {
         }
         // 2) 本窗口源页 items（与整批 build_source_pages 同口径；每页 items 与 system
         // 归属一一对应）。
-        auto [source_pages, source_ready] = build_source_pages(
-            window.pages, window.report, &meta, window.measures, window.cells, window.symbols,
-            window.staff_rows, stage, stage_name, /*page_limit=*/0);
+        auto [source_pages, source_ready] =
+            build_source_pages(window.pages, &meta, window.measures, window.cells, window.symbols,
+                               window.staff_rows, stage, stage_name, /*page_limit=*/0);
         if (source_pages.size() != window_pages || source_ready.size() != window_pages) {
             return fail(relayout_error("review relayout writer: source page count mismatch"));
         }

@@ -17,7 +17,6 @@
 #include "internal/input_scale.hpp"
 #include "scroll_flow.hpp"
 #include "system/apply.hpp"
-#include "system/strip.hpp"
 #include "video_flow.hpp"
 
 namespace aiaomr::purify {

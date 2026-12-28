@@ -159,7 +159,7 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
                   runtime.gray.pixels.begin());
         runtime.content = common::Rect{0, 0, page_width, page_height};
         runtime.cut = page_cut;
-        runtime.image = detail::RgbView{&item.frame.image, rect.x, rect.y, page_width};
+        runtime.image = detail::RgbView{&item.frame.image, rect.x, rect.y};
         runtime.mask = detail::MaskView{&item.frame.mask, rect.y};
     }
     return {};
@@ -351,12 +351,6 @@ struct SkeletonSession::Impl {
                 plans[index].first_printed = keys[index].first_printed;
             }
             const std::vector<int> order = detail::sort_system_plans(keys);
-            if (order.size() != plans.size()) {
-                // 防御：排序必须返回全部行的排列；否则退回收集顺序处理。
-                add_warning(result, "systems_reorder_failed",
-                            "system plan sort returned partial order; original order kept",
-                            std::nullopt);
-            }
             bool reordered = false;
             for (std::size_t position = 0; position < order.size(); ++position) {
                 if (order[position] != static_cast<int>(position)) {
@@ -494,10 +488,6 @@ SkeletonResult SkeletonSession::take_result() {
 
 Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> systems,
                                       const SkeletonOptions& options_in) {
-    if (options_in.window_pages < 0 || options_in.window_pages > 4) {
-        return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                  "skeleton: window_pages must be 0..4");
-    }
     if (systems.empty()) {
         return common::make_error(common::ErrorCode::kSkeletonFailed,
                                   "skeleton: no purified systems provided");
@@ -541,7 +531,6 @@ Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> sy
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options_in) {
     SkeletonOptions options = options_in;
-    options.input_class = set.report.cls;
     // T4：skeleton 只消费 set.systems；pages 只提供虚拟页元数据与空页口径。
     if (set.systems.empty()) {
         if (set.pages.empty()) {

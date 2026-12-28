@@ -8,18 +8,6 @@
 
 namespace aiaomr::skeleton::detail {
 
-Gray to_gray(const common::Image& image) {
-    Gray gray;
-    if (image.empty()) {
-        return gray;
-    }
-    gray.width = image.width;
-    gray.height = image.height;
-    gray.pixels.resize(static_cast<std::size_t>(image.width) * image.height);
-    common::gray_pixels(image, gray.pixels.data());
-    return gray;
-}
-
 common::Image crop_image(const common::Image& image, const common::Rect& rect) {
     return common::crop_region(image, rect);
 }
@@ -204,17 +192,6 @@ double flatten_and_adaptive_cut(Gray& gray) {
         }
     }
     return cut_from_histogram(page, total);
-}
-
-void flatten_illumination(Gray& gray) {
-    (void)flatten_and_adaptive_cut(gray);
-}
-
-double adaptive_cut(const Gray& gray) {
-    if (gray.empty()) {
-        return 128.0;
-    }
-    return cut_from_histogram(page_histogram(gray), gray.pixels.size());
 }
 
 } // namespace aiaomr::skeleton::detail

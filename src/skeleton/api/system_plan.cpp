@@ -193,13 +193,9 @@ common::Result<void> process_system_plan(
     layout.index = system_index;
     layout.page = page_index;
     layout.band = plan.consumed.band;
-    if (!plan.consumed.from_purify) {
-        layout.band = common::Rect{page.content.x, system.top, page.content.width,
-                                   system.bottom - system.top};
-    }
     layout.deg = system.deg;
     layout.rows = system.rows;
-    layout.from_purify = plan.consumed.from_purify;
+    layout.from_purify = true;
     layout.deg_estimated = plan.consumed.deg_estimated;
     layout.merged_from = plan.consumed.merged_from;
     layout.merge_confidence = plan.consumed.merge_confidence;

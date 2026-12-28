@@ -84,10 +84,14 @@ TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 �
     const std::vector<int> page_indices{0};
     auto projected = purification::compose_pages(purified.value(), page_indices, true);
     REQUIRE(projected.ok());
-    detail::Gray gray = detail::to_gray(projected.value().front().image);
+    const common::Image& page_image = projected.value().front().image;
+    detail::Gray gray;
+    gray.width = page_image.width;
+    gray.height = page_image.height;
+    gray.pixels.resize(static_cast<std::size_t>(page_image.width) * page_image.height);
+    common::gray_pixels(page_image, gray.pixels.data());
     REQUIRE_FALSE(gray.empty());
-    detail::flatten_illumination(gray);
-    const double cut = detail::adaptive_cut(gray);
+    const double cut = detail::flatten_and_adaptive_cut(gray);
     std::vector<float> line_ys;
     for (const skeleton::SystemRow& system_row : row.rows) {
         line_ys.insert(line_ys.end(), system_row.lines.begin(), system_row.lines.end());

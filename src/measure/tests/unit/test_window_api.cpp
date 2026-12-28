@@ -186,7 +186,6 @@ common::RowPlan piano_plan() {
 
 skeleton::SkeletonOptions skeleton_options(const common::RowPlan* plan) {
     skeleton::SkeletonOptions options;
-    options.input_class = purify::PurifyClass::kP;
     if (plan != nullptr && plan->patterns.size() == 1) {
         for (const common::RowSpec& row : plan->patterns.front().rows) {
             if (row.disposition == common::RowDisposition::kKeep) {

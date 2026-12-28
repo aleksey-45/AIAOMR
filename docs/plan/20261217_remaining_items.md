@@ -146,6 +146,18 @@
   删除自适应阈值、staffline retry、merge 重建链、诊断计数；beam 1,220→743 行（−39.1%），
   拆成 scan/layers 两个职责清楚的 TU。
   5 truth beam/flags/hooks counts 全过；10 单元核心 JSON 与基线逐字节一致；测试全过。
+- 2026-12-28（system-direct/T4 后死代码精简，见
+  [报告](../reports/20261228_dead_code_cleanup.md)）：**48 文件 +113/−508 行；生产 `src+include`
+  +48/−278（净 −230 行）**。删：page 级 restack 流式 `restack_systems_each`+模板+`restack_each_test.cpp`
+  （2 cases/161 行；坏带用例移入 `restack_test`）；无调用者 `rebuild/append_system_records`、
+  `detect_music_roi` 包装、`estimate_skew_deg`、`band_sample_ncc`(+`kBandSampleWidth`)、`mask_coverage`；
+  测试专用的 skeleton `to_gray`/`flatten_illumination`/`adaptive_cut`（测试改走 `flatten_and_adaptive_cut`）；
+  `ConsumedSystem::from_purify` 不可达分支、`systems_reorder_failed` 防御、重复窗口校验、
+  `SkeletonOptions::input_class`（只写不读）、`PPageGeometry` 只写诊断字段、3 个未用参数、未用 include。
+  px manifest 70→69（operational，legacy 仍 55/55）、registry 重建；文档同步。保留 `write_page_review`、
+  `restack_systems`（测试入口）、`degraded`/`source_frames`（公开契约）、`detect_systems`（CLI 兼容位）。
+  等价性：plan_b/kletka/hanabi 对删减前 exe 除 `purify/report.json` duration_ms 外 0 diff；
+  8 套件 480 cases/115,214 assertions、pytest 131/1、health 7/7。
 
 ## P0 残余
 

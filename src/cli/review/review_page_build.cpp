@@ -208,14 +208,12 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
 }
 
 std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
-build_source_pages(std::span<const purify::PurifiedPage> pages, const purify::PurifyReport* report,
-                   const skeleton::ScoreMeta* meta, std::span<const skeleton::MeasureCrop> measures,
+build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta* meta,
+                   std::span<const skeleton::MeasureCrop> measures,
                    std::span<const measure::MeasureCell> cells,
                    std::span<const measure::StaffSymbols> symbols,
                    std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
                    const char* stage_name, std::size_t page_limit) {
-    // report 属于窗口数据契约；源页 items 不读 purify 报告（V 内容页重排判定在调用方）。
-    static_cast<void>(report);
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;

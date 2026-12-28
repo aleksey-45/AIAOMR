@@ -24,7 +24,7 @@ FORMAT_INVARIANT_NAMES = frozenset(
 )
 OPERATIONAL_LIMIT_NAMES = frozenset(
     {
-        "kAnalysisMaxSide", "kBandSampleWidth", "kMaxOverlapBands", "kCoarseStep",
+        "kAnalysisMaxSide", "kMaxOverlapBands", "kCoarseStep",
         "kMidStep", "kFineStep", "kFrameLabelX", "kFrameLabelY", "kFrameLabelWidth",
         "kFrameLabelHeight", "kMaxMaskRegions", "kMaxSourceIdLabel", "kRowLineThickness",
         "kFullMatrixLimit", "kOrderWindow", "kOrderSampleWidth", "kMaxCoarsePeaks",
@@ -92,7 +92,6 @@ EXEMPT_DETAILS = {
     "kWidth": "16×24 字形画布宽（表示格式）",
     "kHeight": "16×24 字形画布高（表示格式）",
     "kAnalysisMaxSide": "分析用降采样长边上限（性能限制）",
-    "kBandSampleWidth": "拼接带采样宽（性能/采样）",
     "kMaxOverlapBands": "拼接重叠带上限（性能限制）",
     "kCoarseStep": "deskew 粗搜索步长（搜索参数，非判定阈值）",
     "kMidStep": "deskew 中搜索步长（搜索参数，非判定阈值）",

@@ -211,7 +211,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/tests/support.hpp",
         "src/purify/tests/test_main.cpp",
         "src/purify/tests/unit/page_trim_test.cpp",
-        "src/purify/tests/unit/restack_each_test.cpp",
         "src/purify/tests/unit/row_ledger_band_test.cpp",
         "src/purify/tests/unit/system_completeness_test.cpp",
         "src/purify/tests/unit/system_merge_fixture.hpp",

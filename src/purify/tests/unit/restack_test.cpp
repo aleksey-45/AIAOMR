@@ -226,6 +226,16 @@ TEST_CASE("restack: 单带高于 max_side_px 时整条保留并记 overflow", "[
     CHECK(warnings[1].message.find("page 0 height 198") != std::string::npos);
 }
 
+TEST_CASE("restack: 坏带在搬像素前报错", "[purify][system][restack]") {
+    std::vector<PurifiedPage> pages;
+    pages.push_back(make_page(0, blank_rgb(120, 200), {system_at(1, 10, 30, {15.0f, 20.0f})}));
+    pages[0].systems[0].deg = 0.0f; // 非正 deg：不可搬运。
+    std::vector<aiaomr::purify::PurifyWarning> warnings;
+    const auto restacked = restack_systems(pages, default_params(), warnings);
+    CHECK_FALSE(restacked.ok());
+    CHECK(warnings.empty());
+}
+
 TEST_CASE("purify systems.json: 字段与契约示例一致", "[purify][system][json]") {
     PurifiedSet set;
     PurifiedPage page;

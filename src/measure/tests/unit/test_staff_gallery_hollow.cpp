@@ -73,7 +73,6 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
     REQUIRE(purified.ok());
     // build_skeleton 整曲结果只有数据；这里要像素，走一个整页窗口的 SkeletonSession。
     skeleton::SkeletonOptions options;
-    options.input_class = purified.value().report.cls;
     skeleton::SkeletonSession session(options);
     REQUIRE(session.append_window(purified.value().systems).ok());
     auto taken = session.take_window();

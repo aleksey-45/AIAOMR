@@ -63,7 +63,6 @@ purify::PurifiedSet purify_page(const std::filesystem::path& rel, const common::
 skeleton::SkeletonOptions batch_options() {
     skeleton::SkeletonOptions options;
     options.window_pages = 0;
-    options.input_class = purify::PurifyClass::kP;
     return options;
 }
 void plot(common::Image& image, int x, int y, uint8_t r, uint8_t g, uint8_t b) {

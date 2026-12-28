@@ -28,12 +28,9 @@ constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 constexpr int kGeometryThresholds[] = {150, 170, 190, 205, 215};
 
 // task-86：P 页面内直接几何测量（不依赖 recognition 的页级估计、不做行投影 deg 猜测的
-// 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位，TAB=4–6 线组仅作诊断。
+// 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位。
 struct PPageGeometry {
     double staff_spacing_px{0.0};
-    double tab_band_ratio{0.0};
-    int staff_groups{0};
-    int tab_groups{0};
 };
 
 bool measure_page_geometry_once(const common::Image& image, const GrayImage& gray, int threshold,
@@ -111,7 +108,6 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
     }
     // 连续等距 gap 段 → 线组（4–6 线）。staff 取 5 线组线距中位。
     std::vector<int> staff_spacings;
-    std::vector<int> tab_spacings;
     std::size_t index = 0;
     while (index < gaps.size()) {
         if (gaps[index] < 6 || gaps[index] > 90) {
@@ -136,8 +132,6 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
             std::lround(static_cast<double>(sum) / static_cast<double>(end - index)));
         if (lines == 5) {
             staff_spacings.push_back(spacing);
-        } else if (lines >= 4 && lines <= 6) {
-            tab_spacings.push_back(spacing);
         }
         index = end;
     }
@@ -146,14 +140,6 @@ bool measure_page_geometry_once(const common::Image& image, const GrayImage& gra
     }
     std::sort(staff_spacings.begin(), staff_spacings.end());
     out->staff_spacing_px = static_cast<double>(staff_spacings[staff_spacings.size() / 2]);
-    out->staff_groups = static_cast<int>(staff_spacings.size());
-    out->tab_groups = static_cast<int>(tab_spacings.size());
-    if (!tab_spacings.empty() && out->staff_spacing_px > 0.0) {
-        std::sort(tab_spacings.begin(), tab_spacings.end());
-        const int tab_spacing = tab_spacings[tab_spacings.size() / 2];
-        out->tab_band_ratio =
-            static_cast<double>(tab_spacing * 4) / out->staff_spacing_px; // TAB 4 弦带高/线距
-    }
     return out->staff_spacing_px > 0.0;
 }
 
@@ -176,9 +162,6 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out, GrayI
             PPageGeometry half_geometry;
             if (measure_page_geometry_once(half, half_gray, threshold, &half_geometry)) {
                 out->staff_spacing_px = half_geometry.staff_spacing_px * 2.0;
-                out->tab_band_ratio = half_geometry.tab_band_ratio;
-                out->staff_groups = half_geometry.staff_groups;
-                out->tab_groups = half_geometry.tab_groups;
                 measured = true;
                 break;
             }
@@ -259,11 +242,10 @@ Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions
         target_deg = max_deg;
     }
     // T4：识别系统尺寸只由输入尺度归一化（20–30deg）决定；page_max_side 不再压低它。
-    const int source_longest = std::max(normalized.width, normalized.height);
     const double scale = target_deg / source_deg;
     const bool scaled = std::abs(scale - 1.0) > 0.001;
     common::Image working;
-    if (scaled && source_longest > 0) {
+    if (scaled) {
         const int width = std::max(1, static_cast<int>(std::lround(normalized.width * scale)));
         const int height = std::max(1, static_cast<int>(std::lround(normalized.height * scale)));
         page_gray = GrayImage{}; // 像素已变，几何灰度不再对应 working

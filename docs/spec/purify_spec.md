@@ -656,8 +656,8 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
 - 背景：P 是扫描页，页级行投影估计不足以表达页内尺度；P 改为**不依赖 recognition 的粗估**，
   直接在页内量 staff 5 线组（旧 `min_tab_band_px` 已从 recognition 删除）。
 - 测量（`p_flow.cpp`，deterministic）：灰度行投影多阈值 `150/170/190/205/215`；每行最长横向暗
-  run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
-  4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
+  run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；只有 5 线组参与线距中位，得
+  `source_deg`。主尺寸测不出时把整页减半再试一次（结果 ×2）。
 - 归一化：允许区间 **20–30deg**；`source_deg<20` 放大到 20，`source_deg>30` 缩小到 30，
   区间内保持原尺度。T4 起 `page_max_side_px` 不再压识别页（只保 stitch/restack 虚拟页分组）。
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`

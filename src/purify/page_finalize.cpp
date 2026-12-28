@@ -1,7 +1,6 @@
 #include "page_finalize.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <span>
 #include <string>

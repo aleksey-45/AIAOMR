@@ -195,7 +195,6 @@ purify::PurifiedSet real_set(const std::string& unit, const common::RowPlan* pla
 skeleton::SkeletonResult batch_build(const purify::PurifiedSet& set) {
     skeleton::SkeletonOptions options;
     options.window_pages = 0; // 整批（历史路径），作为等价基准
-    options.input_class = purify::PurifyClass::kP;
     auto built = skeleton::build_skeleton(set, options);
     REQUIRE(built.ok());
     return built.take();
@@ -307,7 +306,6 @@ void check_session_equivalence(const purify::PurifiedSet& set, int k,
     const std::size_t base_warnings = base_json.at("warnings").size();
     skeleton::SkeletonOptions options;
     options.window_pages = k;
-    options.input_class = purify::PurifyClass::kP;
     skeleton::SkeletonSession session(options);
     const int pages = static_cast<int>(set.pages.size());
     int seen = 0;
@@ -377,7 +375,6 @@ TEST_CASE("skeleton window: 合成 5 页 build_skeleton vs SkeletonSession K=1..
     for (const int k : {0, 1, 2, 3, 4}) {
         skeleton::SkeletonOptions options;
         options.window_pages = k;
-        options.input_class = purify::PurifyClass::kP;
         auto built = skeleton::build_skeleton(set, options);
         REQUIRE(built.ok());
         INFO("build_skeleton K=" << k);
@@ -392,7 +389,6 @@ TEST_CASE("skeleton window: window_pages 越界报错；0=整批（单窗口全�
     for (const int bad : {-1, 5, 99}) {
         skeleton::SkeletonOptions options;
         options.window_pages = bad;
-        options.input_class = purify::PurifyClass::kP;
         auto built = skeleton::build_skeleton(set, options);
         REQUIRE_FALSE(built.ok());
         CHECK(built.error().code == common::ErrorCode::kSkeletonFailed);
@@ -405,7 +401,6 @@ TEST_CASE("skeleton window: window_pages 越界报错；0=整批（单窗口全�
     }
     skeleton::SkeletonOptions all;
     all.window_pages = 0;
-    all.input_class = purify::PurifyClass::kP;
     skeleton::SkeletonSession session(all);
     REQUIRE(session.append_window(set.systems).ok());
     auto window = session.take_window();
@@ -420,7 +415,6 @@ TEST_CASE("skeleton window: system_sort_printed 只允许一次整批 append",
     skeleton::SkeletonOptions options;
     options.system_sort_printed = true;
     options.window_pages = 1; // 排序模式下忽略；build_skeleton 一次交齐所有页
-    options.input_class = purify::PurifyClass::kP;
     auto built = skeleton::build_skeleton(set, options);
     REQUIRE(built.ok());
     const std::string expected = common::write_json_string(skeleton::to_json(built.value()));

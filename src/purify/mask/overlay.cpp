@@ -75,16 +75,6 @@ Mask resize_mask(const Mask& mask, int width, int height) {
     return out;
 }
 
-double mask_coverage(const Mask& mask) {
-    if (mask.empty()) {
-        return 0.0;
-    }
-    const std::size_t marked =
-        static_cast<std::size_t>(std::count_if(mask.bits.begin(), mask.bits.end(),
-                                               [](uint8_t value) { return value != 0; }));
-    return static_cast<double>(marked) / static_cast<double>(mask.bits.size());
-}
-
 common::Rect mask_bbox(const Mask& mask) {
     if (mask.empty()) {
         return {};

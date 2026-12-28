@@ -212,16 +212,16 @@ restack=true 时，purify 用 `band` 从原页裁每条系统，按 `systems` �
 stitch 的合并证据经 `PurifiedPage.system_origins` 按 band 重叠挂到对应 `ScoreSystem`；
 P/S 或单帧时 `system_origins` 为空、`merged_from` 为空、`merge_confidence=1.0`。
 
-### 5.2 实现与内存生命周期（2026-12-27 页窗口轮）
+### 5.2 实现与内存生命周期（T4 系统条投影）
 
-- `apply_system_layout` 的 restack 分支（检测到系统时）先 `write_original_pages` 把重排前原页按
-  `original_png_dir` 写成 `page_XXX.original.png`（写失败只记 stderr、不阻断），再调用
-  `restack_systems_each`：逐张产出 `RestackedPage` 经 sink 直接构造最终 `PurifiedPage`，不再
-  常驻整份 `RestackedPage` 向量。返回 `vector<RestackedPage>` 的 `restack_systems` 仍保留
-  （测试/旧调用）；两者共用同一布局与裁带实现，输出逐字节相同。
-- 源页释放：`restack_systems_each` 统计每个源页尚未搬运的 band 数，某源页最后一条 band 搬完
-  后立即释放其 `image` 与 `mask`；`source_id`/`systems` 等元数据保留（重排页 `source_id` 仍由
-  原页元数据拼接、`systems` 供平移/编号读取）。布局校验与告警都在任何像素搬运前完成。
+- restack：`recognize_page` 在原页完成检测/所有权/裁条后，`finish_system_layout` 调
+  `restack_system_records`（不再拼整页、不重跑检测/Otsu）：按 `RestackParams` 布局虚拟页，只从
+  源系统条复制 band 重建目标条并平移系统/`RowCrop`/共享小节线坐标；原页在 `restack` 时按
+  `original_png_dir` 写 `page_XXX.original.png`（写失败只记 stderr、不阻断）。
+- 测试入口：`restack_systems`（整页输入 → `vector<RestackedPage>`）与 `restack_system_records`
+  共用 `collect_order`/`layout_pages` 的布局、校验与告警，保留用于布局/溢出单测；页面级流式
+  `restack_systems_each` 已随页路径删除。`restack_system_records` 把 `set.systems` 移入局部
+  `source`，函数返回时统一释放；不再有逐源页 release 回调。布局校验与告警都在任何像素搬运前完成。
 - 重排页 `mask`：`keep_page_mask=true` 时给“空 bits、与最终页同尺寸”的掩码（裁白边后按最终页
   `image.width/height` 回填 `width/height`；不分配 W×H 全零数组）。语义仍是全 0 掩码：
   `report.json` 的 `mask` 为 `{width,height,coverage 0.0}`，`dump` 对全 0 掩码不产生 mask 标注

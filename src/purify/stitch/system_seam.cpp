@@ -14,7 +14,6 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-constexpr int kBandSampleWidth = 160;
 constexpr int kMaxOverlapBands = 3;
 // 完整度得分的饱和值：五线谱 5 线、低音 TAB 4 弦即视为“完整”，
 // 多出来的线（5/6 弦 TAB、UI 横线）不再加分，避免把带 UI 线的帧选进来。
@@ -79,47 +78,6 @@ bool append_band_samples(const GrayImage& gray, const std::vector<SystemBand>& b
 }
 
 } // namespace
-
-double band_sample_ncc(const GrayImage& upper, const GrayImage& lower) {
-    if (upper.empty() || lower.empty()) {
-        return -1.0;
-    }
-    const GrayImage a = resize_gray_to_width(upper, kBandSampleWidth);
-    const GrayImage b = resize_gray_to_width(lower, kBandSampleWidth);
-    if (a.empty() || b.empty()) {
-        return -1.0;
-    }
-    const int rows = std::min(a.height, b.height);
-    if (rows < 2) {
-        return -1.0;
-    }
-    double sum_a = 0.0;
-    double sum_b = 0.0;
-    double sq_a = 0.0;
-    double sq_b = 0.0;
-    double cross = 0.0;
-    const int cols = std::min(a.width, b.width);
-    for (int y = 0; y < rows; ++y) {
-        for (int x = 0; x < cols; ++x) {
-            const double va = static_cast<double>(a.at(x, y));
-            const double vb = static_cast<double>(b.at(x, y));
-            sum_a += va;
-            sum_b += vb;
-            sq_a += va * va;
-            sq_b += vb * vb;
-            cross += va * vb;
-        }
-    }
-    const double n = static_cast<double>(rows) * static_cast<double>(cols);
-    const double mean_a = sum_a / n;
-    const double mean_b = sum_b / n;
-    const double var_a = std::max(0.0, sq_a / n - mean_a * mean_a);
-    const double var_b = std::max(0.0, sq_b / n - mean_b * mean_b);
-    if (var_a < 1e-6 || var_b < 1e-6) {
-        return -1.0;
-    }
-    return (cross / n - mean_a * mean_b) / std::sqrt(var_a * var_b);
-}
 
 FrameBands extract_bands(const common::Image& image) {
     FrameBands result;

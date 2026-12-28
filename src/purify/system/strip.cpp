@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
@@ -69,19 +68,6 @@ std::vector<PurifiedSystem> build_system_records(const PurifiedPage& page) {
         records.push_back(std::move(record));
     }
     return records;
-}
-
-void rebuild_system_records(PurifiedSet& set) {
-    set.systems.clear();
-    for (const PurifiedPage& page : set.pages) {
-        append_system_records(set, page);
-    }
-}
-
-void append_system_records(PurifiedSet& set, const PurifiedPage& page) {
-    std::vector<PurifiedSystem> records = build_system_records(page);
-    set.systems.insert(set.systems.end(), std::make_move_iterator(records.begin()),
-                       std::make_move_iterator(records.end()));
 }
 
 Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& set,

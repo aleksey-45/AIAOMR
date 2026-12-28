@@ -205,7 +205,6 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kLineMinRunFraction` | double | 0.5 | ratio | — | src/skeleton/system/preprocess.cpp:178 | 谱线最小连续段比例；线行判据必须与采样尺度无关：行覆盖率是图像统计量，重采样会改变斜梁横切行的灰度， 同一阈值在 deg17（P 旧缩放）与 deg30（P 归一化后）下含义不同；而“最长水平连续暗段 ≈ 整行”是几何性质——真谱线/弦线水平且连续，斜梁的横切行只有很短一段。 |
 | `kUnambiguousBarThicknessDeg` | double | 0.6 | deg | — | src/skeleton/system/printed/count_bar.cpp:185 | 无歧义小节厚度角度；很厚的实心粗条（≥0.6deg，约 12px）自带排他性：音符/符干/beam 不可能形成横跨整格、 实心 12px+ 的黑条，所以这类粗条只看跨度/填充率，不再做字形墨检查（真实多小节休止条 实测 0.65–0.85deg，落在这一档）。 |
 | `kBarMinThicknessLineMultiple` | double | 3.0 | ratio | — | src/skeleton/system/printed/count_bar.cpp:85 | 小节最小厚度谱线Multiple；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
 | `kBarMinThicknessFloorDeg` | double | 0.15 | deg | — | src/skeleton/system/printed/count_bar.cpp:86 | 小节最小厚度Floor角度；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
@@ -221,10 +220,10 @@
 | kRepeatDotRows | {1.5, 2.5} | count | src/skeleton/internal/barline_evidence.cpp:12 | 反复圆点所在行位 {1.5, 2.5}deg（记谱格式） |
 | kWidth | 16 | — | src/skeleton/system/common.hpp:73 | 16×24 字形画布宽（表示格式） |
 | kHeight | 24 | — | src/skeleton/system/common.hpp:74 | 16×24 字形画布高（表示格式） |
-| kFlattenTilePx | 64 | px | src/skeleton/system/preprocess.cpp:30 | 预平铺 tile 尺寸（性能参数） |
-| kFlattenMinSpread | 8 | — | src/skeleton/system/preprocess.cpp:31 | 预平铺最小灰度跨度（性能/保护参数） |
-| kFlattenTargetPaper | 250 | — | src/skeleton/system/preprocess.cpp:33 | 预平铺目标纸白灰度（性能参数） |
-| kFlattenMinPaper | 180 | — | src/skeleton/system/preprocess.cpp:34 | 预平铺纸白灰度下限（性能参数） |
+| kFlattenTilePx | 64 | px | src/skeleton/system/preprocess.cpp:18 | 预平铺 tile 尺寸（性能参数） |
+| kFlattenMinSpread | 8 | — | src/skeleton/system/preprocess.cpp:19 | 预平铺最小灰度跨度（性能/保护参数） |
+| kFlattenTargetPaper | 250 | — | src/skeleton/system/preprocess.cpp:21 | 预平铺目标纸白灰度（性能参数） |
+| kFlattenMinPaper | 180 | — | src/skeleton/system/preprocess.cpp:22 | 预平铺纸白灰度下限（性能参数） |
 | kCanvasWidth | 16 | — | src/skeleton/system/printed/chain.hpp:34 | 印刷号画布 16×24（表示格式） |
 | kCanvasHeight | 24 | — | src/skeleton/system/printed/chain.hpp:35 | 印刷号画布 16×24（表示格式） |
 | kCanvasPixels | kCanvasWidth * kCanvasHeight | — | src/skeleton/system/printed/chain.hpp:36 | 字形画布像素数 = 宽×高（表示格式） |

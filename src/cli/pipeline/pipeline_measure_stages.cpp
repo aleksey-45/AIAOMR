@@ -126,7 +126,7 @@ class WindowPipeline {
         const std::size_t page_count = context_.purified.pages.size();
         page_review_flushed_.resize(page_count, false);
         sync_page_system_ends();
-        process_purify_pages(final_page);
+        process_purify_pages();
         if (run.until == "purify") {
             release_pixels(true);
             return;
@@ -144,7 +144,7 @@ class WindowPipeline {
             consumed_systems_ = static_cast<int>(total);
             process_window(
                 std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start),
-                static_cast<int>(start), true);
+                true);
             release_pixels(false);
             return;
         }
@@ -175,10 +175,9 @@ class WindowPipeline {
                 break;
             }
             consumed_systems_ = static_cast<int>(end);
-            process_window(
-                std::span<const purify::PurifiedSystem>(context_.purified.systems)
-                    .subspan(start, end - start),
-                static_cast<int>(start), false);
+            process_window(std::span<const purify::PurifiedSystem>(context_.purified.systems)
+                               .subspan(start, end - start),
+                           false);
         }
         release_pixels(false);
     }
@@ -543,8 +542,6 @@ class WindowPipeline {
                 }
             }
         }
-        // 输入域来自净化结果（P 流式首窗时已由 purify_append 写入 cls；V/S/auto 整批已完）。
-        options.input_class = context_.purified.report.cls;
         session_ = std::make_unique<skeleton::SkeletonSession>(options);
         return true;
     }
@@ -683,8 +680,7 @@ class WindowPipeline {
 
     // --until purify / --dump-level full 的页输出：页完整即可写，不依赖系统窗口；T3-b 起
     // 整页图由 compose_pages 按需投影（同页全部系统条），再走现有 dump_window/review。
-    void process_purify_pages(bool final_page) {
-        static_cast<void>(final_page);
+    void process_purify_pages() {
         const RunOptions& run = context_.run;
         const bool dump_pages = run.dump && dump_page_images(run);
         const bool purify_review =
@@ -871,12 +867,10 @@ class WindowPipeline {
 
     // 处理一个系统窗口：skeleton 追加/取裁片 -> dump crops -> 终审 review（页闭合）-> staff ->
     // measure -> 终审 review（页闭合）。每阶段/错误语义与旧页窗口流水线一致。
-    void process_window(std::span<const purify::PurifiedSystem> systems, int system_offset,
-                        bool allow_row_relayout) {
+    void process_window(std::span<const purify::PurifiedSystem> systems, bool allow_row_relayout) {
         if (systems.empty()) {
             return;
         }
-        static_cast<void>(system_offset);
         const RunOptions& run = context_.run;
         const std::string& until = run.until;
         // 净化 dump 失败/skeleton 失败后不再处理后续窗口；staff 失败后后续窗口只补 skeleton

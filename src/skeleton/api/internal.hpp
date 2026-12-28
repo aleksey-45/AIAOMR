@@ -94,7 +94,7 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
 // header 逐行结果回填到系统行（SystemCore.rows；layout.rows 随后同步），供 dump/下游按行使用。
 void apply_row_headers(std::vector<SystemRow>& rows, const SystemHeader& header);
 
-// 虚拟页坐标下的 UI mask 窗口（整页路径 origin=0；系统条路径 origin=page_rect.y）。
+// 虚拟页坐标下的 UI mask 窗口（系统条路径 origin=page_rect.y）。
 struct MaskView {
     const purify::Mask* mask{nullptr};
     int origin_y{0};
@@ -138,7 +138,7 @@ struct CellContext {
     const std::vector<purify::RowCrop>* row_crops{nullptr};
     // O1：legacy staff+TAB 系统的 find_blank_split 线带行并集（每系统一次，跨格复用；空=旧路径）。
     const std::vector<uint8_t>* blank_split_line_rows{nullptr};
-    // T2：page_image 的虚拟页原点（整页=0；系统条=page_rect.x/y）与虚拟页宽。
+    // T2：page_image 的虚拟页原点（系统条=page_rect.x/y）与虚拟页宽。
     int image_origin_x{0};
     int image_origin_y{0};
     int page_width{0};
@@ -161,11 +161,10 @@ void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature
 
 // --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
 
-// 一条系统在本页的来源：purify systems[]（T4 后恒 from_purify=true，保留字段供 JSON/契约）。
+// 一条系统在本页的来源：purify systems[]。
 struct ConsumedSystem {
     SystemCore core;
     common::Rect band;
-    bool from_purify{false};
     bool deg_estimated{false};
     std::vector<purify::MergePart> merged_from;
     double merge_confidence{1.0};
@@ -198,7 +197,7 @@ struct SystemPlan {
     bool printed_ready{false};
     int first_printed{0};         // 行首第一个 >0 印刷号（排序 key）；0=缺号
     int original_index{0};        // 跨页收集顺序（0 起）
-    std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime（页路径多系统共用）
+    std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime
 };
 
 // 系统级收集：一个 PurifiedSystem（系统条）→ ConsumedSystem；layout 冲突每虚拟页记一次

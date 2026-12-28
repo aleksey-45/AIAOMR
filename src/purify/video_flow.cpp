@@ -13,10 +13,6 @@
 
 namespace aiaomr::purify::detail {
 
-common::Rect detect_music_roi(const common::Image& image, int* spacing_out, int* outside_ink_out) {
-    return detect_music_roi_impl(image, spacing_out, outside_ink_out);
-}
-
 Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
                                  const recognition::ImageProfile& profile,
                                  const PurifyOptions& options, const common::RowPlan& plan) {

@@ -68,7 +68,6 @@ ConsumedSystem consume_score_system(const purify::ScoreSystem& score, int page_i
                                     const SystemRuntime& runtime, const SkeletonOptions& options,
                                     bool& polish_warned, SkeletonResult& result) {
     ConsumedSystem consumed;
-    consumed.from_purify = true;
     consumed.shared_barlines = score.shared_barlines;
     consumed.band = score.band;
     consumed.deg_estimated = score.deg_estimated;

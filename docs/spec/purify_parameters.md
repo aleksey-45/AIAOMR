@@ -196,8 +196,8 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kMinMeasurableStaffSpacingPx` | double | 5.0 | px | — | src/purify/p_flow.cpp:23 | 最小Measurable谱表间距px；P 与 V/S 共用 PurifyOptions 的 staff 间距上下界；P 在页内实测后落到该区间。 |
-| `kGeometryThresholds` | int | [150, 170, 190, 205, 215] | — | — | src/purify/p_flow.cpp:26 | 几何阈值；页内几何的灰度阈值梯；几何失败后的回退估角复用同一组阈值（从高到低：先取墨迹更全的）。 |
+| `kMinMeasurableStaffSpacingPx` | double | 5.0 | px | — | src/purify/p_flow.cpp:25 | 最小Measurable谱表间距px；P 与 V/S 共用 PurifyOptions 的 staff 间距上下界；P 在页内实测后落到该区间。 |
+| `kGeometryThresholds` | int | [150, 170, 190, 205, 215] | — | — | src/purify/p_flow.cpp:28 | 几何阈值；页内几何的灰度阈值梯；几何失败后的回退估角复用同一组阈值（从高到低：先取墨迹更全的）。 |
 | `kMinLineThicknessPx` | double | 1.0 | px | — | src/purify/page_finalize.cpp:57 | 最小谱线厚度px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
 | `kMinStaffSpacingPx` | double | 8.0 | px | — | src/purify/page_finalize.cpp:58 | 最小谱表间距px；缩放后的最小可检测尺度（估算值；低于此值标 degraded，不静默继续）。 |
 
@@ -245,8 +245,7 @@
 | kMaxRowShift | 6 | — | src/purify/stitch/system/seam_dedupe.cpp:237 | 去重行移搜索上限（搜索范围） |
 | kNumberStripRows | 36 | count | src/purify/stitch/system/seam_dedupe.cpp:306 | 号条采样行数（采样/性能） |
 | kMaxRowShift | 6 | — | src/purify/stitch/system/seam_dedupe.cpp:350 | 去重行移搜索上限（搜索范围） |
-| kBandSampleWidth | 160 | — | src/purify/stitch/system_seam.cpp:17 | 拼接带采样宽（性能/采样） |
-| kMaxOverlapBands | 3 | — | src/purify/stitch/system_seam.cpp:18 | 拼接重叠带上限（性能限制） |
+| kMaxOverlapBands | 3 | — | src/purify/stitch/system_seam.cpp:17 | 拼接重叠带上限（性能限制） |
 | kStaffLineCount | 5 | count | src/purify/internal/system_band.hpp:13 | staff 固定 5 线（格式常量） |
 | kCompleteTabStrings | 4 | count | src/purify/internal/system_band.hpp:14 | TAB 固定 4 弦（格式常量） |
 | kMinStaffLines | 3 | count | src/purify/internal/system_band.hpp:15 | 至少 3 线 = 5−2（由格式常数派生） |

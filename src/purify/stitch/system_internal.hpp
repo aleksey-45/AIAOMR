@@ -123,10 +123,6 @@ FrameBands extract_bands(const common::Image& image);
 // 用于按声明把线块分组成 system band；0=未声明（旧行为）。
 FrameBands extract_bands_structured(const common::Image& image, int declared_staff_rows = 0);
 
-// 两个匹配缩略图（同宽、尺寸可不同）的归一化互相关；取公共行数从顶部对齐，
-// 内部先缩到固定宽度。任一方空白/过小返回 -1。
-double band_sample_ncc(const GrayImage& upper, const GrayImage& lower);
-
 // ---- 行模式与旧路径重复行去重共用的行级判据 ----
 
 // 带顶贴帧边（≤ 该行数）视为号行被切：按带高比例，不再用固定 px。

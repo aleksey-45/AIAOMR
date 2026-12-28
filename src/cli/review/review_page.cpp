@@ -307,8 +307,8 @@ write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::pat
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(stage);
     auto [source_pages, source_ready] =
-        build_source_pages(window.pages, window.report, window.meta, window.measures, window.cells,
-                           window.symbols, window.staff_rows, stage, stage_name, max_pages);
+        build_source_pages(window.pages, window.meta, window.measures, window.cells, window.symbols,
+                           window.staff_rows, stage, stage_name, max_pages);
 
     // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
     // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；

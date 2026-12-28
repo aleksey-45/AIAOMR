@@ -250,7 +250,6 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
           "[skeleton][target]") {
     const purify::PurifiedSet set = make_single_system_set(/*with_systems=*/true);
     skeleton::SkeletonOptions options;
-    options.input_class = set.report.cls; // 与 build_skeleton 的入口约定一致
     skeleton::SkeletonSession session(options);
     REQUIRE(session.append_window(set.systems).ok());
     const auto window = session.take_window();
@@ -304,7 +303,6 @@ TEST_CASE("skeleton: V 真实系统条 build_skeleton(set) 与 span 入口一致
     REQUIRE_FALSE(set.systems.empty());
     skeleton::SkeletonOptions options;
     options.window_pages = 0;
-    options.input_class = purify::PurifyClass::kV;
     auto system_result = skeleton::build_skeleton(set.systems, options);
     REQUIRE(system_result.ok());
     auto wrapper_result = skeleton::build_skeleton(set, options);

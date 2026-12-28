@@ -55,18 +55,14 @@ struct Gray {
     }
 };
 
-// 虚拟页坐标下的 RGB 像素窗口（整页路径 origin=0；系统条路径 origin=page_rect 左上角）。
-// page 路径与系统路径共用后续所有检测，只在这里把 page 坐标平移回存储像素。
+// 虚拟页坐标下的 RGB 像素窗口（系统条路径 origin=page_rect 左上角）；只在这里把 page
+// 坐标平移回存储像素。
 struct RgbView {
     const common::Image* image{nullptr};
     int origin_x{0};
     int origin_y{0};
-    int page_width{0}; // 虚拟页宽；0=image->width（整页）
     bool empty() const {
         return image == nullptr || image->empty();
-    }
-    int width() const {
-        return page_width > 0 ? page_width : (image != nullptr ? image->width + origin_x : 0);
     }
     int channels() const {
         return image != nullptr ? image->channels : 0;
@@ -79,23 +75,12 @@ struct RgbView {
         }
         return image->pixel(x - origin_x, y - origin_y);
     }
-    common::Image crop(const common::Rect& rect) const {
-        if (image == nullptr) {
-            return {};
-        }
-        return common::crop_region(
-            *image, common::Rect{rect.x - origin_x, rect.y - origin_y, rect.width, rect.height});
-    }
 };
 
-Gray to_gray(const common::Image& image);
 common::Image crop_image(const common::Image& image, const common::Rect& rect);
 // 光照/渐变归一化：按粗网格估纸底亮度并拉到统一纸底，让全局阈值在不同亮度区域含义一致。
 // 纸底本来就均匀的页（网格亮度极差 < kFlattenMinSpread）原样返回，不产生任何像素改动。
-void flatten_illumination(Gray& gray);
-double adaptive_cut(const Gray& gray);
-// 生产入口：光照归一化 + 页级 cut 一次完成（等价于先 flatten_illumination 再 adaptive_cut）。
-// 两者共享直方图扫描：纸底均匀的页一遍得 cut，需归一化的页在变换 pass 顺带统计新阈值。
+// 一次完成光照归一化与页级 cut：纸底均匀的页一遍得 cut，需归一化的页在变换 pass 顺带统计新阈值。
 double flatten_and_adaptive_cut(Gray& gray);
 
 } // namespace aiaomr::skeleton::detail

@@ -49,7 +49,8 @@ UiProfile detect_ui_profile(const common::Image& image);
 // 不改输出像素。
 GrayImage detection_gray(const common::Image& image);
 
-// music ROI 检测实现；公共包装见 video_flow.hpp 的 detect_music_roi。
+// music ROI 检测（V 有序路径前置清理）：空矩形=检测不到线组或 ROI 过小；spacing_out=线距 px，
+// outside_ink_out=ROI 外暗像素数。
 common::Rect detect_music_roi_impl(const common::Image& image, int* spacing_out,
                                    int* outside_ink_out);
 

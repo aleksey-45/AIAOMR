@@ -600,12 +600,9 @@ struct SkeletonOptions {
     // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
     // 省掉每格一份子图拷贝。
     bool keep_crop_sub_images{true};
-    // 页窗口大小（运行期选项，不对应 config 键）：1..4；0=整批（回退/整批入口）。
-    // CLI --window-pages 默认 2；V 的 system_sort_printed 整批路径忽略本值。
+    // 系统批入口的页窗口大小（运行期选项，不对应 config 键）：1..4；0=整批。
+    // CLI 系统窗口用 --window-systems（按整页系统组收窗）；system_sort_printed 整批路径忽略本值。
     int window_pages{2};
-    // 输入域（purify 判定的类；运行期选项，不对应 config 键）。build_skeleton 从
-    // PurifiedSet.report.cls 覆盖；会话调用方（CLI）按净化结果设置。V 行恢复只在 V 域启用。
-    purify::PurifyClass input_class{purify::PurifyClass::kP};
     // 消费 purify systems 时在 band 内 ±2 px 精修 rows[].lines（不改 band/index/deg），
     // 防重排/缩放带来的线位漂移；精修失败保留 purify 线位并记 warning。
     bool polish_system_lines{true};
@@ -623,8 +620,8 @@ Result<SkeletonOptions> load_options(const common::Json& config);
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options);
 
-// 系统级整批入口（T2 主路径）：按系统条（虚拟 page 坐标）处理；不读 PurifiedPage 像素，
-// 不调用 recover_uncovered_rows。同页全部系统条重建页级灰度并做页级 flatten（与页路径一致）；
+// 系统级整批入口（T2 主路径）：按系统条（虚拟 page 坐标）处理；不读 PurifiedPage 像素。
+// 同页全部系统条重建页级灰度并做页级 flatten（与页级口径一致）；
 // 输入须按虚拟页升序且每页完整。window_pages=每窗口最多虚拟页数（0=全部；同页不拆窗）。
 Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> systems,
                                       const SkeletonOptions& options);
