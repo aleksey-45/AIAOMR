@@ -127,7 +127,8 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
             if (rect.x != 0 || rect.width != width || rect.y < 0 || rect.height <= 0 ||
                 rect.y + rect.height > height) {
                 return common::make_error(common::ErrorCode::kPurifyFailed,
-                                          "compose_pages: system frame rect does not cover page width");
+                                          "compose_pages: system frame rect does not cover "
+                                          "page width");
             }
             if (record.frame.image.empty() || record.frame.image.width != width ||
                 record.frame.image.height != rect.height ||
