@@ -33,6 +33,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_stages.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_measure_stages.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/window_review.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/staff_stage.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/measure_cells.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_index.cpp"

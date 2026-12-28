@@ -311,22 +311,6 @@ inline int default_string_count(Instrument instrument) {
     return 0;
 }
 
-// 缺省 staff 数：只有 piano/keys=2；其它 pitched 乐器=1；unknown/无音高=0。
-// bass/guitar 的缺省“谱”另含一条 tab 表示行（见 common row_spec 的 default_staff_kinds），
-// 但 staff 数本身仍是 1。显式 instruments/staves 结构可以覆盖；本函数只用于缺省。
-inline int default_staves(Instrument instrument) {
-    switch (instrument) {
-    case Instrument::kPiano:
-    case Instrument::kKeys:
-        return 2;
-    case Instrument::kUnknown:
-    case Instrument::kDrums:
-        return 0;
-    default:
-        return instrument_is_pitched(instrument) ? 1 : 0;
-    }
-}
-
 // 缺省 GM program（0 起）；nullopt 表示必须显式给 program。
 inline std::optional<int> default_program(Instrument instrument) {
     switch (instrument) {

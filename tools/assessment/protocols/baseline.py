@@ -21,24 +21,19 @@ from typing import Any
 try:
     from common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
-        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, display_path,
+        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, UnitInfo, display_path,
         exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reject_archive_output, reset_dir, run_cli_measure, score_run,
+        reject_archive_output, reset_dir, resolve_path, run_cli_measure, score_run,
         thresholds_info, utc_now, write_json,
     )
 except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
-        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, display_path,
+        DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, UnitInfo, display_path,
         exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
-        load_units, reject_archive_output, reset_dir, run_cli_measure, score_run,
+        reject_archive_output, reset_dir, resolve_path, run_cli_measure, score_run,
         thresholds_info, utc_now, write_json,
     )
-
-
-def _resolve(path_text: str) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _truth_meta(unit: UnitInfo) -> dict[str, Any]:
@@ -115,8 +110,7 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
                  exe: Path | str | None = None,
                  timeout: int = 300,
                  verbose: bool = True) -> dict[str, Any]:
-    out_root = Path(out_root)
-    out_root = out_root if out_root.is_absolute() else (ROOT / out_root).resolve()
+    out_root = resolve_path(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
     thresholds = thresholds_info()
     thresholds_values = dict(thresholds["values"])
@@ -228,8 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     result = run_baseline(
         dev_units=args.dev_units, holdout_units=args.holdout_units,
-        out_root=_resolve(args.out_root), exe=args.exe, timeout=args.timeout)
-    target = write_json(reject_archive_output(_resolve(args.result)), result)
+        out_root=resolve_path(args.out_root), exe=args.exe, timeout=args.timeout)
+    target = write_json(reject_archive_output(resolve_path(args.result)), result)
     crashes = [record for record in result["dev"] + result["holdout"]
                if not (record.get("run") or {}).get("exit_code") == 0]
     print(f"[baseline] wrote {display_path(target)}; "

@@ -3,25 +3,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 try:
     from common import (
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, display_path, reject_archive_output,
-        sha256_file, utc_now,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, display_path, reject_archive_output,
+        resolve_path,
     )
 except ImportError:  # pragma: no cover
     from .common import (
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, display_path, reject_archive_output,
-        sha256_file, utc_now,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, display_path, reject_archive_output,
+        resolve_path,
     )
-
-
-def _resolve(path_text: str | Path) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _load(path: Path) -> Any:
@@ -621,7 +615,7 @@ def render_report(results_dir: Path) -> str:
             lines += _table(
                 ["unit", "TP", "FP", "FN", "P", "R", "F1", "LOO F1",
                  "contribution=global−LOO", "TP share", "FP share", "FN share"], rows)
-            lines += [f"", f"- global micro：P={_fmt((tab.get('global') or {}).get('precision'))} "
+            lines += ["", f"- global micro：P={_fmt((tab.get('global') or {}).get('precision'))} "
                       f"R={_fmt((tab.get('global') or {}).get('recall'))} "
                       f"F1={_fmt((tab.get('global') or {}).get('f1'))}；"
                       f"macro mean F1={_fmt(tab.get('macro_mean_f1'))}", ""]
@@ -651,7 +645,7 @@ def render_report(results_dir: Path) -> str:
                 ["multiplier", "pass count / units"],
                 [[key, f"{value}/{len(selection.get('units') or [])}"]
                  for key, value in (selection.get("pass_count_by_multiplier") or {}).items()])
-            lines += [f"", f"- global optimum：k={selection['global_optimum'].get('multiplier')}，"
+            lines += ["", f"- global optimum：k={selection['global_optimum'].get('multiplier')}，"
                       f"pass={selection['global_optimum'].get('pass_count')}，"
                       f"passing={selection['global_optimum'].get('passing_units')}",
                       f"- 逐曲最优≠全局最优的单元："
@@ -950,9 +944,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    results_dir = _resolve(args.results_dir)
+    results_dir = resolve_path(args.results_dir)
     text = render_report(results_dir)
-    out = reject_archive_output(_resolve(args.out) if args.out
+    out = reject_archive_output(resolve_path(args.out) if args.out
                                 else DEFAULT_RESULT_DIR / "pilot_summary.md")
     out.write_text(text, encoding="utf-8")
     print(f"[report] wrote {display_path(out)} ({len(text)} chars)")

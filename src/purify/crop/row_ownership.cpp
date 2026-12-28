@@ -48,8 +48,7 @@ struct Comp {
     std::vector<int> pix;           // band-local idx = ly*W + x
     int x0{0}, y0{0}, x1{0}, y1{0}; // band-local，含端点
     int area{0};
-    int thick_n{0};
-    double cx{0.0}, cy{0.0};
+    double cy{0.0};
     std::vector<std::pair<int, int>> led; // (band-local y, run width px)
     bool arc{false};
     bool pure_ledger{false};
@@ -68,7 +67,6 @@ struct Lab {
 };
 
 struct Feat {
-    double deg{10.0};
     std::vector<int> core;  // per R
     std::vector<int> tcore; // per R
     int thick{0};
@@ -423,7 +421,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             stack.push_back(static_cast<int>(start));
             labels[start] = id;
             int minx = x, maxx = x, miny = ly, maxy = ly;
-            long sumx = 0, sumy = 0;
+            long sumy = 0;
             while (!stack.empty()) {
                 const int p = stack.back();
                 stack.pop_back();
@@ -434,7 +432,6 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                 maxx = std::max(maxx, px);
                 miny = std::min(miny, py);
                 maxy = std::max(maxy, py);
-                sumx += px;
                 sumy += py;
                 for (int dy = -1; dy <= 1; ++dy) {
                     for (int dx = -1; dx <= 1; ++dx) {
@@ -465,7 +462,6 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             c.x1 = maxx;
             c.y0 = miny;
             c.y1 = maxy;
-            c.cx = static_cast<double>(sumx) / c.area;
             c.cy = static_cast<double>(sumy) / c.area;
             comps.push_back(std::move(c));
         }
@@ -475,7 +471,6 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
     for (int i = 0; i < ncomp; ++i) {
         Comp& c = comps[static_cast<std::size_t>(i)];
         Feat& f = feat[static_cast<std::size_t>(i)];
-        f.deg = deg;
         f.core.assign(R.size(), 0);
         f.tcore.assign(R.size(), 0);
         // 3x3 厚墨（notehead/beam 候选）：全部邻域为 sym。
@@ -495,7 +490,6 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             }
             if (thick) {
                 ++f.thick;
-                c.thick_n += 1;
             }
             for (int ri = 0; ri < static_cast<int>(R.size()); ++ri) {
                 if (py >= R[ri].top && py <= R[ri].bottom) {
@@ -599,12 +593,6 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             c.pure_ledger = false;
         }
         f.pure_ledger = c.pure_ledger;
-    }
-
-    // 重新计算 core / thick_core（c.core 可能被上面覆盖 ok）——已在循环内填好。
-    for (int i = 0; i < ncomp; ++i) {
-        comps[static_cast<std::size_t>(i)].core = feat[static_cast<std::size_t>(i)].core;
-        comps[static_cast<std::size_t>(i)].thick_core = feat[static_cast<std::size_t>(i)].tcore;
     }
 
     // ---- 归属规则（staff 锚定；decoration 不进任何行）--------------------------

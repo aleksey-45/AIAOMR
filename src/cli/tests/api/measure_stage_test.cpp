@@ -1,8 +1,5 @@
 // 窗口化 measure 阶段：CLI 只投影本窗口 cell inputs + 映射失败；整曲摘要/事件/落盘口径不变。
 // 覆盖 P 逐页窗口融合的 --until measure 事件顺序、落盘/单格 review，以及 K=1 与 K=2 的产物等价。
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -15,6 +12,7 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "cli.hpp"
+#include "cli_window_test_support.hpp"
 #include "image.hpp"
 #include "io.hpp"
 #include "core/events.hpp"
@@ -27,13 +25,14 @@ namespace skeleton = aiaomr::skeleton;
 namespace measure = aiaomr::measure;
 namespace fs = std::filesystem;
 
-using aiaomr::test_support::blank_rgb;
+using aiaomr::cli::test_support::check_same_tree;
+using aiaomr::cli::test_support::make_score_page;
+using aiaomr::cli::test_support::repo_root;
+using aiaomr::cli::test_support::tree_files;
 using aiaomr::test_support::CwdGuard;
 using aiaomr::test_support::find_event;
 using aiaomr::test_support::make_image;
-using aiaomr::test_support::paint_line;
 using aiaomr::test_support::parse_event_lines;
-using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
 
@@ -74,27 +73,6 @@ skeleton::ScoreMeta make_meta() {
     skeleton::ScoreMeta meta;
     meta.string_count = 4;
     return meta;
-}
-
-// 与 purify 系统行单测同构的 P 合成页：400×500，staff 5 线（60..140，线距 20）、TAB 4 线
-// （230..320，弦距 30）；--rows staff,tab 严格配对，--class P 跳过 AI。
-constexpr int kPageWidth = 400;
-constexpr int kPageHeight = 500;
-constexpr uint8_t kInk = 30;
-
-common::Image make_score_page() {
-    common::Image image = blank_rgb(kPageWidth, kPageHeight);
-    for (int line = 0; line < 5; ++line) {
-        paint_line(image, 60 + line * 20, kInk, 2);
-    }
-    for (int line = 0; line < 4; ++line) {
-        paint_line(image, 230 + line * 30, kInk, 2);
-    }
-    return image;
-}
-
-fs::path repo_root() {
-    return fs::path(AIAOMR_CONFIGS_DIR).parent_path();
 }
 
 struct CliRun {
@@ -152,43 +130,6 @@ CliRun run_measure_probe(const fs::path& scratch, const std::string& name,
     result.out = capture.out.str();
     result.err = capture.err.str();
     return result;
-}
-
-// 目录下全部普通文件的相对路径（generic 形式，升序）。
-std::set<std::string> tree_files(const fs::path& root) {
-    std::set<std::string> files;
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-        if (entry.is_regular_file()) {
-            files.insert(fs::relative(entry.path(), root).generic_string());
-        }
-    }
-    return files;
-}
-
-void check_same_tree(const fs::path& left, const fs::path& right,
-                     const std::set<std::string>& skip = {}) {
-    const std::set<std::string> left_files = tree_files(left);
-    const std::set<std::string> right_files = tree_files(right);
-    std::set<std::string> left_kept;
-    std::set<std::string> right_kept;
-    for (const std::string& file : left_files) {
-        if (skip.count(file) == 0) {
-            left_kept.insert(file);
-        }
-    }
-    for (const std::string& file : right_files) {
-        if (skip.count(file) == 0) {
-            right_kept.insert(file);
-        }
-    }
-    CHECK(left_kept == right_kept);
-    for (const std::string& file : left_kept) {
-        if (right_kept.count(file) == 0) {
-            continue;
-        }
-        INFO("file: " << file);
-        CHECK(read_bytes(left / file) == read_bytes(right / file));
-    }
 }
 
 } // namespace

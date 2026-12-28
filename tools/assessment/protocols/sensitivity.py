@@ -20,21 +20,19 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import sys
-from pathlib import Path
 from typing import Any
 
 try:
     from common import (
         ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
-        display_path, gate_passes, git_state, reject_archive_output, sha256_file,
-        thresholds_info, utc_now, write_json,
+        display_path, gate_passes, git_state, reject_archive_output, resolve_path,
+        sha256_file, thresholds_info, utc_now, write_json,
     )
 except ImportError:  # pragma: no cover
     from .common import (
         ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
-        display_path, gate_passes, git_state, reject_archive_output, sha256_file,
-        thresholds_info, utc_now, write_json,
+        display_path, gate_passes, git_state, reject_archive_output, resolve_path,
+        sha256_file, thresholds_info, utc_now, write_json,
     )
 
 
@@ -73,11 +71,6 @@ ALGORITHM_THRESHOLDS: list[dict[str, str]] = [
      "name": "kSolidCheckRingHorizontalWhiteMin",
      "path": "src/measure/staff/head/internal.hpp", "target": "solid check horizontal ring white"},
 ]
-
-
-def _resolve(path_text: str | Path) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _scale(value: float) -> dict[str, float]:
@@ -297,12 +290,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    baseline = json.loads(_resolve(args.baseline).read_text(encoding="utf-8"))
-    perturbation_path = _resolve(args.perturbation)
+    baseline = json.loads(resolve_path(args.baseline).read_text(encoding="utf-8"))
+    perturbation_path = resolve_path(args.perturbation)
     perturbation = (json.loads(perturbation_path.read_text(encoding="utf-8"))
                     if perturbation_path.is_file() else None)
     result = compute_sensitivity(baseline, perturbation)
-    target = write_json(reject_archive_output(_resolve(args.result)), result)
+    target = write_json(reject_archive_output(resolve_path(args.result)), result)
     print(f"[sensitivity] wrote {display_path(target)}; gates={len(result['gates'])} "
           f"algorithm_thresholds={len(result['algorithm_thresholds']['items'])} "
           f"self_check={result['self_check']['composite_at_1.0_matches_content_status']}")

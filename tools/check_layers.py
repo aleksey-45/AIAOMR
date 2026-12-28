@@ -261,7 +261,6 @@ MEASURE_SUBMODULE_ALLOWED: dict[str, frozenset[str]] = {
 # 头文件在 src/measure/internal/，检查器按 shared 归属。不得借此放宽其它模块。
 MEASURE_SHARED_SOURCES: frozenset[str] = frozenset(
     {
-        "src/measure/staff/rest/rest_template_match.cpp",
         "src/measure/staff/marks/dot_scan.cpp",
     }
 )

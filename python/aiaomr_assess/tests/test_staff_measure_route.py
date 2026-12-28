@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from aiaomr_assess.cli import cli
+from aiaomr_assess.cli import cli, cli_staff
 from conftest import (  # type: ignore[import-not-found]
     actual_slide_measures,
     column,
@@ -62,12 +62,12 @@ def _install_fake_pipeline(monkeypatch, measures, *, cell_count: int = 1,
                 "stdout": json.dumps({"event": "run.finished"}),
                 "stderr": "", "duration_ms": 1, "command": ["fake"]}
 
-    monkeypatch.setattr(cli, "run_cli", fake_run_cli)
-    monkeypatch.setattr(cli, "check_purify",
+    monkeypatch.setattr(cli_staff, "run_cli", fake_run_cli)
+    monkeypatch.setattr(cli_staff, "check_purify",
                         lambda unit, out_dir, review_dir: {
                             "checks": dict(purify_checks or {})})
-    monkeypatch.setattr(cli, "copy_skeleton_review", lambda out_dir, review_dir: [])
-    monkeypatch.setattr(cli, "copy_measure_review", lambda out_dir, review_dir: [])
+    monkeypatch.setattr(cli_staff, "copy_skeleton_review", lambda out_dir, review_dir: [])
+    monkeypatch.setattr(cli_staff, "copy_measure_review", lambda out_dir, review_dir: [])
     monkeypatch.setattr(cli.staff_mod, "load_truth",
                         lambda unit_path, manifest: object())
     monkeypatch.setattr(cli.staff_mod, "evaluate",

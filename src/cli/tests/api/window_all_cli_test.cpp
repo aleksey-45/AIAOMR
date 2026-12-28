@@ -10,40 +10,29 @@
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "cli.hpp"
+#include "cli_window_test_support.hpp"
+#include "core/options.hpp"
 #include "image.hpp"
 #include "io.hpp"
-#include "core/options.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
 
-using aiaomr::test_support::blank_rgb;
+using aiaomr::cli::test_support::event_names;
+using aiaomr::cli::test_support::hanabi_available;
+using aiaomr::cli::test_support::hanabi_images;
+using aiaomr::cli::test_support::make_score_page;
+using aiaomr::cli::test_support::repo_root;
+using aiaomr::cli::test_support::skip_without_hanabi;
+using aiaomr::cli::test_support::tree_files;
 using aiaomr::test_support::CwdGuard;
 using aiaomr::test_support::find_event;
-using aiaomr::test_support::paint_line;
 using aiaomr::test_support::parse_event_lines;
 using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
 
 namespace {
-
-fs::path repo_root() {
-    return fs::path(AIAOMR_CONFIGS_DIR).parent_path();
-}
-
-// 与 purify 系统行单测同构的 P 合成页：400×500，staff 5 线（60..140）、TAB 4 线（230..320）；
-// --rows staff,tab 严格配对，--class P 跳过 AI。
-common::Image make_score_page() {
-    common::Image image = blank_rgb(400, 500);
-    for (int line = 0; line < 5; ++line) {
-        paint_line(image, 60 + line * 20, 30, 2);
-    }
-    for (int line = 0; line < 4; ++line) {
-        paint_line(image, 230 + line * 30, 30, 2);
-    }
-    return image;
-}
 
 struct CliRun {
     int code{0};
@@ -66,20 +55,6 @@ CliRun run_cli(const std::vector<std::string>& args) {
     result.out = capture.out.str();
     result.err = capture.err.str();
     return result;
-}
-
-// 目录下全部普通文件的相对路径（generic，升序）。
-std::set<std::string> tree_files(const fs::path& root) {
-    std::set<std::string> files;
-    if (!fs::is_directory(root)) {
-        return files;
-    }
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-        if (entry.is_regular_file()) {
-            files.insert(fs::relative(entry.path(), root).generic_string());
-        }
-    }
-    return files;
 }
 
 // 比较两棵树（skip 谓词命中的相对路径两侧都忽略）。用 sha256 比较：失败时 Catch2 只打印
@@ -132,15 +107,6 @@ common::Json normalized(const common::Json& value) {
     return value;
 }
 
-std::vector<std::string> event_names(const std::vector<common::Json>& events) {
-    std::vector<std::string> names;
-    names.reserve(events.size());
-    for (const common::Json& event : events) {
-        names.push_back(event.value("event", ""));
-    }
-    return names;
-}
-
 // 从 from_event 起（含）比较事件（去耗时/路径后逐字段相同）。
 void check_events_from(const std::vector<common::Json>& left,
                        const std::vector<common::Json>& right, const std::string& from_event) {
@@ -190,20 +156,6 @@ void add_p_dump_review(std::vector<std::string>& args, const fs::path& run_dir,
     } else {
         args.push_back("--no-review");
     }
-}
-
-// hanabi V 语料（真实 5 帧；只用这一个 V 单元做 CLI 快速回归）。
-std::vector<std::string> hanabi_images() {
-    const auto manifest = common::parse_json_file(repo_root() / "assessment" / "V" / "bass" /
-                                                  "hanabi" / "manifest.json");
-    REQUIRE(manifest.ok());
-    std::vector<std::string> images;
-    for (const common::Json& item : manifest.value().at("images")) {
-        images.push_back(
-            (repo_root() / "assessment" / "V" / "bass" / "hanabi" / item.get<std::string>())
-                .string());
-    }
-    return images;
 }
 
 std::vector<std::string> v_args(const fs::path& run_dir, const std::string& until,
@@ -425,6 +377,9 @@ TEST_CASE("round2: --until recognition 不净化、不产出 purify 产物", "[c
 
 TEST_CASE("round2: V 页窗口 + 增量行重排 review（hanabi）与 auto→V 等价",
           "[cli][window][v][review]") {
+    if (!hanabi_available()) {
+        skip_without_hanabi();
+    }
     ScratchDir scratch(repo_root() / "build" / "tmp" / "cli_window_all_v_tmp");
     // (1) 显式 V K=1 vs K=2（--until write，review full）：逐字节等价；源 5 页 → 目标 2 页。
     CliRun v_runs[2];

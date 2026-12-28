@@ -2,8 +2,6 @@
 // --until recognition、P --restack 在 K=1/K=2 下产物/事件等价；V full review 走增量行重排
 // （hanabi 5 源页 → 2 目标页；minimal 只写第 1 源页）；auto→V 与显式 V 仅 recognition profile
 // 元数据/提示 stderr 不同（stub vs class-hint），其它产物逐字节一致。
-#include <algorithm>
-#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <set>
@@ -14,6 +12,7 @@
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "cli.hpp"
+#include "cli_window_test_support.hpp"
 #include "core/options.hpp"
 #include "image.hpp"
 #include "io.hpp"
@@ -21,45 +20,19 @@
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 
-using aiaomr::test_support::blank_rgb;
+using aiaomr::cli::test_support::check_same_tree_by_pred;
+using aiaomr::cli::test_support::hanabi_available;
+using aiaomr::cli::test_support::hanabi_images;
+using aiaomr::cli::test_support::make_score_page;
+using aiaomr::cli::test_support::repo_root;
+using aiaomr::cli::test_support::skip_without_hanabi;
+using aiaomr::cli::test_support::tree_files;
 using aiaomr::test_support::CwdGuard;
-using aiaomr::test_support::paint_line;
 using aiaomr::test_support::parse_event_lines;
-using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
 
 namespace {
-
-constexpr int kPageWidth = 400;
-constexpr int kPageHeight = 500;
-constexpr uint8_t kInk = 30;
-
-fs::path repo_root() {
-    return fs::path(AIAOMR_CONFIGS_DIR).parent_path();
-}
-
-// 与 window_streaming_test / measure_stage_test 同构的 P 合成页（400×500，staff 5 线 + TAB 4 线）。
-common::Image make_score_page() {
-    common::Image image = blank_rgb(kPageWidth, kPageHeight);
-    for (int line = 0; line < 5; ++line)
-        paint_line(image, 60 + line * 20, kInk, 2);
-    for (int line = 0; line < 4; ++line)
-        paint_line(image, 230 + line * 30, kInk, 2);
-    return image;
-}
-
-std::vector<std::string> hanabi_images() {
-    std::vector<std::string> pages;
-    for (const auto& entry :
-         fs::directory_iterator(repo_root() / "assessment" / "V" / "bass" / "hanabi" / "images")) {
-        if (entry.is_regular_file() && entry.path().extension() == ".png") {
-            pages.push_back(entry.path().string());
-        }
-    }
-    std::sort(pages.begin(), pages.end());
-    return pages;
-}
 
 struct CliRun {
     int code{0};
@@ -121,18 +94,6 @@ CliRun run_probe(const fs::path& scratch, const std::string& name, const RunSpec
     return result;
 }
 
-std::set<std::string> tree_files(const fs::path& root) {
-    std::set<std::string> files;
-    if (!fs::is_directory(root))
-        return files;
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-        if (entry.is_regular_file()) {
-            files.insert(fs::relative(entry.path(), root).generic_string());
-        }
-    }
-    return files;
-}
-
 bool is_timing_or_profile(const std::string& file, bool skip_profiles) {
     if (file == "dump/purify/report.json")
         return true; // duration_ms 计时噪声
@@ -142,33 +103,13 @@ bool is_timing_or_profile(const std::string& file, bool skip_profiles) {
 // 目录树逐字节一致；默认只跳过 purify report 的 duration_ms（skip_profiles 用于 auto↔显式
 // 对比：recognition profile 的 provider/confidence 元数据本就不同）。
 void check_same_tree(const fs::path& left, const fs::path& right, bool skip_profiles = false) {
-    const std::set<std::string> left_files = tree_files(left);
-    const std::set<std::string> right_files = tree_files(right);
-    std::set<std::string> left_kept;
-    std::set<std::string> right_kept;
-    for (const std::string& file : left_files) {
-        if (!is_timing_or_profile(file, skip_profiles))
-            left_kept.insert(file);
-    }
-    for (const std::string& file : right_files) {
-        if (!is_timing_or_profile(file, skip_profiles))
-            right_kept.insert(file);
-    }
-    CHECK(left_kept == right_kept);
-    for (const std::string& file : left_kept) {
-        if (right_kept.count(file) == 0)
-            continue;
-        INFO("file: " << file);
-        CHECK(read_bytes(left / file) == read_bytes(right / file));
-    }
+    check_same_tree_by_pred(left, right, [skip_profiles](const std::string& file) {
+        return is_timing_or_profile(file, skip_profiles);
+    });
 }
 
 std::vector<std::string> event_names(const CliRun& run) {
-    std::vector<std::string> names;
-    for (const common::Json& event : parse_event_lines(run.out)) {
-        names.push_back(event.value("event", ""));
-    }
-    return names;
+    return aiaomr::cli::test_support::event_names(parse_event_lines(run.out));
 }
 
 // 事件名序列必须与窗口数无关（批处理顺序）；非 JSON stdout 行与 stderr 逐字节一致。
@@ -344,6 +285,9 @@ TEST_CASE("round2: --until recognition 不产 purify/skeleton 产物，K 无关�
                               "page_001.profile.json"));
     CHECK_FALSE(fs::exists(scratch / "p_rec_k2" / "out" / "dump" / "purify"));
     CHECK_FALSE(fs::exists(scratch / "p_rec_k2" / "out" / "dump" / "skeleton"));
+    if (!hanabi_available()) {
+        skip_without_hanabi();
+    }
     RunSpec v = v_hanabi();
     v.until = "recognition";
     const CliRun v_k2 = run_probe(scratch, "v_rec_k2", v);
@@ -361,6 +305,9 @@ TEST_CASE("round2: --until recognition 不产 purify/skeleton 产物，K 无关�
 
 TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口径等价",
           "[cli][window][v][fixture]") {
+    if (!hanabi_available()) {
+        skip_without_hanabi();
+    }
     ScratchDir scratch(repo_root() / "build" / "tmp" / "cli_window_all_v");
     // 全流程：--until write + review full（measure 阶段 relayout：5 源页 → 2 目标页）。
     RunSpec write_v = v_hanabi();
@@ -488,6 +435,9 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
 
 TEST_CASE("round2: 真实 V hanabi auto→V K=1 vs K=2 等价，与显式 V 仅 profile 元数据不同",
           "[cli][window][v][auto][fixture]") {
+    if (!hanabi_available()) {
+        skip_without_hanabi();
+    }
     ScratchDir scratch(repo_root() / "build" / "tmp" / "cli_window_all_auto_v");
     RunSpec auto_v = v_hanabi();
     auto_v.class_arg = "auto";

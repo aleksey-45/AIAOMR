@@ -3,21 +3,21 @@
 // --restack 正常重排并落原页。
 #include "catch_amalgamated.hpp"
 
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "cli.hpp"
+#include "cli_window_test_support.hpp"
 #include "io.hpp"
 #include "core/events.hpp"
 #include "core/options.hpp"
-#include "image.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
 
+using aiaomr::cli::test_support::make_score_page;
 using aiaomr::test_support::CwdGuard;
 using aiaomr::test_support::find_event;
 using aiaomr::test_support::parse_event_lines;
@@ -27,23 +27,6 @@ using aiaomr::test_support::StreamCapture;
 using aiaomr::test_support::write_text;
 
 namespace {
-
-// 与 purify 系统行单测同构：400×500，staff 5 线（60..140，线距 20）、TAB 4 线（230..320，
-// 弦距 30 = 1.5×20）；P 归一化测到 deg=20，处于 [20,30] 内不缩放，--rows staff,tab 严格配对。
-constexpr int kPageWidth = 400;
-constexpr int kPageHeight = 500;
-constexpr uint8_t kInk = 30;
-
-common::Image make_score_page() {
-    common::Image image = aiaomr::test_support::blank_rgb(kPageWidth, kPageHeight);
-    for (int line = 0; line < 5; ++line) {
-        aiaomr::test_support::paint_line(image, 60 + line * 20, kInk, 2);
-    }
-    for (int line = 0; line < 4; ++line) {
-        aiaomr::test_support::paint_line(image, 230 + line * 30, kInk, 2);
-    }
-    return image;
-}
 
 // 走真实 run_cli 入口：--class P 跳过 AI、--rows staff,tab 声明行结构、--until purify 早退。
 // CLI 从 cwd 的 configs/ 读默认 TOML（缺文件即 E_CONFIG_ERROR）；ctest 的 cwd 在构建目录，

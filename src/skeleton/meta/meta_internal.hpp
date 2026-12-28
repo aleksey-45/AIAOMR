@@ -3,7 +3,7 @@
 // meta 子模块内部共享（非 public）：header 字形候选、分阶段 helper；拍号字形读取在
 // stacked_digits.hpp。
 // 由 meta.cpp（系统 header 流程）、meta_shared.cpp（候选/起点/谱号/切线）、
-// signature_helpers.cpp（调号链/拍号/调号）、timesig_events.cpp（拍号事件）共用。
+// measure_signatures.cpp（小节签名字形）、timesig_events.cpp（拍号事件）共用。
 
 #include <array>
 #include <optional>
@@ -114,17 +114,7 @@ decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
                         const HeaderItem& item, Clef clef, double deg,
                         const SkeletonThresholds& thresholds, int first_ordinal = 0);
 
-// 谱号右侧 header 字形链：调号字形类别（已过模板门）、调号右缘与拍号项下标。
-struct BandKeyChain {
-    std::vector<KeyGlyphKind> kinds;
-    int key_right{-1};
-    int timesig_index{-1};
-    // CP5-B：key 区出现无法判定的候选（模板未过但似竖笔 / 宽 key 簇分解失败）→ 不适用
-    // 「无 key 候选即已知 C」；被位置/紧贴门剔除的临时号/休止等正文不算候选。
-    bool uncertain_candidate{false};
-};
-
-// 系统 header 检测的分阶段 helper（meta_shared.cpp / signature_helpers.cpp）。
+// 系统 header 检测的分阶段 helper（meta_shared.cpp / meta.cpp）。
 int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, double deg,
                     const SkeletonThresholds& thresholds, common::Rect& clef_component_box);
 void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& lines,
@@ -161,15 +151,6 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
 bool header_timesig_readable(const InkBand& band, const HeaderItem& item,
                              const std::vector<float>& lines, double deg,
                              const SkeletonThresholds& thresholds);
-BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& band,
-                                 const std::vector<HeaderItem>& items, int clef_index,
-                                 int chain_end, const std::vector<float>& lines, double deg,
-                                 const SkeletonThresholds& thresholds, BandHeader& result);
-int resolve_band_time_right(double deg, const SkeletonThresholds& thresholds, const InkBand& band,
-                            const std::vector<HeaderItem>& items, int timesig_index,
-                            int staff_middle_y, BandHeader& result);
-void resolve_band_key(const std::vector<KeyGlyphKind>& kinds, const SkeletonThresholds& thresholds,
-                      BandHeader& result);
 void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThresholds& thresholds,
                                const std::vector<HeaderItem>& items, int clef_index, int key_right,
                                int timesig_right, int fallback_right, BandHeader& result);
@@ -183,35 +164,5 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
 std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y);
 bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
                          bool allow_wide = false);
-
-// --- 签名字形几何 helper（signature_helpers.cpp） ---
-common::Rect item_page_box(const InkBand& band, const HeaderItem& item);
-
-struct ClefDotScan {
-    int count{0};
-    int right{0}; // 最右圆点的页面 x；0=没有
-};
-ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double staff_top,
-                           double staff_bottom, const std::vector<float>& lines, double deg,
-                           const SkeletonThresholds& thresholds);
-
-// 粘连成一段宽字形的调号簇：按连通域/竖笔拆出，只给裁切与复核，fifths=0 表示不硬猜。
-std::optional<SignatureGlyph> key_cluster_glyph(const InkBand& band, const HeaderItem& item,
-                                                const std::vector<float>& lines, double deg,
-                                                const SkeletonThresholds& thresholds,
-                                                int row_index);
-std::optional<SignatureGlyph> stroke_key_cluster(const InkBand& band, const HeaderItem& item,
-                                                 double deg, const SkeletonThresholds& thresholds,
-                                                 int row_index);
-
-// V 视频帧拍号数字读不出时的结构兜底：两个上下叠、中心 x 重合的数字块（或合并成一的高块）。
-std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band,
-                                                             const HeaderItem& item,
-                                                             int staff_middle_y, double deg,
-                                                             int row_index);
-
-// 临时升降号 vs 调号：临时号右侧 4deg 内有同一线/间（中心 y 几乎相等）的符头。
-bool accidental_has_following_notehead(const Gray& gray, double cut, const HeaderItem& item,
-                                       const std::vector<float>& lines, double deg);
 
 } // namespace aiaomr::skeleton::detail

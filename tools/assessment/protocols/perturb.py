@@ -22,37 +22,30 @@ from typing import Any
 
 try:
     from common import (
-        BUILD_TMP, DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
+        DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, SEED, UnitInfo, audit_truth_status,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, SEED, UnitInfo,
         crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
-        input_hashes, library_versions, load_units, reject_archive_output, reset_dir,
+        library_versions, reject_archive_output, resolve_path,
         run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
         utc_now, write_json,
     )
     from transform import (
         ALL_CONDITION_NAMES, CONDITIONS, PHOTOMETRIC_CONDITION_NAMES,
-        select_conditions,
     )
 except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
-        BUILD_TMP, DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
+        DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, ROOT, SEED, UnitInfo, audit_truth_status,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, SEED, UnitInfo,
         crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
-        input_hashes, library_versions, load_units, reject_archive_output, reset_dir,
+        library_versions, reject_archive_output, resolve_path,
         run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
         utc_now, write_json,
     )
     from .transform import (
         ALL_CONDITION_NAMES, CONDITIONS, PHOTOMETRIC_CONDITION_NAMES,
-        select_conditions,
     )
-
-
-def _resolve(path_text: str | Path) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _condition_list(value: list[str] | None, *, default_all: bool = True) -> list[str]:
@@ -130,9 +123,44 @@ def _baseline_consistency(records: list[dict[str, Any]],
     }
 
 
-def _derive_baseline_fingerprint_doc(record: dict[str, Any]) -> dict[str, Any]:
-    # 仅用于文档摘要：不参与一致性判定。
-    return _baseline_fingerprint(record)
+def _summarize_records(
+    records: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    crashes = crash_list(records)
+    gate_failures: list[dict[str, Any]] = []
+    for record in records:
+        scores = record.get("scores") or {}
+        reasons: list[str] = []
+        measure = scores.get("measure") or {}
+        staff = scores.get("staff") or {}
+        if isinstance(measure, dict) and measure.get("available") \
+                and measure.get("content_status") == "fail":
+            reasons.append("measure_gate: " + ",".join(measure.get("gate_failures") or []))
+        if isinstance(staff, dict) and staff.get("status") == "fail":
+            reasons.append("staff_truth")
+        if reasons:
+            gate_failures.append({
+                "unit": record["unit"], "condition": record["condition"],
+                "role": record["role"], "reasons": reasons,
+            })
+    by_unit: dict[str, dict[str, Any]] = {}
+    for record in records:
+        unit_id = record["unit"]
+        entry = by_unit.setdefault(unit_id, {
+            "role": record["role"], "records": 0, "crashes": 0,
+            "measure_gate_failed": 0, "staff_failed": 0,
+        })
+        entry["records"] += 1
+        if any(crash["unit"] == unit_id and crash["condition"] == record["condition"]
+               for crash in crashes):
+            entry["crashes"] += 1
+        measure = (record.get("scores") or {}).get("measure") or {}
+        staff = (record.get("scores") or {}).get("staff") or {}
+        if isinstance(measure, dict) and measure.get("content_status") == "fail":
+            entry["measure_gate_failed"] += 1
+        if isinstance(staff, dict) and staff.get("status") == "fail":
+            entry["staff_failed"] += 1
+    return crashes, gate_failures, by_unit
 
 
 def run_perturbation(
@@ -150,7 +178,7 @@ def run_perturbation(
     resume: bool = False,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    out_root = _resolve(out_root)
+    out_root = resolve_path(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
     exe_path = Path(exe) if exe else None
     thresholds = thresholds_info()
@@ -282,44 +310,11 @@ def run_perturbation(
                   f"exit={run.get('exit_code')} duration_ms={run.get('duration_ms')}{detail}",
                   file=sys.stderr)
 
-    crashes = crash_list(records)
-    gate_failures: list[dict[str, Any]] = []
-    for record in records:
-        scores = record.get("scores") or {}
-        reasons: list[str] = []
-        measure = scores.get("measure") or {}
-        staff = scores.get("staff") or {}
-        if isinstance(measure, dict) and measure.get("available") \
-                and measure.get("content_status") == "fail":
-            reasons.append("measure_gate: " + ",".join(measure.get("gate_failures") or []))
-        if isinstance(staff, dict) and staff.get("status") == "fail":
-            reasons.append("staff_truth")
-        if reasons:
-            gate_failures.append({
-                "unit": record["unit"], "condition": record["condition"],
-                "role": record["role"], "reasons": reasons,
-            })
-    by_unit: dict[str, dict[str, Any]] = {}
-    for record in records:
-        unit_id = record["unit"]
-        entry = by_unit.setdefault(unit_id, {
-            "role": record["role"], "records": 0, "crashes": 0,
-            "measure_gate_failed": 0, "staff_failed": 0,
-        })
-        entry["records"] += 1
-        if any(crash["unit"] == unit_id and crash["condition"] == record["condition"]
-               for crash in crashes):
-            entry["crashes"] += 1
-        measure = (record.get("scores") or {}).get("measure") or {}
-        staff = (record.get("scores") or {}).get("staff") or {}
-        if isinstance(measure, dict) and measure.get("content_status") == "fail":
-            entry["measure_gate_failed"] += 1
-        if isinstance(staff, dict) and staff.get("status") == "fail":
-            entry["staff_failed"] += 1
+    crashes, gate_failures, by_unit = _summarize_records(records)
 
     exe_after = exe_info(exe_path)
     baseline_consistency = _baseline_consistency(
-        records, _resolve(baseline_path) if baseline_path else None)
+        records, resolve_path(baseline_path) if baseline_path else None)
     used_conditions = sorted({record["condition"] for record in records},
                              key=lambda name: ALL_CONDITION_NAMES.index(name)
                              if name in ALL_CONDITION_NAMES else 999)
@@ -375,49 +370,17 @@ def finalize_partial(
     verbose: bool = True,
 ) -> dict[str, Any]:
     """从 perturbation.partial.json 收尾生成 perturbation.json（不再跑任何 CLI）。"""
-    out_root = _resolve(out_root)
+    out_root = resolve_path(out_root)
     partial_path = out_root / "perturbation.partial.json"
     loaded = json.loads(partial_path.read_text(encoding="utf-8"))
     records = list(loaded.get("records") or [])
-    baseline_file = _resolve(baseline_path) if baseline_path else None
+    baseline_file = resolve_path(baseline_path) if baseline_path else None
     baseline = (json.loads(baseline_file.read_text(encoding="utf-8"))
                 if baseline_file and baseline_file.is_file() else {})
     exe_path = Path(exe) if exe else None
     exe_now = exe_info(exe_path)
     exe_ref = baseline.get("exe") or exe_now
-    crashes = crash_list(records)
-    gate_failures: list[dict[str, Any]] = []
-    for record in records:
-        scores = record.get("scores") or {}
-        reasons: list[str] = []
-        measure = scores.get("measure") or {}
-        staff = scores.get("staff") or {}
-        if isinstance(measure, dict) and measure.get("available") \
-                and measure.get("content_status") == "fail":
-            reasons.append("measure_gate: " + ",".join(measure.get("gate_failures") or []))
-        if isinstance(staff, dict) and staff.get("status") == "fail":
-            reasons.append("staff_truth")
-        if reasons:
-            gate_failures.append({"unit": record["unit"],
-                                  "condition": record["condition"],
-                                  "role": record["role"], "reasons": reasons})
-    by_unit: dict[str, dict[str, Any]] = {}
-    for record in records:
-        unit_id = record["unit"]
-        entry = by_unit.setdefault(unit_id, {
-            "role": record["role"], "records": 0, "crashes": 0,
-            "measure_gate_failed": 0, "staff_failed": 0,
-        })
-        entry["records"] += 1
-        if any(crash["unit"] == unit_id and crash["condition"] == record["condition"]
-               for crash in crashes):
-            entry["crashes"] += 1
-        measure = (record.get("scores") or {}).get("measure") or {}
-        staff = (record.get("scores") or {}).get("staff") or {}
-        if isinstance(measure, dict) and measure.get("content_status") == "fail":
-            entry["measure_gate_failed"] += 1
-        if isinstance(staff, dict) and staff.get("status") == "fail":
-            entry["staff_failed"] += 1
+    crashes, gate_failures, by_unit = _summarize_records(records)
     used_conditions = sorted({record["condition"] for record in records},
                              key=lambda name: ALL_CONDITION_NAMES.index(name)
                              if name in ALL_CONDITION_NAMES else 999)
@@ -510,10 +473,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.finalize_partial:
         result = finalize_partial(
-            out_root=_resolve(args.out_root),
-            baseline_path=_resolve(args.baseline) if args.baseline else None,
+            out_root=resolve_path(args.out_root),
+            baseline_path=resolve_path(args.baseline) if args.baseline else None,
             exe=args.exe)
-        target = write_json(reject_archive_output(_resolve(args.result)), result)
+        target = write_json(reject_archive_output(resolve_path(args.result)), result)
         print(f"[perturb] finalized {display_path(target)}; records="
               f"{result['summary']['records']} crashes={len(result['summary']['crashes'])}")
         return 0
@@ -522,10 +485,10 @@ def main(argv: list[str] | None = None) -> int:
         holdout_units=args.holdout_units,
         dev_conditions=args.conditions, staff_conditions=args.staff_conditions,
         holdout_conditions=args.holdout_conditions,
-        out_root=_resolve(args.out_root),
-        baseline_path=_resolve(args.baseline) if args.baseline else None,
+        out_root=resolve_path(args.out_root),
+        baseline_path=resolve_path(args.baseline) if args.baseline else None,
         exe=args.exe, timeout=args.timeout, resume=args.resume)
-    target = write_json(reject_archive_output(_resolve(args.result)), result)
+    target = write_json(reject_archive_output(resolve_path(args.result)), result)
     summary = result["summary"]
     print(f"[perturb] wrote {display_path(target)}; records={summary['records']} "
           f"crashes={len(summary['crashes'])} "

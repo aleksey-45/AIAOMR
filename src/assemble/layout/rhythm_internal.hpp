@@ -122,14 +122,10 @@ struct CellRhythmState {
     int pitch_mismatches{0};
 };
 
-// cell 落拍 helper（rhythm_events.cpp / rhythm_align.cpp / rhythm.cpp）：
+// cell 落拍 helper（rhythm_align.cpp / rhythm.cpp）：
 ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
                                         const std::vector<measure::TabColumn>& columns,
                                         const std::vector<RhythmEvent>& events, double tolerance);
-// 无 TAB 列的事件：按谱面音高换算弦品；tie 前驱不足时降普通音并计数。
-void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
-                           const std::vector<assemble::Note>& previous_notes, Beat& beat,
-                           int& staff_pitch_notes, int& tie_dropped);
 // 有 TAB 列的事件：逐音判定 tie，并写 matched 对齐诊断。
 void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& beat,
                    const std::vector<int>& event_columns, CellRhythmState& state);
@@ -142,29 +138,6 @@ void place_event_beats(CellRhythmState& state, double tolerance);
 // 落拍后应用 pair slide：起点音按音高精确匹配，目标必须是下一同弦事件且弦/音高一致，
 // 中间不能夹休止/空拍/同弦音；tie 起点优先（清 slides）。失败只计 slide_dropped，不写坏目标。
 void apply_pair_slides(CellRhythmState& state);
-
-// tie 状态机辅助（rhythm_events.cpp）：上一事件里同弦的合法前驱；dead 不作前驱，
-// 休止/空拍/跳过格之后状态已被清空。
-std::optional<int> predecessor_fret(const std::vector<assemble::Note>& previous_notes, int string);
-
-// 发声音高 = 调弦 + 品；调弦/弦号不可用时返回 -1（不猜）。
-int sounding_pitch(const std::vector<int>& tuning, int string, int fret);
-
-// 事件里一个 TAB 列音符及其发声音高：把 tie 弧按 head 音高对应到具体弦。
-struct TabNoteSlot {
-    const measure::TabNote* note{nullptr};
-    int pitch{-1};
-};
-
-// 有 TAB 列的事件：逐音 note.tied + 弧按 head 音高对应到列音符；同音高多弦时用上一事件
-// 同弦同品消歧，无法可靠对应时回退事件级规则（由调用方逐音校验同弦同品）。
-std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
-                                     const std::vector<TabNoteSlot>& slots,
-                                     const std::vector<assemble::Note>& previous_notes);
-
-// 无 TAB 列的事件：给延续符头找上一事件的前驱（同发声音高优先，唯一可用前驱兜底）。
-int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous_notes,
-                          const std::vector<uint8_t>& used, const std::vector<int>& tuning);
 
 std::vector<RhythmEvent>
 collect_events(const skeleton::MeasureCrop& crop, const measure::StaffSymbols& symbols,

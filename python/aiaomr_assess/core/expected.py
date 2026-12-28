@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from ..truth import truth as truth_loader
-from . import signature_meta
+from . import signature_validation
 
 SCHEMA_VERSION = 1
 LAYER = "skeleton"
@@ -186,7 +186,7 @@ def validate_expected(expected: dict[str, Any],
 
     # T30：per-track/staff meta（meta.tracks；旧全局 legacy 兼容）+ 全部 key/clef
     # changes + shared time 对账。truth 仅单轨（track 0）；多 track 缺口显式报错。
-    errors.extend(signature_meta.validate_expected_signature_meta(
+    errors.extend(signature_validation.validate_expected_signature_meta(
         expected.get("meta") or {},
         truth_key_changes=truth_source.key_changes,
         truth_time_signatures=truth_source.time_signatures,

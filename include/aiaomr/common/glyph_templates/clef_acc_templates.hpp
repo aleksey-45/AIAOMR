@@ -12,7 +12,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <string_view>
 #include <vector>
 
 #include "aiaomr/common/glyph_template.hpp"
@@ -33,24 +32,12 @@ enum class ClefAccKind : int {
     kNatural = 4,
 };
 
-inline constexpr std::array<std::string_view, 5> kClefAccKindNames = {"treble_clef", "bass_clef",
-                                                                      "sharp", "flat", "natural"};
-
 inline constexpr int clef_acc_kind_begin(ClefAccKind kind) {
     return blsme::kClefAccKindBegin[static_cast<int>(kind)];
 }
 
 inline constexpr int clef_acc_kind_count(ClefAccKind kind) {
     return blsme::kClefAccKindCount[static_cast<int>(kind)];
-}
-
-// 每种 kind 的 0 号原型是 proposal（同时也可作 verifier）；k = 2/2/1/2/2。
-inline constexpr int clef_acc_proposal_index(ClefAccKind kind) {
-    return clef_acc_kind_begin(kind);
-}
-
-inline constexpr std::string_view clef_acc_kind_name(ClefAccKind kind) {
-    return kClefAccKindNames[static_cast<std::size_t>(kind)];
 }
 
 inline constexpr const std::array<ClefAccPrototypeRecord, kClefAccPrototypeCount>&

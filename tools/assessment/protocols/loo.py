@@ -14,28 +14,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
-from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
 try:
     from common import (
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, display_path,
-        gate_passes, git_state, reject_archive_output, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, display_path,
+        gate_passes, git_state, reject_archive_output, resolve_path,
+        thresholds_info, utc_now, write_json,
     )
     from sensitivity import GATE_DIRECTIONS, MULTIPLIERS
 except ImportError:  # pragma: no cover
     from .common import (
-        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, display_path,
-        gate_passes, git_state, reject_archive_output, thresholds_info, utc_now, write_json,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, display_path,
+        gate_passes, git_state, reject_archive_output, resolve_path,
+        thresholds_info, utc_now, write_json,
     )
     from .sensitivity import GATE_DIRECTIONS, MULTIPLIERS
-
-
-def _resolve(path_text: str | Path) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _mean(values: list[float | None]) -> float | None:
@@ -549,12 +544,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    baseline = json.loads(_resolve(args.baseline).read_text(encoding="utf-8"))
-    perturbation_path = _resolve(args.perturbation)
+    baseline = json.loads(resolve_path(args.baseline).read_text(encoding="utf-8"))
+    perturbation_path = resolve_path(args.perturbation)
     perturbation = (json.loads(perturbation_path.read_text(encoding="utf-8"))
                     if perturbation_path.is_file() else None)
     result = compute_loo(baseline, perturbation)
-    target = write_json(reject_archive_output(_resolve(args.result)), result)
+    target = write_json(reject_archive_output(resolve_path(args.result)), result)
     tab = (result["baseline"].get("tab_micro") or {})
     print(f"[loo] wrote {display_path(target)}; tab_units={tab.get('units')} "
           f"global_f1={(tab.get('global') or {}).get('f1')} "

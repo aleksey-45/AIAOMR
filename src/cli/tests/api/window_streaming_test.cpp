@@ -3,7 +3,6 @@
 // --until write 的 GP 写出；事件保持批处理顺序（recognition.done* -> purify.done -> skeleton ->
 // staff -> measure -> write -> run.finished），不因窗口数变化多/少事件。
 #include <algorithm>
-#include <cstdint>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -13,6 +12,7 @@
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "cli.hpp"
+#include "cli_window_test_support.hpp"
 #include "core/options.hpp"
 #include "image.hpp"
 #include "io.hpp"
@@ -20,34 +20,16 @@
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 
-using aiaomr::test_support::blank_rgb;
+using aiaomr::cli::test_support::check_same_tree;
+using aiaomr::cli::test_support::make_score_page;
+using aiaomr::cli::test_support::repo_root;
+using aiaomr::cli::test_support::tree_files;
 using aiaomr::test_support::CwdGuard;
-using aiaomr::test_support::paint_line;
 using aiaomr::test_support::parse_event_lines;
-using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
 
 namespace {
-
-constexpr int kPageWidth = 400;
-constexpr int kPageHeight = 500;
-constexpr uint8_t kInk = 30;
-
-fs::path repo_root() {
-    return fs::path(AIAOMR_CONFIGS_DIR).parent_path();
-}
-
-// 与 measure_stage_test 同构的 P 合成页：400×500，staff 5 线（60..140，线距 20）、TAB 4 线
-// （230..320，弦距 30）；--rows staff,tab 严格配对，--class P 跳过 AI。每页 1 格 → 3 页 3 格。
-common::Image make_score_page() {
-    common::Image image = blank_rgb(kPageWidth, kPageHeight);
-    for (int line = 0; line < 5; ++line)
-        paint_line(image, 60 + line * 20, kInk, 2);
-    for (int line = 0; line < 4; ++line)
-        paint_line(image, 230 + line * 30, kInk, 2);
-    return image;
-}
 
 struct CliRun {
     int code{0};
@@ -89,42 +71,6 @@ CliRun run_probe(const Probe& probe, const std::string& name, const std::string&
     result.out = capture.out.str();
     result.err = capture.err.str();
     return result;
-}
-
-std::set<std::string> tree_files(const fs::path& root) {
-    std::set<std::string> files;
-    if (!fs::is_directory(root))
-        return files;
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-        if (entry.is_regular_file()) {
-            files.insert(fs::relative(entry.path(), root).generic_string());
-        }
-    }
-    return files;
-}
-
-// 目录树逐字节一致；skip 内文件只查存在/路径（purify report 的 duration_ms 属计时噪声）。
-void check_same_tree(const fs::path& left, const fs::path& right,
-                     const std::set<std::string>& skip = {}) {
-    const std::set<std::string> left_files = tree_files(left);
-    const std::set<std::string> right_files = tree_files(right);
-    std::set<std::string> left_kept;
-    std::set<std::string> right_kept;
-    for (const std::string& file : left_files) {
-        if (skip.count(file) == 0)
-            left_kept.insert(file);
-    }
-    for (const std::string& file : right_files) {
-        if (skip.count(file) == 0)
-            right_kept.insert(file);
-    }
-    CHECK(left_kept == right_kept);
-    for (const std::string& file : left_kept) {
-        if (right_kept.count(file) == 0)
-            continue;
-        INFO("file: " << file);
-        CHECK(read_bytes(left / file) == read_bytes(right / file));
-    }
 }
 
 std::vector<std::string> event_names(const CliRun& run) {

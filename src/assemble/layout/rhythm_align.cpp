@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/common/pitch.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/assemble/api.hpp"
@@ -57,6 +60,239 @@ assemble::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
         out.slides.push_back(map_slide(*note.slide_out));
     }
     return out;
+}
+
+std::optional<int> predecessor_fret(const std::vector<assemble::Note>& previous_notes, int string) {
+    for (const assemble::Note& prior : previous_notes) {
+        if (prior.string != string) {
+            continue;
+        }
+        if (prior.kind == NoteKind::kDead) {
+            return std::nullopt;
+        }
+        return prior.fret;
+    }
+    return std::nullopt;
+}
+
+int sounding_pitch(const std::vector<int>& tuning, int string, int fret) {
+    if (string < 1 || static_cast<std::size_t>(string) > tuning.size()) {
+        return -1;
+    }
+    return tuning[static_cast<std::size_t>(string - 1)] + fret;
+}
+
+struct TabNoteSlot {
+    const measure::TabNote* note{nullptr};
+    int pitch{-1};
+};
+
+std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
+                                     const std::vector<TabNoteSlot>& slots,
+                                     const std::vector<assemble::Note>& previous_notes) {
+    std::vector<uint8_t> targets(slots.size(), 0);
+    for (std::size_t index = 0; index < slots.size(); ++index) {
+        if (slots[index].note->tied) {
+            targets[index] = 1;
+        }
+    }
+    bool unresolved = false;
+    if (event.tie_in_heads.empty()) {
+        unresolved = event.tie_in; // 构造出的旧式事件只有事件级 tie_in
+    } else {
+        for (const int head : event.tie_in_heads) {
+            if (head < 0 || static_cast<std::size_t>(head) >= event.pitches.size()) {
+                unresolved = true;
+                continue;
+            }
+            const int pitch = event.pitches[static_cast<std::size_t>(head)];
+            std::vector<std::size_t> candidates;
+            if (pitch >= 0) {
+                for (std::size_t index = 0; index < slots.size(); ++index) {
+                    if (slots[index].pitch == pitch) {
+                        candidates.push_back(index);
+                    }
+                }
+            }
+            if (candidates.size() == 1) {
+                targets[candidates.front()] = 1;
+                continue;
+            }
+            std::vector<std::size_t> matching;
+            for (const std::size_t index : candidates) {
+                const measure::TabNote& note = *slots[index].note;
+                const auto previous = predecessor_fret(previous_notes, note.string);
+                if (previous.has_value() && *previous == note.fret) {
+                    matching.push_back(index);
+                }
+            }
+            if (matching.size() == 1) {
+                targets[matching.front()] = 1;
+            } else if (matching.size() > 1) {
+                for (const std::size_t index : matching) {
+                    targets[index] = 1;
+                }
+            } else {
+                unresolved = true;
+            }
+        }
+    }
+    if (!unresolved) {
+        return targets;
+    }
+    if (slots.size() == 1) {
+        targets[0] = 1; // 单音事件：弧指的就是它，沿用旧语义
+        return targets;
+    }
+    for (std::size_t index = 0; index < slots.size(); ++index) {
+        targets[index] = 1;
+    }
+    return targets;
+}
+
+int match_tie_predecessor(int pitch, const std::vector<assemble::Note>& previous_notes,
+                          const std::vector<uint8_t>& used, const std::vector<int>& tuning) {
+    if (pitch >= 0) {
+        for (std::size_t prior = 0; prior < previous_notes.size(); ++prior) {
+            if (used[prior] != 0 || previous_notes[prior].kind == NoteKind::kDead) {
+                continue;
+            }
+            const assemble::Note& note = previous_notes[prior];
+            if (sounding_pitch(tuning, note.string, note.fret) == pitch) {
+                return static_cast<int>(prior);
+            }
+        }
+    }
+    int only = -1;
+    int available = 0;
+    for (std::size_t prior = 0; prior < previous_notes.size(); ++prior) {
+        if (used[prior] != 0 || previous_notes[prior].kind == NoteKind::kDead) {
+            continue;
+        }
+        only = static_cast<int>(prior);
+        ++available;
+    }
+    return available == 1 ? only : -1;
+}
+
+void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
+                           const std::vector<assemble::Note>& previous_notes, Beat& beat,
+                           int& staff_pitch_notes, int& tie_dropped) {
+    // staff-only 轨（无 TAB 调弦）：event.pitches 已经是写谱
+    // MIDI（PitchContext.clef_transpose=0）， 直接写 written_pitch，不定位弦品；tie
+    // 按写谱音高匹配前驱。
+    const bool staff_only = pitch_context.tuning.empty();
+    // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
+    // 同拍多个音高必须落在不同弦上（同一拍同一弦不允许重复音），整组一起分配弦/品。
+    std::vector<uint8_t> tied_positions(event.heads.size(), 0);
+    if (event.tie_in && event.tie_in_heads.empty()) {
+        std::fill(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1));
+    } else {
+        for (const int head : event.tie_in_heads) {
+            if (head >= 0 && static_cast<std::size_t>(head) < tied_positions.size()) {
+                tied_positions[static_cast<std::size_t>(head)] = 1;
+            }
+        }
+    }
+    std::vector<uint8_t> used_previous(previous_notes.size(), 0);
+    std::vector<std::optional<assemble::Note>> ordered(event.heads.size());
+    std::vector<std::pair<std::size_t, int>> pending; // (head 下标, 发声音高)
+    std::vector<int> blocked_strings;                 // tie 延续已占用的弦
+    int staff_pitch = 0;
+    int dropped_ties = 0;
+    bool complete = true;
+    for (std::size_t head = 0; head < event.heads.size(); ++head) {
+        const int pitch = head < event.pitches.size() ? event.pitches[head] : -1;
+        if (tied_positions[head] != 0) {
+            int prior = -1;
+            if (staff_only) {
+                int matches = 0;
+                for (std::size_t candidate = 0; candidate < previous_notes.size(); ++candidate) {
+                    const assemble::Note& note = previous_notes[candidate];
+                    if (used_previous[candidate] != 0 || note.kind == NoteKind::kDead ||
+                        !note.written_pitch.has_value() || note.written_pitch->midi != pitch) {
+                        continue;
+                    }
+                    prior = static_cast<int>(candidate);
+                    ++matches;
+                }
+                if (matches != 1) {
+                    prior = -1;
+                }
+            } else {
+                prior = match_tie_predecessor(pitch, previous_notes, used_previous,
+                                              pitch_context.tuning);
+            }
+            if (prior >= 0) {
+                assemble::Note note = previous_notes[static_cast<std::size_t>(prior)];
+                note.kind = NoteKind::kTie;
+                note.slides.clear();
+                used_previous[static_cast<std::size_t>(prior)] = 1;
+                if (!staff_only) {
+                    blocked_strings.push_back(note.string);
+                }
+                ordered[head] = std::move(note);
+                continue;
+            }
+            // 没有可靠前驱（休止/空拍/dead 之后或和弦对不上）：tie 丢失，按普通音补写。
+            ++dropped_ties;
+        }
+        if (pitch < 0) {
+            complete = false;
+            continue;
+        }
+        if (staff_only) {
+            const auto written = common::pitch_from_midi(pitch, pitch_context.key_fifths);
+            if (!written.has_value()) {
+                complete = false;
+                continue;
+            }
+            assemble::Note note;
+            note.kind = NoteKind::kNormal;
+            note.written_pitch = *written;
+            ordered[head] = std::move(note);
+            ++staff_pitch;
+            continue;
+        }
+        pending.emplace_back(head, pitch);
+    }
+    if (complete && !pending.empty()) {
+        std::vector<int> pitches;
+        pitches.reserve(pending.size());
+        for (const auto& [head, pitch] : pending) {
+            pitches.push_back(pitch);
+        }
+        const auto assigned = locate_chord_frets(pitches, pitch_context.tuning,
+                                                 pitch_context.fret_count, blocked_strings);
+        if (!assigned.has_value()) {
+            complete = false;
+        } else {
+            for (std::size_t index = 0; index < pending.size(); ++index) {
+                assemble::Note note;
+                note.string = (*assigned)[index].first;
+                note.fret = (*assigned)[index].second;
+                note.kind = NoteKind::kNormal;
+                ordered[pending[index].first] = std::move(note);
+            }
+            staff_pitch += static_cast<int>(pending.size());
+        }
+    }
+    if (complete) {
+        for (std::optional<assemble::Note>& note : ordered) {
+            beat.notes.push_back(std::move(*note));
+        }
+        staff_pitch_notes += staff_pitch;
+        tie_dropped += dropped_ties;
+    } else {
+        // 任一符头判不出音高/无可行弦分配：整拍保留 empty，不写半截和弦；该拍的 tie 全部算丢。
+        beat.notes.clear();
+        tie_dropped += static_cast<int>(
+            std::count(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1)));
+    }
+    if (beat.notes.empty()) {
+        beat.kind = BeatKind::kEmpty;
+        beat.text = "?";
+    }
 }
 
 // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明连音弧配对/归属有误，

@@ -48,7 +48,7 @@ try:  # 脚本方式运行时同目录可见
     from common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
         exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
-        run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
         thresholds_info, utc_now, write_json,
     )
     from transform import apply_condition
@@ -56,7 +56,7 @@ except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
         exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
-        run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
         thresholds_info, utc_now, write_json,
     )
     from .transform import apply_condition
@@ -441,16 +441,12 @@ def run_grid(
     resume: bool = False,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    out_root = Path(out_root)
-    if not out_root.is_absolute():
-        out_root = (ROOT / out_root).resolve()
+    out_root = resolve_path(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
-    results_path = Path(results_path) if results_path else out_root / "multiscale_grid.results.json"
-    if not results_path.is_absolute():
-        results_path = (ROOT / results_path).resolve()
-    summary_path = Path(summary_path) if summary_path else out_root / "multiscale_grid.summary.json"
-    if not summary_path.is_absolute():
-        summary_path = (ROOT / summary_path).resolve()
+    results_path = (resolve_path(results_path) if results_path
+                    else out_root / "multiscale_grid.results.json")
+    summary_path = (resolve_path(summary_path) if summary_path
+                    else out_root / "multiscale_grid.summary.json")
     exe_path = Path(exe) if exe else None
     exe_before = exe_info(exe_path)
     tasks = plan_grid(suite_scope, units)

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -40,6 +41,232 @@ std::vector<StaffRowRef> staff_rows_of(const SystemCore& system) {
         rows.push_back({0, &system.staff_lines});
     }
     return rows;
+}
+
+common::Rect item_page_box(const InkBand& band, const HeaderItem& item) {
+    return common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
+                        item.run.bottom - item.run.top + 1};
+}
+
+struct ClefDotScan {
+    int count{0};
+    int right{0}; // 最右圆点的页面 x；0=没有
+};
+
+// F 谱号靠右侧小圆点对确认；没有点对就不认（宁可不裁也不猜谱号）。
+ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double staff_top,
+                           double staff_bottom, const std::vector<float>& lines, double deg,
+                           const SkeletonThresholds& thresholds) {
+    ClefDotScan scan;
+    const int x0 = clef_right + 1;
+    const int x1 = std::min(
+        gray.width,
+        clef_right + static_cast<int>(std::lround(thresholds.header.clef_dot_reach_deg * deg)));
+    if (x1 <= x0) {
+        return scan;
+    }
+    const int y0 = static_cast<int>(std::lround(staff_top));
+    const int y1 = static_cast<int>(std::lround(staff_bottom)) + 1;
+    const InkBand dots = ink_band(gray, cut, x0, y0, x1, y1, lines);
+    for (const GlyphComponent& component : glyph_components(dots)) {
+        const double width_deg = static_cast<double>(component.width) / deg;
+        const double height_deg = static_cast<double>(component.height) / deg;
+        if (width_deg > thresholds.header.clef_dot_max_deg ||
+            height_deg > thresholds.header.clef_dot_max_deg ||
+            height_deg < thresholds.header.clef_dot_min_height_deg) {
+            continue;
+        }
+        if (component.area <
+            static_cast<int>(std::lround(thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
+            continue;
+        }
+        ++scan.count;
+        scan.right = std::max(scan.right, dots.origin_x + component.x + component.width - 1);
+    }
+    return scan;
+}
+
+// 拍号数字模板在 V 视频帧上常读不出（笔迹糊成一块），但系统首格的拍号结构可靠：
+// 上半、下半各有一个数字块，中心 x 对齐，中间有一条横向空白缝。
+// 用列投影验证这个结构，确认后只负责裁切（不猜拍数）。
+std::optional<SignatureGlyph> time_signature_from_components(const InkBand& band,
+                                                             const HeaderItem& item,
+                                                             int staff_middle_y, double deg,
+                                                             int row_index) {
+    const int middle = staff_middle_y - band.origin_y;
+    const int gap_rows = std::max(1, static_cast<int>(std::lround(0.3 * deg)));
+    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    const double item_height_deg = static_cast<double>(glyph_bottom - glyph_top + 1) / deg;
+    if (item_height_deg < 3.0) {
+        return std::nullopt;
+    }
+    int columns = 0;
+    int top_columns = 0;
+    int bottom_columns = 0;
+    int separator_columns = 0;
+    for (int x = item.run.x0; x <= item.run.x1; ++x) {
+        bool top = false;
+        bool bottom = false;
+        bool mid = false;
+        for (int y = glyph_top; y <= glyph_bottom; ++y) {
+            if (band.at_without_line_rows(x, y) == 0) {
+                continue;
+            }
+            if (y < middle - gap_rows) {
+                top = true;
+            } else if (y > middle + gap_rows) {
+                bottom = true;
+            } else {
+                mid = true;
+            }
+        }
+        ++columns;
+        top_columns += top ? 1 : 0;
+        bottom_columns += bottom ? 1 : 0;
+        separator_columns += mid ? 0 : 1;
+    }
+    if (columns <= 0) {
+        return std::nullopt;
+    }
+    const double top_frac = static_cast<double>(top_columns) / columns;
+    const double bottom_frac = static_cast<double>(bottom_columns) / columns;
+    const double separator_frac = static_cast<double>(separator_columns) / columns;
+    // 两个上下叠的数字：上下都有墨、宽度相当、中间留缝。
+    // 符干+符头是“上细下粗”，中间被符干穿过 → 上下覆盖率差大或中心有墨。
+    if (top_frac < 0.40 || bottom_frac < 0.40 ||
+        std::max(top_frac, bottom_frac) > 2.2 * std::min(top_frac, bottom_frac) ||
+        separator_frac < 0.20) {
+        return std::nullopt;
+    }
+    SignatureGlyph glyph;
+    glyph.row_index = row_index;
+    glyph.kind = SignatureKind::kTime;
+    glyph.box = item_page_box(band, item);
+    glyph.beats = 0;
+    glyph.beat_type = 0;
+    glyph.confidence = 0.4;
+    return glyph;
+}
+
+// 视频帧/低分辨率会把整串调号（4 个升号）在列投影上粘成一段宽字形，宽/高像拍号；
+// 这里按连通域把它拆回单个升降号：尺寸落在调号带内、横向并排（拍号数字是上下叠、
+// 中心 x 重合 → 否决）。只用于裁切与复核，读不准时 fifths=0（不猜调）。
+std::optional<SignatureGlyph> key_cluster_glyph(const InkBand& band, const HeaderItem& item,
+                                                const std::vector<float>& lines, double deg,
+                                                const SkeletonThresholds& thresholds,
+                                                int row_index) {
+    std::vector<GlyphComponent> comps;
+    for (const GlyphComponent& component : glyph_components(band)) {
+        const int component_x0 = component.x;
+        const int component_x1 = component.x + component.width - 1;
+        if (component_x0 < item.run.x0 || component_x1 > item.run.x1) {
+            continue;
+        }
+        const int page_top = band.origin_y + component.y;
+        const int page_bottom = page_top + component.height - 1;
+        if (page_top < static_cast<int>(std::lround(lines.front() -
+                                                    thresholds.header.item_staff_tol_deg * deg)) ||
+            page_bottom > static_cast<int>(std::lround(
+                              lines.back() + thresholds.header.item_staff_tol_deg * deg))) {
+            continue;
+        }
+        const double width_deg = static_cast<double>(component.width) / deg;
+        const double height_deg = static_cast<double>(component.height) / deg;
+        if (width_deg < thresholds.header.key_run_min_width_deg ||
+            width_deg > thresholds.header.key_run_max_width_deg ||
+            height_deg <= thresholds.header.key_min_height_deg ||
+            height_deg > thresholds.header.key_max_height_deg) {
+            continue;
+        }
+        comps.push_back(component);
+    }
+    if (comps.empty() || comps.size() > 8) {
+        return std::nullopt;
+    }
+    std::stable_sort(
+        comps.begin(), comps.end(),
+        [](const GlyphComponent& left, const GlyphComponent& right) { return left.x < right.x; });
+    // 拍号数字是上下叠放：中心 x 基本重合；调号是横向并排（x 中心逐个右移）。
+    const double min_dx = std::max(1.0, 0.25 * deg);
+    for (std::size_t index = 1; index < comps.size(); ++index) {
+        const double prev_center =
+            static_cast<double>(comps[index - 1].x) + comps[index - 1].width / 2.0;
+        const double center = static_cast<double>(comps[index].x) + comps[index].width / 2.0;
+        if (center - prev_center < min_dx) {
+            return std::nullopt;
+        }
+    }
+    int sharps = 0;
+    int flats = 0;
+    bool unknown = false;
+    int min_x = comps.front().x;
+    int max_x = comps.front().x + comps.front().width - 1;
+    int min_y = comps.front().y;
+    int max_y = comps.front().y + comps.front().height - 1;
+    for (const GlyphComponent& component : comps) {
+        const ColumnRun run{component.x, component.x + component.width - 1, component.y,
+                            component.y + component.height - 1};
+        const std::vector<AccidentalKind> kinds =
+            stroke_kinds(glyph_strokes(band, run, deg, thresholds), deg, thresholds);
+        if (kinds.empty()) {
+            unknown = true;
+        }
+        for (const AccidentalKind kind : kinds) {
+            if (kind == AccidentalKind::kSharp) {
+                ++sharps;
+            } else {
+                ++flats;
+            }
+        }
+        min_x = std::min(min_x, component.x);
+        max_x = std::max(max_x, component.x + component.width - 1);
+        min_y = std::min(min_y, component.y);
+        max_y = std::max(max_y, component.y + component.height - 1);
+    }
+    SignatureGlyph glyph;
+    glyph.row_index = row_index;
+    glyph.kind = SignatureKind::kKey;
+    glyph.box = common::Rect{band.origin_x + min_x, band.origin_y + min_y, max_x - min_x + 1,
+                             max_y - min_y + 1};
+    glyph.fifths = (sharps == 0 || flats == 0) ? (sharps > 0 ? sharps : -flats) : 0;
+    glyph.confidence = unknown ? 0.4 : 1.0;
+    return glyph;
+}
+
+// 更粗糙的兜底：整串调号被粘成一个连通域时，按竖笔分布再判一次。
+// 时间签名（上下叠的数字）竖笔中心 x 基本同列；调号竖笔横向铺开（x 跨度 ≥1.2deg）。
+// 这里只负责裁切，fifths 不硬猜（0=不可读）。
+std::optional<SignatureGlyph> stroke_key_cluster(const InkBand& band, const HeaderItem& item,
+                                                 double deg, const SkeletonThresholds& thresholds,
+                                                 int row_index) {
+    const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg, thresholds);
+    if (strokes.empty() || strokes.size() > 14) {
+        return std::nullopt;
+    }
+    float min_center = strokes.front().center_x;
+    float max_center = strokes.front().center_x;
+    for (const Stroke& stroke : strokes) {
+        // 调号升降号的竖笔高度应落在调号字形高度带内（≥ key_min_height_deg）。首格内容里
+        // 符梁贴谱表顶时，裁进谱带的“符干+符梁”块也能给出横跨 ≥1.2deg 的两根竖笔，但竖笔
+        // 只有谱带内那一段（实测 1.6deg < 1.8deg）；按单笔高度排除这类内容块。
+        const double stroke_height_deg = static_cast<double>(stroke.bottom - stroke.top + 1) / deg;
+        if (stroke_height_deg < thresholds.header.key_min_height_deg) {
+            return std::nullopt;
+        }
+        min_center = std::min(min_center, stroke.center_x);
+        max_center = std::max(max_center, stroke.center_x);
+    }
+    if (static_cast<double>(max_center - min_center) < 1.2 * deg) {
+        return std::nullopt;
+    }
+    SignatureGlyph glyph;
+    glyph.row_index = row_index;
+    glyph.kind = SignatureKind::kKey;
+    glyph.box = item_page_box(band, item);
+    glyph.fifths = 0;
+    glyph.confidence = 0.4;
+    return glyph;
 }
 
 std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRowRef& row,

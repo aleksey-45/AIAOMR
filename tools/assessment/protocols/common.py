@@ -102,6 +102,11 @@ def read_json(path: Path | str) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def resolve_path(path_text: str | Path) -> Path:
+    path = Path(path_text)
+    return path if path.is_absolute() else (ROOT / path).resolve()
+
+
 def write_json(path: Path | str, value: Any) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -735,6 +740,6 @@ __all__ = [
     "compute_tab_counts", "crash_list", "display_command", "display_path", "ensure_under",
     "exe_info", "find_unit", "gate_passes", "git_state", "harness_rows", "input_hashes",
     "library_versions", "load_units", "metric_measured", "reject_archive_output",
-    "reset_dir", "run_cli_measure",
+    "reset_dir", "resolve_path", "run_cli_measure",
     "score_run", "sha256_file", "sha256_json", "thresholds_info", "utc_now", "write_json",
 ]

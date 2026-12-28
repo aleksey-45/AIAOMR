@@ -37,14 +37,14 @@ from typing import Any
 
 try:
     from common import (
-        ARCHIVE_DIR, BUILD_TMP, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
-        display_path, exe_info, git_state, reject_archive_output, sha256_file,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
+        display_path, exe_info, git_state, reject_archive_output, resolve_path, sha256_file,
         thresholds_info, utc_now, write_json,
     )
 except ImportError:  # pragma: no cover
     from .common import (
-        ARCHIVE_DIR, BUILD_TMP, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
-        display_path, exe_info, git_state, reject_archive_output, sha256_file,
+        ARCHIVE_DIR, DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, ROOT, SEED,
+        display_path, exe_info, git_state, reject_archive_output, resolve_path, sha256_file,
         thresholds_info, utc_now, write_json,
     )
 
@@ -54,17 +54,11 @@ TRACE_FILE_NAMES = (
     "rule_hits.json", "ablation.json",
     "head_decision_trace.json", "rest_decision_trace.json",
 )
-B6_TRACE_NAMES = ("head_decision_trace.json", "rest_decision_trace.json")
 TRACE_KEYS = (
     "decision_trace", "trace",
     "rule_hits", "rules", "ablation", "decision_trace_cells",
 )
 EXTENDED_EVIDENCE_KINDS = ("notehead_score",)
-
-
-def _resolve(path_text: str | Path) -> Path:
-    path = Path(path_text)
-    return path if path.is_absolute() else (ROOT / path).resolve()
 
 
 def _is_int(value: Any) -> bool:
@@ -528,13 +522,13 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
                  traces: list[str] | None = None,
                  baseline_path: Path | str | None = None,
                  verbose: bool = True) -> dict[str, Any]:
-    out_root = _resolve(out_root)
+    out_root = resolve_path(out_root)
     probes: dict[str, Any] = {}
     unit_dumps: dict[str, Path] = {}
     rest_ablation: dict[str, Any] = {}
     for record in list(baseline.get("dev") or []) + list(baseline.get("holdout") or []):
         unit_id = record["unit"]
-        out_dir = _resolve(record.get("out_dir") or "")
+        out_dir = resolve_path(record.get("out_dir") or "")
         dump_dir = out_dir / "dump"
         probe = scan_dump(dump_dir)
         probe["split"] = record.get("split")
@@ -562,7 +556,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
     explicit_entries: list[dict[str, Any]] = []
     budget_declarations: dict[str, dict[str, Any]] = {}
     for trace_text in traces or []:
-        path = _resolve(trace_text)
+        path = resolve_path(trace_text)
         data = _load_json(path) if path.is_file() else None
         if data is None:
             explicit[str(trace_text)] = {"error": "trace 文件缺失/不可解析"}
@@ -583,7 +577,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
         entries: list[dict[str, Any]] = []
         versions: dict[str, int] = {}
         for relative in probe["trace_files"]:
-            path = _resolve(relative)
+            path = resolve_path(relative)
             data = _load_json(path)
             if not isinstance(data, dict):
                 continue
@@ -675,7 +669,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
 
     baseline_sha = None
     if baseline_path is not None:
-        resolved_baseline = _resolve(baseline_path)
+        resolved_baseline = resolve_path(baseline_path)
         if resolved_baseline.is_file():
             baseline_sha = sha256_file(resolved_baseline)
     result: dict[str, Any] = {
@@ -693,7 +687,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
         },
         "status": status,
         "executed": status == "executed",
-        "baseline": (display_path(_resolve(baseline_path))
+        "baseline": (display_path(resolve_path(baseline_path))
                      if baseline_path is not None else None),
         "baseline_sha256": baseline_sha,
         "probe_roots": display_path(out_root),
@@ -808,10 +802,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    baseline = json.loads(_resolve(args.baseline).read_text(encoding="utf-8"))
+    baseline = json.loads(resolve_path(args.baseline).read_text(encoding="utf-8"))
     result = run_ablation(baseline=baseline, out_root=args.out_root,
                           traces=args.trace, baseline_path=args.baseline)
-    target = write_json(reject_archive_output(_resolve(args.result)), result)
+    target = write_json(reject_archive_output(resolve_path(args.result)), result)
     print(f"[ablation] wrote {display_path(target)}; status={result['status']} "
           f"rules={len(result['rules'])} "
           f"extended_evidence={result['extended_markers_observed']['total_evidence_count']} "
