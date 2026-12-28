@@ -585,6 +585,94 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
 }
 
+TEST_CASE("purify API: page_max_side 不再缩放识别页（T4）", "[purify][api][page_budget]") {
+    purify::PurifyOptions options = base_options();
+    options.page_max_side_px = 200;
+    options.min_staff_spacing_px = 20.0;
+    options.max_staff_spacing_px = 30.0;
+    // 线距 25 已在区间内：P 归一化不缩放；旧实现会被 page_max_side=200 压到宽 200。
+    const auto kept = purify::purify(make_staff_page(25, 400, 300),
+                                     profile_of(recognition::InputClass::kP), options);
+    REQUIRE(kept.ok());
+    CHECK(kept.value().pages.front().image.empty());
+    CHECK(kept.value().pages.front().image_width == 400);
+    CHECK_FALSE(has_warning(kept.value(), "page_scaled"));
+    const std::vector<int> indices{0};
+    const auto projected = purify::compose_pages(kept.value(), indices, true);
+    REQUIRE(projected.ok());
+    CHECK(projected.value().front().image.width == 400);
+
+    // 线距 8 → 20deg 放大 2.5×：page_max_side 不再压低放大后的系统尺寸。
+    const auto up = purify::purify(make_staff_page(8, 400, 300),
+                                   profile_of(recognition::InputClass::kP), options);
+    REQUIRE(up.ok());
+    CHECK(up.value().pages.front().image_width == 1000);
+    CHECK_FALSE(has_warning(up.value(), "page_scaled"));
+}
+
+TEST_CASE("purify API: 零系统页仅在需要页证据时保留 fallback（T4）",
+          "[purify][api][compose][zero_system]") {
+    recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
+    common::SystemRowPattern pattern;
+    pattern.binding = common::SystemBinding{2, 1};
+    common::RowSpec staff;
+    staff.kind = recognition::RowKind::kStaff;
+    common::RowSpec tab;
+    tab.kind = recognition::RowKind::kTab;
+    pattern.rows = {staff, tab};
+    profile.row_plan.patterns.push_back(pattern);
+
+    purify::PurifyOptions with_images = base_options();
+    with_images.keep_page_images = true;
+    with_images.keep_page_mask = true;
+    const auto kept = purify::purify(make_score_page(), profile, with_images);
+    REQUIRE(kept.ok());
+    REQUIRE(kept.value().pages.size() == 1);
+    const purify::PurifiedPage& page = kept.value().pages.front();
+    CHECK(page.systems.empty());
+    CHECK(kept.value().systems.empty());
+    REQUIRE_FALSE(page.image.empty());
+    CHECK(page.image.width == page.image_width);
+    CHECK(page.image.height == page.image_height);
+    const std::vector<int> indices{0};
+    const auto projected = purify::compose_pages(kept.value(), indices, true);
+    REQUIRE(projected.ok());
+    CHECK(projected.value().front().image.pixels == page.image.pixels);
+
+    // 默认 no-review：零系统页也不保留页图，投影显式失败（不补白页）。
+    const auto dropped = purify::purify(make_score_page(), profile, base_options());
+    REQUIRE(dropped.ok());
+    CHECK(dropped.value().pages.front().systems.empty());
+    CHECK(dropped.value().pages.front().image.empty());
+    CHECK_FALSE(purify::compose_pages(dropped.value(), indices, true).ok());
+}
+
+TEST_CASE("purify API: compose_pages 零系统页 fallback 保留 mask 语义（T4）",
+          "[purify][api][compose][zero_system]") {
+    purify::PurifiedSet set;
+    purify::PurifiedPage page;
+    page.index = 0;
+    page.image = make_image(24, 16, 3, kWhite);
+    fill_rect(page.image, common::Rect{2, 2, 6, 4}, kInk);
+    page.image_width = page.image.width;
+    page.image_height = page.image.height;
+    page.mask.width = page.image.width;
+    page.mask.height = page.image.height;
+    page.mask.bits.assign(static_cast<std::size_t>(page.mask.width) * page.mask.height, 0);
+    page.mask.bits[page.mask.index(3, 3)] = 255;
+    const common::Image image = page.image;
+    const purify::Mask mask = page.mask;
+    set.pages.push_back(std::move(page));
+    const std::vector<int> indices{0};
+    const auto with_mask = purify::compose_pages(set, indices, true);
+    REQUIRE(with_mask.ok());
+    CHECK(with_mask.value().front().image.pixels == image.pixels);
+    CHECK(with_mask.value().front().mask.bits == mask.bits);
+    const auto without_mask = purify::compose_pages(set, indices, false);
+    REQUIRE(without_mask.ok());
+    CHECK(without_mask.value().front().mask.empty());
+}
+
 TEST_CASE("purify API: RowPlan 绑定缺失页显式 warning", "[purify][api][system][row_plan]") {
     recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
     common::SystemRowPattern pattern;

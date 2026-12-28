@@ -258,12 +258,9 @@ Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions
     } else if (max_deg > 0.0 && source_deg > max_deg) {
         target_deg = max_deg;
     }
-    const int physical_side = effective_page_max_side(options);
+    // T4：识别系统尺寸只由输入尺度归一化（20–30deg）决定；page_max_side 不再压低它。
     const int source_longest = std::max(normalized.width, normalized.height);
-    double scale = target_deg / source_deg;
-    if (physical_side > 0 && source_longest > 0) {
-        scale = std::min(scale, static_cast<double>(physical_side) / source_longest);
-    }
+    const double scale = target_deg / source_deg;
     const bool scaled = std::abs(scale - 1.0) > 0.001;
     common::Image working;
     if (scaled && source_longest > 0) {
@@ -302,8 +299,7 @@ Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions
         detail::median_denoise(working);
         page_gray = GrayImage{};
     }
-    // 去斜在整页上做；内容框检测、物理上限（page_max_side）与裁白边交给共享 finalize_page，
-    // P/V 的页面收口是同一份代码。
+    // 去斜在整页上做；内容框检测与裁白边交给共享 finalize_page；page_max_side 不再缩放识别页。
     // 几何回退时已把 oriented 页转正并重测，这里不再估角/二次旋转。
     if (options.enable_deskew && !deskewed_before_measure) {
         // 未缩放/未去噪时几何已算过 working 的灰度；缩放/去噪后按 working 重算。

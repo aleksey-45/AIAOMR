@@ -15,6 +15,7 @@ TIER_LIMITS: dict[str, int | None] = {"S": 300, "M": 500, "L": 1000, "X": None}
 
 FILE_TIERS: dict[str, tuple[str, ...]] = {
     "S": (
+        "src/purify/page_finalize.cpp",
         "src/assemble/layout/rhythm.cpp",
         "src/assemble/layout/score_meta.cpp",
         "src/assemble/layout/ticks.hpp",
@@ -206,7 +207,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/system/detect/line_scan.cpp",
         "src/purify/system/detect.cpp",
         "src/purify/system/strip.cpp",
-        "src/purify/tests/api/purify_dump_window_test.cpp",
         "src/purify/tests/api/purify_rotation_recovery_test.cpp",
         "src/purify/tests/support.hpp",
         "src/purify/tests/test_main.cpp",
@@ -312,6 +312,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/gp7/zip.cpp",
     ),
     "M": (
+        "src/purify/tests/api/purify_dump_window_test.cpp",
         "src/purify/system/restack.cpp",
         "src/measure/api/cells.cpp",
         "src/cli/review/review_page.cpp",
@@ -414,7 +415,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/staff/head/scan.cpp",
         "src/measure/tests/unit/test_staff_fixture.cpp",
         "src/measure/tab/tab_slides.cpp",
-        "src/purify/page_finalize.cpp",
         "src/purify/stitch/system/seam_dedupe.cpp",
         "src/skeleton/measure_split.cpp",
         "src/writers/musicxml.cpp",
