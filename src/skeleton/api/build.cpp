@@ -12,14 +12,11 @@
 #include "../internal/row_order.hpp"
 
 // skeleton 编排：逐系统出裁片，最后收口 meta。
-// 输入两条路（T2）：
-// - 系统级（主路径）：PurifiedSystem.frame 系统条按完整虚拟页分组 → 由同页全部条带重建
-//   临时页级灰度（页级 flatten/cut 与旧页路径一致）→ 每个 SystemRuntime 页坐标窗口；
-//   裁片 RGB/UI mask 仍只来自系统条；不做页级 recover_uncovered_rows。
-// - 页级（迁移期兼容）：PurifiedPage 整页 → SystemRuntime（origin=0）；保留 V 行兜底 recover。
-// 页级收集在 page.cpp，V 行兜底在 recover.cpp，单行处理在 system_plan.cpp，UI 伪小节清理在
-// ui_barline.cpp，收口 meta 在 finalize.cpp；序列化在 json.cpp，结构记号落表与拍号传播在
-// marks.cpp。
+// 输入（T4，系统直供）：PurifiedSystem.frame 系统条按完整虚拟页分组 → 由同页全部条带重建
+// 临时页级灰度（页级 flatten/cut 与旧页路径一致）→ 每个 SystemRuntime 页坐标窗口；
+// 裁片 RGB/UI mask 仍只来自系统条；不做页级 recover_uncovered_rows，也不再消费 PurifiedPage
+// 像素。系统收集在 page.cpp，单行处理在 system_plan.cpp，UI 伪小节清理在 ui_barline.cpp，
+// 收口 meta 在 finalize.cpp；序列化在 json.cpp，结构记号落表与拍号传播在 marks.cpp。
 // 系统顺序（M7）：有序输入默认按输入顺序处理；只有显式 options.system_sort_printed=true
 // 才跨页收集并按行首印刷号排序（整批一次追加）。
 // 页窗口（K）：SkeletonSession 逐窗口处理，整曲 result 只留数据（MeasureCrop 无像素）；
@@ -33,28 +30,6 @@ void add_warning(SkeletonResult& result, std::string code, std::string message,
 }
 
 namespace {
-
-// 迁移期页路径运行时：整页灰度/图像/mask，虚拟页坐标 origin=0。
-bool prepare_page_runtime(const purify::PurifiedPage& page, int page_index,
-                          detail::SystemRuntime& runtime, SkeletonResult& result) {
-    runtime.page = &page;
-    runtime.page_index = page_index;
-    runtime.gray = detail::to_gray(page.image);
-    if (runtime.gray.empty()) {
-        // M7：页被跳过时用显式 page_dropped（带 page_index/原因），不再只留给
-        // page_invalid 这类泛化 warning；上层可统计丢页数并升级为 degraded。
-        add_warning(result, "page_dropped",
-                    "page " + std::to_string(page_index) + " dropped: no decodable image");
-        return false;
-    }
-    // 净化页已按内容框裁掉白边：页面坐标即内容区，整页就是检测边界。
-    runtime.content = common::Rect{0, 0, runtime.gray.width, runtime.gray.height};
-    // 视频页常带光照/半透明 UI 留下的亮度渐变：先归一化纸底，再算页级阈值。
-    runtime.cut = detail::flatten_and_adaptive_cut(runtime.gray);
-    runtime.image = detail::RgbView{&page.image, 0, 0, runtime.gray.width};
-    runtime.mask = detail::MaskView{&page.mask, 0};
-    return true;
-}
 
 // 系统条缺少 page_height 时的后备：条底/band 底/下一系统 band 顶的最大值（虚拟页坐标）。
 int system_page_height(const purify::PurifiedSystem& item) {
@@ -180,7 +155,6 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
         const purify::PurifiedSystem& item = group[i];
         const common::Rect& rect = item.frame.page_rect;
         detail::SystemRuntime& runtime = runtimes[i];
-        runtime.page = nullptr;
         runtime.page_index = page_index;
         runtime.gray.width = page_width;
         runtime.gray.height = page_height;
@@ -200,29 +174,6 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
     return {};
 }
 
-// 单页收集（页路径）：整页运行时 + purify systems；V 域按旧规则做行兜底。
-std::vector<detail::ConsumedSystem> collect_page(const purify::PurifiedPage& page, int page_index,
-                                                 detail::SystemRuntime& runtime,
-                                                 const SkeletonOptions& options, bool v_domain,
-                                                 bool sort_systems, bool& polish_warned,
-                                                 SkeletonResult& result) {
-    if (!prepare_page_runtime(page, page_index, runtime, result)) {
-        return {};
-    }
-    std::vector<detail::ConsumedSystem> systems =
-        detail::collect_page_systems(page, page_index, runtime, options, polish_warned, result);
-    if (sort_systems) {
-        // V：本页灰度留着，稍后跨页排序后再处理；行模式合并行先兜底补回。
-        detail::recover_uncovered_rows(runtime, systems, options, result);
-    } else if (v_domain) {
-        // 有序 V 页没有 system_origins；若 purify 已给出本页 systems，仍对页内大空隙做
-        // 不依赖 origins 的容错行检测，避免短页/放大后漏掉完整 system。
-        // 只对横向 row 页启用；P 纵向页保持原路径，避免在 P 的系统间留白误检。
-        detail::recover_uncovered_rows(runtime, systems, options, result, false);
-    }
-    return systems;
-}
-
 } // namespace
 
 struct SkeletonSession::Impl {
@@ -230,69 +181,7 @@ struct SkeletonSession::Impl {
         if (options.string_count_hint > 0) {
             result.meta.string_count = options.string_count_hint;
         }
-        v_domain = options.input_class == purify::PurifyClass::kV;
         sort_systems = options.system_sort_printed;
-    }
-
-    // 迁移期页入口：处理一段连续页；sort_systems 时必须是唯一一次（整批）append。
-    common::Result<void> append_window(std::span<const purify::PurifiedPage> pages,
-                                       int page_index_offset) {
-        if (system_mode) {
-            return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                      "skeleton: cannot mix purified pages and purified systems");
-        }
-        page_mode = true;
-        if (auto checked = check_window_options(); !checked) {
-            return checked.error();
-        }
-        if (pages.empty()) {
-            return {};
-        }
-        if (sort_systems) {
-            if (!can_start_sort()) {
-                return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                          "skeleton: system_sort_printed requires a single "
-                                          "all-pages window");
-            }
-            sort_started = true;
-            return append_sorted_pages(pages, page_index_offset);
-        }
-        for (std::size_t local = 0; local < pages.size(); ++local) {
-            const int page_index = page_index_offset + static_cast<int>(local);
-            if (auto checked = check_page_index(page_index); !checked) {
-                return checked.error();
-            }
-            detail::SystemRuntime runtime;
-            std::vector<detail::ConsumedSystem> systems =
-                collect_page(pages[local], page_index, runtime, options, v_domain, sort_systems,
-                             polish_warned, result);
-            std::vector<detail::SystemPlan> page_plans;
-            page_plans.reserve(systems.size());
-            for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {
-                detail::SystemPlan plan;
-                plan.page_index = page_index;
-                plan.page_pos = system_pos;
-                plan.consumed = std::move(systems[system_pos]);
-                page_plans.push_back(std::move(plan));
-            }
-            for (std::size_t system_pos = 0; system_pos < page_plans.size(); ++system_pos) {
-                const int neighbor_top =
-                    system_pos > 0 ? page_plans[system_pos - 1].consumed.core.bottom : 0;
-                const int neighbor_bottom = system_pos + 1 < page_plans.size()
-                                                ? page_plans[system_pos + 1].consumed.core.top
-                                                : runtime.gray.height;
-                if (auto processed = detail::process_system_plan(
-                        page_plans[system_pos], runtime, neighbor_top, neighbor_bottom, options,
-                        result, headers, mid_measure_glyphs, pending_images, targets, system_index,
-                        measure_index, expected_printed);
-                    !processed) {
-                    return processed.error();
-                }
-            }
-            pages_seen += 1;
-        }
-        detail::refresh_derived_meta(result, headers, mid_measure_glyphs, system_evidence);
-        return {};
     }
 
     // 系统级入口（T2 主路径）：按系统条处理；虚拟页号直接取 system.system.page。
@@ -301,11 +190,6 @@ struct SkeletonSession::Impl {
     // 不完整/乱序页显式返回 E_SKELETON_FAILED（不静默退回条带级 cut）。返回后不保留任何
     // frame.image/mask 引用；system_sort_printed（整批排序）必须在同一次 append 传入全部条带。
     common::Result<void> append_window(std::span<const purify::PurifiedSystem> systems) {
-        if (page_mode) {
-            return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                      "skeleton: cannot mix purified pages and purified systems");
-        }
-        system_mode = true;
         if (auto checked = check_window_options(); !checked) {
             return checked.error();
         }
@@ -346,7 +230,6 @@ struct SkeletonSession::Impl {
                 return built.error();
             }
             last_page_seen_ = page_index;
-            pages_seen += 1;
             for (std::size_t i = group.begin; i < group.end; ++i) {
                 const std::size_t local = i - group.begin;
                 detail::SystemRuntime& runtime = runtimes[local];
@@ -386,14 +269,9 @@ struct SkeletonSession::Impl {
     }
 
     common::Result<void> finish() {
-        if (system_mode) {
-            if (systems_seen == 0) {
-                return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                          "skeleton: no purified systems provided");
-            }
-        } else if (pages_seen == 0) {
+        if (systems_seen == 0) {
             return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                      "skeleton: purified set has no pages");
+                                      "skeleton: no purified systems provided");
         }
         if (result.meta.systems.empty()) {
             std::string detail = "skeleton: no system found on any page";
@@ -531,36 +409,6 @@ struct SkeletonSession::Impl {
         return {};
     }
 
-    // 迁移期页入口的排序路径：整批页先收集，再按印刷号排序。
-    common::Result<void> append_sorted_pages(std::span<const purify::PurifiedPage> pages,
-                                             int page_index_offset) {
-        std::vector<detail::SystemPlan> plans;
-        std::vector<detail::SystemRuntime> runtimes;
-        for (std::size_t local = 0; local < pages.size(); ++local) {
-            const int page_index = page_index_offset + static_cast<int>(local);
-            if (auto checked = check_page_index(page_index); !checked) {
-                return checked.error();
-            }
-            detail::SystemRuntime runtime;
-            std::vector<detail::ConsumedSystem> systems =
-                collect_page(pages[local], page_index, runtime, options, v_domain, sort_systems,
-                             polish_warned, result);
-            const std::size_t runtime_index = runtimes.size();
-            runtimes.push_back(std::move(runtime));
-            for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {
-                detail::SystemPlan plan;
-                plan.page_index = page_index;
-                plan.page_pos = system_pos;
-                plan.consumed = std::move(systems[system_pos]);
-                plan.original_index = static_cast<int>(plans.size());
-                plan.runtime_index = runtime_index;
-                plans.push_back(std::move(plan));
-            }
-            pages_seen += 1;
-        }
-        return process_sorted_plans(plans, runtimes);
-    }
-
     // 系统级排序路径（V system_sort_printed）：同页完整系统组先做页级灰度重建，再按印刷号
     // 排序；不调用页级 recover。
     common::Result<void> append_sorted_systems(std::span<const purify::PurifiedSystem> systems,
@@ -587,7 +435,6 @@ struct SkeletonSession::Impl {
                 return built.error();
             }
             last_page_seen_ = page_index;
-            pages_seen += 1;
             for (std::size_t i = group.begin; i < group.end; ++i) {
                 const std::size_t local = i - group.begin;
                 detail::ConsumedSystem consumed =
@@ -608,10 +455,7 @@ struct SkeletonSession::Impl {
 
     SkeletonOptions options;
     SkeletonResult result;
-    bool v_domain{false};
     bool sort_systems{false};
-    bool page_mode{false};
-    bool system_mode{false};
     std::size_t systems_seen{0};
     int system_index{0};
     int measure_index{0};
@@ -625,7 +469,6 @@ struct SkeletonSession::Impl {
     std::vector<std::vector<detail::SystemRowEvidence>> system_evidence;
     std::vector<MeasureCropImages> pending_images;
     std::size_t window_measures_begin{0};
-    std::size_t pages_seen{0};
     int last_page_seen_{-1}; // 系统路径：已处理的最后一个虚拟页（跨 append 校验升序）
     bool sort_started{false};
 };
@@ -636,11 +479,6 @@ SkeletonSession::SkeletonSession(const SkeletonOptions& options)
 SkeletonSession::~SkeletonSession() = default;
 SkeletonSession::SkeletonSession(SkeletonSession&&) noexcept = default;
 SkeletonSession& SkeletonSession::operator=(SkeletonSession&&) noexcept = default;
-
-common::Result<void> SkeletonSession::append_window(std::span<const purify::PurifiedPage> pages,
-                                                    int page_index_offset) {
-    return impl_->append_window(pages, page_index_offset);
-}
 
 common::Result<void>
 SkeletonSession::append_window(std::span<const purify::PurifiedSystem> systems) {
@@ -713,36 +551,42 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options_in) {
     SkeletonOptions options = options_in;
     options.input_class = set.report.cls;
-    // T2：有系统条时走系统直供路径（迁移期；旧 page 入口仅保留给 pages-only 构造/测试）。
-    if (!set.systems.empty()) {
-        return build_skeleton(std::span<const purify::PurifiedSystem>(set.systems), options);
+    // T4：skeleton 只消费 set.systems；pages 只提供虚拟页元数据与空页口径。
+    if (set.systems.empty()) {
+        if (set.pages.empty()) {
+            return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                      "skeleton: purified set has no pages");
+        }
+        bool any_systems = false;
+        for (const purify::PurifiedPage& page : set.pages) {
+            any_systems = any_systems || !page.systems.empty();
+        }
+        if (any_systems) {
+            return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                      "skeleton: no purified systems provided");
+        }
+        // 整集无系统：保留旧页路径的 no-system 错误与逐页 skeleton_systems_missing 根因。
+        std::string detail = "skeleton: no system found on any page";
+        for (std::size_t index = 0; index < set.pages.size(); ++index) {
+            detail += "; skeleton_systems_missing: page " + std::to_string(index) +
+                      " has no purify systems; page skipped";
+        }
+        return common::make_error(common::ErrorCode::kSkeletonFailed, std::move(detail));
     }
-    if (set.pages.empty()) {
-        return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                  "skeleton: purified set has no pages");
+    auto built = build_skeleton(std::span<const purify::PurifiedSystem>(set.systems), options);
+    if (!built) {
+        return built.error();
     }
-    if (options_in.window_pages < 0 || options_in.window_pages > 4) {
-        return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                  "skeleton: window_pages must be 0..4");
-    }
-    SkeletonSession session(options);
-    // 整批排序（旧 V）必须一次交齐；否则按 window_pages 分窗（0=全部）。
-    const std::size_t window = options.system_sort_printed || options.window_pages == 0
-                                   ? set.pages.size()
-                                   : static_cast<std::size_t>(options.window_pages);
-    for (std::size_t start = 0; start < set.pages.size(); start += window) {
-        const std::size_t end = std::min(start + window, set.pages.size());
-        auto appended = session.append_window(
-            std::span<const purify::PurifiedPage>(set.pages.data() + start, end - start),
-            static_cast<int>(start));
-        if (!appended) {
-            return appended.error();
+    // 部分页无系统：旧页路径逐页告警并跳过；系统路径看不到空页，由 wrapper 补 warning。
+    for (std::size_t index = 0; index < set.pages.size(); ++index) {
+        if (set.pages[index].systems.empty()) {
+            built.value().warnings.push_back(
+                {"skeleton_systems_missing",
+                 "page " + std::to_string(index) + " has no purify systems; page skipped",
+                 std::nullopt});
         }
     }
-    if (auto finished = session.finish(); !finished) {
-        return finished.error();
-    }
-    return session.take_result();
+    return built;
 }
 
 } // namespace aiaomr::skeleton

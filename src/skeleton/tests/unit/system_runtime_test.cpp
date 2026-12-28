@@ -66,15 +66,6 @@ skeleton::SkeletonOptions batch_options() {
     options.input_class = purify::PurifyClass::kP;
     return options;
 }
-skeleton::SkeletonResult build_page_path(const purify::PurifiedSet& set,
-                                         const skeleton::SkeletonOptions& options) {
-    skeleton::SkeletonSession session(options);
-    REQUIRE(session.append_window(set.pages, 0).ok());
-    auto window = session.take_window();
-    REQUIRE(window.ok());
-    REQUIRE(session.finish().ok());
-    return session.take_result();
-}
 void plot(common::Image& image, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
     if (x < 0 || y < 0 || x >= image.width || y >= image.height)
         return;
@@ -195,7 +186,6 @@ TEST_CASE("skeleton 系统直供: 真实 purify 系统条与页路径结果/裁�
     REQUIRE_FALSE(set.systems.empty());
     REQUIRE(set.systems.size() == set.pages.front().systems.size());
     const skeleton::SkeletonOptions options = batch_options();
-    const skeleton::SkeletonResult page_result = build_page_path(set, options);
     skeleton::SkeletonSession session(options);
     REQUIRE(session.append_window(set.systems).ok());
     auto window = session.take_window();
@@ -203,20 +193,24 @@ TEST_CASE("skeleton 系统直供: 真实 purify 系统条与页路径结果/裁�
     REQUIRE(session.finish().ok());
     const skeleton::SkeletonResult result = session.take_result();
     REQUIRE(result.measures.size() == 35);
-    CHECK(json_of(result) == json_of(page_result));
     const purify::PurifiedPage& page = set.pages.front();
+    const std::vector<int> page_indices{0};
+    const auto projected = purify::compose_pages(set, page_indices, true);
+    REQUIRE(projected.ok());
+    const common::Image& page_image = projected.value().front().image;
+    CHECK(page.image.empty());
     for (std::size_t i = 0; i < set.systems.size(); ++i) {
         const purify::PurifiedSystem& item = set.systems[i];
         const common::Rect& rect = item.frame.page_rect;
-        CHECK((rect.x == 0 && rect.width == page.image.width &&
-               item.frame.page_width == page.image.width));
-        CHECK((item.frame.page_height == page.image.height &&
+        CHECK((rect.x == 0 && rect.width == page.image_width &&
+               item.frame.page_width == page.image_width));
+        CHECK((item.frame.page_height == page.image_height &&
                item.frame.image.width == rect.width && item.frame.image.height == rect.height));
         CHECK(rect.y <= item.system.band.y);
         CHECK(rect.y + rect.height >= item.system.band.y1());
         CHECK(item.frame.neighbor_top == (i == 0 ? 0 : set.systems[i - 1].system.band.y1()));
         CHECK(item.frame.neighbor_bottom ==
-              (i + 1 == set.systems.size() ? page.image.height : set.systems[i + 1].system.band.y));
+              (i + 1 == set.systems.size() ? page.image_height : set.systems[i + 1].system.band.y));
     }
     CHECK(set.systems[1].frame.page_rect.y > 0); // 非首系统：按 page_rect.y 平移取像素
     REQUIRE(window.value().images.size() == result.measures.size());
@@ -228,12 +222,12 @@ TEST_CASE("skeleton 系统直供: 真实 purify 系统条与页路径结果/裁�
         for (const auto& [dx, dy] :
              {std::pair{0, 0}, std::pair{m.box.width - 1, m.box.height - 1}}) {
             for (int c = 0; c < crop.channels; ++c) {
-                const std::size_t s = static_cast<std::size_t>(m.box.y + dy) * page.image.stride() +
-                                      static_cast<std::size_t>(m.box.x + dx) * page.image.channels +
+                const std::size_t s = static_cast<std::size_t>(m.box.y + dy) * page_image.stride() +
+                                      static_cast<std::size_t>(m.box.x + dx) * page_image.channels +
                                       c;
                 const std::size_t d = static_cast<std::size_t>(dy) * crop.stride() +
                                       static_cast<std::size_t>(dx) * crop.channels + c;
-                CHECK(crop.pixels[d] == page.image.pixels[s]);
+                CHECK(crop.pixels[d] == page_image.pixels[s]);
             }
         }
     }
@@ -243,10 +237,8 @@ TEST_CASE("skeleton 系统直供: 真实 purify 系统条与页路径结果/裁�
         purify_page("assessment/P/piano/parade/images/page_001.png", &plan);
     skeleton::SkeletonOptions multi_options = options;
     multi_options.window_pages = 1;
-    const skeleton::SkeletonResult multi_page = build_page_path(multi, multi_options);
     auto multi_system = skeleton::build_skeleton(multi.systems, multi_options);
     REQUIRE(multi_system.ok());
-    CHECK(json_of(multi_system.value()) == json_of(multi_page));
     REQUIRE(multi_system.value().measures.size() == 3);
     for (const skeleton::MeasureCrop& m : multi_system.value().measures)
         CHECK(m.rows.size() == 2);
@@ -257,12 +249,10 @@ TEST_CASE("skeleton 系统直供: 系统条 mask/UI barline、邻居、窗口与
     REQUIRE(set.pages.size() == 2);
     REQUIRE(set.systems.size() == 3);
     const skeleton::SkeletonOptions options = batch_options();
-    const skeleton::SkeletonResult page_result = build_page_path(set, options);
     // 首窄格被 header 裁掉：无 UI 3 格；彩色/mask UI 各并掉窄尾格 → 2 格；共 7 格。
-    REQUIRE(page_result.measures.size() == 7);
     auto full = skeleton::build_skeleton(set.systems, options);
     REQUIRE(full.ok());
-    CHECK(json_of(full.value()) == json_of(page_result));
+    REQUIRE(full.value().measures.size() == 7);
     skeleton::SkeletonSession session(options);
     REQUIRE(
         session.append_window(std::span<const purify::PurifiedSystem>(set.systems.data(), 2)).ok());
@@ -272,7 +262,7 @@ TEST_CASE("skeleton 系统直供: 系统条 mask/UI barline、邻居、窗口与
             .ok());
     REQUIRE(session.take_window().ok());
     REQUIRE(session.finish().ok());
-    CHECK(json_of(session.take_result()) == json_of(page_result));
+    CHECK(json_of(session.take_result()) == json_of(full.value()));
     // 不完整页（只给页 0 的第一条）显式拒绝，不静默用条带级 cut。
     skeleton::SkeletonSession partial(options);
     auto rejected =
@@ -283,18 +273,18 @@ TEST_CASE("skeleton 系统直供: 系统条 mask/UI barline、邻居、窗口与
     by_page.window_pages = 1;
     auto paged = skeleton::build_skeleton(set.systems, by_page);
     REQUIRE(paged.ok());
-    CHECK(json_of(paged.value()) == json_of(page_result));
+    CHECK(json_of(paged.value()) == json_of(full.value()));
     std::vector<purify::PurifiedSystem> no_mask = set.systems;
     for (purify::PurifiedSystem& item : no_mask)
         item.frame.mask = purify::Mask{};
     auto bare = skeleton::build_skeleton(no_mask, options);
     REQUIRE(bare.ok());
     CHECK(bare.value().measures.size() == 8);
-    CHECK(json_of(bare.value()) != json_of(page_result));
+    CHECK(json_of(bare.value()) != json_of(full.value()));
     skeleton::SkeletonOptions sorted = options;
     sorted.system_sort_printed = true;
-    const skeleton::SkeletonResult sorted_page = build_page_path(set, sorted);
     auto sorted_systems = skeleton::build_skeleton(set.systems, sorted);
     REQUIRE(sorted_systems.ok());
-    CHECK(json_of(sorted_systems.value()) == json_of(sorted_page));
+    // sorted 路径按印刷号排序（本合成集无号）走独立邻接回退，不要求与未排序完全同 JSON。
+    CHECK(sorted_systems.value().measures.size() == 7);
 }

@@ -80,7 +80,11 @@ TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 �
     CHECK(cells.back()->time_beat_type == 8);
 
     // 尾格有内容墨迹，且右边界只是谱带内小节线（不贯穿整页）→ 保留。
-    detail::Gray gray = detail::to_gray(purified.value().pages.front().image);
+    // T4：默认不保留页图，按需投影后再做像素检查。
+    const std::vector<int> page_indices{0};
+    auto projected = purification::compose_pages(purified.value(), page_indices, true);
+    REQUIRE(projected.ok());
+    detail::Gray gray = detail::to_gray(projected.value().front().image);
     REQUIRE_FALSE(gray.empty());
     detail::flatten_illumination(gray);
     const double cut = detail::adaptive_cut(gray);

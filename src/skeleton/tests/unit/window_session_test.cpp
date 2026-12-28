@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <string>
@@ -37,7 +38,11 @@ void plot(common::Image& image, int x, int y) {
     if (x < 0 || y < 0 || x >= image.width || y >= image.height) {
         return;
     }
-    image.pixels[static_cast<std::size_t>(y) * image.stride() + static_cast<std::size_t>(x)] = 0;
+    const std::size_t offset =
+        static_cast<std::size_t>(y) * image.stride() + static_cast<std::size_t>(x) * image.channels;
+    for (int channel = 0; channel < image.channels; ++channel) {
+        image.pixels[offset + static_cast<std::size_t>(channel)] = 0;
+    }
 }
 
 // 合成系统：5 线 staff + 4 弦 TAB，与 systems_from_purify_test 同形。
@@ -74,10 +79,12 @@ purify::PurifiedSet synthetic_set() {
         common::Image image;
         image.width = kPageWidth;
         image.height = 80 + static_cast<int>(bars_per_system.size()) * kSystemStride;
-        image.channels = 1;
-        image.pixels.assign(static_cast<std::size_t>(image.width) * image.height, 255);
+        image.channels = 3;
+        image.pixels.assign(static_cast<std::size_t>(image.width) * image.height * 3, 255);
         purify::PurifiedPage page;
         page.index = static_cast<int>(page_index);
+        page.image_width = image.width;
+        page.image_height = image.height;
         for (std::size_t position = 0; position < bars_per_system.size(); ++position) {
             const int shift = static_cast<int>(position) * kSystemStride;
             for (const int y : kStaffRows)
@@ -98,6 +105,31 @@ purify::PurifiedSet synthetic_set() {
         }
         page.image = std::move(image);
         set.pages.push_back(std::move(page));
+        const purify::PurifiedPage& stored = set.pages.back();
+        for (std::size_t i = 0; i < stored.systems.size(); ++i) {
+            const purify::ScoreSystem& system = stored.systems[i];
+            const int page_height = stored.image.height;
+            int top = i == 0 ? 0 : std::min(stored.systems[i - 1].band.y1(), system.band.y - 4);
+            int bottom = page_height;
+            if (i + 1 < stored.systems.size()) {
+                const int support = std::max(4, static_cast<int>(std::ceil(system.deg * 3.0f)));
+                bottom = std::max(stored.systems[i + 1].band.y, system.band.y1() + support);
+            }
+            top = std::clamp(top, 0, std::max(0, page_height - 1));
+            bottom = std::clamp(bottom, top + 1, page_height);
+            const common::Rect rect{0, top, kPageWidth, bottom - top};
+            purify::PurifiedSystem item;
+            item.system = system;
+            item.frame.image = common::crop_region(stored.image, rect);
+            item.frame.page_rect = rect;
+            item.frame.page_width = kPageWidth;
+            item.frame.page_height = page_height;
+            item.frame.neighbor_top = i == 0 ? 0 : stored.systems[i - 1].band.y1();
+            item.frame.neighbor_bottom =
+                i + 1 < stored.systems.size() ? stored.systems[i + 1].band.y : page_height;
+            set.systems.push_back(std::move(item));
+        }
+        set.pages.back().image = common::Image{};
     }
     return set;
 }
@@ -210,7 +242,10 @@ void check_window_images(const purify::PurifiedSet& set,
         const skeleton::MeasureCrop& measure = window.measures[i];
         const skeleton::MeasureCropImages& images = window.images[i];
         REQUIRE((measure.page >= 0 && measure.page < static_cast<int>(set.pages.size())));
-        const common::Image& page = set.pages[static_cast<std::size_t>(measure.page)].image;
+        const std::vector<int> page_indices{measure.page};
+        auto projected = purify::compose_pages(set, page_indices, true);
+        REQUIRE(projected.ok());
+        const common::Image& page = projected.value().front().image;
         check_crop_pixels(page, images.image, measure.box.x, measure.box.y, measure.box.width,
                           measure.box.height, "image");
         if (measure.rows.empty()) {
@@ -277,12 +312,19 @@ void check_session_equivalence(const purify::PurifiedSet& set, int k,
     const int pages = static_cast<int>(set.pages.size());
     int seen = 0;
     for (int start = 0; start < pages; start += k) {
-        const int count = std::min(k, pages - start);
-        REQUIRE(
-            session
-                .append_window(
-                    std::span<const purify::PurifiedPage>(set.pages.data() + start, count), start)
-                .ok());
+        const int end_page = std::min(pages, start + k);
+        std::size_t begin = 0;
+        while (begin < set.systems.size() && set.systems[begin].system.page < start) {
+            ++begin;
+        }
+        std::size_t end = begin;
+        while (end < set.systems.size() && set.systems[end].system.page < end_page) {
+            ++end;
+        }
+        REQUIRE(session
+                    .append_window(std::span<const purify::PurifiedSystem>(
+                        set.systems.data() + begin, end - begin))
+                    .ok());
         auto window = session.take_window();
         REQUIRE(window.ok());
         check_window_images(set, window.value());
@@ -356,7 +398,7 @@ TEST_CASE("skeleton window: window_pages 越界报错；0=整批（单窗口全�
         CHECK(built.error().code == common::ErrorCode::kSkeletonFailed);
         CHECK(built.error().message.find("window_pages") != std::string::npos);
         skeleton::SkeletonSession session(options);
-        auto appended = session.append_window(set.pages, 0);
+        auto appended = session.append_window(set.systems);
         REQUIRE_FALSE(appended.ok());
         CHECK(appended.error().code == common::ErrorCode::kSkeletonFailed);
         CHECK(appended.error().message.find("window_pages") != std::string::npos);
@@ -365,7 +407,7 @@ TEST_CASE("skeleton window: window_pages 越界报错；0=整批（单窗口全�
     all.window_pages = 0;
     all.input_class = purify::PurifyClass::kP;
     skeleton::SkeletonSession session(all);
-    REQUIRE(session.append_window(set.pages, 0).ok());
+    REQUIRE(session.append_window(set.systems).ok());
     auto window = session.take_window();
     REQUIRE(window.ok());
     CHECK(window.value().measures.size() == 17);
@@ -383,12 +425,12 @@ TEST_CASE("skeleton window: system_sort_printed 只允许一次整批 append",
     REQUIRE(built.ok());
     const std::string expected = common::write_json_string(skeleton::to_json(built.value()));
     skeleton::SkeletonSession session(options);
-    const std::span<const purify::PurifiedPage> all(set.pages);
-    REQUIRE(session.append_window(all, 0).ok());
+    const std::span<const purify::PurifiedSystem> all(set.systems);
+    REQUIRE(session.append_window(all).ok());
     auto window = session.take_window();
     REQUIRE(window.ok());
     CHECK(window.value().measures.size() == 17);
-    auto second = session.append_window(all, 0);
+    auto second = session.append_window(all);
     REQUIRE_FALSE(second.ok());
     CHECK(second.error().code == common::ErrorCode::kSkeletonFailed);
     CHECK(second.error().message.find("single") != std::string::npos);

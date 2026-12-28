@@ -55,15 +55,6 @@ struct Gray {
     }
 };
 
-struct LineRun {
-    float center{0.0f};
-    int top{0};
-    int bottom{0};
-    int row() const {
-        return static_cast<int>(center + 0.5f);
-    }
-};
-
 // 虚拟页坐标下的 RGB 像素窗口（整页路径 origin=0；系统条路径 origin=page_rect 左上角）。
 // page 路径与系统路径共用后续所有检测，只在这里把 page 坐标平移回存储像素。
 struct RgbView {
@@ -106,7 +97,5 @@ double adaptive_cut(const Gray& gray);
 // 生产入口：光照归一化 + 页级 cut 一次完成（等价于先 flatten_illumination 再 adaptive_cut）。
 // 两者共享直方图扫描：纸底均匀的页一遍得 cut，需归一化的页在变换 pass 顺带统计新阈值。
 double flatten_and_adaptive_cut(Gray& gray);
-std::vector<LineRun> line_runs(const Gray& gray, double cut);
-std::vector<int> ink_extents(const Gray& gray, double cut);
 
 } // namespace aiaomr::skeleton::detail

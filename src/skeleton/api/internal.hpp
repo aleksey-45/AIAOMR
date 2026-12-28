@@ -3,13 +3,12 @@
 // skeleton api 模块内部共享（非 public）：
 // - 裁片构建：CellContext/build_measure_cell/fill_measure_rows 与系统 header 切割
 //   （measure_cell.cpp、measure_cell_rows.cpp、header_cut.cpp）；
-// - 系统级收集：ConsumedSystem/SystemRuntime/collect_page_systems（page.cpp）；
+// - 系统级收集：ConsumedSystem/SystemRuntime/consume_purified_system（page.cpp）；
 // - 单行处理：SystemPlan/ensure_plan_*/process_system_plan（system_plan.cpp）；
-// - V 行兜底：recover_uncovered_rows（recover.cpp）；
 // - UI 伪小节清理：sanitize_ui_barline_boxes（ui_barline.cpp）；
 // - 收口 meta：finalize_meta/reorder_summary（finalize.cpp）。
-// 坐标始终是虚拟 page 坐标；T2 起运行时像素可以是整页（迁移期页路径）或系统条
-// （page_rect 窗口，存储只覆盖本系统条），所有像素访问按 page 坐标平移。
+// 坐标始终是虚拟 page 坐标；运行时像素来自系统条（page_rect 窗口，存储只覆盖本系统条），
+// 所有像素访问按 page 坐标平移；T4 起不再有整页页路径。
 // 不跨层暴露；只允许 src/skeleton/api/*.cpp 使用。
 
 #include <cstddef>
@@ -162,7 +161,7 @@ void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature
 
 // --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
 
-// 一条系统在本页的来源：purify systems[]（from_purify=true）或 V 行兜底补回的行（false）。
+// 一条系统在本页的来源：purify systems[]（T4 后恒 from_purify=true，保留字段供 JSON/契约）。
 struct ConsumedSystem {
     SystemCore core;
     common::Rect band;
@@ -176,17 +175,15 @@ struct ConsumedSystem {
     std::vector<int> shared_barlines;
 };
 
-// 一条运行期像素上下文（灰度/阈值/内容框）：迁移期页路径整页构建，系统级路径每个
-// PurifiedSystem 条一个。坐标均为虚拟 page 坐标；gray 只会存本窗口像素。
+// 一条运行期像素上下文（灰度/阈值/内容框）：每个 PurifiedSystem 条一个。
+// 坐标均为虚拟 page 坐标；gray 只会存本窗口像素。
 struct SystemRuntime {
     int page_index{0};
-    Gray gray;            // width/height=虚拟页尺寸；origin_y=窗口首行（整页=0）
+    Gray gray;            // width/height=虚拟页尺寸；origin_y=窗口首行
     common::Rect content; // 虚拟页内容框 {0,0,page_width,page_height}
     double cut{0.0};
-    RgbView image; // RGB 源（整页或系统条）
+    RgbView image; // RGB 源（系统条）
     MaskView mask; // UI mask（可空；与 image 同 origin）
-    // 仅迁移期页路径的 V 行兜底需要页级 system_origins；系统级路径为 nullptr。
-    const purify::PurifiedPage* page{nullptr};
 };
 
 // 一个待处理的 system 行。V：先收集全部页的行、按印刷号排序后再处理；
@@ -203,13 +200,6 @@ struct SystemPlan {
     int original_index{0};        // 跨页收集顺序（0 起）
     std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime（页路径多系统共用）
 };
-
-// 一页的 system 收集：只消费 purify systems；页面 systems 为空时记 skeleton_systems_missing
-// 并返回空列表（不回退整页检测）。
-std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
-                                                 const SystemRuntime& runtime,
-                                                 const SkeletonOptions& options,
-                                                 bool& polish_warned, SkeletonResult& result);
 
 // 系统级收集：一个 PurifiedSystem（系统条）→ ConsumedSystem；layout 冲突每虚拟页记一次
 // （layout_conflict_page 记录上次告警的页号，初值 -1）。
@@ -241,12 +231,6 @@ common::Result<void> process_system_plan(SystemPlan& plan, SystemRuntime& page, 
                                          std::vector<MeasureCropImages>& window_images,
                                          TargetState& targets, int& system_index,
                                          int& measure_index, int& expected_printed);
-
-// V 行模式页兜底：在未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行
-// 检测并把行补回 systems；require_origin=true 时只处理带跨帧合并证据的空档。
-void recover_uncovered_rows(const SystemRuntime& page, std::vector<ConsumedSystem>& systems,
-                            const SkeletonOptions& options, SkeletonResult& result,
-                            bool require_origin = true);
 
 // 窄格 + 边界是彩色 UI 竖线 + 格内无字形墨三条同时满足才并入相邻真小节；只改 boxes。
 void sanitize_ui_barline_boxes(const RgbView& image, const SystemCore& system, double cut,

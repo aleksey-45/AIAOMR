@@ -110,6 +110,28 @@ purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines =
     return page;
 }
 
+// T4：skeleton 只接受系统条。单系统合成页的条覆盖整页；页图从 pages[].image 移入 frame。
+purify::PurifiedSet make_single_system_set(bool with_systems, bool offset_lines = false) {
+    purify::PurifiedSet set;
+    purify::PurifiedPage page = make_page(0, with_systems, offset_lines);
+    page.image_width = page.image.width;
+    page.image_height = page.image.height;
+    if (with_systems) {
+        purify::PurifiedSystem item;
+        item.system = page.systems.front();
+        item.frame.image = page.image;
+        item.frame.page_rect = common::Rect{0, 0, page.image.width, page.image.height};
+        item.frame.page_width = page.image.width;
+        item.frame.page_height = page.image.height;
+        item.frame.neighbor_top = 0;
+        item.frame.neighbor_bottom = page.image.height;
+        set.systems.push_back(std::move(item));
+    }
+    page.image = common::Image{};
+    set.pages.push_back(std::move(page));
+    return set;
+}
+
 // T2 follow-up：真实 V 页级 flatten/cut 由同页系统条重建，系统路径须与旧页路径逐字节一致。
 purify::PurifiedSet purify_v_unit(const std::string& unit) {
     namespace fs = std::filesystem;
@@ -141,10 +163,8 @@ purify::PurifiedSet purify_v_unit(const std::string& unit) {
 } // namespace
 
 TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一致）", "[skeleton][p3]") {
-    purify::PurifiedSet set;
-    const purify::PurifiedPage page = make_page(0, /*with_systems=*/true);
-    const purify::ScoreSystem input = page.systems.front();
-    set.pages.push_back(page);
+    const purify::PurifiedSet set = make_single_system_set(/*with_systems=*/true);
+    const purify::ScoreSystem input = set.pages.front().systems.front();
 
     skeleton::SkeletonOptions options; // 默认 polish=true；系统只来自 purify
     const auto result = skeleton::build_skeleton(set, options);
@@ -170,8 +190,7 @@ TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一�
 }
 
 TEST_CASE("skeleton: 缺 purify systems 的页显式 warning 且不回退整页检测", "[skeleton][p3]") {
-    purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/false));
+    const purify::PurifiedSet set = make_single_system_set(/*with_systems=*/false);
     const auto result = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
     // 合成页本身有完整 staff+TAB 线组；若仍保留 legacy find_systems 回退，这里会成功出系统。
     REQUIRE_FALSE(result.ok());
@@ -183,8 +202,8 @@ TEST_CASE("skeleton: 缺 purify systems 的页显式 warning 且不回退整页�
 }
 
 TEST_CASE("skeleton: polish_system_lines 把 ±1px 偏移的线位拉回，不改 band", "[skeleton][p3]") {
-    purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/true, /*offset_lines=*/true));
+    const purify::PurifiedSet set =
+        make_single_system_set(/*with_systems=*/true, /*offset_lines=*/true);
     skeleton::SkeletonOptions options; // polish 默认开
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE(result.ok());
@@ -212,8 +231,7 @@ TEST_CASE("skeleton: polish_system_lines 把 ±1px 偏移的线位拉回，不�
 }
 
 TEST_CASE("skeleton: skeleton.json 输出 contract 与 purify 系统证据字段", "[skeleton][p3]") {
-    purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/true));
+    const purify::PurifiedSet set = make_single_system_set(/*with_systems=*/true);
     const auto result = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
     REQUIRE(result.ok());
     const common::Json json = skeleton::to_json(result.value());
@@ -230,12 +248,11 @@ TEST_CASE("skeleton: skeleton.json 输出 contract 与 purify 系统证据字段
 
 TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼容字段",
           "[skeleton][target]") {
-    purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/true));
+    const purify::PurifiedSet set = make_single_system_set(/*with_systems=*/true);
     skeleton::SkeletonOptions options;
     options.input_class = set.report.cls; // 与 build_skeleton 的入口约定一致
     skeleton::SkeletonSession session(options);
-    REQUIRE(session.append_window(set.pages, 0).ok());
+    REQUIRE(session.append_window(set.systems).ok());
     const auto window = session.take_window();
     REQUIRE(window.ok());
     REQUIRE(session.finish().ok());
@@ -281,20 +298,18 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
     CHECK(json["systems"][0]["rows"][1]["target"] == false);
     CHECK(json["measures"][0]["rows"].empty());
 }
-TEST_CASE("skeleton: V 真实系统条与旧页路径 skeleton.json 逐字节一致", "[skeleton][system][v]") {
+TEST_CASE("skeleton: V 真实系统条 build_skeleton(set) 与 span 入口一致", "[skeleton][system][v]") {
     const purify::PurifiedSet set = purify_v_unit("hanabi");
     REQUIRE(set.pages.size() == 5);
     REQUIRE_FALSE(set.systems.empty());
     skeleton::SkeletonOptions options;
     options.window_pages = 0;
     options.input_class = purify::PurifyClass::kV;
-    skeleton::SkeletonSession page_session(options);
-    REQUIRE(page_session.append_window(set.pages, 0).ok());
-    REQUIRE(page_session.take_window().ok());
-    REQUIRE(page_session.finish().ok());
-    const skeleton::SkeletonResult page_result = page_session.take_result();
     auto system_result = skeleton::build_skeleton(set.systems, options);
     REQUIRE(system_result.ok());
+    auto wrapper_result = skeleton::build_skeleton(set, options);
+    REQUIRE(wrapper_result.ok());
+    CHECK_FALSE(wrapper_result.value().measures.empty());
     CHECK(common::write_json_string(skeleton::to_json(system_result.value())) ==
-          common::write_json_string(skeleton::to_json(page_result)));
+          common::write_json_string(skeleton::to_json(wrapper_result.value())));
 }

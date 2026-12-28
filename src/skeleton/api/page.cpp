@@ -8,10 +8,9 @@
 #include <utility>
 #include <vector>
 
-// 系统收集：只消费 purify systems（缺 systems 的页显式 warning 并跳过，不回退整页行检测），
-// 以及 purify 行线位的 ±2 px 墨迹精修。编排在 build.cpp；本 TU 产出 ConsumedSystem 列表。
-// T2：像素来自 SystemRuntime（迁移期页路径=整页；系统路径=PurifiedSystem.frame 系统条），
-// 坐标仍是虚拟 page 坐标。
+// 系统收集：只消费 purify systems（系统条），以及 purify 行线位的 ±2 px 墨迹精修。
+// 编排在 build.cpp；本 TU 产出 ConsumedSystem 列表。
+// T4：像素来自 SystemRuntime（PurifiedSystem.frame 系统条），坐标仍是虚拟 page 坐标。
 
 namespace aiaomr::skeleton::detail {
 
@@ -140,31 +139,6 @@ void warn_layout_conflict(const purify::ScoreSystem& score, const SkeletonOption
 }
 
 } // namespace
-
-// 一页的 system 收集（迁移期页路径）：只消费 purify systems；为空时该页跳过并显式警告
-// （不猜、不回退）。
-std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
-                                                 const SystemRuntime& runtime,
-                                                 const SkeletonOptions& options,
-                                                 bool& polish_warned, SkeletonResult& result) {
-    std::vector<ConsumedSystem> systems;
-    if (page.systems.empty()) {
-        // 页面没有 purify systems（例如未开启系统行识别）：整页跳过并显式警告，不再回退
-        // skeleton 的旧整页检测；整集全空时 build 的 no-system 错误会拼入这条根因。
-        add_warning(result, "skeleton_systems_missing",
-                    "page " + std::to_string(page_index) + " has no purify systems; page skipped",
-                    runtime.content);
-        return systems;
-    }
-    systems.reserve(page.systems.size());
-    bool layout_conflict_reported = false;
-    for (const purify::ScoreSystem& score : page.systems) {
-        warn_layout_conflict(score, options, layout_conflict_reported, result);
-        systems.push_back(
-            consume_score_system(score, page_index, runtime, options, polish_warned, result));
-    }
-    return systems;
-}
 
 // 系统级收集（T2）：一个 PurifiedSystem 的问题定位到其所属虚拟页；不读 PurifiedPage 像素。
 ConsumedSystem consume_purified_system(const purify::PurifiedSystem& item,

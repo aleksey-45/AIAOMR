@@ -2,19 +2,27 @@
 #include "../internal/row_order.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
 #include <numeric>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
-// 行模式兜底与 V 行排序：横线 run 的容错等距线组检测（允许杂线插队）、缺号行插值排序、
-// 印刷号误读过滤。纯几何/纯数值，不依赖页面级状态，单测直接注入 LineRun/SystemPlanKey。
+// V 行排序与印刷号误读过滤（纯数值，不依赖页面/像素）。
+// T4：原同文件的“行模式合并行兜底检测”（detect_spurious_tolerant_row）随 recover 一起删除。
 
 namespace aiaomr::skeleton::detail {
+
+namespace {
+
+int median_int(std::vector<int> values) {
+    if (values.empty()) {
+        return 0;
+    }
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
+} // namespace
 
 std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans) {
     const int count = static_cast<int>(plans.size());
@@ -84,178 +92,6 @@ std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans) {
                plans[static_cast<std::size_t>(right)].original_index;
     });
     return order;
-}
-
-namespace {
-
-int bit_count(std::uint32_t value) {
-    int count = 0;
-    while (value != 0) {
-        value &= value - 1;
-        ++count;
-    }
-    return count;
-}
-
-int median_int(std::vector<int> values) {
-    if (values.empty()) {
-        return 0;
-    }
-    std::sort(values.begin(), values.end());
-    return values[values.size() / 2];
-}
-
-struct UniformGroup {
-    std::vector<std::size_t> indices; // runs 下标（升序）
-    double spacing{0.0};
-    double deviation{0.0}; // 最大相对间距偏差
-};
-
-// 在 [start,end) 的至多 count+2 条连续 run 里枚举 count 条等距线（允许 1–2 条杂线插队），
-// 返回间距最均匀的一组。视频页缝残留的 UI 横条会插进等距线组，连续窗口算法会整组失败。
-std::optional<UniformGroup> best_uniform_group(const std::vector<LineRun>& runs, std::size_t start,
-                                               std::size_t end, int count, double min_spacing,
-                                               double tolerance) {
-    if (count < 2 || start >= end || static_cast<std::size_t>(count) > end - start) {
-        return std::nullopt;
-    }
-    const std::size_t window = std::min(end - start, static_cast<std::size_t>(count) + 2);
-    const std::uint32_t limit = 1u << static_cast<unsigned>(window);
-    std::optional<UniformGroup> best;
-    for (std::uint32_t mask = 1; mask < limit; ++mask) {
-        if (bit_count(mask) != count) {
-            continue;
-        }
-        UniformGroup group;
-        group.indices.reserve(static_cast<std::size_t>(count));
-        std::vector<int> gaps;
-        gaps.reserve(static_cast<std::size_t>(count) - 1);
-        for (std::size_t bit = 0; bit < window; ++bit) {
-            if ((mask & (1u << bit)) != 0) {
-                group.indices.push_back(start + bit);
-            }
-        }
-        for (std::size_t i = 1; i < group.indices.size(); ++i) {
-            gaps.push_back(runs[group.indices[i]].row() - runs[group.indices[i - 1]].row());
-        }
-        const int median = median_int(gaps);
-        if (median <= 0 || static_cast<double>(median) < min_spacing) {
-            continue;
-        }
-        double deviation = 0.0;
-        bool uniform = true;
-        for (const int gap : gaps) {
-            const double relative =
-                std::abs(static_cast<double>(gap) - median) / static_cast<double>(median);
-            deviation = std::max(deviation, relative);
-            if (relative > tolerance) {
-                uniform = false;
-                break;
-            }
-        }
-        if (!uniform) {
-            continue;
-        }
-        if (!best.has_value() || deviation < best->deviation) {
-            group.spacing = static_cast<double>(median);
-            group.deviation = deviation;
-            best = std::move(group);
-        }
-    }
-    return best;
-}
-
-} // namespace
-
-std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
-                                                       const std::vector<LineRun>& runs,
-                                                       int page_index, int gap_top, int gap_bottom,
-                                                       double cut,
-                                                       const SkeletonThresholds& thresholds) {
-    if (gray.empty() || runs.empty() || gap_bottom - gap_top < 3) {
-        return std::nullopt;
-    }
-    std::size_t begin = 0;
-    while (begin < runs.size() && runs[begin].row() < gap_top) {
-        ++begin;
-    }
-    std::size_t end = begin;
-    while (end < runs.size() && runs[end].row() <= gap_bottom) {
-        ++end;
-    }
-    const int staff_lines = std::max(2, kStaffLineCount);
-    const double tolerance = thresholds.lines.line_spacing_tol;
-    // staff：5 连（窗口最多 7 条）。间距下限 4px 只是防串行；实际由线位运行长度与
-    // TAB 组配对的几何闸保证。
-    constexpr double kMinStaffSpacingPx = 4.0;
-    // 全页行墨迹跨度只依赖 (gray, cut)，放在候选循环外算一次。
-    const std::vector<int> extents = ink_extents(gray, cut);
-    for (std::size_t staff_start = begin;
-         staff_start + static_cast<std::size_t>(staff_lines) <= end; ++staff_start) {
-        const std::optional<UniformGroup> staff = best_uniform_group(
-            runs, staff_start, end, staff_lines, kMinStaffSpacingPx, std::max(tolerance, 0.55));
-        if (!staff.has_value()) {
-            continue;
-        }
-        const int staff_top = runs[staff->indices.front()].row();
-        const int staff_bottom = runs[staff->indices.back()].row();
-        // TAB：staff 下方 2–6 根等距线；允许 staff 与 TAB 之间再插 1–2 条杂线。
-        for (std::size_t tab_begin = staff->indices.back() + 1; tab_begin < end; ++tab_begin) {
-            const double gap = static_cast<double>(runs[tab_begin].row() - staff_bottom);
-            if (gap > thresholds.lines.tab_gap_max_deg * staff->spacing) {
-                break;
-            }
-            for (const int count : {4, 5, 6}) {
-                const std::optional<UniformGroup> tab = best_uniform_group(
-                    runs, tab_begin, end, count,
-                    thresholds.lines.tab_spacing_ratio * staff->spacing, tolerance);
-                if (!tab.has_value()) {
-                    continue;
-                }
-                const int tab_top = runs[tab->indices.front()].row();
-                const double tab_gap = static_cast<double>(tab_top - staff_bottom);
-                if (tab_gap < thresholds.lines.tab_gap_min_deg * staff->spacing ||
-                    tab_gap > thresholds.lines.tab_gap_max_deg * staff->spacing) {
-                    continue;
-                }
-                // 宽度闸：真谱线横跨页面（取 staff 首行与 TAB 首行的墨迹跨度）。
-                const int min_width = std::max(20, static_cast<int>(gray.width * 0.10));
-                const int staff_row = runs[staff->indices.front()].row();
-                const int tab_row = runs[tab->indices.front()].row();
-                if (staff_row < 0 || staff_row >= static_cast<int>(extents.size()) || tab_row < 0 ||
-                    tab_row >= static_cast<int>(extents.size()) ||
-                    extents[static_cast<std::size_t>(staff_row)] < min_width ||
-                    extents[static_cast<std::size_t>(tab_row)] < min_width) {
-                    continue;
-                }
-                SystemCore system;
-                system.page = page_index;
-                system.deg = static_cast<float>(staff->spacing);
-                SystemRow staff_row_model;
-                staff_row_model.kind = RowKind::kStaff;
-                for (const std::size_t index : staff->indices) {
-                    staff_row_model.lines.push_back(static_cast<float>(runs[index].row()));
-                }
-                SystemRow tab_row_model;
-                tab_row_model.kind = RowKind::kTab;
-                for (const std::size_t index : tab->indices) {
-                    tab_row_model.lines.push_back(static_cast<float>(runs[index].row()));
-                }
-                system.staff_lines = staff_row_model.lines;
-                system.tab_lines = tab_row_model.lines;
-                system.rows.push_back(std::move(staff_row_model));
-                system.rows.push_back(std::move(tab_row_model));
-                const int margin = std::max(8, static_cast<int>(std::lround(staff->spacing * 1.5)));
-                system.top = std::max(gap_top, staff_top - margin);
-                system.bottom = std::min(gap_bottom, runs[tab->indices.back()].row() + margin);
-                if (system.bottom <= system.top) {
-                    continue;
-                }
-                return system;
-            }
-        }
-    }
-    return std::nullopt;
 }
 
 void filter_system_plan_keys(std::vector<SystemPlanKey>& plans,

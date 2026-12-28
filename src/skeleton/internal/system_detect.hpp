@@ -62,14 +62,5 @@ find_measure_boxes_inplace(Gray& gray, const SystemCore& system, const common::R
                            const SkeletonThresholds& thresholds = {},
                            const std::vector<int>* shared_barlines = nullptr);
 
-// 行模式合并行兜底（recover.cpp）：在 [gap_top,gap_bottom) 的横线 run 里找一条完整系统行
-// （staff 5 连 + TAB 4–6 连）。允许线组窗口里混入 1–2 条杂线：页缝处残留的视频 UI 横条
-// 会插进等距线组，把连续窗口版的 5 连窗口全部破坏、整条系统漏掉。
-// 成功返回页面坐标的 SystemCore（rows=staff+tab），否则 nullopt。
-std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
-                                                       const std::vector<LineRun>& runs,
-                                                       int page_index, int gap_top, int gap_bottom,
-                                                       double cut,
-                                                       const SkeletonThresholds& thresholds);
 
 } // namespace aiaomr::skeleton::detail

@@ -618,8 +618,8 @@ struct SkeletonOptions {
 // 与 configs/skeleton.toml 的键一一对应，语义见 docs/spec/skeleton_spec.md §4。
 Result<SkeletonOptions> load_options(const common::Json& config);
 
-// 输入由调用方持有，输出按值返回；同一输入重复运行结果确定。T2：PurifiedSet 有 systems
-// 时走系统直供路径（不读 PurifiedPage 像素）；无 systems 时退回迁移期页路径（T4/T5 删除）。
+// 输入由调用方持有，输出按值返回；同一输入重复运行结果确定。T4：只消费 set.systems（系统
+// 直供），pages 仅提供空页 warning/元数据；不再读取 PurifiedPage 像素。
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options);
 
@@ -629,11 +629,11 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
 Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> systems,
                                       const SkeletonOptions& options);
 
-// 系统/页窗口会话：skeleton 逐窗口消费输入并只保留本窗口裁片像素，整曲结果只累计数据。
-// 生命周期：append_window* -> take_window（每个窗口）-> finish -> result/take_result。
-// 输入像素由调用方持有；会话只在 append_window 调用期间借用传入的页图/系统条，返回后
-// 不保留任何 frame.image/mask/页面图引用（裁片像素已复制进 take_window 的结果）。
-// 同一会话只能使用一种输入（页或系统），混合调用返回 E_SKELETON_FAILED。
+// 系统窗口会话：skeleton 逐窗口消费输入并只保留本窗口裁片像素，整曲结果只累计数据。
+// 生命周期：append_window -> take_window（每个窗口）-> finish -> result/take_result。
+// 输入像素由调用方持有；会话只在 append_window 调用期间借用传入的系统条，返回后不保留
+// 任何 frame.image/mask 引用（裁片像素已复制进 take_window 的结果）。
+// T4 起不再有页图输入入口。
 class SkeletonSession {
   public:
     explicit SkeletonSession(const SkeletonOptions& options);
@@ -643,12 +643,7 @@ class SkeletonSession {
     SkeletonSession(const SkeletonSession&) = delete;
     SkeletonSession& operator=(const SkeletonSession&) = delete;
 
-    // 迁移期页入口：处理下一段连续页（pages.front() 的全局页下标 = page_index_offset）；
-    // 随后静默刷新跨页派生 meta（拍号/生效谱号调号），供本次 take_window 的 staff/measure
-    // 使用。system_sort_printed=true 时必须一次传入全部页（整批排序）。
-    common::Result<void> append_window(std::span<const purify::PurifiedPage> pages,
-                                       int page_index_offset);
-    // 系统级入口（T2 主路径）：处理一段连续系统条（按系统序；虚拟页号取 system.system.page，
+    // 系统级入口：处理一段连续系统条（按系统序；虚拟页号取 system.system.page，
     // 无需偏移）。每次 append 必须含每个虚拟页的全部系统条且按页升序（窗口不拆页；不完整/
     // 乱序页返回 E_SKELETON_FAILED）。返回后不保留 frame.image/mask 引用；
     // system_sort_printed=true 时必须一次传入全部系统条（整批排序）。
