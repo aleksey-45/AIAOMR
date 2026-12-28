@@ -73,9 +73,9 @@ struct RunOptions {
     bool restack{false};      // --restack：purify 重排成只含乐谱行的页（隐含 detect）
     int input_max_side_px{0}; // --input-max-side-px：输入降采样最长边（0=按 class 默认）
     int page_max_side_px{0};  // --page-max-side-px：输出页最长边（0=按 class 默认）
-    // --window-systems：skeleton→measure/review 的系统窗口大小（按 PurifiedSet.systems 顺序的连续
-    // 系统数）；1..16，默认 8。运行期选项，不进 config 表；一页可跨多个窗口。
-    // --until purify 不消耗骨架系统窗口，按页流式处理。
+    // --window-systems：skeleton→measure/review 的系统窗口目标（按 PurifiedSet.systems 顺序）；
+    // 1..16，默认 8。运行期选项，不进 config 表。窗口按整页系统组原子切分（同页系统不拆），
+    // 达到/超过该目标后在页边界收窗（窗口可超过 N 条）；--until purify 按页流式处理。
     int window_systems{8};
     bool strict{false};       // --strict：写出有损（lossy）即失败，不落盘
     bool musicxml{false};     // --musicxml：--until write 另写同 stem 的 .musicxml

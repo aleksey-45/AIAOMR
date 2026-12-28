@@ -158,8 +158,9 @@ int run_cli(int argc, char** argv) {
     run->add_option("--page-max-side-px", options.page_max_side_px,
                     "purify: output page longest side in px (0=class default: P 8192, V/S 5120)");
     run->add_option("--window-systems", options.window_systems,
-                    "skeleton/measure/review window size in systems (1..16, default 8; a page may "
-                    "span windows; --until purify processes pages)")
+                    "skeleton/measure/review window target in systems (1..16, default 8; whole "
+                    "pages are atomic, so a window may exceed N systems; --until purify "
+                    "processes pages)")
         ->check(CLI::Range(1, 16));
     run->add_flag("--strict", options.strict,
                   "writer: refuse lossy output (--until write fails non-zero, no file)");

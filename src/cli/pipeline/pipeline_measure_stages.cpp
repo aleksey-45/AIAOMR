@@ -118,6 +118,9 @@ class WindowPipeline {
     }
 
     // 净化进度：P 流式每页 append 后（final_page=最后输入）或批量/restack 收尾后调用。
+    // 系统窗口按整页系统组原子切分：同页全部系统条必须在同一窗口（T2 页级 flatten/cut），
+    // 从 consumed_systems_ 起逐页累加，达到/超过 window_systems 后在页边界收窗；窗口可
+    // 超过 N 条直到本页结束（N 是目标下限，不是硬上限）。
     void consume(bool final_page) {
         const RunOptions& run = context_.run;
         const std::size_t page_count = context_.purified.pages.size();
@@ -145,19 +148,36 @@ class WindowPipeline {
             release_pixels(false);
             return;
         }
-        const std::size_t window =
+        const std::size_t target =
             static_cast<std::size_t>(std::max(1, run.window_systems));
         while (static_cast<std::size_t>(consumed_systems_) < total) {
             const std::size_t start = static_cast<std::size_t>(consumed_systems_);
-            const std::size_t remaining = total - start;
-            if (!final_page && remaining < window) {
+            std::size_t end = start;
+            while (end < total) {
+                const int page = context_.purified.systems[end].system.page;
+                if (page < 0 || static_cast<std::size_t>(page) >= page_system_end_.size()) {
+                    break;
+                }
+                const int page_end = page_system_end_[static_cast<std::size_t>(page)];
+                if (page_end <= static_cast<int>(end)) {
+                    break;
+                }
+                end = static_cast<std::size_t>(page_end);
+                if (end - start >= target) {
+                    break;
+                }
+            }
+            if (end == start) {
                 break;
             }
-            const std::size_t count = std::min(window, remaining);
-            consumed_systems_ = static_cast<int>(start + count);
+            // 非尾窗：不足 target 时等更多整页（P 流式）；尾窗 final 处理剩余整页。
+            if (!final_page && end - start < target) {
+                break;
+            }
+            consumed_systems_ = static_cast<int>(end);
             process_window(
-                std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start,
-                                                                                          count),
+                std::span<const purify::PurifiedSystem>(context_.purified.systems)
+                    .subspan(start, end - start),
                 static_cast<int>(start), false);
         }
         release_pixels(false);

@@ -278,16 +278,26 @@ std::vector<skeleton::MeasureCropWindow> page_chunks(const Fixture& fixture, std
     return windows;
 }
 
-// 系统窗口切分（T3）：按连续 size 条系统重新开会话；窗口可跨虚拟页。
+// 整页系统组窗口（T3）：按 pages_per_window 个虚拟页把该页全部系统条一起追加（同页系统
+// 不拆，T2 页级 flatten/cut 口径）；窗口可跨多页。
 std::vector<skeleton::MeasureCropWindow> system_chunks(const Fixture& fixture,
-                                                       std::size_t size) {
+                                                       std::size_t pages_per_window) {
     skeleton::SkeletonSession session(skeleton_options(nullptr));
     std::vector<skeleton::MeasureCropWindow> windows;
-    for (std::size_t begin = 0; begin < fixture.systems.size(); begin += size) {
-        const std::size_t end = std::min(begin + size, fixture.systems.size());
+    std::size_t system_pos = 0;
+    for (std::size_t begin_page = 0; begin_page < fixture.pages.size();
+         begin_page += pages_per_window) {
+        const std::size_t end_page =
+            std::min(begin_page + pages_per_window, fixture.pages.size());
+        const std::size_t begin = system_pos;
+        while (system_pos < fixture.systems.size() &&
+               fixture.systems[system_pos].system.page < static_cast<int>(end_page)) {
+            ++system_pos;
+        }
+        REQUIRE(system_pos > begin);
         REQUIRE(session
-                    .append_window(
-                        std::span<const purify::PurifiedSystem>(fixture.systems).subspan(begin, end - begin))
+                    .append_window(std::span<const purify::PurifiedSystem>(fixture.systems)
+                                       .subspan(begin, system_pos - begin))
                     .ok());
         auto window = session.take_window();
         REQUIRE(window.ok());
@@ -368,7 +378,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("measure window: P/bass/night_dancer 系统窗口 3/4 条跨页切分与整批一致",
+TEST_CASE("measure window: P/bass/night_dancer 整页系统组 2/3 页窗口与整批一致",
           "[measure][window][fixture]") {
     const Fixture fixture = make_fixture("P/bass/night_dancer", nullptr, 4);
     REQUIRE(fixture.pages.size() == 4);
@@ -376,9 +386,9 @@ TEST_CASE("measure window: P/bass/night_dancer 系统窗口 3/4 条跨页切分�
     const skeleton::MeasureCropWindow full_window = merge(fixture, 0, 4);
     const StaffOutput full = read_windows(fixture.meta, std::span(&full_window, 1));
     REQUIRE(full.cells.size() == 81);
-    for (const std::size_t size : {std::size_t{3}, std::size_t{4}}) {
-        INFO("systems per window=" << size);
-        const std::vector<skeleton::MeasureCropWindow> windows = system_chunks(fixture, size);
+    for (const std::size_t pages : {std::size_t{2}, std::size_t{3}}) {
+        INFO("pages per window=" << pages);
+        const std::vector<skeleton::MeasureCropWindow> windows = system_chunks(fixture, pages);
         const StaffOutput split = read_windows(fixture.meta, windows);
         check_staff_outputs_equal(full, split);
     }
