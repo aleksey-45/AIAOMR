@@ -107,7 +107,7 @@ struct PurifiedPage {
     std::vector<int> source_frames;  // 本页原始输入帧索引列表（assessment 严格门用）
     std::vector<int> seams;     // 拼接接缝的 y 像素（页面坐标，升序）；空=未拼接
     std::vector<ScoreSystem> systems;    // 空 = 本页未做系统识别
-    bool restacked{false};      // image 是否为“只含乐谱行”的重排页
+    bool restacked{false};               // 是否为“只含乐谱行”的重排页投影
     std::vector<common::RowKind> layout; // 本页系统行声明结构；空=按 staff+TAB 推断
     std::vector<SystemOrigin> system_origins;   // 跨帧合并证据（仅 V）；空=无
 };
@@ -131,7 +131,7 @@ struct PurifiedSystem {
 };
 
 // task-82/86：输入尺度归一化事件（显式字段保 batch/stream 的 warnings 顺序一致）。V/S：
-// estimated→[min,max] 界内钳制；P：页面实测 deg → 固定参考 20deg（page_max_side 可压不到 20）。
+// estimated→[min,max] 界内钳制；P：页面实测 deg → 固定参考 20deg（T4 起 page_max_side 不再压低）。
 struct PurifyScaleEvent {
     int frame{0};
     int estimated_deg{0};   // 实测/估计的谱线间距（px，即 deg）；0=估计失败
@@ -158,9 +158,8 @@ struct PurifyReport {
 };
 
 struct PurifiedSet {
-    std::vector<PurifiedPage> pages;
-    // 识别主交付（迁移期与 pages 并存）：按 pages[].systems 顺序展平；
-    // pages 仍是 review/dump 与旧消费者的兼容投影。
+    std::vector<PurifiedPage> pages; // 虚拟页元数据/展示投影描述（默认无 image/mask）
+    // 识别主交付：按 pages[].systems 顺序展平；T4 起 skeleton 只消费 systems。
     std::vector<PurifiedSystem> systems;
     PurifyReport report;
 };
@@ -184,8 +183,8 @@ struct PurifyOptions {
     double max_staff_spacing_px{30.0};
     double max_input_upscale{2.0};
     double max_input_downscale{2.0};
-    // 页面尺寸预算：输入降采样与输出页上限是两个独立口径；0=4096。类画像（resolve_for_class）
-    // 补 P 8192、V/S 5120；--input-max-side-px/--page-max-side-px 显式覆盖。
+    // T4：input_max_side 控输入降采样；page_max_side 仅保 stitch/restack 的虚拟页分组预算，
+    // 不再缩放识别页/投影页。0=4096。类画像补 P 8192、V/S 5120；CLI 两个 flag 显式覆盖。
     int input_max_side_px{0};
     int page_max_side_px{0};
     int max_pages{64};

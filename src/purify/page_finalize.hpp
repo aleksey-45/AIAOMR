@@ -1,6 +1,6 @@
 #pragma once
 
-// 页面收口：限最长边、重算 content、mask/seams 同步、拼接页追加。
+// 页面收口：content crop、mask/seams 同步、拼接页逐页识别/裁条并追加（T4：不再限长边/缩放/切页）。
 #include <span>
 #include <string>
 #include <vector>
@@ -26,7 +26,7 @@ void crop_page_to_content(PurifiedPage& page, double content_margin,
                           std::vector<PurifyWarning>& warnings,
                           const GrayImage* precomputed_gray = nullptr);
 
-// precomputed_gray 非空时必须是入参 image 的 to_gray 结果；缩放分支会丢弃它（像素已变）。
+// precomputed_gray 非空时必须是入参 image 的 to_gray 结果；T4 不再缩放页，直接用于 content box。
 PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seams,
                            std::vector<SystemOrigin> origins, std::string source_id,
                            const PurifyOptions& options, std::vector<PurifyWarning>& warnings,
