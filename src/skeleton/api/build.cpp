@@ -127,19 +127,11 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
                                       "skeleton: page " + std::to_string(page_index) +
                                           " system frame image/page_rect invalid");
         }
-        const detail::Gray strip = detail::to_gray(item.frame.image);
-        if (strip.empty() || strip.width != page_width || strip.height != rect.height) {
-            return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                      "skeleton: page " + std::to_string(page_index) +
-                                          " system frame has no decodable image");
-        }
-        for (int sy = 0; sy < rect.height; ++sy) {
-            const int py = rect.y + sy;
-            std::copy(strip.pixels.begin() + static_cast<std::ptrdiff_t>(sy) * page_width,
-                      strip.pixels.begin() + static_cast<std::ptrdiff_t>(sy + 1) * page_width,
-                      page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py) * page_width);
-            covered[static_cast<std::size_t>(py)] = 1;
-        }
+        // 系统条是全宽、行步长等于 page_width 的页坐标窗口：灰度直接写入整页缓冲对应行，
+        // 免去每条临时 strip Gray 与一次逐行拷贝。重叠行后写覆盖，与逐条拷贝结果相同。
+        common::gray_pixels(item.frame.image, page_gray.pixels.data() +
+                                                  static_cast<std::size_t>(rect.y) * page_width);
+        std::fill(covered.begin() + rect.y, covered.begin() + rect.y + rect.height, uint8_t{1});
     }
     for (int y = 0; y < page_height; ++y) {
         if (covered[static_cast<std::size_t>(y)] == 0) {
@@ -160,12 +152,11 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
         runtime.gray.height = page_height;
         runtime.gray.origin_y = rect.y;
         runtime.gray.pixels.resize(static_cast<std::size_t>(page_width) * rect.height);
-        for (int sy = 0; sy < rect.height; ++sy) {
-            const int py = rect.y + sy;
-            std::copy(page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py) * page_width,
-                      page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py + 1) * page_width,
-                      runtime.gray.pixels.begin() + static_cast<std::ptrdiff_t>(sy) * page_width);
-        }
+        // 全宽系统条在页灰度与 runtime 窗口里都是连续整块：一次拷贝即可（原逐行拷贝）。
+        const auto page_begin =
+            page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(rect.y) * page_width;
+        std::copy(page_begin, page_begin + static_cast<std::ptrdiff_t>(page_width) * rect.height,
+                  runtime.gray.pixels.begin());
         runtime.content = common::Rect{0, 0, page_width, page_height};
         runtime.cut = page_cut;
         runtime.image = detail::RgbView{&item.frame.image, rect.x, rect.y, page_width};

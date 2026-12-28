@@ -131,10 +131,15 @@ Image crop_region(const Image& image, const Rect& rect) {
     out.width = x1 - x0;
     out.height = y1 - y0;
     out.channels = image.channels;
-    out.pixels.resize(out.byte_size());
+    // 直接拷入未初始化的缓冲：resize 会先把整块清零再覆盖（条带裁切可达整页 RGB）。
+    if (x0 == 0 && out.width == image.width) {
+        out.pixels.assign(image.row(y0), image.row(y0) + out.byte_size());
+        return out;
+    }
+    out.pixels.reserve(out.byte_size());
     for (int y = 0; y < out.height; ++y) {
         const uint8_t* source = image.row(y0 + y) + static_cast<std::size_t>(x0) * image.channels;
-        std::copy(source, source + out.stride(), out.row(y));
+        out.pixels.insert(out.pixels.end(), source, source + out.stride());
     }
     return out;
 }

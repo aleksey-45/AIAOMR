@@ -122,16 +122,24 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
             pages.push_back(std::move(fallback));
             continue;
         }
-        PurifiedPage page = metadata;
-        page.image = common::Image{};
+        // 只拷贝展示投影需要的元数据：整页 mask（dump 时可能有 1 B/px）与页内系统镜像
+        // 都不在这里复制；systems 按本页条带重建。
+        PurifiedPage page;
+        page.index = metadata.index;
+        page.source_id = metadata.source_id;
+        page.source_frames = metadata.source_frames;
+        page.seams = metadata.seams;
+        page.restacked = metadata.restacked;
+        page.layout = metadata.layout;
+        page.system_origins = metadata.system_origins;
+        page.image_width = metadata.image_width;
+        page.image_height = metadata.image_height;
         page.image.width = width;
         page.image.height = height;
         page.image.channels = 3;
         page.image.pixels.assign(static_cast<std::size_t>(width) * height * 3, 255);
-        page.mask = Mask{};
-        page.systems.clear();
         std::vector<std::pair<int, int>> covered;
-        bool any_mask = false;
+        std::vector<const PurifiedSystem*> mask_records;
         for (const PurifiedSystem& record : set.systems) {
             if (record.system.page != page_index) {
                 continue;
@@ -163,7 +171,7 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
                           page.image.row(rect.y + y));
             }
             if (with_mask && !record.frame.mask.empty()) {
-                any_mask = true;
+                mask_records.push_back(&record);
             }
         }
         if (page.systems.empty()) {
@@ -183,12 +191,21 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
             return common::make_error(common::ErrorCode::kPurifyFailed,
                                       "compose_pages: system frames do not cover page");
         }
-        if (with_mask && any_mask) {
-            page.mask = make_mask(width, height);
-            for (const PurifiedSystem& record : set.systems) {
-                if (record.system.page != page_index || record.frame.mask.empty()) {
-                    continue;
+        if (with_mask && !mask_records.empty()) {
+            const bool full_metadata_mask =
+                metadata.mask.width == width && metadata.mask.height == height &&
+                metadata.mask.bits.size() == static_cast<std::size_t>(width) * height;
+            if (full_metadata_mask) {
+                // 系统条 mask 是整页 mask 的裁剪；覆盖已验证，直接沿用整页位图（逐字节等价）。
+                page.mask = metadata.mask;
+            } else {
+                page.mask = make_mask(width, height);
+            }
+            for (const PurifiedSystem* mask_record : mask_records) {
+                if (full_metadata_mask) {
+                    break;
                 }
+                const PurifiedSystem& record = *mask_record;
                 const int y0 = record.frame.page_rect.y;
                 for (int y = 0; y < record.frame.mask.height; ++y) {
                     std::copy(record.frame.mask.bits.data() + record.frame.mask.index(0, y),
@@ -196,8 +213,7 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
                               page.mask.bits.data() + page.mask.index(0, y0 + y));
                 }
             }
-        } else if (with_mask && metadata.mask.width == width &&
-                   metadata.mask.height == height) {
+        } else if (with_mask && metadata.mask.width == width && metadata.mask.height == height) {
             // 重排页等无条 mask 的页：保留元数据里的“无区域”mask 宽高（bits 空）。
             page.mask.width = width;
             page.mask.height = height;

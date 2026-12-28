@@ -101,6 +101,17 @@
   （`892651ef`，pytest 131/1）；串行 cv 扫描 cv8/12 更差→保持 2n。详见
   [round 4 报告](../reports/20261228_perf_time_round4.md)。仍未做：skeleton/purify 页级并行、
   rest_dots/scan_line、rows.symbols、灰度/量化、AVX2/LTCG、T=1、jobs≠4、soak/故障注入/C3/C4。
+- 2026-12-28（round 5，system-direct/T4 复审）：**P 流程释放缩放前死整页缓冲 + 裁片去零填充 +
+  skeleton 页级灰度直接写入/整块窗口拷贝 + compose_pages 少拷贝**（`p_flow.cpp`、`common/image.cpp`、
+  `skeleton/api/build.cpp`、`purify/system/strip.cpp`；生产净 +14 行，无新 API/阈值/config/env）。
+  kletka 8 对 ABBA：skeleton −2.1%、purify −2.7%、wall −2.1%；plan_b `--until skeleton` 3 对：峰值
+  380.5→340.3 MB（**−10.6%**）、wall −1.9%、skeleton −2.5%。plan_b 完整 measure/write/full 在噪声内
+  （measure wall −0.2%、write +1.5%、full +2.6%，不声明收益）；完整路径峰值由 staff+下一帧预解码重叠
+  与 review 页图拷贝主导。**Gray view 共享页灰度**（省约 15 MB/页）等价但 kletka skeleton +11.3%
+  → **回退**。等价性：plan_b/kletka/hanabi 对 T4/T0 除 `purify/report.json` duration_ms 外 0 diff；
+  481 cases/115,276 assertions、pytest 131/1、health 7/7。未做：系统条重叠 12.3%、full 页 PNG 逐页
+  dump、staff 每格深拷贝、review 页图所有权。详见
+  [round 5 报告](../reports/20261228_perf_system_direct_round5.md)。
 
 ### P2-2 — per-cell 预处理/线 mask 复用（部分完成：Otsu 单源；跨 reader `CellInk` 未做）
 - 2026-12-20：measure Otsu 收成 `otsu_threshold`/`make_ink_masks` 一套；staff 单行一次 Otsu

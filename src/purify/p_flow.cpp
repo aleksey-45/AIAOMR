@@ -266,8 +266,10 @@ Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions
     if (scaled && source_longest > 0) {
         const int width = std::max(1, static_cast<int>(std::lround(normalized.width * scale)));
         const int height = std::max(1, static_cast<int>(std::lround(normalized.height * scale)));
-        working = detail::resize_rgb(normalized, width, height);
         page_gray = GrayImage{}; // 像素已变，几何灰度不再对应 working
+        working = detail::resize_rgb(normalized, width, height);
+        // 缩放后源页只用于本次 resize：立即释放，避免整页 RGB 常驻到 finalize。
+        normalized = common::Image{};
         PurifyScaleEvent event;
         event.frame = frame_index;
         event.estimated_deg = static_cast<int>(std::lround(source_deg));
