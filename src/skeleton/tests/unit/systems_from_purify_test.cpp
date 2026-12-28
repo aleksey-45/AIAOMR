@@ -6,18 +6,23 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "assertions.hpp"
+#include "../support.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace purify = aiaomr::purify;
 namespace common = aiaomr::common;
+namespace recognition = aiaomr::recognition;
 
 using aiaomr::test_support::result_has_warning;
 
@@ -105,6 +110,34 @@ purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines =
     return page;
 }
 
+// T2 follow-up：真实 V 页级 flatten/cut 由同页系统条重建，系统路径须与旧页路径逐字节一致。
+purify::PurifiedSet purify_v_unit(const std::string& unit) {
+    namespace fs = std::filesystem;
+    const fs::path root = aiaomr::skeleton::test_support::repo_root();
+    REQUIRE_FALSE(root.empty());
+    const fs::path dir = root / "assessment" / "V" / "bass" / unit / "images";
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (entry.is_regular_file() &&
+            (entry.path().extension() == ".png" || entry.path().extension() == ".jpg")) {
+            files.push_back(entry.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    std::vector<common::Image> frames;
+    for (const fs::path& file : files) {
+        auto image = common::decode_image(file);
+        REQUIRE(image.ok());
+        frames.push_back(image.take());
+    }
+    recognition::ImageProfile profile;
+    profile.cls = recognition::InputClass::kV;
+    purify::PurifyOptions options =
+        purify::resolve_for_class(purify::PurifyOptions{}, recognition::InputClass::kV);
+    auto purified = purify::purify(std::span<const common::Image>(frames), profile, options);
+    REQUIRE(purified.ok());
+    return purified.take();
+}
 } // namespace
 
 TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一致）", "[skeleton][p3]") {
@@ -223,7 +256,6 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
     CHECK(layout.rows[1].track == "bass");
     CHECK(layout.rows[1].staff == 0);
     CHECK(layout.rows[1].instrument == common::Instrument::kBass);
-
     REQUIRE_FALSE(result.measures.empty());
     const skeleton::MeasureCrop& measure = result.measures.front();
     // legacy pair 路径保持 rows 为空；compat staff_*/tab_* 仍指向目标 staff/TAB 行。
@@ -248,4 +280,21 @@ TEST_CASE("skeleton T15: 旧单 staff+TAB 仍选 bass 目标并保留 legacy 兼
     CHECK(json["systems"][0]["rows"][0]["instrument"] == "bass");
     CHECK(json["systems"][0]["rows"][1]["target"] == false);
     CHECK(json["measures"][0]["rows"].empty());
+}
+TEST_CASE("skeleton: V 真实系统条与旧页路径 skeleton.json 逐字节一致", "[skeleton][system][v]") {
+    const purify::PurifiedSet set = purify_v_unit("hanabi");
+    REQUIRE(set.pages.size() == 5);
+    REQUIRE_FALSE(set.systems.empty());
+    skeleton::SkeletonOptions options;
+    options.window_pages = 0;
+    options.input_class = purify::PurifyClass::kV;
+    skeleton::SkeletonSession page_session(options);
+    REQUIRE(page_session.append_window(set.pages, 0).ok());
+    REQUIRE(page_session.take_window().ok());
+    REQUIRE(page_session.finish().ok());
+    const skeleton::SkeletonResult page_result = page_session.take_result();
+    auto system_result = skeleton::build_skeleton(set.systems, options);
+    REQUIRE(system_result.ok());
+    CHECK(common::write_json_string(skeleton::to_json(system_result.value())) ==
+          common::write_json_string(skeleton::to_json(page_result)));
 }

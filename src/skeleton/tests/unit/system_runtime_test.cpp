@@ -264,26 +264,26 @@ TEST_CASE("skeleton 系统直供: 系统条 mask/UI barline、邻居、窗口与
     REQUIRE(full.ok());
     CHECK(json_of(full.value()) == json_of(page_result));
     skeleton::SkeletonSession session(options);
-    for (const purify::PurifiedSystem& item : set.systems) {
-        REQUIRE(session.append_window(std::span<const purify::PurifiedSystem>(&item, 1)).ok());
-        auto window = session.take_window();
-        REQUIRE(window.ok());
-    }
+    REQUIRE(
+        session.append_window(std::span<const purify::PurifiedSystem>(set.systems.data(), 2)).ok());
+    REQUIRE(session.take_window().ok());
+    REQUIRE(
+        session.append_window(std::span<const purify::PurifiedSystem>(set.systems.data() + 2, 1))
+            .ok());
+    REQUIRE(session.take_window().ok());
     REQUIRE(session.finish().ok());
     CHECK(json_of(session.take_result()) == json_of(page_result));
+    // 不完整页（只给页 0 的第一条）显式拒绝，不静默用条带级 cut。
+    skeleton::SkeletonSession partial(options);
+    auto rejected =
+        partial.append_window(std::span<const purify::PurifiedSystem>(set.systems.data(), 1));
+    REQUIRE_FALSE(rejected.ok());
+    CHECK(rejected.error().message.find("complete systems") != std::string::npos);
     skeleton::SkeletonOptions by_page = options;
     by_page.window_pages = 1;
     auto paged = skeleton::build_skeleton(set.systems, by_page);
     REQUIRE(paged.ok());
     CHECK(json_of(paged.value()) == json_of(page_result));
-    std::vector<purify::PurifiedSystem> no_neighbors = set.systems;
-    for (purify::PurifiedSystem& item : no_neighbors) {
-        item.frame.neighbor_top = 0;
-        item.frame.neighbor_bottom = 0;
-    }
-    auto sequenced = skeleton::build_skeleton(no_neighbors, options);
-    REQUIRE(sequenced.ok());
-    CHECK(json_of(sequenced.value()) == json_of(page_result));
     std::vector<purify::PurifiedSystem> no_mask = set.systems;
     for (purify::PurifiedSystem& item : no_mask)
         item.frame.mask = purify::Mask{};

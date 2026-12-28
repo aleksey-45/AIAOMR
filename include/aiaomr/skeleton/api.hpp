@@ -618,15 +618,14 @@ struct SkeletonOptions {
 // 与 configs/skeleton.toml 的键一一对应，语义见 docs/spec/skeleton_spec.md §4。
 Result<SkeletonOptions> load_options(const common::Json& config);
 
-// 输入由调用方持有，输出按值返回；同一输入重复运行结果确定。
-// T2：PurifiedSet 有 systems 时走系统直供路径（只读系统条像素）；无 systems 时退回迁移期
-// 页路径（pages-only 构造/旧测试）。该退回在 T4/T5 删除。
+// 输入由调用方持有，输出按值返回；同一输入重复运行结果确定。T2：PurifiedSet 有 systems
+// 时走系统直供路径（不读 PurifiedPage 像素）；无 systems 时退回迁移期页路径（T4/T5 删除）。
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options);
 
 // 系统级整批入口（T2 主路径）：按系统条（虚拟 page 坐标）处理；不读 PurifiedPage 像素，
-// 不调用页级 recover_uncovered_rows。window_pages 语义=每窗口最多虚拟页数（0=全部；同页
-// 系统不拆窗）；system_sort_printed=true 时全部系统一次追加。
+// 不调用 recover_uncovered_rows。同页全部系统条重建页级灰度并做页级 flatten（与页路径一致）；
+// 输入须按虚拟页升序且每页完整。window_pages=每窗口最多虚拟页数（0=全部；同页不拆窗）。
 Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> systems,
                                       const SkeletonOptions& options);
 
@@ -650,7 +649,8 @@ class SkeletonSession {
     common::Result<void> append_window(std::span<const purify::PurifiedPage> pages,
                                        int page_index_offset);
     // 系统级入口（T2 主路径）：处理一段连续系统条（按系统序；虚拟页号取 system.system.page，
-    // 不需页偏移）。返回后会话不保留 frame.image/mask 引用；调用方可立即释放本窗口系统条。
+    // 无需偏移）。每次 append 必须含每个虚拟页的全部系统条且按页升序（窗口不拆页；不完整/
+    // 乱序页返回 E_SKELETON_FAILED）。返回后不保留 frame.image/mask 引用；
     // system_sort_printed=true 时必须一次传入全部系统条（整批排序）。
     common::Result<void> append_window(std::span<const purify::PurifiedSystem> systems);
     // 取走自上次 take 以来追加的窗口：measures 为数据副本（全局 index），images 为移动出的

@@ -13,8 +13,9 @@
 
 // skeleton 编排：逐系统出裁片，最后收口 meta。
 // 输入两条路（T2）：
-// - 系统级（主路径）：PurifiedSystem.frame 系统条（page_rect 窗口）→ SystemRuntime；
-//   像素只来自系统条，坐标仍为虚拟 page 坐标；不做页级 recover_uncovered_rows。
+// - 系统级（主路径）：PurifiedSystem.frame 系统条按完整虚拟页分组 → 由同页全部条带重建
+//   临时页级灰度（页级 flatten/cut 与旧页路径一致）→ 每个 SystemRuntime 页坐标窗口；
+//   裁片 RGB/UI mask 仍只来自系统条；不做页级 recover_uncovered_rows。
 // - 页级（迁移期兼容）：PurifiedPage 整页 → SystemRuntime（origin=0）；保留 V 行兜底 recover。
 // 页级收集在 page.cpp，V 行兜底在 recover.cpp，单行处理在 system_plan.cpp，UI 伪小节清理在
 // ui_barline.cpp，收口 meta 在 finalize.cpp；序列化在 json.cpp，结构记号落表与拍号传播在
@@ -71,37 +72,132 @@ int system_page_width(const purify::PurifiedSystem& item) {
     return item.frame.page_rect.x + item.frame.page_rect.width;
 }
 
-// 系统条运行时（T2）：像素只来自 frame.image/mask，坐标仍是虚拟 page 坐标；
-// gray.width/height=虚拟页尺寸，origin_y=page_rect.y；content=虚拟页内容框。
-bool prepare_system_runtime(const purify::PurifiedSystem& item, detail::SystemRuntime& runtime,
-                            SkeletonResult& result) {
-    const int page_index = item.system.page;
-    const int page_width = system_page_width(item);
-    const int page_height = system_page_height(item);
-    runtime.page = nullptr;
-    runtime.page_index = page_index;
-    runtime.gray = detail::to_gray(item.frame.image);
-    // 系统条契约：全页宽、page_rect 在虚拟页内；不满足时显式丢条，不越界读像素。
-    if (runtime.gray.empty() || page_width <= 0 || page_height <= 0 ||
-        item.frame.image.width != page_width || item.frame.page_rect.x != 0 ||
-        item.frame.page_rect.y < 0 ||
-        item.frame.page_rect.y + item.frame.image.height > page_height) {
-        add_warning(result, "system_dropped",
-                    "page " + std::to_string(page_index) +
-                        " system dropped: invalid frame image/page_rect",
-                    item.system.band);
-        return false;
+// 一个虚拟页在本次系统窗口内的完整系统组（按输入顺序连续；begin/end 为 systems 下标）。
+struct PageGroup {
+    int page_index{0};
+    std::size_t begin{0};
+    std::size_t end{0};
+};
+
+// 系统条分页校验：每个虚拟页的全部系统条必须在同一次 append_window 中按页升序连续给出
+// （T3 的 --window-systems 窗口不拆页；build_skeleton(span) 也按页分组）。整页重建页级灰度
+// 依赖完整页：首条 neighbor_top=0、末条 neighbor_bottom=page_height、相邻条 band/neighbor
+// 连续；不完整或乱序显式报错，不按条带级 cut 静默降级。
+common::Result<std::vector<PageGroup>>
+group_complete_pages(std::span<const purify::PurifiedSystem> systems) {
+    std::vector<PageGroup> groups;
+    std::size_t begin = 0;
+    while (begin < systems.size()) {
+        const int page = systems[begin].system.page;
+        std::size_t end = begin + 1;
+        while (end < systems.size() && systems[end].system.page == page) {
+            ++end;
+        }
+        if (end < systems.size() && systems[end].system.page < page) {
+            return common::make_error(
+                common::ErrorCode::kSkeletonFailed,
+                "skeleton: systems must be supplied in ascending virtual page order");
+        }
+        const int page_width = system_page_width(systems[begin]);
+        const int page_height = system_page_height(systems[begin]);
+        bool complete = systems[begin].frame.neighbor_top == 0 &&
+                        systems[end - 1].frame.neighbor_bottom == page_height;
+        for (std::size_t i = begin; complete && i < end; ++i) {
+            const purify::PurifiedSystem& item = systems[i];
+            if (system_page_width(item) != page_width || system_page_height(item) != page_height) {
+                complete = false;
+                break;
+            }
+            if (i > begin) {
+                const purify::PurifiedSystem& prev = systems[i - 1];
+                if (item.frame.neighbor_top != prev.system.band.y1() ||
+                    prev.frame.neighbor_bottom != item.system.band.y) {
+                    complete = false;
+                }
+            }
+        }
+        if (!complete) {
+            return common::make_error(
+                common::ErrorCode::kSkeletonFailed,
+                "skeleton: append_window requires complete systems of each virtual page; page " +
+                    std::to_string(page) +
+                    " is incomplete (pass all systems of the page together)");
+        }
+        groups.push_back(PageGroup{page, begin, end});
+        begin = end;
     }
-    runtime.gray.width = page_width;
-    runtime.gray.height = page_height;
-    runtime.gray.origin_y = item.frame.page_rect.y;
-    runtime.content = common::Rect{0, 0, page_width, page_height};
-    // 系统级 cut：光照归一化/阈值只统计本系统条像素（整页路径按整页）。阈值公式不变。
-    runtime.cut = detail::flatten_and_adaptive_cut(runtime.gray);
-    runtime.image = detail::RgbView{&item.frame.image, item.frame.page_rect.x,
-                                    item.frame.page_rect.y, page_width};
-    runtime.mask = detail::MaskView{&item.frame.mask, item.frame.page_rect.y};
-    return true;
+    return groups;
+}
+
+// 页级灰度窗口重建（T2 follow-up）：只重建灰度（不保留页 RGB/mask）。T1 系统条覆盖整页且
+// 重叠区一致，把同页全部系统条灰度拼回临时整页 Gray，再做页级 flatten_and_adaptive_cut，
+// 然后按 page_rect 裁出每个系统的页坐标灰度窗口。这样系统路径的 tile/纸底/cut 与旧页路径
+// 逐字节一致，且不依赖窗口大小；裁片 RGB/UI mask 仍只用系统条自己的 frame。
+common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem> group,
+                                         int page_width, int page_height,
+                                         std::vector<detail::SystemRuntime>& runtimes) {
+    const int page_index = group.front().system.page;
+    detail::Gray page_gray;
+    page_gray.width = page_width;
+    page_gray.height = page_height;
+    page_gray.origin_y = 0;
+    page_gray.pixels.assign(static_cast<std::size_t>(page_width) * page_height, 255);
+    std::vector<uint8_t> covered(static_cast<std::size_t>(page_height), 0);
+    for (const purify::PurifiedSystem& item : group) {
+        const common::Rect& rect = item.frame.page_rect;
+        if (item.frame.image.empty() || item.frame.image.width != page_width ||
+            item.frame.image.height != rect.height || rect.x != 0 || rect.width != page_width ||
+            rect.y < 0 || rect.y + rect.height > page_height) {
+            return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                      "skeleton: page " + std::to_string(page_index) +
+                                          " system frame image/page_rect invalid");
+        }
+        const detail::Gray strip = detail::to_gray(item.frame.image);
+        if (strip.empty() || strip.width != page_width || strip.height != rect.height) {
+            return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                      "skeleton: page " + std::to_string(page_index) +
+                                          " system frame has no decodable image");
+        }
+        for (int sy = 0; sy < rect.height; ++sy) {
+            const int py = rect.y + sy;
+            std::copy(strip.pixels.begin() + static_cast<std::ptrdiff_t>(sy) * page_width,
+                      strip.pixels.begin() + static_cast<std::ptrdiff_t>(sy + 1) * page_width,
+                      page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py) * page_width);
+            covered[static_cast<std::size_t>(py)] = 1;
+        }
+    }
+    for (int y = 0; y < page_height; ++y) {
+        if (covered[static_cast<std::size_t>(y)] == 0) {
+            return common::make_error(
+                common::ErrorCode::kSkeletonFailed,
+                "skeleton: system frames for page " + std::to_string(page_index) +
+                    " do not cover the virtual page; pass complete systems of the page");
+        }
+    }
+    const double page_cut = detail::flatten_and_adaptive_cut(page_gray);
+    runtimes.resize(group.size());
+    for (std::size_t i = 0; i < group.size(); ++i) {
+        const purify::PurifiedSystem& item = group[i];
+        const common::Rect& rect = item.frame.page_rect;
+        detail::SystemRuntime& runtime = runtimes[i];
+        runtime.page = nullptr;
+        runtime.page_index = page_index;
+        runtime.gray.width = page_width;
+        runtime.gray.height = page_height;
+        runtime.gray.origin_y = rect.y;
+        runtime.gray.pixels.resize(static_cast<std::size_t>(page_width) * rect.height);
+        for (int sy = 0; sy < rect.height; ++sy) {
+            const int py = rect.y + sy;
+            std::copy(page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py) * page_width,
+                      page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(py + 1) * page_width,
+                      runtime.gray.pixels.begin() + static_cast<std::ptrdiff_t>(sy) * page_width);
+        }
+        runtime.content = common::Rect{0, 0, page_width, page_height};
+        runtime.cut = page_cut;
+        runtime.image = detail::RgbView{&item.frame.image, rect.x, rect.y, page_width};
+        runtime.mask = detail::MaskView{&item.frame.mask, rect.y};
+    }
+    return {};
 }
 
 // 单页收集（页路径）：整页运行时 + purify systems；V 域按旧规则做行兜底。
@@ -200,9 +296,10 @@ struct SkeletonSession::Impl {
     }
 
     // 系统级入口（T2 主路径）：按系统条处理；虚拟页号直接取 system.system.page。
-    // 返回后不保留任何 frame.image/mask 引用：裁片像素已在本调用内复制进 pending_images；
-    // 调用方可立即释放对应系统条。system_sort_printed（整批排序）必须在同一次 append 中
-    // 传入全部系统条，调用方需在本次调用返回前保持 span 有效。
+    // 每次 append 必须给出每个虚拟页的完整系统组（按页升序、页内连续，窗口不拆页）：页级
+    // 灰度由同页系统条重建并做页级 flatten_and_adaptive_cut，保证与旧页路径逐字节一致；
+    // 不完整/乱序页显式返回 E_SKELETON_FAILED（不静默退回条带级 cut）。返回后不保留任何
+    // frame.image/mask 引用；system_sort_printed（整批排序）必须在同一次 append 传入全部条带。
     common::Result<void> append_window(std::span<const purify::PurifiedSystem> systems) {
         if (page_mode) {
             return common::make_error(common::ErrorCode::kSkeletonFailed,
@@ -215,6 +312,10 @@ struct SkeletonSession::Impl {
         if (systems.empty()) {
             return {};
         }
+        auto grouped = group_complete_pages(systems);
+        if (!grouped) {
+            return grouped.error();
+        }
         systems_seen += systems.size();
         if (sort_systems) {
             if (!can_start_sort()) {
@@ -223,72 +324,48 @@ struct SkeletonSession::Impl {
                                           "all-systems window");
             }
             sort_started = true;
-            return append_sorted_systems(systems);
+            return append_sorted_systems(systems, grouped.value());
         }
-        // 邻居边界：本窗口内同页系统序给出相邻 band 边界（原顺序连续）；窗口切断了同页
-        // 相邻系统时用 frame.neighbor_top/bottom（首/末系统回退 0/page_height）。
-        const std::size_t count = systems.size();
-        std::vector<int> neighbor_top(count, 0);
-        std::vector<int> neighbor_bottom(count, 0);
-        for (std::size_t i = 0; i < count; ++i) {
-            const int page = systems[i].system.page;
-            const int page_height = system_page_height(systems[i]);
-            std::size_t prev = i;
-            bool has_prev = false;
-            while (prev > 0) {
-                --prev;
-                if (systems[prev].system.page == page) {
-                    has_prev = true;
-                    break;
-                }
+        for (const PageGroup& group : grouped.value()) {
+            const int page_index = group.page_index;
+            if (page_index <= last_page_seen_) {
+                return common::make_error(
+                    common::ErrorCode::kSkeletonFailed,
+                    "skeleton: systems must be supplied in ascending virtual page order");
             }
-            int top = has_prev ? systems[prev].system.band.y1() : systems[i].frame.neighbor_top;
-            neighbor_top[i] = std::clamp(top, 0, page_height);
-            std::size_t next = i + 1;
-            bool has_next = false;
-            while (next < count) {
-                if (systems[next].system.page == page) {
-                    has_next = true;
-                    break;
-                }
-                ++next;
-            }
-            int bottom = has_next ? systems[next].system.band.y : systems[i].frame.neighbor_bottom;
-            if (!has_next && bottom <= 0) {
-                bottom = page_height;
-            }
-            neighbor_bottom[i] = std::clamp(bottom, 0, page_height);
-        }
-        int current_page = -1;
-        int page_pos = 0;
-        for (std::size_t i = 0; i < count; ++i) {
-            const int page_index = systems[i].system.page;
             if (auto checked = check_page_index(page_index); !checked) {
                 return checked.error();
             }
-            if (page_index != current_page) {
-                current_page = page_index;
-                page_pos = 0;
-                pages_seen += 1;
+            const int page_width = system_page_width(systems[group.begin]);
+            const int page_height = system_page_height(systems[group.begin]);
+            std::vector<detail::SystemRuntime> runtimes;
+            if (auto built =
+                    build_page_runtimes(systems.subspan(group.begin, group.end - group.begin),
+                                        page_width, page_height, runtimes);
+                !built) {
+                return built.error();
             }
-            detail::SystemRuntime runtime;
-            if (!prepare_system_runtime(systems[i], runtime, result)) {
-                ++page_pos;
-                continue;
-            }
-            detail::ConsumedSystem consumed = detail::consume_purified_system(
-                systems[i], runtime, options, polish_warned, layout_conflict_page, result);
-            detail::SystemPlan plan;
-            plan.page_index = page_index;
-            plan.page_pos = static_cast<std::size_t>(page_pos);
-            plan.consumed = std::move(consumed);
-            ++page_pos;
-            if (auto processed = detail::process_system_plan(
-                    plan, runtime, neighbor_top[i], neighbor_bottom[i], options, result, headers,
-                    mid_measure_glyphs, pending_images, targets, system_index, measure_index,
-                    expected_printed);
-                !processed) {
-                return processed.error();
+            last_page_seen_ = page_index;
+            pages_seen += 1;
+            for (std::size_t i = group.begin; i < group.end; ++i) {
+                const std::size_t local = i - group.begin;
+                detail::SystemRuntime& runtime = runtimes[local];
+                detail::ConsumedSystem consumed = detail::consume_purified_system(
+                    systems[i], runtime, options, polish_warned, layout_conflict_page, result);
+                detail::SystemPlan plan;
+                plan.page_index = page_index;
+                plan.page_pos = local;
+                plan.consumed = std::move(consumed);
+                const int neighbor_top = local == 0 ? 0 : systems[i - 1].system.band.y1();
+                const int neighbor_bottom =
+                    i + 1 == group.end ? page_height : systems[i + 1].system.band.y;
+                if (auto processed = detail::process_system_plan(
+                        plan, runtime, neighbor_top, neighbor_bottom, options, result, headers,
+                        mid_measure_glyphs, pending_images, targets, system_index, measure_index,
+                        expected_printed);
+                    !processed) {
+                    return processed.error();
+                }
             }
         }
         detail::refresh_derived_meta(result, headers, mid_measure_glyphs, system_evidence);
@@ -484,36 +561,47 @@ struct SkeletonSession::Impl {
         return process_sorted_plans(plans, runtimes);
     }
 
-    // 系统级排序路径（V system_sort_printed）：不调用页级 recover。
-    common::Result<void> append_sorted_systems(std::span<const purify::PurifiedSystem> systems) {
+    // 系统级排序路径（V system_sort_printed）：同页完整系统组先做页级灰度重建，再按印刷号
+    // 排序；不调用页级 recover。
+    common::Result<void> append_sorted_systems(std::span<const purify::PurifiedSystem> systems,
+                                               const std::vector<PageGroup>& groups) {
         std::vector<detail::SystemPlan> plans;
         std::vector<detail::SystemRuntime> runtimes;
-        int current_page = -1;
-        int page_pos = 0;
-        for (const purify::PurifiedSystem& item : systems) {
-            const int page_index = item.system.page;
+        for (const PageGroup& group : groups) {
+            const int page_index = group.page_index;
+            if (page_index <= last_page_seen_) {
+                return common::make_error(
+                    common::ErrorCode::kSkeletonFailed,
+                    "skeleton: systems must be supplied in ascending virtual page order");
+            }
             if (auto checked = check_page_index(page_index); !checked) {
                 return checked.error();
             }
-            if (page_index != current_page) {
-                current_page = page_index;
-                page_pos = 0;
-                pages_seen += 1;
+            const int page_width = system_page_width(systems[group.begin]);
+            const int page_height = system_page_height(systems[group.begin]);
+            std::vector<detail::SystemRuntime> page_runtimes;
+            if (auto built =
+                    build_page_runtimes(systems.subspan(group.begin, group.end - group.begin),
+                                        page_width, page_height, page_runtimes);
+                !built) {
+                return built.error();
             }
-            detail::SystemRuntime runtime;
-            if (prepare_system_runtime(item, runtime, result)) {
-                detail::ConsumedSystem consumed = detail::consume_purified_system(
-                    item, runtime, options, polish_warned, layout_conflict_page, result);
+            last_page_seen_ = page_index;
+            pages_seen += 1;
+            for (std::size_t i = group.begin; i < group.end; ++i) {
+                const std::size_t local = i - group.begin;
+                detail::ConsumedSystem consumed =
+                    detail::consume_purified_system(systems[i], page_runtimes[local], options,
+                                                    polish_warned, layout_conflict_page, result);
                 detail::SystemPlan plan;
                 plan.page_index = page_index;
-                plan.page_pos = static_cast<std::size_t>(page_pos);
+                plan.page_pos = local;
                 plan.consumed = std::move(consumed);
                 plan.original_index = static_cast<int>(plans.size());
                 plan.runtime_index = runtimes.size();
-                runtimes.push_back(std::move(runtime));
+                runtimes.push_back(std::move(page_runtimes[local]));
                 plans.push_back(std::move(plan));
             }
-            ++page_pos;
         }
         return process_sorted_plans(plans, runtimes);
     }
@@ -538,6 +626,7 @@ struct SkeletonSession::Impl {
     std::vector<MeasureCropImages> pending_images;
     std::size_t window_measures_begin{0};
     std::size_t pages_seen{0};
+    int last_page_seen_{-1}; // 系统路径：已处理的最后一个虚拟页（跨 append 校验升序）
     bool sort_started{false};
 };
 
@@ -587,7 +676,7 @@ Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> sy
     SkeletonOptions options = options_in;
     SkeletonSession session(options);
     // 整批排序（旧 V）必须一次交齐；否则按 window_pages 个虚拟页分窗（0=全部）。
-    // 同页系统不拆窗：一页内全部系统条一起追加，与旧页窗口语义一致。
+    // 同页系统不拆窗：每窗口含完整虚拟页系统组（append_window 要求输入按虚拟页升序）。
     const int page_window = options.system_sort_printed ? 0 : options.window_pages;
     std::size_t start = 0;
     while (start < systems.size()) {
