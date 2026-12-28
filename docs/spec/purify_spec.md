@@ -1,6 +1,6 @@
 # purify 实现规范（purify spec）
 
-> 状态：Draft v0.1（2026-11-13）。上级设计见 [architecture/purify.md](../architecture/purify.md)；
+> 状态：Draft v0.1（2026-11-13）；**2026-12-28 T4 系统直供更新**。上级设计见 [architecture/purify.md](../architecture/purify.md)；
 > 审核图见 [architecture/manual_review.md](../archive/architecture/manual_review.md) 与
 > [manual_review_spec.md](manual_review_spec.md)。本文件是编码依据，不是新架构。
 > 实现任务见 [plan/purify_plan.md](../archive/plan/purify_plan.md)。
@@ -9,8 +9,9 @@
 
 - 输入：一帧或一叠已解码图片（`common::Image`）+ `ImageProfile`。
 - `ImageProfile.string_count` 只作为元数据透传；净化不依赖弦数、不做字符串判断。
-- 输出：`PurifiedSet`：净化后的页面、内容区域、UI/无效区掩码、帧/拼接报告，以及每页系统行
-  `systems[]`（`ScoreSystem`：band/core/deg/rows；`detect_systems` 默认开启，契约见
+- 输出：`PurifiedSet`：**系统条 `systems[]` 是识别主交付**（`PurifiedSystem`：系统图/掩码/page_rect/
+  行结构与来源）；`pages[]` 保留虚拟页元数据，默认识别路径不再保留页图（`compose_pages` 按需
+  投影）；UI/无效区掩码、帧/拼接报告继续输出（`detect_systems` 默认开启，契约见
   [purify_system_contract_spec.md](purify_system_contract_spec.md)）。
 - 只做机械图像处理；不读音符、不调用 AI、不生成 IR。系统行/行带/deg 归 purify（D1），
   skeleton 只消费。
@@ -28,7 +29,7 @@ struct Mask {
 };
 
 struct PurifiedPage {
-    Image image;                 // RGB 8-bit，净化后整页；已按内容框裁掉白边，页面坐标=image 坐标
+    Image image;                 // 展示投影图；T4 起默认为空，仅 keep_page_images 的零系统页 fallback
     Mask mask;                   // 可选证据：默认空；非空时与 image 同尺寸（keep_page_mask）
     int index;                   // 从 0 开始
     std::string source_id;       // 原文件名/帧号/段号
@@ -55,14 +56,30 @@ struct PurifyReport {
 };
 
 struct PurifiedSet {
-    std::vector<PurifiedPage> pages;
+    std::vector<PurifiedPage> pages;   // 虚拟页元数据/展示投影描述
+    std::vector<PurifiedSystem> systems; // 识别主交付（全宽系统条；skeleton 只消费它）
     PurifyReport report;
+};
+
+struct SystemImage {
+    Image image;                 // 全宽系统条（含 skeleton 所需上下文；x=0、宽=页宽）
+    Mask mask;                   // 与 image 同尺寸；空=页面未保留 mask
+    Rect page_rect;              // 系统条在虚拟页的 y 范围
+    int page_width, page_height; // 虚拟页尺寸
+    int neighbor_top, neighbor_bottom; // 相邻系统 band 边界（page y）；首/末为 0/页高
+};
+struct PurifiedSystem {
+    ScoreSystem system;          // 几何/行结构（虚拟 page 坐标）
+    SystemImage frame;           // 系统条像素
+    std::vector<int> source_frames;
 };
 ```
 
 约束：
 
-- 页面 `image` 已按内容框裁掉黑边/纯白边/UI：页面坐标即内容区，不再单独记录 `content` 字段。
+- 页坐标仍是虚拟 page 坐标：页面最终尺寸在 `image_width/image_height`（即使 page.image 为空）；
+  旧 `content` 字段不单独记录。默认识别路径不保留页图；有系统页的页图由 `compose_pages(set,
+  page_indices, with_mask)` 从系统条按 page_rect 重建（缺条/越界/覆盖不全显式报错）。
 - 页面级 `mask` 是**可选证据**，默认不产出（`PurifyOptions::keep_page_mask=false`）：
   P 类不做 UI 检测，恒无信息；V 类拼完页后只剩 dump/review 用途。
   开启后 `mask` 与 `image` 同宽高，`mask=255` 表示该区域无证据（UI/滚动条/遮挡）。
@@ -82,7 +99,8 @@ struct PurifyOptions {
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
     int input_max_side_px{0};      // 输入降采样最长边（0=4096；类画像 P 8192、V/S 5120）
-    int page_max_side_px{0};       // 输出页最长边（0=4096；类画像 P 8192、V/S 5120）
+    int page_max_side_px{0};       // T4：仅 stitch/restack 的虚拟页分组预算，不再缩放/切识别页
+    bool keep_page_images{false};  // 仅允许保留零系统页的 fallback 页图/掩码（review/dump 用）
     bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
     // P 的尺度归一化在页内实测（见 §7.8），不使用下面的 V/S 上下界：
     double min_staff_spacing_px{20.0};  // V/S：deg<min 放大
@@ -103,6 +121,7 @@ PurifyOptions resolve_for_class(PurifyOptions options, recognition::InputClass c
                                 const common::Json& explicit_config = {});
 common::Json to_json(const PurifiedSet&);                        // dump/report 与 CLI 共用
 void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
+Result<std::vector<PurifiedPage>> compose_pages(const PurifiedSet&, std::span<const int> page_indices, bool with_mask);
 ```
 
 - 单帧重载等价于 `frames={image}`。
@@ -121,7 +140,7 @@ orient → 页内几何测量 → 尺度归一化(20–30deg) → denoise → de
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
-- 尺度：页内实测 staff 5 线组线距后归一到 **20–30deg**；区间内保持原尺度，区间外缩放到最近边界；`page_max_side_px` 只作物理上限。
+- 尺度：页内实测 staff 5 线组线距后归一到 **20–30deg**；区间内保持原尺度，区间外缩放到最近边界；T4 起 `page_max_side_px` 不再压识别页（只保 stitch/restack 虚拟页分组）。
   测不出线组/线距 <5px 直接返回 `kPurifyFailed`（`p_staff_spacing_unmeasurable`），见 §7.8.2。
   例外：启用去斜时，几何失败会先按 §4.4 的“几何救回”转正页面再重测；仍测不到才报错。
 - 不产页面级 `mask`；不做 UI 检测。
@@ -149,12 +168,9 @@ frames → order → dedupe → stitch → crop → page(s)
   逐像素相关压低（σ15 同一行 0.966→0.52）而漏去重、多出重复系统；
   匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
   无重叠的帧边界直接接上并记 `stitched_without_overlap`。
-  页面收口（P0-3）：拼接页 longest side 超过 `page_max_side_px` 时，**先按 stitch 页来源的 seams 切页**
-  （只在接缝处切，不切穿系统带），切后每页仍超才缩放；切页记 `page_split`。
-  必须缩放时记 `page_scaled` warning（原/新尺寸、scale、估算线厚/线距 before-after）；
-  若缩放后估算线厚 <1px 或线距 <8px，再记 `page_scale_degraded` 并置 `report.degraded=true`
-  （不静默继续；人工 review 仍出图，只是降级可见）。`max_ui_cover` 过高在
-  `evaluation_mode=true` 时也置 `report.degraded` 并记 `ui_cover_degraded`；人工 review 保持原 warning。
+  页面收口（P0-3 历史）：旧实现曾按 seams 切页并在超限时整页缩放；**T4 已删除识别页切页/缩放**，
+  `page_max_side_px` 仅用于 stitch/restack 虚拟页分组；页图只按 `compose_pages` 展示投影重建。
+  `max_ui_cover` 过高在 `evaluation_mode=true` 时仍置 `report.degraded` 并记 `ui_cover_degraded`。
   系统带完整度优先（2026-11-17，2026-12 改）：重叠带的多个帧版本先按
   `min(五线行数,5)+min(TAB 弦数,4)` 过线数硬闸，再比**内容覆盖**——`edge_clipped`（帧边/左右
   边界被切）、`complete_measures`/`barline_count`（完整小节数、小节线数）、`first/last_bar_x`
@@ -565,12 +581,12 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
   目前只有部分能被现有 UI mask 覆盖，属已知残留。
 - 回滚：music_roi_trim=false 即恢复原内容框行为（ROI 不裁；页收口仍按内容框裁白边）。
 
-## 7.6 有序 V 页边界：preserve_input_pages（默认开）
+## 7.6 有序 V 页边界：preserve_input_pages（默认开；T4 后 page 仅虚拟分组）
 
 - ordered_sequence 下输出页边界 = 输入页边界：source frame 变化时 flush_page，每页只含该输入图
-  的系统带；同一输入图内仍按 page_max_side_px 切页（单图超高在帧内切分/交给 finalize 等比降采样）。
-- 输出页尺寸仍必须 ≤ page_max_side_px：它是**结果尺寸上限**，不是跨帧累积预算；不允许“没到 page_max_side_px
-  就继续拼下一帧”。页序 = 输入页序。
+  的系统带；T4 起不再对识别页按 page_max_side_px 切页或缩放（旧实现见归档报告）；page 字段保留为虚拟页元数据。
+- T4 起 `page_max_side_px` 是 stitch/restack 的虚拟页分组预算；识别系统条不再缩放/切页。
+  虚拟页尺寸记录在 `image_width/image_height`，页序 = 输入页序。
 - 页宽用该输入页自己的宽度（不再取所有帧全局 min）；不同宽输入各自成页、不静默裁窄。
 - 开关：`PurifyOptions.preserve_input_pages`（默认 true；运行期字段，不是 TOML 键）。
   旧视频滚动语料可设 false 恢复“按 page_max_side_px 跨帧打包”的旧行为。
@@ -643,7 +659,7 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
   run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
   4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
 - 归一化：允许区间 **20–30deg**；`source_deg<20` 放大到 20，`source_deg>30` 缩小到 30，
-  区间内保持原尺度。`page_max_side_px` 只作物理上限，若页面本身超限会再等比压到上限。
+  区间内保持原尺度。T4 起 `page_max_side_px` 不再压识别页（只保 stitch/restack 虚拟页分组）。
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
   （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
   其中 `enable_deskew=true` 时会先按 §4.4 做一次几何救回（多阈值估角→转正→重测），

@@ -62,12 +62,12 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api/flows` | 入口编排；P/V/S 流程与 page_finalize（限边/内容框/mask/seams 同步/拼接页追加）；占用式批量与 P 流式（含 restack 延迟布局） | `purify`、`purify_owned`、`purify_append`、`purify_finish`、`to_json/dump/dump_window` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 `.gp`/MusicXML | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
+| `api/flows` | 入口编排；P/V/S 流程、系统条直供与 page_finalize（内容框/按需投影/mask/seams）；占用式批量与 P 流式（restack 虚拟页投影） | `purify`、`purify_owned`、`purify_append`、`purify_finish`、`compose_pages`、`to_json/dump/dump_window` | `Image(s)` + `ImageProfile` + `PurifyOptions` → `PurifiedSet{systems,pages metadata}` | normalize/crop/deskew/mask/stitch/system/video/evidence/config | 识谱/读符号、切小节、写 `.gp`/MusicXML | `src/purify/{api,p_flow,scroll_flow,video_flow,page_finalize}.cpp` |
 | `normalize` | 方向/色彩统一/轻去噪 | `normalize_orientation`、`denoise`、color 内部入口 | `Image` → `Image` | values | 几何/系统/符号 | `src/purify/normalize/**` |
 | `crop/deskew` | 内容框/滚动区；倾斜估计与转正；尺度归一 | `find_content_box`、`estimate_skew`、`rotate_to_level` | `Image` → `Rect`/角度/`Image` | values | 切小节、读谱 | `src/purify/crop/**`、`deskew/**` |
 | `mask` | UI/滚动条掩码与 overlay 证据 | `mask_ui` 等 | `Image` → `Mask`/overlay | values、internal | 语义判定 | `src/purify/mask/**` |
-| `stitch` | 帧序/去重/重叠/接缝/系统带拼接/切段 | `stitch_*`、`order_*`、`overlap` | 帧/页 → 拼接页/mask/seams | internal、mask、system | 识谱；小节切分 | `src/purify/stitch/**`（`row/*`、`system/*`） |
-| `system` | 乐谱行（系统）检测、按 rows 严格配对、重排（逐张产出并提前释放已搬完源页）、apply | `build_systems`、`detect_systems`、`restack_pages`、`restack_systems_each` | 净化页 + rows 声明 → `ScoreSystem[]` | detect/layout/apply、internal | 读符号、切小节 | `src/purify/system/**` |
+| `stitch` | 帧序/去重/重叠/接缝/系统带拼接/切段 | `stitch_*`、`order_*`、`overlap` | 帧/页 → 系统条/虚拟页/mask/seams | internal、mask、system | 识谱；小节切分 | `src/purify/stitch/**`（`row/*`、`system/*`） |
+| `system` | 乐谱行（系统）检测、按 rows 严格配对、ownership、直接系统条产出、restack 虚拟页投影 | `build_systems`、`recognize_page`、`apply_system_layout`、restack 投影 | 临时页/行声明 → `PurifiedSystem[]` + 虚拟页元数据 | detect/layout/apply/internal | 读符号、切小节 | `src/purify/system/**` |
 | `video` | V/S 帧内清理、music ROI、帧准备、拼接规划 | video_flow 内部入口 | 帧 → 清理帧/ROI/规划 | mask、crop、deskew、stitch、normalize | 系统最终配对 | `src/purify/video/**` |
 | `evidence` | dump/serialize，只读 sink；整批 dump 与逐窗 `dump_window`（页 PNG/stitch/annotations 追加） | `dump`、`dump_window`、`to_json` | `PurifiedSet`/窗口页 → JSON/PNG | values、mask、internal | 判定/改结果 | `src/purify/evidence/**` |
 | `config` | TOML/JSON → `PurifyOptions` | `load_options` | `Json` → `PurifyOptions` | public 类型 | 调参策略/检测 | `src/purify/config.cpp` |
@@ -76,7 +76,7 @@
 
 | 模块 | 职责 | 入口 | 输入 → 输出 | 可依赖 | 不负责 | 主要文件 |
 |---|---|---|---|---|---|---|
-| `api` | 入口编排：逐页/系统计划、marks 映射、time 传播、header 安全裁切编排、目标/轨道解析（T15）、T14 row crop 消费、dump | `build_skeleton`、`dump` | `PurifiedSet` + `SkeletonOptions` → `SkeletonResult` | split、meta、system、crop、projection、config | 读谱/判音符；整页行检测（purify 交付 systems） | `src/skeleton/api/{build,page,system_plan,finalize,marks,header_cut,row_detect,recover,ui_barline,json,measure_cell_rows,measure_cell_frame,targets}.cpp` |
+| `api` | 入口编排：系统窗口/页级归一化重建、系统计划、marks 映射、time 传播、header 安全裁切编排、目标/轨道解析（T15）、T14 row crop 消费、dump | `build_skeleton`、`SkeletonSession::append_window`、`dump` | `PurifiedSet.systems` + `SkeletonOptions` → `SkeletonResult` | split、meta、system、crop、projection、config | 读谱/判音符；整页行检测（purify 交付系统条）；页像素路径（T4 已删） | `src/skeleton/api/{build,page,system_plan,finalize,marks,header_cut,row_detect,ui_barline,json,measure_cell_rows,measure_cell_frame,targets}.cpp` |
 | `projection` | A4 投影单源：`MeasureInput`/`MeasureNeighbor`、staff/TAB 页面 x/帧偏移 | `measure_crop_input`、`measure_neighbor`、`staff_frame_offset`、`staff_page_x`、`tab_page_frame`、`tab_page_x` | `MeasureCrop/MeasureRow` → 输入投影/几何 | api 类型 | 读图判定；页面 x 另算 | `src/skeleton/api/{measure_cell_frame,measure_cell_rows}.cpp` |
 | `split` | measure box 切分与边界/尾格证据（不裁改内容） | `find_measure_boxes`（`internal/system_detect.hpp` 声明，`measure_split.cpp` 实现） | Gray + SystemCore → boxes | internal | 符号/时值判定 | `src/skeleton/measure_split.cpp` |
 | `crop` | header 安全切线、框向墨/加线扩展、装饰裁除 | `safe_header_cut`、`expand_box_to_ink/ledger`、`clip_header` | Gray/box → 裁剪框 | internal | 读谱 | `src/skeleton/crop.cpp` |
@@ -190,16 +190,13 @@
 | `review` | 审核图/annotations 的批量组装、V 行重排（整批与增量 `RowRelayoutReviewWriter`）与索引（渲染交 common::write_review） | `review_page*`、`RowRelayoutReviewWriter`、`review_items`、`review_index` | 值对象 + skeleton 坐标 helper → `ReviewDoc`/PNG | core、common、各层 public 值 | 独立重判/另算页面 x（用 skeleton 单源） | `src/cli/review/**` |
 | `main` | 子命令入口（run/write/--version） | `main` | argv → exit code | core、pipeline | 业务 | `src/cli/main.cpp` |
 
-**页窗口流水线（2026-12-27 Round 2，P/V/S/auto 全类、全路径）**：`--until purify|skeleton|staff|measure|write`
-统一走 `WindowPipeline`（窗口 = `run.window_pages` 页，默认 2，1–4）。P 与 auto→P 在识别净化循环内
-`purify_append` 流式消费并逐窗处理；P restack 的 append 只延后布局，`purify_finish` 整批重排后按窗；
-V/S 与 auto→V/S 用 `purify_owned` 批量净化（产出页后输入帧即释放）后按窗。每窗：`dump_window`
-（仅 `--dump-level full` 写 purify 页 PNG/stitch 并追加 annotations）→ skeleton 裁片/`dump_crops` →
-staff → measure → 终审 review；窗口结束释放页图与行裁片（`run.dump` 时保留 mask 供收尾 metadata
-dump 重建 annotations）。V full review 用增量行重排 writer（与整批重排逐字节一致；预检失败整曲
-回退单窗整批），S 自然顺序逐窗（预检失败回退单窗），minimal 只写首窗 1 页。`--until purify` 为
-purify-only 流水线（逐窗 purify 审核 + 收尾 metadata dump/report/index）；`--until recognition`
-不保留解码页图、不净化。purify 内部 V/S 帧拼接/滚动分段与 restack 重排仍需整批，页窗口从页产出后开始。
+**系统窗口流水线（2026-12-28 T3/T4，P/V/S/auto 全类）**：`--until purify|skeleton|staff|measure|write`
+统一走 `WindowPipeline`，skeleton→measure 以 `PurifiedSet.systems` 的连续切片为窗口；CLI
+`--window-systems N`（默认 8、合法 1–16）按**整页系统组原子收窗**（窗口可超过 N 条，不拆页）。
+purify 每页临时检测/ownership 后直接产系统条，默认不保留页图；review/dump 通过
+`purify::compose_pages` 从系统条按需投影整页（零系统页用 `keep_page_images` 的 page fallback）。
+`--until purify` 仍按页流式审核；`--until recognition` 不保留解码页图、不净化。V/S 帧拼接与
+restack 的虚拟页分组仍批量；页窗口大小 `window_pages` 只保留 API 批入口语义。
 
 **时间性能 / 线程预算（2026-12-27 round 3）**：进程级并行预算统一由 `AIAOMR_THREADS` 控制
 （默认 `min(hw, 8)`；评估 harness `jobs>1` 时设 `AIAOMR_THREADS`：**jobs=4 取 3**，其它 jobs 仍 `8//jobs`；

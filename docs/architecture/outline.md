@@ -92,16 +92,16 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 
 | class | 输入 | 主要步骤 | 输出 |
 |---|---|---|---|
-| P | 纯净图片 | 方向/EXIF、轻去噪、裁剪、系统行 | 净化页 + `systems[]` |
-| V | 视频截图/长图 | UI 遮罩、帧对齐、去重、拼接、系统行（可选重排） | 拼页 + `systems[]` |
-| S | 滚动条截图/长图 | 滚动区域检测、重叠对齐、拼接、系统行 | 拼页 + `systems[]` |
+| P | 纯净图片 | 方向/EXIF、轻去噪、裁剪、系统行 | `systems[]`（系统条）+ 虚拟页元数据 |
+| V | 视频截图/长图 | UI 遮罩、帧对齐、去重、拼接、系统行（可选重排） | `systems[]`（系统条）+ 虚拟页元数据 |
+| S | 滚动条截图/长图 | 滚动区域检测、重叠对齐、拼接、系统行 | `systems[]`（系统条）+ 虚拟页元数据 |
 
 - 其他 class 暂不定义。
 - 共用模块：`normalize/`、`crop/`、`deskew/`、`mask/`、`stitch/`、`system/`、`evidence/`。
-- 输出 `PurifiedSet{pages[], report}`；每页 `systems[]` 给 band/core/deg/rows（`ScoreSystem`）。
+- 输出 `PurifiedSet{systems[], pages[], report}`；`systems[]` 是识别主交付（`PurifiedSystem`：系统图/掩码/page_rect/虚拟页几何 + `ScoreSystem` 的 band/core/deg/rows），`pages[]` 保留虚拟页元数据；缺省不保留页图，`compose_pages` 按需重建展示页。
   `detect_systems` 默认开启（`PurifyOptions` 与 CLI 默认 `true`）；`--detect-systems` 仅为兼容
-  no-op，不提供 `--no-detect-systems`；`--restack` 显式把页重排成只含乐谱行的新页；回滚=revert
-  默认切换提交（见系统行契约 spec §9.1）。
+  no-op，不提供 `--no-detect-systems`；`--restack` 只做系统条/虚拟页投影（不再拼整页/重排后再 Otsu）；
+  `page_max_side_px` 仅用于 stitch/restack 虚拟页分组预算，不再缩放/切识别页。
 - P/V/S 类画像（P 关去噪/去斜门默认 2°/预算 8192；V 默认系统带拼接+清 UI+允许缝隙/预算 5120；
   S 预算 5120）归 purify 的 `resolve_for_class()`；优先级：显式用户配置/CLI flag > 类画像 > 默认。
   CLI 只传 class 与显式 flag；`--stitch-domain` 可选（未传取 config），`--stitch-gaps` 已删除。
@@ -112,9 +112,10 @@ skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进�
 
 - 读重要信息：谱号、调号、拍号；不重要信息：BPM、作者、和弦标记。
 - 预先处理小节重复记号、换拍号等，**不把原始结构暴露给下一层**。
-- 系统行（band/core/deg/rows）由 purify 交付，skeleton **只消费**、不再做整页行检测/系统配对
-  （legacy `find_systems` 已删除，`systems_from_purify` 开关已删除）。在系统内定位印刷小节号、
-  切分小节、切 header；裁切时把谱号/拍号裁干净。
+- 系统行（band/core/deg/rows）由 purify 以 `PurifiedSet.systems` 系统条交付，skeleton **只消费**
+  系统条，不读取 page 像素、不做整页行检测/系统配对；同页完整系统条在 skeleton 内重建临时页级
+  灰度以保持页级 flatten/cut 口径（不保留 RGB 页面），在系统内定位印刷小节号、切分小节、切 header；
+  CLI 以 `--window-systems` 按整页系统组原子分窗消费（页窗口流式化不再作用于 skeleton）。
 - 只向下交付**裁切后的小节图**；全局信息与结构留在 `ScoreMeta`，最终交给输出层。
 - 小节垂直结构按 `rows`（staff/tab/number，自上而下）记录：有效 `RowPlan`（recognition；
   `--rows` 覆盖）声明每行 kind/instrument/track/`~`/`*`；purify 按 per-system pattern

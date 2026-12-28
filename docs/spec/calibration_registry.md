@@ -932,7 +932,7 @@
 | sr-014 | include/aiaomr/purify/api.hpp:133 | — | task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-015 | include/aiaomr/purify/api.hpp:134 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-016 | include/aiaomr/purify/api.hpp:137 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
-| sr-017 | include/aiaomr/purify/api.hpp:181 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
+| sr-017 | include/aiaomr/purify/api.hpp:180 | — | measured, task_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-018 | include/aiaomr/skeleton/api.hpp:271 | — | m_ref | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-019 | include/aiaomr/skeleton/api.hpp:436 | night_dancer | measured, sample_name | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |
 | sr-020 | include/aiaomr/skeleton/api.hpp:439 | — | measured | unmapped: api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明） |

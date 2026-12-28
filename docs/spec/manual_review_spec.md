@@ -51,8 +51,8 @@
   由 review 发布点单独写出，与 dump 分级无关。
 - 发布点（A9）：review PNG 与 annotations 统一由 `common::write_review` 写出
   （`ReviewWriteOptions{images,annotations,append_annotations}` 控制写哪一种/是否追加；
-  `write_review` 返回本次 `ReviewRenderStats`）。窗口化后 P/V/S/auto 都按 K 页窗口
-  （`--window-pages`，默认 2，1–4）逐窗写 review：首窗覆盖发布
+  `write_review` 返回本次 `ReviewRenderStats`）。T3 后 skeleton→measure 按系统窗口消费
+  （`--window-systems`，默认 8、合法 1–16，按整页系统组原子收窗）；review 仍按页闭合逐页/逐批写：首页覆盖发布
   `json/annotations.<stage>.review.json`（旧行为），后续窗 `append_annotations=true` 把本窗口
   items 追加到尾部并保留既有 header/键序；合并结果与整批一次写出逐字节一致；
   `--review-level minimal` 仍只写 1 页（首窗，后续窗跳过）。V `full` review 的行重排由
@@ -303,10 +303,10 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 
 - `bbox = [x0, y0, x1, y1)`，整数，页面原生像素；右下边界不包含。
 - `x0<x1`、`y0<y1`；越界裁剪到图内；空框不画。
-- **不做二次缩放**：分辨率由识别/净化层的页面口径（`input_max_side_px`/`page_max_side_px`）
-  决定，review 与 dump 都按 `PurifiedPage.image` 原生像素出图，`json/annotations.<stage>.review.json`
+- **不做二次缩放**：T4 后 `page_max_side_px` 不再缩放识别页；review 与 dump 按
+  `purify::compose_pages` 投影页（或零系统页的 page fallback）原生像素出图，`json/annotations.<stage>.review.json`
   的 `scale` 恒为 `1.0`；不按长边、也不按宽高比再缩一次。
-- 旋转/去斜的页：以 `PurifiedPage.image` 为基准；原始坐标变换写 `source.transform`（如有）。
+- 旋转/去斜的页：以 compose_pages 投影后的虚拟页图为基准；原始坐标变换写 `source.transform`（如有）。
 
 ## 5. `json/annotations.<stage>.review.json`
 

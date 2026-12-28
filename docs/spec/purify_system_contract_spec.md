@@ -6,6 +6,15 @@
 T10–T14 的增量（RowPlan、多 staff/TAB 行、RowCrop、shared_barlines）见 §11；正文旧段中
 “v1 最多 2 行/不读 RowPlan”等描述由 §11 覆盖。
 
+**2026-12-28 T4 系统直供（当前口径）**：skeleton 只消费 `PurifiedSet.systems`
+（`PurifiedSystem{ScoreSystem system; SystemImage frame; source_frames}`）；`SystemImage`
+为全宽系统条（image/mask/page_rect/page_width/page_height/neighbor_top/neighbor_bottom），
+坐标仍是虚拟 page 坐标。默认识别路径不保留 `PurifiedPage.image/mask`；页图由
+`purify::compose_pages(set, page_indices, with_mask)` 从系统条按需重建（零系统页在
+`keep_page_images` 时用 page fallback）。skeleton 按虚拟页完整系统组输入（窗口不拆页），
+用同页系统条重建临时页级灰度做页级 flatten/cut；`recover_uncovered_rows`/旧页像素入口已删除。
+本文件 §5.1/§5.2 中关于页重排/页像素路径的历史实现以该口径为准。
+
 ## 0. 范围
 
 规定 purify 交付给 skeleton 的“乐谱行（系统）”数据及 skeleton 的消费方式：

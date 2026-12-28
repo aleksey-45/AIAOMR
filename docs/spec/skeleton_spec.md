@@ -7,8 +7,9 @@
 
 ## 0. 范围
 
-- 输入：`purify::PurifiedSet`（净化页（已裁白边）、mask、seams、source_id、systems[]）与
-  `SkeletonOptions`。
+- 输入：`purify::PurifiedSet.systems[]`（系统条：系统图/mask/虚拟 page 几何/page_rect/行结构与来源）
+  与 `SkeletonOptions`；`pages[]` 只提供虚拟页元数据（默认无页图）。T4 起 skeleton 不读取
+  `PurifiedPage.image/mask` 作为识别输入；同页系统条用于重建临时页级灰度做页级 flatten/cut。
 - 输出：`SkeletonResult{ScoreMeta meta; vector<MeasureCrop> measures; vector<SkeletonWarning> warnings}`。
 - 只做**结构**：系统带、显示格框/裁片、谱号/调号/拍号、P0 结构记号、印刷号/多小节休止计数；
   不读音符（归 measure 层）、不调 AI、不写 `.gp`/MusicXML。
@@ -307,13 +308,13 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
 
 ### 3.3 消费 purify systems[]（唯一系统来源）
 
-- skeleton 只消费 `PurifiedPage.systems[]`，不再做整页行检测/系统配对，也没有 legacy 回退：
-  直接用 purify 的 `band/deg/rows`：
+- skeleton 只消费 `PurifiedSet.systems[]`（按虚拟页升序、每页完整系统组），不再做整页行检测/
+  系统配对，也没有页像素 legacy 回退：直接用 purify 的 `band/deg/rows`：
   `SystemLayout.band` 逐值等于 purify band（当前净化页坐标；restack 时是重排页），
   `rows[].kind/lines` 顺序取自 `ScoreSystem.rows`（已按声明排序）；小节切分、header 裁切、
   印刷号、计数大字仍走 skeleton 现有逻辑。
-- 页面 `systems` 为空（如调用方未开启 purify 系统行识别）：该页记 `skeleton_systems_missing`
-  （message 含 0 起 page index 与 `page skipped`，where=页面内容框）并跳过，不产出系统、
+- 某页无系统（如调用方未开启 purify 系统行识别）：该页记 `skeleton_systems_missing`
+  （message 含 0 起 page index 与 `page skipped`）并跳过，不产出系统、
   不回退、不猜；其它页有 systems 时继续构建，所有页都空时 `build_skeleton` 返回
   `E_SKELETON_FAILED` 且 Error 消息拼入该 warning。
 - `polish_system_lines=true`（默认）：在 band 内对每条行线做 ±2 px 墨迹行精修，只更新
@@ -359,8 +360,8 @@ struct SkeletonOptions {
     std::vector<RowKind> layout_rows;  // 运行期：已知垂直结构（仅 layout_conflict 检查）
     int string_count_hint{0};          // 运行期：无 TAB 谱面的弦数提示（来自 recognition/--strings）
     bool keep_crop_sub_images = true;  // 运行期；不对应 TOML 键
-    int window_pages{2};               // 运行期：页窗口大小 1..4（0=整批）；CLI --window-pages
-    purify::PurifyClass input_class{purify::PurifyClass::kP}; // 运行期：输入域（V 行恢复用）
+    int window_pages{2};               // 运行期：系统批入口的虚拟页窗口（0=整批）；CLI 按系统窗口切片
+    purify::PurifyClass input_class{purify::PurifyClass::kP}; // 运行期：输入域
     bool polish_system_lines = true;   // 运行期；不对应 TOML 键
     SkeletonThresholds thresholds;     // 未配置的组使用层内默认常量
 };
@@ -370,10 +371,10 @@ struct SkeletonOptions {
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
 - `string_count_hint` 是运行期提示（CLI 由 recognition 的 `string_count` 透传；无 TAB 的
   fretted 乐器需要弦数提示）；不来自 TOML，也不参与阈值/默认值三方表。
-- `window_pages`/`input_class`/`system_sort_printed` 是运行期选项（页窗口流式化与旧 V
+- `window_pages`/`input_class`/`system_sort_printed` 是运行期选项（系统批入口窗口与旧 V
   整批排序）：不对应 TOML 键，也不参与配置键数；`build_skeleton` 从 `PurifiedSet.report.cls`
-  覆盖 `input_class`，CLI `--window-pages` 默认 2、合法 1–4（非法参数退出码 3），
-  `system_sort_printed=true` 时整批单窗。
+  覆盖 `input_class`。T3 起 CLI 使用 `--window-systems`（默认 8、合法 1–16、按整页系统组原子收窗）；
+  `window_pages` 只保留 `build_skeleton(span<systems>)` 等 API 入口，`system_sort_printed=true` 时整批单窗。
 - `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 113 字段：
   header 49（T20/T21 treble/key 门 + CP5-B 16 个真实数据 key-head/time 门）+ marks 33 +
   printed 17 + count 14），
