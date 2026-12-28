@@ -16,6 +16,7 @@
 #include "image.hpp"
 #include "io.hpp"
 #include "../../evidence/serialize.hpp"
+#include "../../system/strip.hpp"
 #include "../support.hpp"
 
 // P2 新增公开路径（detect_systems / restack / dump systems）的入库测试：
@@ -280,6 +281,79 @@ TEST_CASE("purify API: PurifiedSystems mirror page crops and virtual page geomet
     REQUIRE(skipped.ok());
     CHECK(skipped.value().pages.front().systems.empty());
     CHECK(skipped.value().systems.empty());
+}
+
+TEST_CASE("purify compose_pages: system strips reconstruct the exact virtual page",
+          "[purify][api][compose]") {
+    std::vector<common::Image> frames{make_score_page(), make_score_page()};
+    purify::PurifyOptions options = base_options();
+    options.keep_page_mask = true;
+    const auto result = purify::purify(std::span<const common::Image>(frames.data(), frames.size()),
+                                       profile_with_rows(), options);
+    REQUIRE(result.ok());
+    const purify::PurifiedSet& set = result.value();
+    REQUIRE(set.pages.size() == 2);
+    const std::vector<int> indices{0, 1};
+    const auto projected = purify::compose_pages(set, indices, true);
+    REQUIRE(projected.ok());
+    REQUIRE(projected.value().size() == 2);
+    for (std::size_t index = 0; index < 2; ++index) {
+        const purify::PurifiedPage& source = set.pages[index];
+        const purify::PurifiedPage& page = projected.value()[index];
+        CHECK(page.index == source.index);
+        CHECK(page.image_width == source.image_width);
+        CHECK(page.image_height == source.image_height);
+        CHECK(page.image.width == source.image.width);
+        CHECK(page.image.height == source.image.height);
+        CHECK(page.image.channels == source.image.channels);
+        CHECK(page.image.pixels == source.image.pixels);
+        CHECK(page.systems.size() == source.systems.size());
+        CHECK(page.source_frames == source.source_frames);
+        CHECK(page.source_id == source.source_id);
+        CHECK(page.seams == source.seams);
+    }
+    // 投影接口不依赖 pages[].image：清空页图后仍能重建。
+    purify::PurifiedSet stripped = set;
+    for (purify::PurifiedPage& page : stripped.pages) {
+        page.image = common::Image{};
+        page.mask = purify::Mask{};
+    }
+    const auto stripped_projection = purify::compose_pages(stripped, indices, true);
+    REQUIRE(stripped_projection.ok());
+    for (std::size_t index = 0; index < 2; ++index) {
+        CHECK(stripped_projection.value()[index].image.pixels == set.pages[index].image.pixels);
+    }
+    // 页码必须升序且无重复，越界显式失败。
+    const std::vector<int> reversed{1, 0};
+    CHECK_FALSE(purify::compose_pages(set, reversed, false).ok());
+    const std::vector<int> out_of_range{2};
+    CHECK_FALSE(purify::compose_pages(set, out_of_range, false).ok());
+}
+
+TEST_CASE("purify strip: adjacent system bands include skeleton measure ROI margin",
+          "[purify][api][strip]") {
+    purify::PurifiedPage page;
+    page.image = make_image(40, 120, 3, kWhite);
+    purify::ScoreSystem first;
+    first.index = 1;
+    first.page = 0;
+    first.band = common::Rect{0, 10, 40, 30};
+    first.core = common::Rect{0, 10, 40, 30};
+    first.deg = 8.0f;
+    purify::ScoreSystem second = first;
+    second.index = 2;
+    second.band = common::Rect{0, 40, 40, 30};
+    second.core = common::Rect{0, 40, 40, 30};
+    page.systems = {first, second};
+    const std::vector<purify::PurifiedSystem> records =
+        purify::detail::build_system_records(page);
+    REQUIRE(records.size() == 2);
+    // 相邻 band：第二系统条从 band.y-4 起（measure_split 3×3 闭运算 ROI），不是只从
+    // prev.band.y1=band.y 起；第一系统条向下至少到 band.y1+max(4,3deg)。
+    CHECK(records[1].frame.page_rect.y == 36);
+    CHECK(records[0].frame.page_rect.y + records[0].frame.page_rect.height >= 64);
+    CHECK(records[1].frame.neighbor_top == 40);
+    CHECK(records[0].frame.neighbor_bottom == 40);
 }
 
 TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "[purify][api][system]") {

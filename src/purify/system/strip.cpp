@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <span>
+#include <string>
 #include <utility>
 
 #include "../internal/image_ops.hpp"
@@ -15,6 +17,9 @@ namespace {
 // 系统条向下/向上带的上下文余量：只供 skeleton 读取 header/向墨扩展区，不参与任何识别
 // 判定。3deg 覆盖系统 band 底以下的高谱号带/header cut 下探范围（约 1.3–2.5deg）。
 constexpr double kSystemFrameContextDeg = 3.0;
+// skeleton measure_split 的 3×3 闭运算 ROI 固定外扩 4px（机械上下文，不是判定阈值）；
+// 相邻 band 贴在一起时系统条仍需带上 band 上方 4 行。
+constexpr int kMeasureRoiMarginPx = 4;
 
 // 系统条上下界：相邻系统 core 为页面级硬边界（与 skeleton neighbor_top/bottom 同源），
 // 同时至少覆盖本系统 band，避免 header/号行落在条外。首/末系统扩到页边。
@@ -23,12 +28,13 @@ common::Rect system_strip_rect(const PurifiedPage& page, std::size_t index) {
     const ScoreSystem& system = systems[index];
     int top = 0;
     if (index > 0) {
-        top = std::min(systems[index - 1].band.y1(), system.band.y);
+        top = std::min(systems[index - 1].band.y1(), system.band.y - kMeasureRoiMarginPx);
     }
     int bottom = page.image.height;
     if (index + 1 < systems.size()) {
         const int support = std::max(
-            1, static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
+            kMeasureRoiMarginPx,
+            static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
         bottom = std::max(systems[index + 1].band.y, system.band.y1() + support);
     }
     top = std::clamp(top, 0, std::max(0, page.image.height - 1));
@@ -77,4 +83,120 @@ void append_system_records(PurifiedSet& set, const PurifiedPage& page) {
                        std::make_move_iterator(records.end()));
 }
 
+Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& set,
+                                                             std::span<const int> page_indices,
+                                                             bool with_mask) {
+    for (std::size_t index = 0; index < page_indices.size(); ++index) {
+        if (page_indices[index] < 0 ||
+            static_cast<std::size_t>(page_indices[index]) >= set.pages.size()) {
+            return common::make_error(common::ErrorCode::kPurifyFailed,
+                                      "compose_pages: page index out of range");
+        }
+        if (index > 0 && page_indices[index] <= page_indices[index - 1]) {
+            return common::make_error(common::ErrorCode::kPurifyFailed,
+                                      "compose_pages: page_indices must be increasing and unique");
+        }
+    }
+    std::vector<PurifiedPage> pages;
+    pages.reserve(page_indices.size());
+    for (const int page_index : page_indices) {
+        const PurifiedPage& metadata = set.pages[static_cast<std::size_t>(page_index)];
+        const int width = metadata.image_width > 0 ? metadata.image_width : metadata.image.width;
+        const int height =
+            metadata.image_height > 0 ? metadata.image_height : metadata.image.height;
+        if (width <= 0 || height <= 0) {
+            return common::make_error(common::ErrorCode::kPurifyFailed,
+                                      "compose_pages: page has no size metadata");
+        }
+        PurifiedPage page = metadata;
+        page.image = common::Image{};
+        page.image.width = width;
+        page.image.height = height;
+        page.image.channels = 3;
+        page.image.pixels.assign(static_cast<std::size_t>(width) * height * 3, 255);
+        page.mask = Mask{};
+        page.systems.clear();
+        std::vector<std::pair<int, int>> covered;
+        bool any_mask = false;
+        for (const PurifiedSystem& record : set.systems) {
+            if (record.system.page != page_index) {
+                continue;
+            }
+            page.systems.push_back(record.system);
+            const common::Rect& rect = record.frame.page_rect;
+            if (rect.x != 0 || rect.width != width || rect.y < 0 || rect.height <= 0 ||
+                rect.y + rect.height > height) {
+                return common::make_error(common::ErrorCode::kPurifyFailed,
+                                          "compose_pages: system frame rect does not cover page width");
+            }
+            if (record.frame.image.empty() || record.frame.image.width != width ||
+                record.frame.image.height != rect.height ||
+                record.frame.image.channels != page.image.channels) {
+                return common::make_error(common::ErrorCode::kPurifyFailed,
+                                          "compose_pages: system frame image size mismatch");
+            }
+            if (!record.frame.mask.empty() &&
+                (record.frame.mask.width != width || record.frame.mask.height != rect.height ||
+                 record.frame.mask.bits.size() !=
+                     static_cast<std::size_t>(width) * rect.height)) {
+                return common::make_error(common::ErrorCode::kPurifyFailed,
+                                          "compose_pages: system frame mask size mismatch");
+            }
+            covered.emplace_back(rect.y, rect.y + rect.height);
+            for (int y = 0; y < rect.height; ++y) {
+                std::copy(record.frame.image.row(y),
+                          record.frame.image.row(y) + static_cast<std::size_t>(width) * 3,
+                          page.image.row(rect.y + y));
+            }
+            if (with_mask && !record.frame.mask.empty()) {
+                any_mask = true;
+            }
+        }
+        if (page.systems.empty()) {
+            return common::make_error(common::ErrorCode::kPurifyFailed,
+                                      "compose_pages: page has no system frames");
+        }
+        std::sort(covered.begin(), covered.end());
+        int covered_end = 0;
+        for (const auto& interval : covered) {
+            if (interval.first > covered_end) {
+                return common::make_error(common::ErrorCode::kPurifyFailed,
+                                          "compose_pages: system frames do not cover page");
+            }
+            covered_end = std::max(covered_end, interval.second);
+        }
+        if (covered_end < height) {
+            return common::make_error(common::ErrorCode::kPurifyFailed,
+                                      "compose_pages: system frames do not cover page");
+        }
+        if (with_mask && any_mask) {
+            page.mask = make_mask(width, height);
+            for (const PurifiedSystem& record : set.systems) {
+                if (record.system.page != page_index || record.frame.mask.empty()) {
+                    continue;
+                }
+                const int y0 = record.frame.page_rect.y;
+                for (int y = 0; y < record.frame.mask.height; ++y) {
+                    std::copy(record.frame.mask.bits.data() + record.frame.mask.index(0, y),
+                              record.frame.mask.bits.data() + record.frame.mask.index(0, y) + width,
+                              page.mask.bits.data() +
+                                  page.mask.index(0, y0 + y));
+                }
+            }
+        }
+        pages.push_back(std::move(page));
+    }
+    return pages;
+}
+
 }  // namespace aiaomr::purify::detail
+
+namespace aiaomr::purify {
+
+Result<std::vector<PurifiedPage>> compose_pages(const PurifiedSet& set,
+                                                 std::span<const int> page_indices,
+                                                 bool with_mask) {
+    return detail::compose_pages_from_systems(set, page_indices, with_mask);
+}
+
+}  // namespace aiaomr::purify

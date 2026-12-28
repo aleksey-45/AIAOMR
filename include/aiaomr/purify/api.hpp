@@ -240,6 +240,14 @@ Result<PurifiedSet> purify(const common::Image& image,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);
 
+// 展示投影：只从 PurifiedSet.systems 的系统条按 page_rect 重建指定虚拟页（不读
+// pages[].image/mask）。page_indices 必须升序且不重复；with_mask 时从系统条 mask 合成
+// 页面 mask（所有条均无 mask 则结果仍为空）。缺系统条、页面越界/覆盖不全、条尺寸不符
+// 或页面无系统时显式返回 kPurifyFailed，不补白页。
+Result<std::vector<PurifiedPage>> compose_pages(const PurifiedSet& set,
+                                                 std::span<const int> page_indices,
+                                                 bool with_mask);
+
 // 流式净化（P 类）：把一页净化结果累加进 sink，并更新 report 的
 // input_frames/output_pages/warnings。调用方可以在每页净化后立刻释放原图，
 // 峰值内存从“全部原图 + 全部净化页”降到“单页原图 + 已净化页”。
