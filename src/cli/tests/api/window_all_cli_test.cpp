@@ -180,7 +180,7 @@ std::vector<std::string> v_args(const fs::path& run_dir, const std::string& unti
     } else {
         args.push_back("--no-review");
     }
-    args.insert(args.end(), {"--window-pages", std::to_string(window_pages)});
+    args.insert(args.end(), {"--window-systems", std::to_string(window_pages)});
     return args;
 }
 
@@ -239,7 +239,7 @@ TEST_CASE("round2: auto→P 与显式 P 产物等价，且净化走 append 流�
         {"--provider", "stub", "--stub-path",
          (repo_root() / "tools" / "assessment" / "fixtures" / "stub" / "P").string()});
     add_p_dump_review(auto_k1_args, scratch / "auto_k1", "measure", "eval", "full", true);
-    auto_k1_args.insert(auto_k1_args.end(), {"--measure-index", "1", "--window-pages", "1"});
+    auto_k1_args.insert(auto_k1_args.end(), {"--measure-index", "1", "--window-systems", "1"});
     const CliRun auto_k1 = run_cli(auto_k1_args);
     INFO("auto k1 err=" << auto_k1.err);
     REQUIRE(auto_k1.code == 0);
@@ -268,7 +268,7 @@ TEST_CASE("round2: P 全 dump 与 --until purify 按页窗口写出且 K=1/K=2 �
             p_args(scratch / ("measure_full_k" + std::to_string(k)), "P");
         add_p_dump_review(args, scratch / ("measure_full_k" + std::to_string(k)), "measure", "full",
                           "full", true);
-        args.insert(args.end(), {"--window-pages", std::to_string(k)});
+        args.insert(args.end(), {"--window-systems", std::to_string(k)});
         const CliRun run = run_cli(args);
         INFO("measure full k=" << k << " err=" << run.err);
         REQUIRE(run.code == 0);
@@ -297,7 +297,7 @@ TEST_CASE("round2: P 全 dump 与 --until purify 按页窗口写出且 K=1/K=2 �
         const fs::path run_dir = scratch / ("purify_full_k" + std::to_string(k));
         std::vector<std::string> args = p_args(run_dir, "P");
         add_p_dump_review(args, run_dir, "purify", "full", "full", true);
-        args.insert(args.end(), {"--window-pages", std::to_string(k)});
+        args.insert(args.end(), {"--window-systems", std::to_string(k)});
         purify_runs[k - 1] = run_cli(args);
         INFO("purify full k=" << k << " err=" << purify_runs[k - 1].err);
         REQUIRE(purify_runs[k - 1].code == 0);
@@ -329,7 +329,7 @@ TEST_CASE("round2: P 全 dump 与 --until purify 按页窗口写出且 K=1/K=2 �
         const fs::path run_dir = scratch / ("purify_eval_k" + std::to_string(k));
         std::vector<std::string> args = p_args(run_dir, "P");
         add_p_dump_review(args, run_dir, "purify", "eval", "full", false);
-        args.insert(args.end(), {"--window-pages", std::to_string(k)});
+        args.insert(args.end(), {"--window-systems", std::to_string(k)});
         const CliRun run = run_cli(args);
         INFO("purify eval k=" << k << " err=" << run.err);
         REQUIRE(run.code == 0);

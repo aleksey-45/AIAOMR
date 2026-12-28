@@ -174,7 +174,7 @@ TEST_CASE("round2: 合成 3 页 auto→P/P K=1 vs K=2 等价（--until write rev
     const CliRun k2 = run_probe(scratch, "p_k2", explicit_p);
     REQUIRE(k2.code == 0);
     RunSpec k1_spec = explicit_p;
-    k1_spec.extra = {"--window-pages", "1"};
+    k1_spec.extra = {"--window-systems", "1"};
     const CliRun k1 = run_probe(scratch, "p_k1", k1_spec);
     REQUIRE(k1.code == 0);
     check_events_and_streams(k2, k1, 3);
@@ -188,7 +188,7 @@ TEST_CASE("round2: 合成 3 页 auto→P/P K=1 vs K=2 等价（--until write rev
     REQUIRE(auto_k2.code == 0);
     CHECK(event_class(auto_k2) == "P");
     RunSpec auto_k1 = auto_p;
-    auto_k1.extra = {"--window-pages", "1"};
+    auto_k1.extra = {"--window-systems", "1"};
     const CliRun auto_k1_run = run_probe(scratch, "auto_k1", auto_k1);
     REQUIRE(auto_k1_run.code == 0);
     check_events_and_streams(auto_k2, auto_k1_run, 3);
@@ -212,7 +212,7 @@ TEST_CASE("round2: P --until purify（eval/full dump + review full）与 --resta
     const CliRun p_k2 = run_probe(scratch, "purify_k2", purify);
     REQUIRE(p_k2.code == 0);
     RunSpec purify_k1 = purify;
-    purify_k1.extra = {"--window-pages", "1"};
+    purify_k1.extra = {"--window-systems", "1"};
     const CliRun p_k1 = run_probe(scratch, "purify_k1", purify_k1);
     REQUIRE(p_k1.code == 0);
     check_events_and_streams(p_k2, p_k1, 3);
@@ -230,7 +230,7 @@ TEST_CASE("round2: P --until purify（eval/full dump + review full）与 --resta
     const CliRun f_k2 = run_probe(scratch, "purify_full_k2", full);
     REQUIRE(f_k2.code == 0);
     RunSpec full_k1 = full;
-    full_k1.extra = {"--window-pages", "1"};
+    full_k1.extra = {"--window-systems", "1"};
     const CliRun f_k1 = run_probe(scratch, "purify_full_k1", full_k1);
     REQUIRE(f_k1.code == 0);
     check_events_and_streams(f_k2, f_k1, 3);
@@ -249,7 +249,7 @@ TEST_CASE("round2: P --until purify（eval/full dump + review full）与 --resta
     const CliRun r_k2 = run_probe(scratch, "restack_k2", restack);
     REQUIRE(r_k2.code == 0);
     RunSpec restack_k1 = restack;
-    restack_k1.extra = {"--restack", "--window-pages", "1"};
+    restack_k1.extra = {"--restack", "--window-systems", "1"};
     const CliRun r_k1 = run_probe(scratch, "restack_k1", restack_k1);
     REQUIRE(r_k1.code == 0);
     check_events_and_streams(r_k2, r_k1, 3);
@@ -276,7 +276,7 @@ TEST_CASE("round2: --until recognition 不产 purify/skeleton 产物，K 无关�
     const CliRun p_k2 = run_probe(scratch, "p_rec_k2", p);
     REQUIRE(p_k2.code == 0);
     RunSpec p_k1 = p;
-    p_k1.extra = {"--window-pages", "1"};
+    p_k1.extra = {"--window-systems", "1"};
     const CliRun p_k1_run = run_probe(scratch, "p_rec_k1", p_k1);
     REQUIRE(p_k1_run.code == 0);
     check_events_and_streams(p_k2, p_k1_run, 3);
@@ -294,7 +294,7 @@ TEST_CASE("round2: --until recognition 不产 purify/skeleton 产物，K 无关�
     REQUIRE(v_k2.code == 0);
     CHECK(event_class(v_k2) == "V");
     RunSpec v_k1 = v;
-    v_k1.extra = {"--window-pages", "1"};
+    v_k1.extra = {"--window-systems", "1"};
     const CliRun v_k1_run = run_probe(scratch, "v_rec_k1", v_k1);
     REQUIRE(v_k1_run.code == 0);
     check_events_and_streams(v_k2, v_k1_run, 5);
@@ -316,11 +316,11 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun w_k2 = run_probe(scratch, "write_k2", write_v);
     REQUIRE(w_k2.code == 0);
     RunSpec w_k1 = write_v;
-    w_k1.extra = {"--window-pages", "1"};
+    w_k1.extra = {"--window-systems", "1"};
     const CliRun w_k1_run = run_probe(scratch, "write_k1", w_k1);
     REQUIRE(w_k1_run.code == 0);
     RunSpec w_k4 = write_v;
-    w_k4.extra = {"--window-pages", "4"};
+    w_k4.extra = {"--window-systems", "4"};
     const CliRun w_k4_run = run_probe(scratch, "write_k4", w_k4);
     REQUIRE(w_k4_run.code == 0);
     for (const CliRun* other : {&w_k1_run, &w_k4_run}) {
@@ -341,7 +341,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun m_k2 = run_probe(scratch, "minimal_k2", minimal);
     REQUIRE(m_k2.code == 0);
     RunSpec m_k1 = minimal;
-    m_k1.extra = {"--window-pages", "1"};
+    m_k1.extra = {"--window-systems", "1"};
     const CliRun m_k1_run = run_probe(scratch, "minimal_k1", m_k1);
     REQUIRE(m_k1_run.code == 0);
     check_events_and_streams(m_k2, m_k1_run, 5);
@@ -354,7 +354,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun n_k2 = run_probe(scratch, "noreview_k2", noreview);
     REQUIRE(n_k2.code == 0);
     RunSpec n_k1 = noreview;
-    n_k1.extra = {"--window-pages", "1"};
+    n_k1.extra = {"--window-systems", "1"};
     const CliRun n_k1_run = run_probe(scratch, "noreview_k1", n_k1);
     REQUIRE(n_k1_run.code == 0);
     check_events_and_streams(n_k2, n_k1_run, 5);
@@ -367,7 +367,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun f_k2 = run_probe(scratch, "full_k2", full);
     REQUIRE(f_k2.code == 0);
     RunSpec f_k1 = full;
-    f_k1.extra = {"--window-pages", "1"};
+    f_k1.extra = {"--window-systems", "1"};
     const CliRun f_k1_run = run_probe(scratch, "full_k1", f_k1);
     REQUIRE(f_k1_run.code == 0);
     check_events_and_streams(f_k2, f_k1_run, 5);
@@ -388,7 +388,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
         const CliRun base = run_probe(scratch, stage + "_k2", spec);
         REQUIRE(base.code == 0);
         RunSpec k1 = spec;
-        k1.extra = {"--window-pages", "1"};
+        k1.extra = {"--window-systems", "1"};
         const CliRun run = run_probe(scratch, stage + "_k1", k1);
         REQUIRE(run.code == 0);
         check_events_and_streams(base, run, 5);
@@ -405,7 +405,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun p_k2 = run_probe(scratch, "purify_k2", purify);
     REQUIRE(p_k2.code == 0);
     RunSpec p_k1 = purify;
-    p_k1.extra = {"--window-pages", "1"};
+    p_k1.extra = {"--window-systems", "1"};
     const CliRun p_k1_run = run_probe(scratch, "purify_k1", p_k1);
     REQUIRE(p_k1_run.code == 0);
     check_events_and_streams(p_k2, p_k1_run, 5);
@@ -420,7 +420,7 @@ TEST_CASE("round2: V hanabi K=1/2/4 full review（增量行重排）与其它口
     const CliRun pf_k2 = run_probe(scratch, "purify_full_k2", purify_full);
     REQUIRE(pf_k2.code == 0);
     RunSpec pf_k1 = purify_full;
-    pf_k1.extra = {"--window-pages", "1"};
+    pf_k1.extra = {"--window-systems", "1"};
     const CliRun pf_k1_run = run_probe(scratch, "purify_full_k1", pf_k1);
     REQUIRE(pf_k1_run.code == 0);
     check_events_and_streams(pf_k2, pf_k1_run, 5);
@@ -447,7 +447,7 @@ TEST_CASE("round2: 真实 V hanabi auto→V K=1 vs K=2 等价，与显式 V 仅 
     REQUIRE(auto_k2.code == 0);
     CHECK(event_class(auto_k2) == "V");
     RunSpec auto_k1 = auto_v;
-    auto_k1.extra = {"--window-pages", "1"};
+    auto_k1.extra = {"--window-systems", "1"};
     const CliRun auto_k1_run = run_probe(scratch, "auto_k1", auto_k1);
     REQUIRE(auto_k1_run.code == 0);
     check_events_and_streams(auto_k2, auto_k1_run, 5);

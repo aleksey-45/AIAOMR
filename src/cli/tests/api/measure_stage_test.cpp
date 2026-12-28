@@ -317,7 +317,7 @@ TEST_CASE("P 页窗口融合：--until measure 事件顺序/产物与 K=1 等价
     CHECK(annotation_pages.count("page_002.measure.review.png") == 1);
 
     // K=1：2 页 = 2 个窗口（逐窗追加 annotations + 各窗释放页图）；产物与 K=2 逐字节一致。
-    const CliRun k1 = run_measure_probe(scratch, "k1", {"--window-pages", "1"});
+    const CliRun k1 = run_measure_probe(scratch, "k1", {"--window-systems", "1"});
     REQUIRE(k1.code == 0);
     const std::vector<common::Json> k1_events = parse_event_lines(k1.out);
     std::vector<std::string> k1_names;

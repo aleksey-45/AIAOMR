@@ -120,11 +120,11 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
 // recognition + purify：解码、识别、净化与 recognition dump；until==recognition 早退时
 // 不保留页图、不净化。purify 的 dump/report/review 与后续阶段事件在窗口化路径里由
 // WindowPipeline 按窗口/收尾落盘与补发；本函数只发 recognition.done* 与 purify.done。
-// on_window：P 流式净化的页窗口回调（非 restack：每攒满 run.window_pages 页或到尾页时调用
-// 一次；restack 的页在 purify_finish 后才完整，由调用方在净化后按窗口消费）。回调内不
-// emit 事件，失败由调用方在收尾统一报错。
+// on_progress：P 流式净化每页 append 后回调（非 restack；final_page=最后一个输入）。restack 的
+// 页/系统在 purify_finish 后才完整，由调用方在净化后 consume(true)。回调内不 emit 事件；
+// 失败由调用方缓冲并在收尾统一报错。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context,
-                                                const WindowCallback& on_window) {
+                                                const PurifyProgressCallback& on_progress) {
     const RunOptions& run = context.run;
     StageTimings& timings = context.timings;
 
@@ -199,10 +199,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
         return out;
     };
     std::future<DecodedPage> next_decode;
-    // 流式 P 的窗口起点（context.purified.pages 下标）；回调按页窗口逐窗消费。
-    const std::size_t window_pages =
-        static_cast<std::size_t>(run.window_pages > 0 ? run.window_pages : 1);
-    int window_start = 0;
     for (std::size_t index = 0; index < context.image_paths.size(); ++index) {
         DecodedPage decoded_page = next_decode.valid() ? next_decode.get() : decode_page(index);
         if (!decoded_page.ok) {
@@ -262,20 +258,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
                 }
             }
             purified_inline = true;
-            // 非 restack 流式：窗口就绪（攒满 K 页或最后一页）立刻交给窗口流水线，之后页图/
-            // 裁片可释放。restack 的页 systems 尚待 purify_finish 重排，不能在循环内消费。
-            if (on_window && !purify_options->restack) {
-                const int page_count = static_cast<int>(context.purified.pages.size());
-                const bool window_ready =
-                    page_count - window_start >= static_cast<int>(window_pages) ||
-                    index + 1 == context.image_paths.size();
-                if (window_ready) {
-                    const std::span<const purify::PurifiedPage> pages(
-                        context.purified.pages.data() + window_start,
-                        static_cast<std::size_t>(page_count - window_start));
-                    on_window(pages, window_start);
-                    window_start = page_count;
-                }
+            // 非 restack 流式：每页 append 后通知窗口流水线（系统窗口/页闭合由它自己维护）。
+            // restack 的页 systems 尚待 purify_finish 重排，不能在循环内消费。
+            if (on_progress && !purify_options->restack) {
+                on_progress(index + 1 == context.image_paths.size());
             }
         }
         if (!purified_inline && retain_images) {

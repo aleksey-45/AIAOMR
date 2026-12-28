@@ -168,6 +168,7 @@ void check_staff_outputs_equal(const StaffOutput& full, const StaffOutput& split
 struct Fixture {
     skeleton::ScoreMeta meta;
     std::vector<skeleton::MeasureCropWindow> pages;
+    std::vector<purify::PurifiedSystem> systems;
 };
 
 common::RowPlan piano_plan() {
@@ -185,7 +186,6 @@ common::RowPlan piano_plan() {
 
 skeleton::SkeletonOptions skeleton_options(const common::RowPlan* plan) {
     skeleton::SkeletonOptions options;
-    options.window_pages = 1;
     options.input_class = purify::PurifyClass::kP;
     if (plan != nullptr && plan->patterns.size() == 1) {
         for (const common::RowSpec& row : plan->patterns.front().rows) {
@@ -237,11 +237,19 @@ Fixture make_fixture(const std::string& unit, const common::RowPlan* plan, int e
     }
     skeleton::SkeletonSession session(skeleton_options(plan));
     Fixture fixture;
+    // 系统窗口（T3）：按虚拟页取该页全部系统条，作为一页一窗追加（与 CLI 的页闭合口径一致）。
+    std::size_t system_begin = 0;
     for (int page = 0; page < expected_pages; ++page) {
+        std::size_t system_end = system_begin;
+        while (system_end < set.systems.size() && set.systems[system_end].system.page == page) {
+            ++system_end;
+        }
+        REQUIRE(system_end > system_begin);
         REQUIRE(session
-                    .append_window(
-                        std::span<const purify::PurifiedPage>(set.pages.data() + page, 1), page)
+                    .append_window(std::span<const purify::PurifiedSystem>(set.systems)
+                                       .subspan(system_begin, system_end - system_begin))
                     .ok());
+        system_begin = system_end;
         auto window = session.take_window();
         REQUIRE(window.ok());
         REQUIRE(window.value().measures.size() == window.value().images.size());
@@ -249,6 +257,7 @@ Fixture make_fixture(const std::string& unit, const common::RowPlan* plan, int e
     }
     REQUIRE(session.finish().ok());
     fixture.meta = session.result().meta;
+    fixture.systems = std::move(set.systems);
     return fixture;
 }
 
@@ -266,6 +275,26 @@ std::vector<skeleton::MeasureCropWindow> page_chunks(const Fixture& fixture, std
     for (std::size_t begin = 0; begin < fixture.pages.size(); begin += size) {
         windows.push_back(merge(fixture, begin, std::min(begin + size, fixture.pages.size())));
     }
+    return windows;
+}
+
+// 系统窗口切分（T3）：按连续 size 条系统重新开会话；窗口可跨虚拟页。
+std::vector<skeleton::MeasureCropWindow> system_chunks(const Fixture& fixture,
+                                                       std::size_t size) {
+    skeleton::SkeletonSession session(skeleton_options(nullptr));
+    std::vector<skeleton::MeasureCropWindow> windows;
+    for (std::size_t begin = 0; begin < fixture.systems.size(); begin += size) {
+        const std::size_t end = std::min(begin + size, fixture.systems.size());
+        REQUIRE(session
+                    .append_window(
+                        std::span<const purify::PurifiedSystem>(fixture.systems).subspan(begin, end - begin))
+                    .ok());
+        auto window = session.take_window();
+        REQUIRE(window.ok());
+        REQUIRE(window.value().measures.size() == window.value().images.size());
+        windows.push_back(std::move(window.value()));
+    }
+    REQUIRE(session.finish().ok());
     return windows;
 }
 
@@ -336,6 +365,22 @@ TEST_CASE(
         CHECK(full_rows.rows.empty());
         CHECK(rows_text(full_rows.rows) == rows_text(split_rows.rows));
         CHECK(failure_text(full_rows.failures) == failure_text(split_rows.failures));
+    }
+}
+
+TEST_CASE("measure window: P/bass/night_dancer 系统窗口 3/4 条跨页切分与整批一致",
+          "[measure][window][fixture]") {
+    const Fixture fixture = make_fixture("P/bass/night_dancer", nullptr, 4);
+    REQUIRE(fixture.pages.size() == 4);
+    REQUIRE(fixture.systems.size() == 27);
+    const skeleton::MeasureCropWindow full_window = merge(fixture, 0, 4);
+    const StaffOutput full = read_windows(fixture.meta, std::span(&full_window, 1));
+    REQUIRE(full.cells.size() == 81);
+    for (const std::size_t size : {std::size_t{3}, std::size_t{4}}) {
+        INFO("systems per window=" << size);
+        const std::vector<skeleton::MeasureCropWindow> windows = system_chunks(fixture, size);
+        const StaffOutput split = read_windows(fixture.meta, windows);
+        check_staff_outputs_equal(full, split);
     }
 }
 

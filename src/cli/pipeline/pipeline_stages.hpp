@@ -91,6 +91,13 @@ inline bool review_minimal(const RunOptions& run) {
     return run.review && run.review_level == ReviewLevel::kMinimal;
 }
 
+// 是否需要在 review/dump 中重建整页图像（T3-b 起按需投影；T3-a 暂用 purify 保留页图）。
+inline bool needs_page_images(const RunOptions& run) {
+    return dump_page_images(run) || (run.review && run.until != "recognition");
+}
+// 页面 mask 只服务 --dump 的 annotations/systems 证据；review 不读 mask。
+inline bool needs_page_mask(const RunOptions& run) { return run.dump; }
+
 // review 图只输出 --until 停下的最后一个环节（后阶段图本身已叠加前阶段内容）：
 // recognition 没有 review 产物；purify → purify、skeleton → skeleton、staff → staff、
 // measure/write → measure。
@@ -216,18 +223,16 @@ int finish_event(PipelineContext& context, common::Json data);
 // 阶段函数返回 optional<int>：nullopt 表示继续流水线；有值即本 run 的退出码
 // （0 = --until 早退完成；非 0 = fail 的返回码，fail 已写好事件与 stderr）。
 //
-// 页窗口回调（P/auto→P 非 restack 流式净化）：每攒满 K 页（或尾窗）调用一次，参数为本窗口
-// 页切片（context.purified.pages 的连续片段）与首页全局下标。回调期间不 emit 事件；失败写入
-// 窗口流水线内部状态后返回 nullopt，让净化循环跑完（purify.done 照常发出），收尾统一报错。
-// restack 的页在 purify_finish 后才完整，循环内不回调，由调用方在净化后按窗口消费。
-using WindowCallback =
-    std::function<std::optional<int>(std::span<const purify::PurifiedPage> pages, int page_offset)>;
+// 净化进度回调（P/auto→P 非 restack 流式）：每页 append 后调用，final_page=本页是最后一个输入。
+// 回调只通知“有新增净化结果”，窗口按 PurifiedSet.systems 自行切分并在内部落盘/缓冲失败；
+// restack 的页/系统在 purify_finish 后才完整，循环内不回调，由调用方在净化后 consume(true)。
+using PurifyProgressCallback = std::function<void(bool final_page)>;
 
-// recognition + purify；P/auto→P 非 restack 流式在页攒满窗口时调用 on_window。purify 的
-// dump/report/review 不在这里写出（由 WindowPipeline 按窗口/收尾落盘）；until==recognition
-// 在本函数内早退（不净化、不保留页图）。
+// recognition + purify；P/auto→P 非 restack 流式每页 append 后调用 on_progress（窗口流水线
+// 由系统窗口/页闭合驱动）。purify 的 dump/report/review 不在这里写出（由 WindowPipeline 按
+// 窗口/页闭合/收尾落盘）；until==recognition 在本函数内早退（不净化、不保留页图）。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context,
-                                                const WindowCallback& on_window = {});
+                                                const PurifyProgressCallback& on_progress = {});
 // 窗口化实现（until 为 purify|skeleton|staff|measure|write 时进入）：P/auto→P 在识别净化
 // 循环内逐窗融合；restack P 在 purify_finish 后按窗口消费；V/S/auto→V/S 批量净化后按 K 页
 // 窗口消费；purify 的 dump/report/review 与各阶段事件在窗口/收尾按批处理顺序落盘与补发。

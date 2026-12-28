@@ -75,7 +75,7 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
     skeleton::SkeletonOptions options;
     options.input_class = purified.value().report.cls;
     skeleton::SkeletonSession session(options);
-    REQUIRE(session.append_window(purified.value().pages, 0).ok());
+    REQUIRE(session.append_window(purified.value().systems).ok());
     auto taken = session.take_window();
     REQUIRE(taken.ok());
     const skeleton::MeasureCropWindow& window = taken.value();

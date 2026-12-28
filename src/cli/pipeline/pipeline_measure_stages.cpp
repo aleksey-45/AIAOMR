@@ -7,6 +7,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -84,11 +85,21 @@ bool is_measure_fatal(FatalStage stage) {
     return stage == FatalStage::kMeasureOptions || stage == FatalStage::kMeasure;
 }
 
+// 系统窗口流水线（T3-a）：一个窗口 = 连续 N 个系统条；页可跨窗。review/dump 仍用 purify 保留
+// 的页图，按“页闭合”（该页全部系统已消费）分批写出，页号升序、每页一次；--until purify 按页
+// 流式处理（不消耗 skeleton 系统窗口）。T3-b 再把页图换成 compose_pages 投影。
+struct PageReviewData {
+    std::vector<skeleton::MeasureCrop> measures;
+    std::vector<measure::MeasureCell> cells;
+    std::vector<measure::StaffSymbols> symbols;
+    std::vector<measure::StaffRowSymbols> staff_rows;
+};
+
 // 窗口化的全类流水线（P/V/S/auto、purify-only 与 skeleton→write）：
-// 一个窗口 = 连续 K 页（尾窗可短）。P/auto→P 在识别净化循环内逐窗 process_window（页图/
-// 裁片窗口结束即释放）；V/S/auto→V/S 批量净化后按 K 页窗口消费（restack P 在 purify_finish
-// 后按窗口消费）。事件/失败统一在 finish() 按批处理顺序补发；窗口处理期间保持静默
-// （review 写失败也只缓冲）。--until purify 走 purify-only finish。
+// 一个窗口 = context.purified.systems 的连续 N 条（尾窗可短）；页可能跨窗。P/auto→P 流式在
+// 每个 purify_append 后 consume(false)，每窗 page dump/skeleton/take_window/staff/measure/review；
+// V/S/auto→V/S 批量与 P restack 在 purify 完成后 consume(true)。页闭合后按页序 flush review。
+// 事件/失败统一在 finish() 按批处理顺序补发；窗口处理期间保持静默（review 写失败只缓冲）。
 class WindowPipeline {
   public:
     explicit WindowPipeline(PipelineContext& context) : context_(context), review_(context) {}
@@ -103,255 +114,49 @@ class WindowPipeline {
         single_window_batch_ = true;
     }
 
-    ReviewWindow window_review_view(std::span<const measure::StaffSymbols> symbols,
-                                    std::span<const measure::StaffRowSymbols> staff_rows,
-                                    std::span<const measure::MeasureCell> cells,
-                                    bool allow_row_relayout) const {
-        ReviewWindow view;
-        view.pages = window_pages();
-        view.report = &context_.purified.report;
-        // --until purify 无 skeleton/meta；其余路径 meta 为 append_window 后前缀完整的 ScoreMeta。
-        view.meta = session_ ? &session_->result().meta : nullptr;
-        view.measures = window_.measures;
-        view.cells = cells;
-        view.symbols = symbols;
-        view.staff_rows = staff_rows;
-        view.allow_row_relayout = allow_row_relayout;
-        return view;
-    }
-
-    void run_final_review(ReviewStage stage, std::span<const measure::StaffSymbols> symbols,
-                          std::span<const measure::StaffRowSymbols> staff_rows,
-                          std::span<const measure::MeasureCell> cells, bool allow_row_relayout) {
-        review_.run_final(stage, window_review_view(symbols, staff_rows, cells, allow_row_relayout),
-                          page_offset_);
-    }
-
-    void process_window(std::span<const purify::PurifiedPage> pages, int offset,
-                        bool allow_row_relayout) {
-        if (pages.empty()) {
-            return;
-        }
+    // 净化进度：P 流式每页 append 后（final_page=最后输入）或批量/restack 收尾后调用。
+    void consume(bool final_page) {
         const RunOptions& run = context_.run;
-        const std::string& until = run.until;
-        const bool purify_only = until == "purify";
-        // 净化窗口 dump 失败/skeleton 失败后不再处理后续窗口；staff 失败后后续窗口只补 skeleton
-        // （保证收尾数据完整）；measure 失败后后续窗口补 skeleton+staff（baseline 在 measure
-        // 之前已完成两者）。
-        if (fatal_.has_value() && fatal_stage_ != FatalStage::kStaff &&
-            !is_measure_fatal(fatal_stage_)) {
+        const std::size_t page_count = context_.purified.pages.size();
+        page_review_flushed_.resize(page_count, false);
+        sync_page_system_ends();
+        process_purify_pages(final_page);
+        if (run.until == "purify") {
             return;
         }
-        page_offset_ = offset;
-        page_count_ = pages.size();
-        pages_processed_ = static_cast<std::size_t>(offset) + pages.size();
-
-        // 1) 本窗口 purify 输出：full 页图 dump（page PNG/stitch PNG + annotations 追加）。
-        // 收尾再用 metadata+mask 覆盖 annotations/systems（最终 dump），所以这里只追加。
-        if (run.dump && dump_page_images(run)) {
-            const auto started = std::chrono::steady_clock::now();
-            const purify::PurifyReport report = window_report();
-            if (auto dumped = purify::dump_window(
-                    pages, report, DumpOptions{context_.dump_root / "purify", true, true},
-                    offset > 0);
-                !dumped) {
-                fail_window(dumped.error(), FatalStage::kPurify);
-                release_window(pages, offset);
-                return;
-            }
-            window_dump_ms_ += elapsed_ms(started);
-        }
-        if (purify_only) {
-            // --until purify：无 skeleton；终审 review 即 purify（meta=null，逐窗 source pages，
-            // 不做行重排；minimal 只写首窗 1 页）。
-            if (!fatal_.has_value() && run.review &&
-                review_stage_is_final(run, ReviewStage::kPurify)) {
-                run_final_review(ReviewStage::kPurify, {}, {}, {}, false);
-            }
-            release_window(pages, offset);
+        if (fatal_.has_value() && fatal_stage_ == FatalStage::kPurify) {
             return;
         }
-
-        if (!ensure_session()) {
-            release_window(pages, offset);
-            return;
-        }
-        // 2) skeleton：append 本窗口页、take 本窗口裁片（像素移出 session）。
-        {
-            const auto started = std::chrono::steady_clock::now();
-            auto appended = session_->append_window(pages, offset);
-            if (!appended) {
-                fail_window(appended.error(), FatalStage::kSkeleton);
-                release_window(pages, offset);
-                return;
-            }
-            auto taken = session_->take_window();
-            if (!taken) {
-                fail_window(taken.error(), FatalStage::kSkeleton);
-                release_window(pages, offset);
-                return;
-            }
-            window_ = taken.take();
-            skeleton_ms_ += elapsed_ms(started);
-        }
-        const skeleton::ScoreMeta& meta = session_->result().meta;
-
-        // 3) 本窗口 skeleton 裁片 PNG（整曲 skeleton.json 收尾一次写）。
-        if (run.dump && dump_crop_images(run)) {
-            const auto started = std::chrono::steady_clock::now();
-            if (auto dumped = skeleton::dump_crops(window_, context_.dump_root / "skeleton");
-                !dumped) {
-                fail_window(dumped.error(), FatalStage::kSkeleton);
-                release_window(pages, offset);
-                return;
-            }
-            window_dump_ms_ += elapsed_ms(started);
-        }
-
-        // 4) skeleton 阶段终审（--until skeleton；页面切片即本窗口）。
-        if (!fatal_.has_value() && run.review &&
-            review_stage_is_final(run, ReviewStage::kSkeleton)) {
-            run_final_review(ReviewStage::kSkeleton, {}, {}, {}, allow_row_relayout);
-        }
-        // skeleton 错误或 staff 失败（后续窗口只补 skeleton）：本窗口到此为止。
-        if (fatal_.has_value() && !is_measure_fatal(fatal_stage_)) {
-            release_window(pages, offset);
-            return;
-        }
-
-        const bool staff_stage = until == "staff" || until == "measure" || until == "write";
-        const bool measure_stage = until == "measure" || until == "write";
-
-        // 5) staff：逐格读符头/符干 + 逐 kept 行（窗口帧）。
-        const std::size_t staff_begin = context_.staff_symbols.size();
-        if (staff_stage) {
-            const auto started = std::chrono::steady_clock::now();
-            StaffStageResult stage = read_staff_stage(meta, window_);
-            staff_ms_ += elapsed_ms(started);
-            if (stage.error.has_value()) {
-                fail_window(*stage.error, FatalStage::kStaff);
-                release_window(pages, offset);
-                return;
-            }
-            context_.staff_symbols.insert(context_.staff_symbols.end(),
-                                          std::make_move_iterator(stage.symbols.begin()),
-                                          std::make_move_iterator(stage.symbols.end()));
-            staff_cell_ms_.insert(staff_cell_ms_.end(), stage.cell_ms.begin(), stage.cell_ms.end());
-            std::vector<measure::StaffRowSymbols> staff_window_rows = std::move(stage.rows);
-            const auto window_symbols =
-                std::span<const measure::StaffSymbols>(context_.staff_symbols).subspan(staff_begin);
-            const bool multi_row = has_multiple_staff_rows(window_.measures);
-            // 5a) staff 阶段终审（--until staff）。
-            if (!fatal_.has_value() && run.review &&
-                review_stage_is_final(run, ReviewStage::kStaff)) {
-                const auto rows = multi_row
-                                      ? std::span<const measure::StaffRowSymbols>(staff_window_rows)
-                                      : std::span<const measure::StaffRowSymbols>{};
-                run_final_review(ReviewStage::kStaff, window_symbols, rows, {}, allow_row_relayout);
-            }
-            // 5b) --measure-index 单小节 staff review（窗口含该格时写一张；baseline 在 staff 阶段
-            // 写，measure 失败时它也已落盘，故继续窗口同样补写）。
-            if (review_png_full(run) && run.measure_index >= 0) {
-                review_.write_single(window_, window_symbols);
-            }
-        }
-        const auto window_symbols =
-            std::span<const measure::StaffSymbols>(context_.staff_symbols).subspan(staff_begin);
-
-        // 6) measure：TAB/休止/审计 +（write 全轨或 review 多行时）逐 kept 行读取。
-        if (measure_stage && !fatal_.has_value()) {
-            if (!ensure_measure_options()) {
-                release_window(pages, offset);
-                return;
-            }
-            const std::size_t measure_begin = measure_result_.cells.size();
-            const auto started = std::chrono::steady_clock::now();
-            auto cells_result =
-                read_measure_stage_cells(meta, window_, *cells_options_, window_symbols);
-            measure_ms_ += elapsed_ms(started);
-            if (!cells_result) {
-                fail_window(cells_result.error(), FatalStage::kMeasure);
-                release_window(pages, offset);
-                return;
-            }
-            measure::MeasureResult window_cells = cells_result.take();
-            measure_result_.cells.insert(measure_result_.cells.end(),
-                                         std::make_move_iterator(window_cells.cells.begin()),
-                                         std::make_move_iterator(window_cells.cells.end()));
-            // 逐 kept 行：--until write 全轨写出或 review 多行系统需要；旧口径只在这里读。
-            const bool write_all_rows =
-                until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget;
-            const bool review_all_rows = run.review && has_multiple_staff_rows(window_.measures);
-            const std::size_t rows_begin = context_.staff_rows.size();
-            std::vector<measure::StaffRowSymbols> review_rows;
-            bool has_rows = false;
-            if (write_all_rows || review_all_rows) {
-                const std::vector<measure::MeasureCellInput> inputs =
-                    measure_cell_inputs(window_.measures);
-                auto rows_stage = measure::read_measure_rows(
-                    meta, window_, inputs, measure::StaffSymbolOptions{}, rest_options_.value());
-                if (!rows_stage) {
-                    fail_window(rows_stage.error(), FatalStage::kMeasure);
-                    release_window(pages, offset);
-                    return;
-                }
-                measure::StaffRowsReadResult rows = rows_stage.take();
-                report_cell_failures(rows.failures);
-                has_rows = true;
-                if (write_all_rows) {
-                    context_.staff_rows.insert(context_.staff_rows.end(),
-                                               std::make_move_iterator(rows.rows.begin()),
-                                               std::make_move_iterator(rows.rows.end()));
-                } else {
-                    review_rows = std::move(rows.rows);
-                }
-            }
-            if (run.review && review_stage_is_final(run, ReviewStage::kMeasure)) {
-                std::span<const measure::StaffRowSymbols> rows_span;
-                if (has_rows) {
-                    rows_span = write_all_rows
-                                    ? std::span<const measure::StaffRowSymbols>(context_.staff_rows)
-                                          .subspan(rows_begin)
-                                    : std::span<const measure::StaffRowSymbols>(review_rows);
-                }
-                const auto cells_span = std::span<const measure::MeasureCell>(measure_result_.cells)
-                                            .subspan(measure_begin);
-                run_final_review(ReviewStage::kMeasure, window_symbols, rows_span, cells_span,
-                                 allow_row_relayout);
-            }
-        }
-
-        // 7) 释放本窗口：页图/裁片像素总是释放；mask 仅在 !run.dump 时释放（见函数头）。
-        release_window(pages, offset);
-    }
-
-    // 净化后的页窗口消费：P 流式非 restack 已在回调中处理；V/S/auto→V/S 批量、P/auto→P
-    // restack 的页在这里按 K 页切窗。V/S 预检失败时整曲作为单窗口走旧整批口径。
-    void process_remaining_windows() {
-        const std::size_t total = context_.purified.pages.size();
-        if (total == 0) {
-            return;
-        }
+        const std::size_t total = context_.purified.systems.size();
         if (single_window_batch_) {
-            process_window(std::span<const purify::PurifiedPage>(context_.purified.pages), 0, true);
-            return;
-        }
-        const std::size_t window_pages =
-            static_cast<std::size_t>(std::max(1, context_.run.window_pages));
-        while (pages_processed_ < total) {
-            if (fatal_.has_value() && fatal_stage_ != FatalStage::kStaff &&
-                !is_measure_fatal(fatal_stage_)) {
+            if (!final_page || static_cast<std::size_t>(consumed_systems_) >= total) {
                 return;
             }
-            const std::size_t start = pages_processed_;
-            const std::size_t end = std::min(start + window_pages, total);
-            const std::span<const purify::PurifiedPage> pages(
-                context_.purified.pages.data() + start, end - start);
-            process_window(pages, static_cast<int>(start), false);
+            const std::size_t start = static_cast<std::size_t>(consumed_systems_);
+            consumed_systems_ = static_cast<int>(total);
+            process_window(
+                std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start),
+                static_cast<int>(start), true);
+            return;
+        }
+        const std::size_t window =
+            static_cast<std::size_t>(std::max(1, run.window_systems));
+        while (static_cast<std::size_t>(consumed_systems_) < total) {
+            const std::size_t start = static_cast<std::size_t>(consumed_systems_);
+            const std::size_t remaining = total - start;
+            if (!final_page && remaining < window) {
+                break;
+            }
+            const std::size_t count = std::min(window, remaining);
+            consumed_systems_ = static_cast<int>(start + count);
+            process_window(
+                std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start,
+                                                                                          count),
+                static_cast<int>(start), false);
         }
     }
 
-    // 收尾：purify-only（until==purify）或 评分路径（skeleton→write）。
+    // 收尾：purify-only（until==purify）或评分路径（skeleton→write）。
     int finish() {
         if (context_.run.until == "purify") {
             return finish_purify_only();
@@ -359,14 +164,14 @@ class WindowPipeline {
         const RunOptions& run = context_.run;
         const std::string& until = run.until;
         if (fatal_.has_value() && fatal_stage_ == FatalStage::kPurify) {
-            // 净化窗口 dump 失败：baseline 在 skeleton 之前失败（不 emit skeleton.started）。
+            // 净化页 dump 失败：baseline 在 skeleton 之前失败（不 emit skeleton.started）。
             return fail(*fatal_, run.json);
         }
         if (run.dump || run.review) {
             context_.timings.add("dump", window_dump_ms_);
         }
-        // 最终 metadata purify dump：页 PNG 已按窗口由 dump_window 写出；这里用 metadata+mask
-        // 覆盖 annotations.json 并写 systems.json/stitch_assembly.json，另写 report.json。
+        // 收尾 metadata purify dump：页 PNG 已按页写出；这里用 metadata+mask 覆盖 annotations.json
+        // 并写 systems.json/stitch_assembly.json，另写 report.json。
         if (run.dump) {
             ScopedTimer dump_timer(context_.timings, "dump");
             if (auto written = dump_purify_outputs(); !written) {
@@ -393,7 +198,7 @@ class WindowPipeline {
         }
         context_.timings.add("skeleton", skeleton_ms_);
         const skeleton::SkeletonResult& skeleton = context_.skeleton.value();
-        // 整曲 skeleton JSON（裁片 PNG 已在窗口内写；review 也已按窗口写）。staff/measure 失败时
+        // 整曲 skeleton JSON（裁片 PNG 已在窗口内写；review 也已按页写出）。staff/measure 失败时
         // baseline 的 skeleton 阶段已完成，这里同样写出并在下面发出 skeleton.done 后再报错。
         if (run.dump || run.review) {
             ScopedTimer dump_timer(context_.timings, "dump");
@@ -632,7 +437,7 @@ class WindowPipeline {
     }
 
     // 最终 metadata purify dump：annotations.json（metadata+mask 覆盖写）/
-    // systems.json/stitch_assembly.json + report.json。页 PNG 已由 dump_window 按窗口写出。
+    // systems.json/stitch_assembly.json + report.json。页 PNG 已按页写出。
     common::Result<void> dump_purify_outputs() {
         const fs::path stage = context_.dump_root / "purify";
         if (auto written = purify::dump(context_.purified, DumpOptions{stage, false, true});
@@ -650,10 +455,11 @@ class WindowPipeline {
 
     // --until purify：最终 metadata purify dump/report + review（purify 终审）+ index +
     // finish_event {song,pages,until:purify} + human 行（与旧路径一致；无 skeleton 事件）。
+    // 页 PNG/页 review 已在 process_purify_pages 按页写出。
     int finish_purify_only() {
         const RunOptions& run = context_.run;
         if (fatal_.has_value()) {
-            // 净化窗口 dump 失败：purify.done 已发（baseline 在 purify dump 失败时同样如此）。
+            // 净化页 dump 失败：purify.done 已发（baseline 在 purify dump 失败时同样如此）。
             return fail(*fatal_, run.json);
         }
         if (run.dump || run.review) {
@@ -710,7 +516,6 @@ class WindowPipeline {
                 }
             }
         }
-        options.window_pages = run.window_pages;
         // 输入域来自净化结果（P 流式首窗时已由 purify_append 写入 cls；V/S/auto 整批已完）。
         options.input_class = context_.purified.report.cls;
         session_ = std::make_unique<skeleton::SkeletonSession>(options);
@@ -750,19 +555,321 @@ class WindowPipeline {
         }
     }
 
-    // 窗口结束释放：页图/裁片像素总是释放；mask 仅在 !run.dump 时释放（见 release_page_pixels）。
-    void release_window(std::span<const purify::PurifiedPage> pages, int offset) {
-        window_ = skeleton::MeasureCropWindow{};
-        const bool release_mask = !context_.run.dump;
-        for (std::size_t index = 0; index < pages.size(); ++index) {
-            release_page_pixels(context_.purified.pages[static_cast<std::size_t>(offset) + index],
-                                release_mask);
+    // --until purify / --dump-level full 的页输出：页完整即可写，不依赖系统窗口。
+    void process_purify_pages(bool final_page) {
+        static_cast<void>(final_page);
+        const RunOptions& run = context_.run;
+        const bool dump_pages = run.dump && dump_page_images(run);
+        const bool purify_review =
+            run.review && review_stage_is_final(run, ReviewStage::kPurify);
+        const std::size_t page_count = context_.purified.pages.size();
+        if (!dump_pages && !purify_review) {
+            next_display_page_ = page_count;
+            return;
+        }
+        while (next_display_page_ < page_count) {
+            const std::size_t position = next_display_page_;
+            const purify::PurifiedPage& page = context_.purified.pages[position];
+            if (dump_pages) {
+                const auto started = std::chrono::steady_clock::now();
+                const std::span<const purify::PurifiedPage> one(&page, 1);
+                if (auto dumped = purify::dump_window(
+                        one, window_report(), DumpOptions{context_.dump_root / "purify", true, true},
+                        wrote_any_purify_page_);
+                    !dumped) {
+                    fail_window(dumped.error(), FatalStage::kPurify);
+                    return;
+                }
+                window_dump_ms_ += elapsed_ms(started);
+                wrote_any_purify_page_ = true;
+            }
+            if (purify_review && (!review_minimal(run) || page.index == 0) &&
+                !review_.failed()) {
+                ReviewWindow view;
+                view.pages = std::span<const purify::PurifiedPage>(&page, 1);
+                view.report = &context_.purified.report;
+                view.meta = nullptr;
+                view.allow_row_relayout = false;
+                review_.run_final(ReviewStage::kPurify, view, page.index);
+            }
+            if (purify_review) {
+                page_review_flushed_[position] = true;
+            }
+            next_display_page_ = position + 1;
         }
     }
 
-    std::span<const purify::PurifiedPage> window_pages() const {
-        return std::span<const purify::PurifiedPage>(context_.purified.pages)
-            .subspan(static_cast<std::size_t>(page_offset_), page_count_);
+    void sync_page_system_ends() {
+        page_system_end_.assign(context_.purified.pages.size(), -1);
+        for (std::size_t index = 0; index < context_.purified.systems.size(); ++index) {
+            const int page = context_.purified.systems[index].system.page;
+            if (page >= 0 && static_cast<std::size_t>(page) < page_system_end_.size()) {
+                page_system_end_[static_cast<std::size_t>(page)] = static_cast<int>(index) + 1;
+            }
+        }
+    }
+
+    bool page_closed(int page) const {
+        if (page < 0 || static_cast<std::size_t>(page) >= context_.purified.pages.size()) {
+            return false;
+        }
+        if (context_.purified.pages[static_cast<std::size_t>(page)].systems.empty()) {
+            return true;
+        }
+        return page_system_end_[static_cast<std::size_t>(page)] >= 0 &&
+               page_system_end_[static_cast<std::size_t>(page)] <= consumed_systems_;
+    }
+
+    PageReviewData collect_page_data(ReviewStage stage,
+                                     std::span<const int> pages) const {
+        PageReviewData data;
+        std::vector<uint8_t> selected(context_.purified.pages.size(), 0);
+        for (const int page : pages) {
+            if (page >= 0 && static_cast<std::size_t>(page) < selected.size()) {
+                selected[static_cast<std::size_t>(page)] = 1;
+            }
+        }
+        std::set<int> measure_indices;
+        if (session_) {
+            for (const skeleton::MeasureCrop& crop : session_->result().measures) {
+                if (crop.page >= 0 && static_cast<std::size_t>(crop.page) < selected.size() &&
+                    selected[static_cast<std::size_t>(crop.page)] != 0) {
+                    data.measures.push_back(crop);
+                    measure_indices.insert(crop.index);
+                }
+            }
+        }
+        for (const measure::MeasureCell& cell : measure_result_.cells) {
+            if (measure_indices.count(cell.index()) != 0) {
+                data.cells.push_back(cell);
+            }
+        }
+        for (const measure::StaffSymbols& symbols : context_.staff_symbols) {
+            if (measure_indices.count(symbols.index) != 0) {
+                data.symbols.push_back(symbols);
+            }
+        }
+        const std::vector<measure::StaffRowSymbols>* rows = nullptr;
+        if (stage == ReviewStage::kStaff) {
+            rows = &staff_stage_rows_;
+        } else if (stage == ReviewStage::kMeasure) {
+            const RunOptions& run = context_.run;
+            const bool write_all_rows =
+                run.until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget;
+            rows = write_all_rows ? &context_.staff_rows : &measure_review_rows_;
+        }
+        if (rows != nullptr) {
+            for (const measure::StaffRowSymbols& row : *rows) {
+                if (measure_indices.count(row.index) != 0) {
+                    data.staff_rows.push_back(row);
+                }
+            }
+        }
+        return data;
+    }
+
+    // 页闭合后写 review：只写虚拟页号从 next_review_page_ 起连续的闭合页（页升序、每页一次）。
+    // minimal 只写第 1 页；失败后不写后续页（仍推进状态）；T3-a 直接用 purify 保留的页图。
+    void flush_review(ReviewStage stage, bool allow_row_relayout) {
+        const RunOptions& run = context_.run;
+        if (!run.review || review_final_stage(run) != stage) {
+            return;
+        }
+        const bool minimal = review_minimal(run);
+        std::vector<int> pages;
+        if (minimal) {
+            if (next_review_page_ != 0 || !page_closed(0) || page_review_flushed_[0]) {
+                return;
+            }
+            pages.push_back(0);
+        } else {
+            int page = next_review_page_;
+            while (page < static_cast<int>(context_.purified.pages.size()) && page_closed(page)) {
+                pages.push_back(page);
+                ++page;
+            }
+            if (pages.empty()) {
+                return;
+            }
+        }
+        if (!review_.failed()) {
+            const int first = pages.front();
+            const std::size_t count = pages.size();
+            const std::span<const purify::PurifiedPage> page_span(
+                context_.purified.pages.data() + first, count);
+            const PageReviewData data = collect_page_data(stage, pages);
+            ReviewWindow view;
+            view.pages = page_span;
+            view.report = &context_.purified.report;
+            view.meta = session_ ? &session_->result().meta : nullptr;
+            view.measures = data.measures;
+            view.cells = data.cells;
+            view.symbols = data.symbols;
+            view.staff_rows = data.staff_rows;
+            view.allow_row_relayout = allow_row_relayout;
+            review_.run_final(stage, view, first);
+        }
+        for (const int page : pages) {
+            if (page >= 0 && static_cast<std::size_t>(page) < page_review_flushed_.size()) {
+                page_review_flushed_[static_cast<std::size_t>(page)] = true;
+            }
+        }
+        next_review_page_ = pages.back() + 1;
+    }
+
+    // 处理一个系统窗口：skeleton 追加/取裁片 -> dump crops -> 终审 review（页闭合）-> staff ->
+    // measure -> 终审 review（页闭合）。每阶段/错误语义与旧页窗口流水线一致。
+    void process_window(std::span<const purify::PurifiedSystem> systems, int system_offset,
+                        bool allow_row_relayout) {
+        if (systems.empty()) {
+            return;
+        }
+        static_cast<void>(system_offset);
+        const RunOptions& run = context_.run;
+        const std::string& until = run.until;
+        // 净化 dump 失败/skeleton 失败后不再处理后续窗口；staff 失败后后续窗口只补 skeleton
+        // （保证收尾数据完整）；measure 失败后后续窗口补 skeleton+staff（baseline 在 measure
+        // 之前已完成两者）。
+        if (fatal_.has_value() && fatal_stage_ != FatalStage::kStaff &&
+            !is_measure_fatal(fatal_stage_)) {
+            return;
+        }
+        if (!ensure_session()) {
+            window_ = skeleton::MeasureCropWindow{};
+            return;
+        }
+        // 1) skeleton：按系统条追加（虚拟页号取 system.system.page），取本窗口裁片。
+        {
+            const auto started = std::chrono::steady_clock::now();
+            auto appended = session_->append_window(systems);
+            if (!appended) {
+                fail_window(appended.error(), FatalStage::kSkeleton);
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            auto taken = session_->take_window();
+            if (!taken) {
+                fail_window(taken.error(), FatalStage::kSkeleton);
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            window_ = taken.take();
+            skeleton_ms_ += elapsed_ms(started);
+        }
+        const skeleton::ScoreMeta& meta = session_->result().meta;
+
+        // 2) 本窗口 skeleton 裁片 PNG（整曲 skeleton.json 收尾一次写）。
+        if (run.dump && dump_crop_images(run)) {
+            const auto started = std::chrono::steady_clock::now();
+            if (auto dumped = skeleton::dump_crops(window_, context_.dump_root / "skeleton");
+                !dumped) {
+                fail_window(dumped.error(), FatalStage::kSkeleton);
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            window_dump_ms_ += elapsed_ms(started);
+        }
+
+        // 3) skeleton 阶段终审（--until skeleton；闭合页）。
+        if (!fatal_.has_value() && run.review &&
+            review_stage_is_final(run, ReviewStage::kSkeleton)) {
+            flush_review(ReviewStage::kSkeleton, allow_row_relayout);
+        }
+        // skeleton 错误或 staff 失败（后续窗口只补 skeleton）：本窗口到此为止。
+        if (fatal_.has_value() && !is_measure_fatal(fatal_stage_)) {
+            window_ = skeleton::MeasureCropWindow{};
+            return;
+        }
+
+        const bool staff_stage = until == "staff" || until == "measure" || until == "write";
+        const bool measure_stage = until == "measure" || until == "write";
+
+        // 4) staff：逐格读符头/符干 + 逐 kept 行（窗口帧）。
+        const std::size_t staff_begin = context_.staff_symbols.size();
+        if (staff_stage) {
+            const auto started = std::chrono::steady_clock::now();
+            StaffStageResult stage = read_staff_stage(meta, window_);
+            staff_ms_ += elapsed_ms(started);
+            if (stage.error.has_value()) {
+                fail_window(*stage.error, FatalStage::kStaff);
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            context_.staff_symbols.insert(context_.staff_symbols.end(),
+                                          std::make_move_iterator(stage.symbols.begin()),
+                                          std::make_move_iterator(stage.symbols.end()));
+            staff_cell_ms_.insert(staff_cell_ms_.end(), stage.cell_ms.begin(), stage.cell_ms.end());
+            const auto window_symbols =
+                std::span<const measure::StaffSymbols>(context_.staff_symbols).subspan(staff_begin);
+            const bool multi_row = has_multiple_staff_rows(window_.measures);
+            // staff 阶段终审（--until staff）：行数据跨窗累加，页闭合时 flush。
+            if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
+                if (multi_row) {
+                    for (measure::StaffRowSymbols& row : stage.rows) {
+                        staff_stage_rows_.push_back(std::move(row));
+                    }
+                }
+                flush_review(ReviewStage::kStaff, allow_row_relayout);
+            }
+            // --measure-index 单小节 staff review（窗口含该格时写一张；baseline 在 staff 阶段
+            // 写，measure 失败时它也已落盘，故继续窗口同样补写）。
+            if (review_png_full(run) && run.measure_index >= 0) {
+                review_.write_single(window_, window_symbols);
+            }
+        }
+        const auto window_symbols =
+            std::span<const measure::StaffSymbols>(context_.staff_symbols).subspan(staff_begin);
+
+        // 5) measure：TAB/休止/审计 +（write 全轨或 review 多行时）逐 kept 行读取。
+        if (measure_stage && !fatal_.has_value()) {
+            if (!ensure_measure_options()) {
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            const auto started = std::chrono::steady_clock::now();
+            auto cells_result =
+                read_measure_stage_cells(meta, window_, *cells_options_, window_symbols);
+            measure_ms_ += elapsed_ms(started);
+            if (!cells_result) {
+                fail_window(cells_result.error(), FatalStage::kMeasure);
+                window_ = skeleton::MeasureCropWindow{};
+                return;
+            }
+            measure::MeasureResult window_cells = cells_result.take();
+            measure_result_.cells.insert(measure_result_.cells.end(),
+                                         std::make_move_iterator(window_cells.cells.begin()),
+                                         std::make_move_iterator(window_cells.cells.end()));
+            // 逐 kept 行：--until write 全轨写出或 review 多行系统需要；旧口径只在这里读。
+            const bool write_all_rows =
+                until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget;
+            const bool review_all_rows = run.review && has_multiple_staff_rows(window_.measures);
+            if (write_all_rows || review_all_rows) {
+                const std::vector<measure::MeasureCellInput> inputs =
+                    measure_cell_inputs(window_.measures);
+                auto rows_stage = measure::read_measure_rows(
+                    meta, window_, inputs, measure::StaffSymbolOptions{}, rest_options_.value());
+                if (!rows_stage) {
+                    fail_window(rows_stage.error(), FatalStage::kMeasure);
+                    window_ = skeleton::MeasureCropWindow{};
+                    return;
+                }
+                measure::StaffRowsReadResult rows = rows_stage.take();
+                report_cell_failures(rows.failures);
+                if (write_all_rows) {
+                    context_.staff_rows.insert(context_.staff_rows.end(),
+                                               std::make_move_iterator(rows.rows.begin()),
+                                               std::make_move_iterator(rows.rows.end()));
+                } else {
+                    for (measure::StaffRowSymbols& row : rows.rows) {
+                        measure_review_rows_.push_back(std::move(row));
+                    }
+                }
+            }
+            if (run.review && review_stage_is_final(run, ReviewStage::kMeasure)) {
+                flush_review(ReviewStage::kMeasure, allow_row_relayout);
+            }
+        }
+        window_ = skeleton::MeasureCropWindow{};
     }
 
     PipelineContext& context_;
@@ -773,16 +880,23 @@ class WindowPipeline {
     std::optional<measure::RestOptions> rest_options_;
     measure::MeasureResult measure_result_; // 整曲累加（按窗口序，全局 index）
     std::vector<double> staff_cell_ms_;     // 整曲累加（staff.done.cells_ms）
+    // review 行数据跨窗累加（页闭合 flush 用）：--until staff 用 staff_stage_rows_，
+    // --until measure 非 write-all 用 measure_review_rows_（write-all 用 context_.staff_rows）。
+    std::vector<measure::StaffRowSymbols> staff_stage_rows_;
+    std::vector<measure::StaffRowSymbols> measure_review_rows_;
     std::optional<common::Error> fatal_;
     FatalStage fatal_stage_{FatalStage::kNone};
-    int page_offset_{0};
-    std::size_t page_count_{0};
-    std::size_t pages_processed_{0};
+    int consumed_systems_{0};
+    std::size_t next_display_page_{0};
+    int next_review_page_{0};
+    std::vector<int> page_system_end_;          // 页最后系统下标 +1
+    std::vector<uint8_t> page_review_flushed_;  // 页 review 已处理
     bool single_window_batch_{false};
+    bool wrote_any_purify_page_{false};
     double skeleton_ms_{0.0};
     double staff_ms_{0.0};
     double measure_ms_{0.0};
-    double window_dump_ms_{0.0}; // 仅窗口 dump 写盘（purify full 页 PNG + skeleton 裁片 PNG）；
+    double window_dump_ms_{0.0}; // 仅窗口 dump 写盘（purify 页 PNG + skeleton 裁片 PNG）；
                                  // review 渲染只进 review_stats
 };
 
@@ -815,21 +929,19 @@ void configure_full_review_windows(PipelineContext& context, WindowPipeline& pip
 
 } // namespace
 
-// purify/skeleton/staff/measure/write 入口：P/auto→P 融合（识别净化循环内逐窗）或
-// V/S/auto→V/S 批量后按 K 页窗口消费；restack P 在 purify_finish 后按窗口消费。
+// purify/skeleton/staff/measure/write 入口：P/auto→P 流式每页 consume 或 V/S/auto→V/S 批量、
+// restack P 在 purify_finish 后 consume(true)；骨架/measure 按系统窗口消费。
 int run_window_stages(PipelineContext& context) {
     WindowPipeline pipeline(context);
-    const WindowCallback on_window = [&pipeline](std::span<const purify::PurifiedPage> pages,
-                                                 int page_offset) -> std::optional<int> {
-        pipeline.process_window(pages, page_offset, false);
-        // 窗口失败已记录：让净化循环跑完（purify.done 照常发出），finish 再统一报错。
-        return std::nullopt;
+    const PurifyProgressCallback on_progress = [&pipeline](bool final_page) {
+        // 窗口失败已缓冲：让净化循环跑完（purify.done 照常发出），finish 再统一报错。
+        pipeline.consume(final_page);
     };
-    if (auto exit_code = run_recognition_purify_stage(context, on_window)) {
+    if (auto exit_code = run_recognition_purify_stage(context, on_progress)) {
         return *exit_code;
     }
     configure_full_review_windows(context, pipeline);
-    pipeline.process_remaining_windows();
+    pipeline.consume(true);
     return pipeline.finish();
 }
 

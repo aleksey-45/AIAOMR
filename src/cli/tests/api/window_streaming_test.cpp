@@ -42,7 +42,7 @@ struct Probe {
     std::vector<std::string> pages;
 };
 
-// 3 页输入 + 指定 until/dump/review + 额外参数（--window-pages N 等）。
+// 3 页输入 + 指定 until/dump/review + 额外参数（--window-systems N 等）。
 CliRun run_probe(const Probe& probe, const std::string& name, const std::string& until, bool review,
                  const std::string& dump_level, const std::vector<std::string>& extra) {
     const fs::path out = probe.scratch / name / "out";
@@ -115,7 +115,7 @@ TEST_CASE("CLI P 页窗口：3 页 K=1/2/3/默认 --until write review full 产�
         REQUIRE(common::encode_png(make_score_page(), scratch / leaf).ok());
         probe.pages.push_back((scratch / leaf).string());
     }
-    const CliRun k2 = run_probe(probe, "k2", "write", true, "eval", {"--window-pages", "2"});
+    const CliRun k2 = run_probe(probe, "k2", "write", true, "eval", {"--window-systems", "2"});
     REQUIRE(k2.code == 0);
     // 3 页、K=2 → 窗口 [0,1] + 尾窗 [2]；K=1 → 3 窗；K=3/默认 → 整批。
     const std::vector<std::string> expected{
@@ -126,7 +126,7 @@ TEST_CASE("CLI P 页窗口：3 页 K=1/2/3/默认 --until write review full 产�
     check_event_contract(k2, expected, 3);
     const std::set<std::string> timing_only{"dump/purify/report.json"};
     for (const auto& [name, extra] : std::vector<std::pair<std::string, std::vector<std::string>>>{
-             {"k1", {"--window-pages", "1"}}, {"k3", {"--window-pages", "3"}}, {"kdefault", {}}}) {
+             {"k1", {"--window-systems", "1"}}, {"k3", {"--window-systems", "3"}}, {"kdefault", {}}}) {
         INFO(name);
         const CliRun run = run_probe(probe, name, "write", true, "eval", extra);
         REQUIRE(run.code == 0);
@@ -159,7 +159,7 @@ TEST_CASE("CLI P 页窗口：--no-review 与 --dump-level full 下 K=1 与默认
         const CliRun base = run_probe(probe, "noreview_k2", "staff", false, "eval", {});
         REQUIRE(base.code == 0);
         const CliRun k1 =
-            run_probe(probe, "noreview_k1", "staff", false, "eval", {"--window-pages", "1"});
+            run_probe(probe, "noreview_k1", "staff", false, "eval", {"--window-systems", "1"});
         REQUIRE(k1.code == 0);
         CHECK(event_names(base) == event_names(k1));
         CHECK(base.err == k1.err);
@@ -172,7 +172,7 @@ TEST_CASE("CLI P 页窗口：--no-review 与 --dump-level full 下 K=1 与默认
         const CliRun base = run_probe(probe, "full_k2", "measure", true, "full", {});
         REQUIRE(base.code == 0);
         const CliRun k1 =
-            run_probe(probe, "full_k1", "measure", true, "full", {"--window-pages", "1"});
+            run_probe(probe, "full_k1", "measure", true, "full", {"--window-systems", "1"});
         REQUIRE(k1.code == 0);
         CHECK(event_names(base) == event_names(k1));
         CHECK(base.err == k1.err);
