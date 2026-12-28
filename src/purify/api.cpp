@@ -17,6 +17,7 @@
 #include "internal/input_scale.hpp"
 #include "scroll_flow.hpp"
 #include "system/apply.hpp"
+#include "system/strip.hpp"
 #include "video_flow.hpp"
 
 namespace aiaomr::purify {
@@ -75,6 +76,7 @@ common::Result<void> finalize_batch(Result<PurifiedSet>& result,
         !applied) {
         return applied.error();
     }
+    detail::rebuild_system_records(result.value());
     const auto finished = std::chrono::steady_clock::now();
     result.value().report.duration_ms =
         std::chrono::duration<double, std::milli>(finished - started).count();
@@ -243,6 +245,7 @@ Result<void> purify_append(PurifiedSet& sink, common::Image frame,
             !applied) {
             return applied;
         }
+        detail::append_system_records(sink, sink.pages.back());
         snapshot_page_size(sink.pages.back());
     }
     const auto finished = std::chrono::steady_clock::now();
@@ -267,6 +270,7 @@ Result<void> purify_finish(PurifiedSet& sink, const recognition::ImageProfile& p
         !applied) {
         return applied.error();
     }
+    detail::rebuild_system_records(sink);
     const auto finished = std::chrono::steady_clock::now();
     sink.report.duration_ms +=
         std::chrono::duration<double, std::milli>(finished - started).count();

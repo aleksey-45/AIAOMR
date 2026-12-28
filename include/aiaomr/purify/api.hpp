@@ -111,6 +111,24 @@ struct PurifiedPage {
     std::vector<SystemOrigin> system_origins;   // 跨帧合并证据（仅 V）；空=无
 };
 
+// 系统级交付（系统直供 skeleton 的迁移数据）：系统条覆盖虚拟页上的 page_rect，
+// 坐标仍按虚拟 page 坐标保存，skeleton 用 page_rect 平移取像素。
+struct SystemImage {
+    common::Image image;        // 全宽系统条，至少覆盖 band 与 skeleton 所需上下文
+    Mask mask;                  // 与 image 同尺寸；空 = 页面未保留 mask
+    common::Rect page_rect;     // 系统条对应虚拟页坐标区域（当前 x=0、宽=页宽）
+    int page_width{0};          // 虚拟页宽（page_rect.width 相同，便于窗口/坐标校验）
+    int page_height{0};         // 虚拟页高（系统窗口失去整页图后仍保留页边界）
+    int neighbor_top{0};        // 上一系统的 band 底（page y）；首系统=0
+    int neighbor_bottom{0};     // 下一系统的 band 顶（page y）；末系统=页高
+};
+
+struct PurifiedSystem {
+    ScoreSystem system;                // 元数据/几何（虚拟 page 坐标）
+    SystemImage frame;                 // 系统条像素
+    std::vector<int> source_frames;    // 虚拟页的原始输入帧索引（p.owned/restack 可空）
+};
+
 // task-82/86：输入尺度归一化事件（显式字段保 batch/stream 的 warnings 顺序一致）。V/S：
 // estimated→[min,max] 界内钳制；P：页面实测 deg → 固定参考 20deg（page_max_side 可压不到 20）。
 struct PurifyScaleEvent {
@@ -140,6 +158,9 @@ struct PurifyReport {
 
 struct PurifiedSet {
     std::vector<PurifiedPage> pages;
+    // 识别主交付（迁移期与 pages 并存）：按 pages[].systems 顺序展平；
+    // pages 仍是 review/dump 与旧消费者的兼容投影。
+    std::vector<PurifiedSystem> systems;
     PurifyReport report;
 };
 

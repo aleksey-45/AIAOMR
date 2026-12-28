@@ -232,6 +232,54 @@ TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][ap
     }
     CHECK(same_warnings(batch_set.report.warnings, streamed.report.warnings));
     CHECK(has_warning(batch_set, "system_band_clipped"));
+    // 系统级交付：批量与流式都按页系统顺序展平；流式逐页 append 不重复/不漏。
+    REQUIRE(batch_set.systems.size() == streamed.systems.size());
+    REQUIRE(batch_set.systems.size() == 2);
+    for (std::size_t index = 0; index < batch_set.systems.size(); ++index) {
+        CHECK(same_system(batch_set.systems[index].system, streamed.systems[index].system));
+        CHECK(batch_set.systems[index].frame.page_rect.x ==
+              streamed.systems[index].frame.page_rect.x);
+        CHECK(batch_set.systems[index].frame.page_rect.y ==
+              streamed.systems[index].frame.page_rect.y);
+        CHECK(batch_set.systems[index].frame.image.pixels ==
+              streamed.systems[index].frame.image.pixels);
+    }
+}
+
+TEST_CASE("purify API: PurifiedSystems mirror page crops and virtual page geometry",
+          "[purify][api][system]") {
+    const purify::PurifyOptions options = base_options();
+    const auto result = purify::purify(make_score_page(), profile_with_rows(), options);
+    REQUIRE(result.ok());
+    const purify::PurifiedSet& set = result.value();
+    REQUIRE(set.pages.size() == 1);
+    const purify::PurifiedPage& page = set.pages.front();
+    REQUIRE(page.systems.size() == 1);
+    REQUIRE(set.systems.size() == 1);
+    const purify::PurifiedSystem& record = set.systems.front();
+    CHECK(same_system(record.system, page.systems.front()));
+    // 单系统页：系统条覆盖整页，像素与页图/坐标一致。
+    CHECK(record.frame.page_rect.x == 0);
+    CHECK(record.frame.page_rect.y == 0);
+    CHECK(record.frame.page_rect.width == page.image.width);
+    CHECK(record.frame.page_rect.height == page.image.height);
+    CHECK(record.frame.page_width == page.image.width);
+    CHECK(record.frame.page_height == page.image.height);
+    CHECK(record.frame.neighbor_top == 0);
+    CHECK(record.frame.neighbor_bottom == page.image.height);
+    CHECK(record.frame.image.width == page.image.width);
+    CHECK(record.frame.image.height == page.image.height);
+    CHECK(record.frame.image.pixels == page.image.pixels);
+    CHECK(record.frame.mask.empty());
+    CHECK(record.source_frames == page.source_frames);
+
+    // detect_systems=false 不产 systems，也不产生系统级交付。
+    purify::PurifyOptions no_systems = options;
+    no_systems.detect_systems = false;
+    const auto skipped = purify::purify(make_score_page(), profile_with_rows(), no_systems);
+    REQUIRE(skipped.ok());
+    CHECK(skipped.value().pages.front().systems.empty());
+    CHECK(skipped.value().systems.empty());
 }
 
 TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "[purify][api][system]") {

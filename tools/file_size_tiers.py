@@ -206,6 +206,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/system/detect/line_scan.cpp",
         "src/purify/system/detect.cpp",
         "src/purify/system/restack.cpp",
+        "src/purify/system/strip.cpp",
         "src/purify/tests/api/purify_dump_window_test.cpp",
         "src/purify/tests/api/purify_rotation_recovery_test.cpp",
         "src/purify/tests/support.hpp",
