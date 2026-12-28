@@ -3,11 +3,13 @@
 // skeleton api 模块内部共享（非 public）：
 // - 裁片构建：CellContext/build_measure_cell/fill_measure_rows 与系统 header 切割
 //   （measure_cell.cpp、measure_cell_rows.cpp、header_cut.cpp）；
-// - 页级收集：ConsumedSystem/PageRuntime/collect_page_systems（page.cpp）；
+// - 系统级收集：ConsumedSystem/SystemRuntime/collect_page_systems（page.cpp）；
 // - 单行处理：SystemPlan/ensure_plan_*/process_system_plan（system_plan.cpp）；
 // - V 行兜底：recover_uncovered_rows（recover.cpp）；
 // - UI 伪小节清理：sanitize_ui_barline_boxes（ui_barline.cpp）；
 // - 收口 meta：finalize_meta/reorder_summary（finalize.cpp）。
+// 坐标始终是虚拟 page 坐标；T2 起运行时像素可以是整页（迁移期页路径）或系统条
+// （page_rect 窗口，存储只覆盖本系统条），所有像素访问按 page 坐标平移。
 // 不跨层暴露；只允许 src/skeleton/api/*.cpp 使用。
 
 #include <cstddef>
@@ -93,6 +95,28 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
 // header 逐行结果回填到系统行（SystemCore.rows；layout.rows 随后同步），供 dump/下游按行使用。
 void apply_row_headers(std::vector<SystemRow>& rows, const SystemHeader& header);
 
+// 虚拟页坐标下的 UI mask 窗口（整页路径 origin=0；系统条路径 origin=page_rect.y）。
+struct MaskView {
+    const purify::Mask* mask{nullptr};
+    int origin_y{0};
+    bool empty() const {
+        return mask == nullptr || mask->empty();
+    }
+    int width() const {
+        return mask != nullptr && !mask->empty() ? mask->width : 0;
+    }
+    int storage_bottom() const {
+        return origin_y + (mask != nullptr && !mask->empty() ? mask->height : 0);
+    }
+    bool holds(int x, int y) const {
+        return mask != nullptr && !mask->empty() && x >= 0 && x < mask->width && y >= origin_y &&
+               y < storage_bottom();
+    }
+    uint8_t at(int x, int y) const {
+        return holds(x, y) ? mask->at(x, y - origin_y) : 0;
+    }
+};
+
 // 单格构建输入：系统/页面上下文 + 已算好的 header 切线；引用由 build_skeleton 持有。
 struct CellContext {
     const Gray& gray;
@@ -115,7 +139,14 @@ struct CellContext {
     const std::vector<purify::RowCrop>* row_crops{nullptr};
     // O1：legacy staff+TAB 系统的 find_blank_split 线带行并集（每系统一次，跨格复用；空=旧路径）。
     const std::vector<uint8_t>* blank_split_line_rows{nullptr};
+    // T2：page_image 的虚拟页原点（整页=0；系统条=page_rect.x/y）与虚拟页宽。
+    int image_origin_x{0};
+    int image_origin_y{0};
+    int page_width{0};
 };
+
+// 从 ctx.page_image 按虚拟 page 坐标裁片（系统条：先减 page_rect origin）。
+common::Image crop_cell_image(const CellContext& ctx, const common::Rect& page_rect);
 
 // 构建一格裁片：边界装饰裁切、纵向外扩、crop、printed/多小节休止、rows 构建。
 // 返回 false 表示裁片为空（已追加 measure_crop_empty warning，调用方按 0 占位、不增格号）。
@@ -145,13 +176,17 @@ struct ConsumedSystem {
     std::vector<int> shared_barlines;
 };
 
-// 一页的运行期上下文（灰度/阈值/内容框）；V 排序时需要跨页保留所有页的灰度。
-struct PageRuntime {
-    const purify::PurifiedPage* page{nullptr};
+// 一条运行期像素上下文（灰度/阈值/内容框）：迁移期页路径整页构建，系统级路径每个
+// PurifiedSystem 条一个。坐标均为虚拟 page 坐标；gray 只会存本窗口像素。
+struct SystemRuntime {
     int page_index{0};
-    Gray gray;
-    common::Rect content;
+    Gray gray;            // width/height=虚拟页尺寸；origin_y=窗口首行（整页=0）
+    common::Rect content; // 虚拟页内容框 {0,0,page_width,page_height}
     double cut{0.0};
+    RgbView image; // RGB 源（整页或系统条）
+    MaskView mask; // UI mask（可空；与 image 同 origin）
+    // 仅迁移期页路径的 V 行兜底需要页级 system_origins；系统级路径为 nullptr。
+    const purify::PurifiedPage* page{nullptr};
 };
 
 // 一个待处理的 system 行。V：先收集全部页的行、按印刷号排序后再处理；
@@ -164,33 +199,42 @@ struct SystemPlan {
     PrintedChain printed;
     bool boxes_ready{false};
     bool printed_ready{false};
-    int first_printed{0};  // 行首第一个 >0 印刷号（排序 key）；0=缺号
-    int original_index{0}; // 跨页收集顺序（0 起）
+    int first_printed{0};         // 行首第一个 >0 印刷号（排序 key）；0=缺号
+    int original_index{0};        // 跨页收集顺序（0 起）
+    std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime（页路径多系统共用）
 };
 
 // 一页的 system 收集：只消费 purify systems；页面 systems 为空时记 skeleton_systems_missing
 // 并返回空列表（不回退整页检测）。
 std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
-                                                 const common::Rect& content, const Gray& gray,
-                                                 double cut, const SkeletonOptions& options,
+                                                 const SystemRuntime& runtime,
+                                                 const SkeletonOptions& options,
                                                  bool& polish_warned, SkeletonResult& result);
+
+// 系统级收集：一个 PurifiedSystem（系统条）→ ConsumedSystem；layout 冲突每虚拟页记一次
+// （layout_conflict_page 记录上次告警的页号，初值 -1）。
+ConsumedSystem consume_purified_system(const purify::PurifiedSystem& item,
+                                       const SystemRuntime& runtime, const SkeletonOptions& options,
+                                       bool& polish_warned, int& layout_conflict_page,
+                                       SkeletonResult& result);
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 // header 提供全系统 header 切线右缘：T14 shared_barlines 落在 header 区内的一律丢弃
 // （谱号/拍号竖笔可能被 ownership 误当共享小节线）。page.gray 需可写：切分闭运算就地改写
 // 系统带 ROI 像素并在返回前恢复（find_measure_boxes_inplace），避免每系统复制整页灰度。
-void ensure_plan_boxes(SystemPlan& plan, PageRuntime& page, const SkeletonOptions& options,
+void ensure_plan_boxes(SystemPlan& plan, SystemRuntime& page, const SkeletonOptions& options,
                        SkeletonResult& result, const SystemHeader& header);
 
 // 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。header 提供首格
 // 谱号+调号右缘，供多小节粗条把 header 区从格宽分母里去掉（缺省=不去头）。
-void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                         SkeletonResult& result, const SystemHeader* header = nullptr);
+void ensure_plan_printed(SystemPlan& plan, const SystemRuntime& page,
+                         const SkeletonOptions& options, SkeletonResult& result,
+                         const SystemHeader* header = nullptr);
 
 // 处理一个 system 行：layout/detection/cells/记号映射/header 回填 + T15 目标/轨道解析。
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
 // T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
-common::Result<void> process_system_plan(SystemPlan& plan, PageRuntime& page, int neighbor_top,
+common::Result<void> process_system_plan(SystemPlan& plan, SystemRuntime& page, int neighbor_top,
                                          int neighbor_bottom, const SkeletonOptions& options,
                                          SkeletonResult& result, std::vector<HeaderRef>& headers,
                                          std::vector<SignatureGlyph>& mid_measure_glyphs,
@@ -200,15 +244,15 @@ common::Result<void> process_system_plan(SystemPlan& plan, PageRuntime& page, in
 
 // V 行模式页兜底：在未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行
 // 检测并把行补回 systems；require_origin=true 时只处理带跨帧合并证据的空档。
-void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>& systems,
+void recover_uncovered_rows(const SystemRuntime& page, std::vector<ConsumedSystem>& systems,
                             const SkeletonOptions& options, SkeletonResult& result,
                             bool require_origin = true);
 
 // 窄格 + 边界是彩色 UI 竖线 + 格内无字形墨三条同时满足才并入相邻真小节；只改 boxes。
-void sanitize_ui_barline_boxes(const common::Image& image, const SystemCore& system, double cut,
+void sanitize_ui_barline_boxes(const RgbView& image, const SystemCore& system, double cut,
                                std::vector<common::Rect>& boxes,
-                               std::vector<SkeletonWarning>& warnings,
-                               const purify::Mask* page_mask, const common::Rect& content);
+                               std::vector<SkeletonWarning>& warnings, const MaskView& page_mask,
+                               const common::Rect& content);
 
 // 全局 meta：首系统值 + 变化点；缺印不等于变化（只在 explicit 且不同时记变化）。
 // 每次调用先清空自己派生的字段（clef/key/changes/multi_rests），因此可在窗口间重复调用；

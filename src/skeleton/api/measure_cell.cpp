@@ -15,6 +15,13 @@ namespace aiaomr::skeleton::detail {
 namespace {
 constexpr int kMaxCropPx = 6144;
 }
+
+common::Image crop_cell_image(const CellContext& ctx, const common::Rect& page_rect) {
+    return crop_image(ctx.page_image, common::Rect{page_rect.x - ctx.image_origin_x,
+                                                   page_rect.y - ctx.image_origin_y,
+                                                   page_rect.width, page_rect.height});
+}
+
 namespace {
 
 int row_ink_count(const Gray& gray, int y, int x0, int x1, double cut) {
@@ -283,7 +290,7 @@ bool crop_cell_image(const CellContext& ctx, const common::Rect& content, Skelet
         add_warning(result, "crop_boundary_ink",
                     "horizontal crop boundary still has ink after vertical snap", cell_crop.box);
     }
-    cell_crop.image = crop_image(ctx.page_image, cell_crop.box);
+    cell_crop.image = crop_cell_image(ctx, cell_crop.box);
     if (cell_crop.image.empty()) {
         add_warning(result, "measure_crop_empty", "measure crop is empty", cell_crop.box);
         return false;

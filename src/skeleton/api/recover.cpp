@@ -15,7 +15,7 @@ namespace aiaomr::skeleton::detail {
 // 这里在页内未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行检测并把行
 // 补回 systems。只在带跨帧合并证据（page.system_origins 非空）的行模式页上跑：P/S 与本来
 // 有序的 V（旧拼接路径，无 origins）逐字节不变。
-void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>& systems,
+void recover_uncovered_rows(const SystemRuntime& page, std::vector<ConsumedSystem>& systems,
                             const SkeletonOptions& options, SkeletonResult& result,
                             bool require_origin) {
     if (systems.empty() || (require_origin && page.page->system_origins.empty())) {

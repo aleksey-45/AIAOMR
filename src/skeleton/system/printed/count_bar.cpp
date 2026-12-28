@@ -107,7 +107,6 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     std::vector<RowInfo> rows;
     rows.reserve(static_cast<std::size_t>(bottom - top + 1));
     const int cut_i = static_cast<int>(std::ceil(cut));
-    const uint8_t* pixels = gray.pixels.data();
     // 提前终止下限：两判定分支分别要求 run_ratio >= min_run 或 >= kLongBarMinRatio，故只要
     // 当前/已有最长 + 剩余列数 < min(min_run, kLongBarMinRatio)×格宽，整行就不可能是 bar 行
     // （dark/run 只在 bar 行被使用），可安全跳过。
@@ -117,7 +116,7 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         RowInfo info;
         info.run_first = x1;
         info.run_last = x0 - 1;
-        if (y < 0 || y >= gray.height) {
+        if (!gray.holds_row(y)) {
             rows.push_back(info);
             continue;
         }
@@ -125,7 +124,7 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         int current = 0;
         int current_start = x0;
         int best_start = x1;
-        const uint8_t* row = pixels + static_cast<std::size_t>(y) * gray.width;
+        const uint8_t* row = gray.row(y);
         for (int x = x0; x < x1; ++x) {
             if (row[x] < cut_i) {
                 ++info.dark;

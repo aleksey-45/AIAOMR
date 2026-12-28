@@ -84,8 +84,7 @@ int row_median_histogram(const uint8_t* row, int width, std::array<uint32_t, 256
 // 行 y 在 [left,right) 内的暗像素占比是否 ≥80%（线带几何扩展判据）。
 bool row_covers_wide(const Gray& gray, int left, int right, int y, int cut_i) {
     const int width = right - left;
-    const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width +
-                         static_cast<std::size_t>(left);
+    const uint8_t* row = gray.row(y) + static_cast<std::size_t>(left);
     int dark = 0;
     for (int x = 0; x < width; ++x) {
         dark += row[x] < cut_i ? 1 : 0;
@@ -107,6 +106,8 @@ LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
     int hi = 0;
     int lo = 0;
     line_search_window(lines, index, center, gray.height, hi, lo);
+    hi = std::max(hi, gray.origin_y);
+    lo = std::min(lo, gray.storage_bottom() - 1);
     if (lo < hi) {
         return {};
     }
@@ -114,8 +115,7 @@ LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
     std::array<uint32_t, 256> histogram{};
     int peak = 0;
     for (int y = hi; y <= lo; ++y) {
-        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width +
-                             static_cast<std::size_t>(left);
+        const uint8_t* row = gray.row(y) + static_cast<std::size_t>(left);
         peak = std::max(peak, 255 - row_median_histogram(row, width, histogram));
     }
     if (peak <= 0) {
@@ -125,8 +125,7 @@ LineInkSpan gray_line_span(const Gray& gray, int x0, int x1, int center,
     std::vector<double> coverage(rows, 0.0);
     for (int y = hi; y <= lo; ++y) {
         int dark = 0;
-        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width +
-                             static_cast<std::size_t>(left);
+        const uint8_t* row = gray.row(y) + static_cast<std::size_t>(left);
         for (int x = 0; x < width; ++x) {
             dark += row[x] <= pixel_cut ? 1 : 0;
         }
@@ -185,8 +184,6 @@ LineInkAnalysis analyze_line_ink(const Gray& gray, double cut, int left, int rig
         return out;
     }
     const int cut_i = static_cast<int>(std::ceil(cut));
-    const uint8_t* pixels = gray.pixels.data();
-    const int page_width = gray.width;
     // 真实谱线行的判据：行实际墨迹总量（gray<cut 的像素数）占峰值的 ≥50%，且触带边或覆盖
     // ≥80% 带宽（宽带里被 TAB 数字打断的线仍算整行；glyph 横笔/符头边在窄 ROI 内不触边且
     // 覆盖不足）。线中心只限定邻线间搜索窗；不再用固定 ±pad、erase_wide_rows 或最长单 run。
@@ -195,6 +192,8 @@ LineInkAnalysis analyze_line_ink(const Gray& gray, double cut, int left, int rig
         int hi = 0;
         int lo = 0;
         line_search_window(lines, index, center, gray.height, hi, lo);
+        hi = std::max(hi, gray.origin_y);
+        lo = std::min(lo, gray.storage_bottom() - 1);
         if (lo < hi) {
             continue;
         }
@@ -204,8 +203,7 @@ LineInkAnalysis analyze_line_ink(const Gray& gray, double cut, int left, int rig
         int peak = 0;
         bool dark_core = false;
         for (int y = hi; y <= lo; ++y) {
-            const uint8_t* row =
-                pixels + static_cast<std::size_t>(y) * page_width + static_cast<std::size_t>(left);
+            const uint8_t* row = gray.row(y) + static_cast<std::size_t>(left);
             int count = 0;
             for (int x = 0; x < width; ++x) {
                 count += row[x] < cut_i ? 1 : 0;
@@ -253,13 +251,10 @@ LineInkAnalysis analyze_line_ink(const Gray& gray, double cut, int left, int rig
         if (out.spans[index].valid()) {
             const int above = out.spans[index].top - 1;
             const int below = out.spans[index].bottom + 1;
-            const uint8_t* above_row = above >= 0
-                                           ? pixels + static_cast<std::size_t>(above) * page_width +
-                                                 static_cast<std::size_t>(left)
-                                           : nullptr;
-            const uint8_t* below_row = below < gray.height
-                                           ? pixels + static_cast<std::size_t>(below) * page_width +
-                                                 static_cast<std::size_t>(left)
+            const uint8_t* above_row =
+                above >= gray.origin_y ? gray.row(above) + static_cast<std::size_t>(left) : nullptr;
+            const uint8_t* below_row = below < gray.storage_bottom()
+                                           ? gray.row(below) + static_cast<std::size_t>(left)
                                            : nullptr;
             int above_dark = 0;
             int below_dark = 0;
@@ -313,6 +308,8 @@ std::vector<LineInkSpan> line_ink_geometry_spans(const Gray& gray, double cut, i
         int lo = 0;
         line_search_window(lines, index, static_cast<int>(std::lround(lines[index])), gray.height,
                            hi, lo);
+        hi = std::max(hi, gray.origin_y);
+        lo = std::min(lo, gray.storage_bottom() - 1);
         while (span.top - 1 >= hi && row_covers_wide(gray, left, right, span.top - 1, cut_i))
             --span.top;
         while (span.bottom + 1 <= lo && row_covers_wide(gray, left, right, span.bottom + 1, cut_i))
@@ -329,9 +326,9 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         return mask;
     }
     const int left = std::clamp(x0, 0, gray.width);
-    const int top = std::clamp(y0, 0, gray.height);
+    const int top = std::clamp(y0, gray.origin_y, gray.storage_bottom());
     const int right = std::clamp(x1, 0, gray.width);
-    const int bottom = std::clamp(y1, 0, gray.height);
+    const int bottom = std::clamp(y1, gray.origin_y, gray.storage_bottom());
     if (right <= left || bottom <= top) {
         return mask;
     }
@@ -343,8 +340,6 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
     const int width = mask.width;
     LineInkAnalysis analysis = analyze_line_ink(gray, cut, left, right, lines);
     const int cut_i = static_cast<int>(std::ceil(cut));
-    const uint8_t* pixels = gray.pixels.data();
-    const int page_width = gray.width;
     std::vector<int> counts(static_cast<std::size_t>(width), 0);
     for (std::size_t index = 0; index < lines.size(); ++index) {
         LineInkSpan span = analysis.spans[index];
@@ -357,6 +352,8 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         int lo = 0;
         line_search_window(lines, index, static_cast<int>(std::lround(lines[index])), gray.height,
                            hi, lo);
+        hi = std::max(hi, gray.origin_y);
+        lo = std::min(lo, gray.storage_bottom() - 1);
         while (span.top - 1 >= hi && row_covers_wide(gray, left, right, span.top - 1, cut_i))
             --span.top;
         while (span.bottom + 1 <= lo && row_covers_wide(gray, left, right, span.bottom + 1, cut_i))
@@ -365,8 +362,7 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         // 行主序累加每列线墨像素数（与按列计数和相同，缓存更友好）。
         std::fill(counts.begin(), counts.end(), 0);
         for (int y = span.top; y <= span.bottom; ++y) {
-            const uint8_t* row =
-                pixels + static_cast<std::size_t>(y) * page_width + static_cast<std::size_t>(left);
+            const uint8_t* row = gray.row(y) + static_cast<std::size_t>(left);
             for (int x = 0; x < width; ++x)
                 counts[static_cast<std::size_t>(x)] += row[x] < cut_i ? 1 : 0;
         }
@@ -385,13 +381,9 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
         std::nth_element(positive.begin(), positive.begin() + static_cast<std::ptrdiff_t>(median),
                          positive.end());
         const int line_thickness = positive[median];
-        const uint8_t* above_row =
-            span.top - 1 >= 0 ? pixels + static_cast<std::size_t>(span.top - 1) * page_width
-                              : nullptr;
+        const uint8_t* above_row = span.top - 1 >= gray.origin_y ? gray.row(span.top - 1) : nullptr;
         const uint8_t* below_row =
-            span.bottom + 1 < gray.height
-                ? pixels + static_cast<std::size_t>(span.bottom + 1) * page_width
-                : nullptr;
+            span.bottom + 1 < gray.storage_bottom() ? gray.row(span.bottom + 1) : nullptr;
         for (int x = left; x < right; ++x) {
             const int local = x - left;
             const int count = counts[static_cast<std::size_t>(local)];
@@ -404,7 +396,7 @@ LineInkMask line_ink_mask(const Gray& gray, double cut, int x0, int y0, int x1, 
             for (int y = span.top; y <= span.bottom; ++y) {
                 if (y < top || y >= bottom)
                     continue;
-                if (pixels[static_cast<std::size_t>(y) * page_width + x] >= cut_i)
+                if (gray.row(y)[x] >= cut_i)
                     continue;
                 mask.erased[static_cast<std::size_t>(y - top) * width +
                             static_cast<std::size_t>(local)] = 1;
@@ -422,9 +414,9 @@ InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
         return band;
     }
     const int left = std::clamp(x0, 0, gray.width);
-    const int top = std::clamp(y0, 0, gray.height);
+    const int top = std::clamp(y0, gray.origin_y, gray.storage_bottom());
     const int right = std::clamp(x1, 0, gray.width);
-    const int bottom = std::clamp(y1, 0, gray.height);
+    const int bottom = std::clamp(y1, gray.origin_y, gray.storage_bottom());
     if (right <= left || bottom <= top) {
         return band;
     }
@@ -434,10 +426,8 @@ InkBand ink_band(const Gray& gray, double cut, int x0, int y0, int x1, int y1,
     band.height = bottom - top;
     band.bits.resize(static_cast<std::size_t>(band.width) * band.height);
     const int cut_i = static_cast<int>(std::ceil(cut));
-    const uint8_t* pixels = gray.pixels.data();
     for (int row = 0; row < band.height; ++row) {
-        const uint8_t* source = pixels + static_cast<std::size_t>(top + row) * gray.width +
-                                static_cast<std::size_t>(left);
+        const uint8_t* source = gray.row(top + row) + static_cast<std::size_t>(left);
         uint8_t* target = band.bits.data() + static_cast<std::size_t>(row) * band.width;
         for (int column = 0; column < band.width; ++column) {
             target[column] = source[column] < cut_i ? 1 : 0;

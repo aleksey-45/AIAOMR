@@ -152,7 +152,7 @@ TEST_CASE("T15 split: shared_barlines 落在 header 区（如 4/4 竖笔）被�
     // 80 是 header 区内的拍号竖笔（<= header_right=100，必须丢弃）；200/500/900/1400 是真小节线。
     plan.consumed.shared_barlines = {80, 200, 500, 900, 1400};
     purify::PurifiedPage purified;
-    detail::PageRuntime page;
+    detail::SystemRuntime page;
     page.page = &purified;
     page.gray = gray;
     page.content = common::Rect{0, 0, 1600, 260};

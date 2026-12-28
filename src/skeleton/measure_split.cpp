@@ -550,8 +550,7 @@ void close_binary_3x3_inplace(Gray& gray, double cut, int x0, int x1, int y0, in
     const auto dil = std::make_unique_for_overwrite<uint8_t[]>(n);
     const auto tmp = std::make_unique_for_overwrite<uint8_t[]>(n);
     for (int ry = 0; ry < rh; ++ry) {
-        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y0 + ry) * gray.width +
-                             static_cast<std::size_t>(x0);
+        const uint8_t* row = gray.row(y0 + ry) + static_cast<std::size_t>(x0);
         const std::size_t base = static_cast<std::size_t>(ry) * rw;
         for (int rx = 0; rx < rw; ++rx) {
             dark[base + rx] = row[rx] < cut_i ? 1 : 0;
@@ -602,8 +601,7 @@ void close_binary_3x3_inplace(Gray& gray, double cut, int x0, int x1, int y0, in
             if ((tmp[up + rx] & tmp[base + rx] & tmp[down + rx]) == 0 || dark[base + rx] != 0) {
                 continue;
             }
-            const std::size_t index =
-                static_cast<std::size_t>(y0 + ry) * gray.width + static_cast<std::size_t>(x0 + rx);
+            const std::size_t index = gray.index(x0 + rx, y0 + ry);
             saved.emplace_back(index, gray.pixels[index]);
             gray.pixels[index] = 0;
         }
@@ -650,8 +648,8 @@ std::vector<common::Rect> find_measure_boxes_inplace(Gray& gray_in, const System
     }
     // T18：split 的消费者统一看二值 3×3 闭运算后的图（ROI = 系统带上下各 4px）。
     ClosedPixelGuard restore{gray_in, {}};
-    close_binary_3x3_inplace(gray_in, cut, x0, x1, std::max(0, system.top - 4),
-                             std::min(gray_in.height, system.bottom + 4), restore.saved);
+    close_binary_3x3_inplace(gray_in, cut, x0, x1, std::max(gray_in.origin_y, system.top - 4),
+                             std::min(gray_in.storage_bottom(), system.bottom + 4), restore.saved);
     const Gray& gray = gray_in;
     const std::vector<Run> staff_runs =
         split_staff_band_runs(gray, system, x0, x1, cut, thresholds);

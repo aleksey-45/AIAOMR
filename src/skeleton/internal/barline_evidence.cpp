@@ -17,8 +17,8 @@ std::vector<Run> scan_bar_runs(const Gray& gray, const BarScanSpec& spec) {
     std::vector<Run> runs;
     const int left = std::clamp(spec.x0, 0, gray.width);
     const int right = std::clamp(spec.x1, 0, gray.width);
-    const int top = std::clamp(spec.y0, 0, gray.height);
-    const int bottom = std::clamp(spec.y1, 0, gray.height);
+    const int top = std::clamp(spec.y0, gray.origin_y, gray.storage_bottom());
+    const int bottom = std::clamp(spec.y1, gray.origin_y, gray.storage_bottom());
     if (right <= left || bottom <= top) {
         return runs;
     }
@@ -57,8 +57,7 @@ std::vector<Run> scan_bar_runs(const Gray& gray, const BarScanSpec& spec) {
             int dark[kBlock] = {};
             int core[kBlock] = {};
             for (int y = top; y < bottom; ++y) {
-                const uint8_t* row =
-                    gray.pixels.data() + static_cast<std::size_t>(y) * gray.width + block_x;
+                const uint8_t* row = gray.row(y) + block_x;
                 for (int k = 0; k < kBlock; ++k) {
                     const uint8_t value = flags[row[k]];
                     dark[k] += value & 1;
@@ -99,8 +98,8 @@ std::vector<Cluster> cluster_bar_runs(const std::vector<Run>& runs, double gap) 
 int count_repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bottom,
                       RepeatDotRowFrame row_frame, int x0, int x1, double deg,
                       const SkeletonThresholds& thresholds) {
-    const int y0 = std::max(0, static_cast<int>(std::lround(staff_top)));
-    const int y1 = std::min(gray.height, static_cast<int>(std::lround(staff_bottom)) + 1);
+    const int y0 = std::max(gray.origin_y, static_cast<int>(std::lround(staff_top)));
+    const int y1 = std::min(gray.storage_bottom(), static_cast<int>(std::lround(staff_bottom)) + 1);
     const int left = std::max(0, x0);
     const int right = std::min(gray.width, x1);
     if (right - left < 2 || y1 - y0 < 4) {

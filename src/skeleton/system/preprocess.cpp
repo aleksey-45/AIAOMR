@@ -68,14 +68,17 @@ double cut_from_histogram(const Histogram& histogram, std::size_t total) {
 // 第一遍扫描同时累计全页直方图：纸底均匀、不改写像素时可直接据此求 cut。
 std::vector<int> tile_paper_levels(const Gray& gray, int tile, int tiles_x, int tiles_y,
                                    Histogram& page) {
+    // 只统计存储像素（整页=全页；系统条=本系统条），网格坐标相对存储首行。
+    const int storage_w = gray.width;
+    const int storage_h = gray.stored_height();
     std::vector<int> raw(static_cast<std::size_t>(tiles_x) * static_cast<std::size_t>(tiles_y),
                          255);
     for (int ty = 0; ty < tiles_y; ++ty) {
         for (int tx = 0; tx < tiles_x; ++tx) {
             const int x0 = tx * tile;
             const int y0 = ty * tile;
-            const int x1 = std::min(gray.width, x0 + tile);
-            const int y1 = std::min(gray.height, y0 + tile);
+            const int x1 = std::min(storage_w, x0 + tile);
+            const int y1 = std::min(storage_h, y0 + tile);
             Histogram histogram{};
             {
                 // 纸底长 run（255）会让单直方图 ++hist[row[x]] 产生 store-forwarding 依赖链；
@@ -86,7 +89,7 @@ std::vector<int> tile_paper_levels(const Gray& gray, int tile, int tiles_x, int 
                 Histogram h3{};
                 for (int y = y0; y < y1; ++y) {
                     const uint8_t* row =
-                        gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
+                        gray.pixels.data() + static_cast<std::size_t>(y) * storage_w;
                     int x = x0;
                     for (; x + 3 < x1; x += 4) {
                         ++h0[row[x]];
@@ -141,8 +144,11 @@ double flatten_and_adaptive_cut(Gray& gray) {
     if (gray.empty()) {
         return 128.0;
     }
-    const int tiles_x = std::max(1, (gray.width + kFlattenTilePx - 1) / kFlattenTilePx);
-    const int tiles_y = std::max(1, (gray.height + kFlattenTilePx - 1) / kFlattenTilePx);
+    // 系统级 cut：只对存储的像素（系统条/整页）做光照归一化与直方图；网格按存储尺寸划分。
+    const int storage_w = gray.width;
+    const int storage_h = gray.stored_height();
+    const int tiles_x = std::max(1, (storage_w + kFlattenTilePx - 1) / kFlattenTilePx);
+    const int tiles_y = std::max(1, (storage_h + kFlattenTilePx - 1) / kFlattenTilePx);
     const std::size_t total = gray.pixels.size();
     if (tiles_x < 2 && tiles_y < 2) {
         return cut_from_histogram(page_histogram(gray), total);
@@ -157,12 +163,12 @@ double flatten_and_adaptive_cut(Gray& gray) {
     // 先把 x 方向的 tile 下标/权重、y 方向的 y0/y1/fy 预计算好，内层只做两次线性插值，
     // 避免每个像素都 floor/clamp/lambda。
     // 变换 pass 同时累计新像素的全局直方图，cut 直接用变换后的结果（不另做第三遍扫描）。
-    const double tile_w = static_cast<double>(gray.width) / static_cast<double>(tiles_x);
-    const double tile_h = static_cast<double>(gray.height) / static_cast<double>(tiles_y);
-    std::vector<int> x0s(static_cast<std::size_t>(gray.width));
-    std::vector<int> x1s(static_cast<std::size_t>(gray.width));
-    std::vector<double> fxs(static_cast<std::size_t>(gray.width));
-    for (int x = 0; x < gray.width; ++x) {
+    const double tile_w = static_cast<double>(storage_w) / static_cast<double>(tiles_x);
+    const double tile_h = static_cast<double>(storage_h) / static_cast<double>(tiles_y);
+    std::vector<int> x0s(static_cast<std::size_t>(storage_w));
+    std::vector<int> x1s(static_cast<std::size_t>(storage_w));
+    std::vector<double> fxs(static_cast<std::size_t>(storage_w));
+    for (int x = 0; x < storage_w; ++x) {
         const double gx = (static_cast<double>(x) + 0.5) / tile_w - 0.5;
         const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, tiles_x - 1);
         x0s[static_cast<std::size_t>(x)] = x0;
@@ -170,7 +176,7 @@ double flatten_and_adaptive_cut(Gray& gray) {
         fxs[static_cast<std::size_t>(x)] = std::clamp(gx - static_cast<double>(x0), 0.0, 1.0);
     }
     page.fill(0);
-    for (int y = 0; y < gray.height; ++y) {
+    for (int y = 0; y < storage_h; ++y) {
         const double gy = (static_cast<double>(y) + 0.5) / tile_h - 0.5;
         const int y0 = std::clamp(static_cast<int>(std::floor(gy)), 0, tiles_y - 1);
         const int y1 = std::clamp(y0 + 1, 0, tiles_y - 1);
@@ -179,8 +185,8 @@ double flatten_and_adaptive_cut(Gray& gray) {
             paper.data() + static_cast<std::size_t>(y0) * static_cast<std::size_t>(tiles_x);
         const int* paper_bottom =
             paper.data() + static_cast<std::size_t>(y1) * static_cast<std::size_t>(tiles_x);
-        uint8_t* pixels = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
-        for (int x = 0; x < gray.width; ++x) {
+        uint8_t* pixels = gray.pixels.data() + static_cast<std::size_t>(y) * storage_w;
+        for (int x = 0; x < storage_w; ++x) {
             const int x0 = x0s[static_cast<std::size_t>(x)];
             const int x1 = x1s[static_cast<std::size_t>(x)];
             const double fx = fxs[static_cast<std::size_t>(x)];
@@ -221,22 +227,25 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
     // ≈ 整行”是几何性质——真谱线/弦线水平且连续，斜梁的横切行只有很短一段。
     constexpr double kLineMinRunFraction = 0.5;
     const int width = gray.width;
-    const int height = gray.height;
+    // 行 / 中心都输出虚拟 page 坐标（窗口存储首行 = origin_y）。
+    const int height = gray.stored_height();
+    const int y_base = gray.origin_y;
     std::vector<int> counts(static_cast<std::size_t>(height), 0);
     std::vector<int> first(static_cast<std::size_t>(height), width);
     std::vector<int> last(static_cast<std::size_t>(height), -1);
     std::vector<int> longest(static_cast<std::size_t>(height), 0);
-    for (int y = 0; y < height; ++y) {
+    for (int sy = 0; sy < height; ++sy) {
         int current = 0;
+        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(sy) * width;
         for (int x = 0; x < width; ++x) {
-            if (static_cast<double>(gray.at(x, y)) < cut) {
-                ++counts[static_cast<std::size_t>(y)];
-                first[static_cast<std::size_t>(y)] =
-                    std::min(first[static_cast<std::size_t>(y)], x);
-                last[static_cast<std::size_t>(y)] = x;
+            if (static_cast<double>(row[x]) < cut) {
+                ++counts[static_cast<std::size_t>(sy)];
+                first[static_cast<std::size_t>(sy)] =
+                    std::min(first[static_cast<std::size_t>(sy)], x);
+                last[static_cast<std::size_t>(sy)] = x;
                 ++current;
-                longest[static_cast<std::size_t>(y)] =
-                    std::max(longest[static_cast<std::size_t>(y)], current);
+                longest[static_cast<std::size_t>(sy)] =
+                    std::max(longest[static_cast<std::size_t>(sy)], current);
             } else {
                 current = 0;
             }
@@ -245,20 +254,20 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
     const int min_extent = std::max(20, static_cast<int>(width * 0.10));
     std::vector<int> line_rows;
     std::vector<double> row_coverage(static_cast<std::size_t>(height), 0.0);
-    for (int y = 0; y < height; ++y) {
-        if (counts[static_cast<std::size_t>(y)] <= 0) {
+    for (int sy = 0; sy < height; ++sy) {
+        if (counts[static_cast<std::size_t>(sy)] <= 0) {
             continue;
         }
         const int extent =
-            last[static_cast<std::size_t>(y)] - first[static_cast<std::size_t>(y)] + 1;
+            last[static_cast<std::size_t>(sy)] - first[static_cast<std::size_t>(sy)] + 1;
         if (extent < min_extent) {
             continue;
         }
-        const double coverage = static_cast<double>(counts[static_cast<std::size_t>(y)]) / extent;
-        if (coverage > 0.60 && static_cast<double>(longest[static_cast<std::size_t>(y)]) >=
+        const double coverage = static_cast<double>(counts[static_cast<std::size_t>(sy)]) / extent;
+        if (coverage > 0.60 && static_cast<double>(longest[static_cast<std::size_t>(sy)]) >=
                                    kLineMinRunFraction * extent) {
-            line_rows.push_back(y);
-            row_coverage[static_cast<std::size_t>(y)] = coverage;
+            line_rows.push_back(y_base + sy);
+            row_coverage[static_cast<std::size_t>(sy)] = coverage;
         }
     }
     if (line_rows.empty()) {
@@ -307,7 +316,7 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
         // “几乎整行都是墨”的行（谱线/弦线 coverage≈1），横梁带（coverage≈0.6）丢弃。
         std::vector<int> kept;
         for (const int y : groups[i]) {
-            if (row_coverage[static_cast<std::size_t>(y)] >= 0.85) {
+            if (row_coverage[static_cast<std::size_t>(y - y_base)] >= 0.85) {
                 kept.push_back(y);
             }
         }
@@ -337,8 +346,9 @@ std::vector<int> ink_extents(const Gray& gray, double cut) {
     }
     const int width = gray.width;
     const uint8_t cut_u8 = static_cast<uint8_t>(std::clamp(cut, 0.0, 255.0));
-    extents.resize(static_cast<std::size_t>(gray.height), 0);
-    for (int y = 0; y < gray.height; ++y) {
+    const int rows = gray.stored_height();
+    extents.resize(static_cast<std::size_t>(rows), 0);
+    for (int y = 0; y < rows; ++y) {
         const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * width;
         int first = -1;
         for (int x = 0; x < width; ++x) {

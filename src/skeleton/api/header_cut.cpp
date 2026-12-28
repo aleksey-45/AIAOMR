@@ -48,8 +48,9 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     constexpr int kEdgeIgnorePx = 5;
     const int x0 = std::clamp(box.x, 0, gray.width);
     const int x1 = std::clamp(box.x1(), 0, gray.width);
-    const int y0 = std::max(0, static_cast<int>(std::ceil(upper_lines.back())) + 1);
-    const int y1 = std::min(gray.height - 1, static_cast<int>(std::floor(lower_lines.front())) - 1);
+    const int y0 = std::max(gray.origin_y, static_cast<int>(std::ceil(upper_lines.back())) + 1);
+    const int y1 =
+        std::min(gray.storage_bottom() - 1, static_cast<int>(std::floor(lower_lines.front())) - 1);
     if (x1 <= x0 || y1 < y0) {
         return -1;
     }
@@ -70,7 +71,6 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     const std::vector<uint8_t>& line_rows = *precomputed_line_rows;
     const int gap_rows = y1 - y0 + 1;
     const int cut_i = static_cast<int>(std::ceil(cut));
-    const uint8_t* pixels = gray.pixels.data();
     std::vector<uint8_t> vertical(static_cast<std::size_t>(x1 - x0), 0);
     {
         // 行主序累计每列墨迹行数（与按列扫描计数相同，缓存更友好）。
@@ -78,7 +78,7 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
         for (int y = y0; y <= y1; ++y) {
             if (line_rows[static_cast<std::size_t>(y)] != 0)
                 continue;
-            const uint8_t* row = pixels + static_cast<std::size_t>(y) * gray.width;
+            const uint8_t* row = gray.row(y);
             for (int x = x0; x < x1; ++x)
                 column_ink[static_cast<std::size_t>(x - x0)] += row[x] < cut_i ? 1 : 0;
         }
@@ -95,7 +95,7 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     for (int y = y0; y <= y1 + 1; ++y) {
         bool blank = y <= y1;
         if (blank) {
-            const uint8_t* row = pixels + static_cast<std::size_t>(y) * gray.width;
+            const uint8_t* row = gray.row(y);
             for (int x = scan_x0; x < scan_x1; ++x) {
                 if (vertical[static_cast<std::size_t>(x - x0)] == 0 && row[x] < cut_i) {
                     blank = false;

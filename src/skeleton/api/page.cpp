@@ -1,15 +1,17 @@
 #include "internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
-// 页级 system 收集：只消费 purify systems（缺 systems 的页显式 warning 并跳过，不回退
-// 整页行检测），以及 purity 行线位的 ±2 px 墨迹精修。编排在 build.cpp；本 TU 只产出该页的
-// ConsumedSystem 列表。
+// 系统收集：只消费 purify systems（缺 systems 的页显式 warning 并跳过，不回退整页行检测），
+// 以及 purify 行线位的 ±2 px 墨迹精修。编排在 build.cpp；本 TU 产出 ConsumedSystem 列表。
+// T2：像素来自 SystemRuntime（迁移期页路径=整页；系统路径=PurifiedSystem.frame 系统条），
+// 坐标仍是虚拟 page 坐标。
 
 namespace aiaomr::skeleton::detail {
 
@@ -62,11 +64,10 @@ void polish_purify_rows(detail::SystemCore& system, const common::Rect& band,
 }
 
 // purify::ScoreSystem → skeleton 内部 SystemCore：band/deg/rows 直接用 purify 的结果，
-// downstream（小节切分/header/号/计数）仍走 skeleton 现有逻辑，坐标是当前净化页。
-ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_index,
-                                     const common::Rect& content, const detail::Gray& gray,
-                                     double cut, const SkeletonOptions& options,
-                                     std::vector<SkeletonWarning>& warnings, bool& polish_warned) {
+// downstream（小节切分/header/号/计数）仍走 skeleton 现有逻辑，坐标是虚拟 page 坐标。
+ConsumedSystem consume_score_system(const purify::ScoreSystem& score, int page_index,
+                                    const SystemRuntime& runtime, const SkeletonOptions& options,
+                                    bool& polish_warned, SkeletonResult& result) {
     ConsumedSystem consumed;
     consumed.from_purify = true;
     consumed.shared_barlines = score.shared_barlines;
@@ -102,7 +103,8 @@ ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_
         core.rows.push_back(std::move(system_row));
     }
     if (options.polish_system_lines) {
-        polish_purify_rows(core, score.band, content, gray, cut, warnings, polish_warned);
+        polish_purify_rows(core, score.band, runtime.content, runtime.gray, runtime.cut,
+                           result.warnings, polish_warned);
     }
     // 精修后 rows[].lines 可能与 purify 原线位差 1–2 px；SystemCore 的 staff_lines/tab_lines
     // 必须与 rows 同步（printed 号带/小节切分都用它），否则行结构内部不一致。
@@ -119,12 +121,30 @@ ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_
     return consumed;
 }
 
+// layout_rows 与 purify rows 不一致时每页只记一次（purify 为准）。
+void warn_layout_conflict(const purify::ScoreSystem& score, const SkeletonOptions& options,
+                          bool& reported, SkeletonResult& result) {
+    if (options.layout_rows.empty() || reported) {
+        return;
+    }
+    std::vector<RowKind> purified_kinds;
+    purified_kinds.reserve(score.rows.size());
+    for (const purify::RowLine& row : score.rows) {
+        purified_kinds.push_back(row.kind);
+    }
+    if (purified_kinds != options.layout_rows) {
+        add_warning(result, "layout_conflict", "layout_rows != purify systems rows; purify wins",
+                    score.band);
+        reported = true;
+    }
+}
+
 } // namespace
 
-// 一页的 system 收集：只消费 purify systems；为空时该页跳过并显式警告（不猜、不回退）。
+// 一页的 system 收集（迁移期页路径）：只消费 purify systems；为空时该页跳过并显式警告
+// （不猜、不回退）。
 std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
-                                                 const common::Rect& content,
-                                                 const detail::Gray& gray, double cut,
+                                                 const SystemRuntime& runtime,
                                                  const SkeletonOptions& options,
                                                  bool& polish_warned, SkeletonResult& result) {
     std::vector<ConsumedSystem> systems;
@@ -133,28 +153,31 @@ std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& pag
         // skeleton 的旧整页检测；整集全空时 build 的 no-system 错误会拼入这条根因。
         add_warning(result, "skeleton_systems_missing",
                     "page " + std::to_string(page_index) + " has no purify systems; page skipped",
-                    content);
+                    runtime.content);
         return systems;
     }
     systems.reserve(page.systems.size());
     bool layout_conflict_reported = false;
     for (const purify::ScoreSystem& score : page.systems) {
-        if (!options.layout_rows.empty() && !layout_conflict_reported) {
-            std::vector<RowKind> purified_kinds;
-            purified_kinds.reserve(score.rows.size());
-            for (const purify::RowLine& row : score.rows) {
-                purified_kinds.push_back(row.kind);
-            }
-            if (purified_kinds != options.layout_rows) {
-                add_warning(result, "layout_conflict",
-                            "layout_rows != purify systems rows; purify wins", score.band);
-                layout_conflict_reported = true;
-            }
-        }
-        systems.push_back(consume_purify_system(score, page_index, content, gray, cut, options,
-                                                result.warnings, polish_warned));
+        warn_layout_conflict(score, options, layout_conflict_reported, result);
+        systems.push_back(
+            consume_score_system(score, page_index, runtime, options, polish_warned, result));
     }
     return systems;
+}
+
+// 系统级收集（T2）：一个 PurifiedSystem 的问题定位到其所属虚拟页；不读 PurifiedPage 像素。
+ConsumedSystem consume_purified_system(const purify::PurifiedSystem& item,
+                                       const SystemRuntime& runtime, const SkeletonOptions& options,
+                                       bool& polish_warned, int& layout_conflict_page,
+                                       SkeletonResult& result) {
+    bool reported = layout_conflict_page == runtime.page_index;
+    warn_layout_conflict(item.system, options, reported, result);
+    if (reported) {
+        layout_conflict_page = runtime.page_index;
+    }
+    return consume_score_system(item.system, runtime.page_index, runtime, options, polish_warned,
+                                result);
 }
 
 } // namespace aiaomr::skeleton::detail

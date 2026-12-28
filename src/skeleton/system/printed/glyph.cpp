@@ -169,8 +169,9 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm) {
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines) {
     std::vector<Glyph> glyphs;
-    y0 = std::clamp(y0, 0, gray.height);
-    y1 = std::clamp(y1, 0, gray.height);
+    // 只扫描本窗口存储的像素（整页=全页；系统条=page_rect 行）；坐标仍为虚拟 page 坐标。
+    y0 = std::clamp(y0, gray.origin_y, gray.storage_bottom());
+    y1 = std::clamp(y1, gray.origin_y, gray.storage_bottom());
     x0 = std::clamp(x0, 0, gray.width);
     x1 = std::clamp(x1, 0, gray.width);
     if (y1 - y0 < 2 || x1 - x0 < 2) {
@@ -179,10 +180,8 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
     cv::Mat mask(y1 - y0, x1 - x0, CV_8UC1);
     {
         const int cut_i = static_cast<int>(std::ceil(cut));
-        const uint8_t* pixels = gray.pixels.data();
         for (int y = 0; y < mask.rows; ++y) {
-            const uint8_t* source = pixels + static_cast<std::size_t>(y0 + y) * gray.width +
-                                    static_cast<std::size_t>(x0);
+            const uint8_t* source = gray.row(y0 + y) + static_cast<std::size_t>(x0);
             uchar* target = mask.ptr<uchar>(y);
             for (int x = 0; x < mask.cols; ++x) {
                 target[x] = source[x] < cut_i ? 255 : 0;

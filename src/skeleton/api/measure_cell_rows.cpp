@@ -202,8 +202,8 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
         measure.tab_local_box =
             common::Rect{0, split + 1 - box.y, box.width, box.y1() - (split + 1)};
         if (ctx.keep_sub_images) {
-            images.staff_image = crop_image(ctx.page_image, staff_box);
-            images.tab_image = crop_image(ctx.page_image, measure.tab_box);
+            images.staff_image = crop_cell_image(ctx, staff_box);
+            images.tab_image = crop_cell_image(ctx, measure.tab_box);
         }
         for (const float y : system.tab_lines) {
             measure.tab_lines.push_back(y - static_cast<float>(measure.tab_box.y));
@@ -218,7 +218,7 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
                 measure.tab_local_box.x = clef_cut - box.x;
                 measure.tab_local_box.width = tab_right - clef_cut;
                 if (ctx.keep_sub_images) {
-                    images.tab_image = crop_image(ctx.page_image, measure.tab_box);
+                    images.tab_image = crop_cell_image(ctx, measure.tab_box);
                 }
             }
         }
@@ -236,7 +236,7 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
             measure.tab_local_box =
                 common::Rect{clef_cut - box.x, 0, box.x1() - clef_cut, box.height};
             if (ctx.keep_sub_images) {
-                images.tab_image = crop_image(ctx.page_image, measure.tab_box);
+                images.tab_image = crop_cell_image(ctx, measure.tab_box);
             }
         }
     }
@@ -418,7 +418,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
             row.local_box =
                 common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width, row.box.height};
             if (ctx.keep_sub_images && row.box.height > 0) {
-                row_image = crop_image(ctx.page_image, row.box);
+                row_image = crop_cell_image(ctx, row.box);
             }
             row.lines.reserve(system_row.lines.size());
             for (const float y : system_row.lines) {
@@ -483,16 +483,15 @@ void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure, MeasureC
     }
     const int left_x = measure.tab_box.x - margin;
     if (left_x >= 0) {
-        images.slide_margin_left =
-            crop_image(ctx.page_image,
-                       common::Rect{left_x, measure.tab_box.y, margin, measure.tab_box.height});
+        images.slide_margin_left = crop_cell_image(
+            ctx, common::Rect{left_x, measure.tab_box.y, margin, measure.tab_box.height});
     }
     const int right_x = measure.tab_box.x1();
-    const int right_w = std::min(margin, ctx.page_image.width - right_x);
+    const int page_width = ctx.page_width > 0 ? ctx.page_width : ctx.page_image.width;
+    const int right_w = std::min(margin, page_width - right_x);
     if (right_w > 0) {
-        images.slide_margin_right =
-            crop_image(ctx.page_image,
-                       common::Rect{right_x, measure.tab_box.y, right_w, measure.tab_box.height});
+        images.slide_margin_right = crop_cell_image(
+            ctx, common::Rect{right_x, measure.tab_box.y, right_w, measure.tab_box.height});
     }
 }
 

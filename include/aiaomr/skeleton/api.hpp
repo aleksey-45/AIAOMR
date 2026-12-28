@@ -242,8 +242,8 @@ struct MeasureCrop {
     int index{0};   // 显示格序号，1 起、跨页连续
     int printed{0}; // 印刷小节号；0=不可读/无
     int page{0};
-    int system{0};             // ScoreMeta.systems 的 index
-    common::Rect box;          // 裁片框（页面坐标；= image 左上角）
+    int system{0};        // ScoreMeta.systems 的 index
+    common::Rect box;     // 裁片框（页面坐标；= image 左上角）
     common::Rect tab_box; // tab_image 的页面坐标（review 标注用）
     // 子图相对 MeasureCrop.image 左上角的局部框；keep_crop_sub_images=false 时 measure 用它现裁。
     common::Rect staff_local_box;
@@ -619,12 +619,22 @@ struct SkeletonOptions {
 Result<SkeletonOptions> load_options(const common::Json& config);
 
 // 输入由调用方持有，输出按值返回；同一输入重复运行结果确定。
+// T2：PurifiedSet 有 systems 时走系统直供路径（只读系统条像素）；无 systems 时退回迁移期
+// 页路径（pages-only 构造/旧测试）。该退回在 T4/T5 删除。
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options);
 
-// 页窗口会话：skeleton 逐窗口消费页图并只保留本窗口裁片像素，整曲结果只累计数据。
+// 系统级整批入口（T2 主路径）：按系统条（虚拟 page 坐标）处理；不读 PurifiedPage 像素，
+// 不调用页级 recover_uncovered_rows。window_pages 语义=每窗口最多虚拟页数（0=全部；同页
+// 系统不拆窗）；system_sort_printed=true 时全部系统一次追加。
+Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> systems,
+                                      const SkeletonOptions& options);
+
+// 系统/页窗口会话：skeleton 逐窗口消费输入并只保留本窗口裁片像素，整曲结果只累计数据。
 // 生命周期：append_window* -> take_window（每个窗口）-> finish -> result/take_result。
-// 页图由调用方持有（PurifiedSet）；会话只借用 append_window 传入的窗口页图。
+// 输入像素由调用方持有；会话只在 append_window 调用期间借用传入的页图/系统条，返回后
+// 不保留任何 frame.image/mask/页面图引用（裁片像素已复制进 take_window 的结果）。
+// 同一会话只能使用一种输入（页或系统），混合调用返回 E_SKELETON_FAILED。
 class SkeletonSession {
   public:
     explicit SkeletonSession(const SkeletonOptions& options);
@@ -634,11 +644,15 @@ class SkeletonSession {
     SkeletonSession(const SkeletonSession&) = delete;
     SkeletonSession& operator=(const SkeletonSession&) = delete;
 
-    // 处理下一段连续页（pages.front() 的全局页下标 = page_index_offset）；随后静默刷新
-    // 跨页派生 meta（拍号/生效谱号调号），供本次 take_window 的 staff/measure 使用。
-    // system_sort_printed=true 时必须一次传入全部页（整批排序）。
+    // 迁移期页入口：处理下一段连续页（pages.front() 的全局页下标 = page_index_offset）；
+    // 随后静默刷新跨页派生 meta（拍号/生效谱号调号），供本次 take_window 的 staff/measure
+    // 使用。system_sort_printed=true 时必须一次传入全部页（整批排序）。
     common::Result<void> append_window(std::span<const purify::PurifiedPage> pages,
                                        int page_index_offset);
+    // 系统级入口（T2 主路径）：处理一段连续系统条（按系统序；虚拟页号取 system.system.page，
+    // 不需页偏移）。返回后会话不保留 frame.image/mask 引用；调用方可立即释放本窗口系统条。
+    // system_sort_printed=true 时必须一次传入全部系统条（整批排序）。
+    common::Result<void> append_window(std::span<const purify::PurifiedSystem> systems);
     // 取走自上次 take 以来追加的窗口：measures 为数据副本（全局 index），images 为移动出的
     // 本窗口像素；两者同长。每窗口调用一次，用完由调用方释放。
     common::Result<MeasureCropWindow> take_window();

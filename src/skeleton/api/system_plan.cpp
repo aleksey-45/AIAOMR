@@ -119,7 +119,7 @@ bool align_results_after_first_box_drop(std::size_t boxes_before_cut,
 }
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
-void ensure_plan_boxes(SystemPlan& plan, PageRuntime& page, const SkeletonOptions& options,
+void ensure_plan_boxes(SystemPlan& plan, SystemRuntime& page, const SkeletonOptions& options,
                        SkeletonResult& result, const SystemHeader& header) {
     if (plan.boxes_ready) {
         return;
@@ -144,15 +144,15 @@ void ensure_plan_boxes(SystemPlan& plan, PageRuntime& page, const SkeletonOption
     // UI 竖线被当小节线切出的窄伪格：并入相邻真小节。M6 起不再按 video_scale 分支：
     // purify 页 UI mask 可用时用 mask 覆盖率/重叠作证据，不可用时回退彩色几何判据；
     // 干净谱面（无 UI mask、无彩色暗像素）自然 no-op。
-    sanitize_ui_barline_boxes(page.page->image, plan.consumed.core, page.cut, plan.boxes,
-                              result.warnings, page.page != nullptr ? &page.page->mask : nullptr,
-                              page.content);
+    sanitize_ui_barline_boxes(page.image, plan.consumed.core, page.cut, plan.boxes, result.warnings,
+                              page.mask, page.content);
     plan.boxes_ready = true;
 }
 
 // 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。
-void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
-                         SkeletonResult& result, const detail::SystemHeader* header) {
+void ensure_plan_printed(SystemPlan& plan, const SystemRuntime& page,
+                         const SkeletonOptions& options, SkeletonResult& result,
+                         const detail::SystemHeader* header) {
     if (plan.printed_ready) {
         return;
     }
@@ -180,7 +180,7 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
 // neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
 // T15 目标/轨道硬错误以 E_SKELETON_FAILED 返回（message 以稳定 code 开头）。
 common::Result<void> process_system_plan(
-    SystemPlan& plan, PageRuntime& page, int neighbor_top, int neighbor_bottom,
+    SystemPlan& plan, SystemRuntime& page, int neighbor_top, int neighbor_bottom,
     const SkeletonOptions& options, SkeletonResult& result, std::vector<detail::HeaderRef>& headers,
     std::vector<SignatureGlyph>& mid_measure_glyphs, std::vector<MeasureCropImages>& window_images,
     TargetState& targets, int& system_index, int& measure_index, int& expected_printed) {
@@ -295,7 +295,7 @@ common::Result<void> process_system_plan(
     }
     const detail::CellContext cell{
         gray,
-        page.page->image,
+        *page.image.image,
         system,
         marks,
         plan.printed,
@@ -311,6 +311,9 @@ common::Result<void> process_system_plan(
         &box_signatures,
         plan.consumed.row_crops.empty() ? nullptr : &plan.consumed.row_crops,
         legacy_pair ? &legacy_pair_line_rows : nullptr,
+        page.image.origin_x,
+        page.image.origin_y,
+        page.content.width,
     };
     std::vector<int> box_global;
     box_global.reserve(plan.boxes.size());
