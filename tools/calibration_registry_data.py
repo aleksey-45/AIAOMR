@@ -37,7 +37,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kAabbPad", "kShift",
         "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
         "kMinLineThicknessPx", "kMinStaffSpacingPx",
-        "kMaxMeasuresShown",
+        "kMaxMeasuresShown", "kSystemFrameContextDeg",
     }
 )
 MECHANICAL_PIXEL_NAMES = frozenset(
@@ -61,6 +61,7 @@ EXEMPT_DETAILS = {
     "kDivisions": "MusicXML divisions=960（每四分音符 tick 数；格式常量）",
     "kDefaultVoiceStride": "MusicXML 每 staff 预留的 voice 编号步长 4（格式布局常量）",
     "kMaxMeasuresShown": "GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值）",
+    "kSystemFrameContextDeg": "系统条为 skeleton 读取 header/局部上下文保留的 3deg 余量（非判定阈值）",
     "kDefaultTimeBeats": "默认拍号 4/4 的分子（格式默认）",
     "kDefaultTimeBeatType": "默认拍号 4/4 的分母（格式默认）",
     "kStaffLineCount": "五线谱固定 5 条谱线（格式不变量）",

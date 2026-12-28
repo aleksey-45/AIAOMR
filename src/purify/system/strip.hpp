@@ -18,4 +18,4 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
                                                              std::span<const int> page_indices,
                                                              bool with_mask);
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

@@ -303,6 +303,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/unit/tab_only_warning_test.cpp",
         "src/skeleton/tests/unit/tail_box_evidence_test.cpp",
         "src/skeleton/tests/unit/timesig_digits_test.cpp",
+        "src/skeleton/tests/unit/system_runtime_test.cpp",
         "src/writers/api.cpp",
         "src/writers/tests/test_main.cpp",
         "src/writers/tests/unit/validate_tie_test.cpp",
@@ -383,7 +384,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/skeleton/tests/unit/key_signature_test.cpp",
         "src/skeleton/tests/unit/treble_key_cluster_header_test.cpp",
         "src/skeleton/tests/unit/stacked_digits_test.cpp",
-        "src/skeleton/api/build.cpp",
         "src/measure/staff/cross_measure.cpp",
         "src/measure/tests/unit/test_measure_rows.cpp",
         "src/measure/tests/unit/test_window_api.cpp",
@@ -391,6 +391,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/cli/tests/api/window_all_cli_test.cpp",
     ),
     "L": (
+        "src/skeleton/api/build.cpp",
         "src/purify/api.cpp",
         "src/purify/tests/api/purify_systems_api_test.cpp",
         "src/assemble/layout/rhythm_align.cpp",

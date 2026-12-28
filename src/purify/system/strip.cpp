@@ -14,35 +14,32 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-// 系统条向下/向上带的上下文余量：只供 skeleton 读取 header/向墨扩展区，不参与任何识别
-// 判定。3deg 覆盖系统 band 底以下的高谱号带/header cut 下探范围（约 1.3–2.5deg）。
+// 系统条向上/向下带的上下文余量：只供 skeleton 读取 header/向墨扩展区，不参与任何识别
+// 判定。3deg 同时覆盖 measure_split 的 band-4px ROI、header 高谱号带/header cut 的下探
+// 范围（约 1.3–2.5deg）以及 band 贴合时的邻接读取。
 constexpr double kSystemFrameContextDeg = 3.0;
-// skeleton measure_split 的 3×3 闭运算 ROI 固定外扩 4px（机械上下文，不是判定阈值）；
-// 相邻 band 贴在一起时系统条仍需带上 band 上方 4 行。
-constexpr int kMeasureRoiMarginPx = 4;
 
 // 系统条上下界：相邻系统 core 为页面级硬边界（与 skeleton neighbor_top/bottom 同源），
 // 同时至少覆盖本系统 band，避免 header/号行落在条外。首/末系统扩到页边。
 common::Rect system_strip_rect(const PurifiedPage& page, std::size_t index) {
     const std::vector<ScoreSystem>& systems = page.systems;
     const ScoreSystem& system = systems[index];
+    const int context = std::max(
+        1, static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
     int top = 0;
     if (index > 0) {
-        top = std::min(systems[index - 1].band.y1(), system.band.y - kMeasureRoiMarginPx);
+        top = std::min(systems[index - 1].band.y1(), system.band.y - context);
     }
     int bottom = page.image.height;
     if (index + 1 < systems.size()) {
-        const int support = std::max(
-            kMeasureRoiMarginPx,
-            static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
-        bottom = std::max(systems[index + 1].band.y, system.band.y1() + support);
+        bottom = std::max(systems[index + 1].band.y, system.band.y1() + context);
     }
     top = std::clamp(top, 0, std::max(0, page.image.height - 1));
     bottom = std::clamp(bottom, top + 1, page.image.height);
     return common::Rect{0, top, page.image.width, bottom - top};
 }
 
-}  // namespace
+} // namespace
 
 std::vector<PurifiedSystem> build_system_records(const PurifiedPage& page) {
     std::vector<PurifiedSystem> records;
@@ -138,8 +135,7 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
             }
             if (!record.frame.mask.empty() &&
                 (record.frame.mask.width != width || record.frame.mask.height != rect.height ||
-                 record.frame.mask.bits.size() !=
-                     static_cast<std::size_t>(width) * rect.height)) {
+                 record.frame.mask.bits.size() != static_cast<std::size_t>(width) * rect.height)) {
                 return common::make_error(common::ErrorCode::kPurifyFailed,
                                           "compose_pages: system frame mask size mismatch");
             }
@@ -180,8 +176,7 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
                 for (int y = 0; y < record.frame.mask.height; ++y) {
                     std::copy(record.frame.mask.bits.data() + record.frame.mask.index(0, y),
                               record.frame.mask.bits.data() + record.frame.mask.index(0, y) + width,
-                              page.mask.bits.data() +
-                                  page.mask.index(0, y0 + y));
+                              page.mask.bits.data() + page.mask.index(0, y0 + y));
                 }
             }
         }
@@ -190,14 +185,13 @@ Result<std::vector<PurifiedPage>> compose_pages_from_systems(const PurifiedSet& 
     return pages;
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail
 
 namespace aiaomr::purify {
 
 Result<std::vector<PurifiedPage>> compose_pages(const PurifiedSet& set,
-                                                 std::span<const int> page_indices,
-                                                 bool with_mask) {
+                                                std::span<const int> page_indices, bool with_mask) {
     return detail::compose_pages_from_systems(set, page_indices, with_mask);
 }
 
-}  // namespace aiaomr::purify
+} // namespace aiaomr::purify
