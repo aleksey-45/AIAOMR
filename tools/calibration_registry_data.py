@@ -36,7 +36,6 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kSamples", "kReviewPageHeightRatio", "kMinPageSidePx",
         "kAabbPad", "kShift",
         "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
-        "kMinLineThicknessPx", "kMinStaffSpacingPx",
         "kMaxMeasuresShown", "kSystemFrameContextDeg",
     }
 )
@@ -138,8 +137,6 @@ EXEMPT_DETAILS = {
     "kPBudgetPx": "P 页输入尺寸预算（降采样/内存保护）",
     "kVSBudgetPx": "V/S 页输入尺寸预算（降采样/内存保护）",
     "kMinMeasurableStaffSpacingPx": "可测性 guard：线距过小直接 abort，非音符判定",
-    "kMinLineThicknessPx": "缩放后可检测性 warning 下限（仅 degraded 告警，不改判定）",
-    "kMinStaffSpacingPx": "最小可处理/告警线距 guard（防串行/标 degraded，不改音符判定）",
     "kAdjacencyTolPx": "相邻格边界 ±2px 坐标重叠/间隙容差（机械边界）",
     "kExpandPx": "几何检查 ROI 外扩 1px 抗锯齿 padding（机械量）",
     "kEdgeBandPx": "TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差）",
