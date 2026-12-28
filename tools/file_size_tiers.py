@@ -425,10 +425,10 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/writers/tests/unit/multitrack_fixtures.hpp",
         "src/skeleton/tests/unit/treble_clef_test.cpp",
         "src/skeleton/api/finalize.cpp",
-        "src/cli/pipeline/pipeline_measure_stages.cpp",
     ),
     "X": (
         "src/assemble/evidence/dump.cpp",
         "src/purify/crop/row_ownership.cpp",
+        "src/cli/pipeline/pipeline_measure_stages.cpp",
     ),
 }

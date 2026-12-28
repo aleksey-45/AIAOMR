@@ -36,6 +36,9 @@ class WindowReviewCoordinator {
     // 阶段收尾按 baseline 阶段位置发出已缓冲的 review.write_failed。
     void flush_failures(std::string_view stage);
 
+    // 投影/前置校验等非写出错误：与写出失败同口径（置失败态、缓冲到阶段收尾）。
+    void fail(ReviewStage stage, const std::string& message);
+
     bool failed() const {
         return review_failed_;
     }

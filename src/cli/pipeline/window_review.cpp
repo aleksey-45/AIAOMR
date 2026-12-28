@@ -42,6 +42,11 @@ void WindowReviewCoordinator::flush_failures(std::string_view stage) {
         pending_review_failures_.end());
 }
 
+void WindowReviewCoordinator::fail(ReviewStage stage, const std::string& message) {
+    review_failed_ = true;
+    buffer_failure(review_stage_name(stage), "write", message);
+}
+
 // 终审 review 分派：V full review 走增量行重排 writer；其余（P/S/回退单窗/minimal）走
 // write_review_window（预检失败回退时 allow_row_relayout=true 复现旧整批口径）。
 void WindowReviewCoordinator::run_final(ReviewStage stage, const ReviewWindow& view,

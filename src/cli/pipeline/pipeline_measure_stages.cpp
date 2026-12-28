@@ -43,21 +43,24 @@ Json measure_summary(const measure::MeasureSummary& counts, bool audit_skipped) 
                 {"audit_skipped", audit_skipped}, {"audit_warnings", counts.audit_warnings}};
 }
 
-// 窗口结束时释放页像素：页图与系统行裁片像素全部释放（full 页图 dump 已在窗口内经
-// dump_window 写出；review/骨架/measure 都只在本窗口用过）；mask 仅在 !run.dump 时释放
-// （run.dump 时收尾的 metadata purify dump 仍要从 mask 生成掩码标注，V/S/P restack 非空）。
-void release_page_pixels(purify::PurifiedPage& page, bool release_mask) {
-    page.image = common::Image{};
-    if (release_mask) {
-        page.mask = purify::Mask{};
+// 展示投影可用性：系统页需要同页全部系统条 frame 仍在手；零系统页在 T3 暂用保留页图兜底
+// （T4 前须按计划定夺；compose_pages 本身对无系统页显式报错）。
+bool page_projectable(const purify::PurifiedSet& set, std::size_t page_index) {
+    const purify::PurifiedPage& page = set.pages[page_index];
+    if (page.systems.empty()) {
+        return !page.image.empty();
     }
-    for (purify::ScoreSystem& system : page.systems) {
-        for (purify::RowLine& row : system.rows) {
-            if (row.crop.has_value()) {
-                row.crop->image = common::Image{};
-            }
+    bool any = false;
+    for (const purify::PurifiedSystem& system : set.systems) {
+        if (system.system.page != static_cast<int>(page_index)) {
+            continue;
+        }
+        any = true;
+        if (system.frame.image.empty()) {
+            return false;
         }
     }
+    return any;
 }
 
 // 窗口内失败阶段：决定收尾时补发哪些 baseline 已完成的事件/产物
@@ -122,9 +125,11 @@ class WindowPipeline {
         sync_page_system_ends();
         process_purify_pages(final_page);
         if (run.until == "purify") {
+            release_pixels(true);
             return;
         }
         if (fatal_.has_value() && fatal_stage_ == FatalStage::kPurify) {
+            release_pixels(false);
             return;
         }
         const std::size_t total = context_.purified.systems.size();
@@ -137,6 +142,7 @@ class WindowPipeline {
             process_window(
                 std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start),
                 static_cast<int>(start), true);
+            release_pixels(false);
             return;
         }
         const std::size_t window =
@@ -154,6 +160,7 @@ class WindowPipeline {
                                                                                           count),
                 static_cast<int>(start), false);
         }
+        release_pixels(false);
     }
 
     // 收尾：purify-only（until==purify）或评分路径（skeleton→write）。
@@ -555,7 +562,107 @@ class WindowPipeline {
         }
     }
 
-    // --until purify / --dump-level full 的页输出：页完整即可写，不依赖系统窗口。
+    // 展示投影一页：整曲 PurifiedSet 的同页全部系统条 -> 整页（复用 purify::compose_pages）。
+    // 零系统页在 T3 暂用保留页图兜底；缺图/缺条/覆盖不全显式报错（不补白页）。
+    common::Result<purify::PurifiedPage> project_page(int page_index, bool with_mask) const {
+        if (page_index < 0 ||
+            static_cast<std::size_t>(page_index) >= context_.purified.pages.size()) {
+            return common::make_error(ErrorCode::kPurifyFailed,
+                                      "compose_pages: page index out of range");
+        }
+        const purify::PurifiedPage& metadata =
+            context_.purified.pages[static_cast<std::size_t>(page_index)];
+        if (metadata.systems.empty()) {
+            if (metadata.image.empty()) {
+                return common::make_error(ErrorCode::kPurifyFailed,
+                                          "page " + std::to_string(page_index) +
+                                              " has no system frames");
+            }
+            return metadata;
+        }
+        const int index = page_index;
+        auto projected = purify::compose_pages(
+            context_.purified, std::span<const int>(&index, 1), with_mask);
+        if (!projected) {
+            return projected.error();
+        }
+        if (projected.value().size() != 1) {
+            return common::make_error(ErrorCode::kPurifyFailed,
+                                      "compose_pages: unexpected page count");
+        }
+        return std::move(projected.value().front());
+    }
+
+    common::Result<std::vector<purify::PurifiedPage>>
+    project_pages(std::span<const int> page_indices, bool with_mask) const {
+        std::vector<purify::PurifiedPage> projected;
+        projected.reserve(page_indices.size());
+        for (const int page_index : page_indices) {
+            auto page = project_page(page_index, with_mask);
+            if (!page) {
+                return page.error();
+            }
+            projected.push_back(std::move(page.value()));
+        }
+        return projected;
+    }
+
+    // review 仍可能需要该页系统条：整曲页升序关闭前保留同页全部 frame（minimal 只第 1 页）。
+    bool page_needs_review_frames(int page) const {
+        const RunOptions& run = context_.run;
+        if (!run.review || run.until == "purify" || review_.failed()) {
+            return false;
+        }
+        if (page < 0 || static_cast<std::size_t>(page) >= page_review_flushed_.size()) {
+            return false;
+        }
+        if (review_minimal(run)) {
+            return page == 0 && page_review_flushed_[0] == 0;
+        }
+        return page_review_flushed_[static_cast<std::size_t>(page)] == 0;
+    }
+
+    // 零系统页兜底图（T3 暂时保留；T4 需 T1/T4 定夺）。只在 review 目标页未写出前保留。
+    bool keep_zero_system_image(int page) const {
+        const RunOptions& run = context_.run;
+        if (context_.purified.pages[static_cast<std::size_t>(page)].systems.empty() == false ||
+            !run.review || run.until == "purify" || review_.failed()) {
+            return false;
+        }
+        if (review_minimal(run)) {
+            return page == 0 && page_review_flushed_[0] == 0;
+        }
+        return page_review_flushed_[static_cast<std::size_t>(page)] == 0;
+    }
+
+    // 释放已不再需要的像素：页图（T3-b 起由 compose_pages 按需重建，系统页可清；零系统页
+    // 兜底图留到 review 写出）、mask（仅 --dump 保留到收尾 annotations）、已消费系统条 frame
+    // （review 仍需的页保留到页闭合）。purify_only=true 时不再有 skeleton，全部 frame 可清。
+    void release_pixels(bool purify_only) {
+        const RunOptions& run = context_.run;
+        const bool keep_mask = needs_page_mask(run);
+        for (std::size_t page = 0; page < context_.purified.pages.size(); ++page) {
+            purify::PurifiedPage& entry = context_.purified.pages[page];
+            if (!entry.systems.empty() || !keep_zero_system_image(static_cast<int>(page))) {
+                entry.image = common::Image{};
+            }
+            if (!keep_mask) {
+                entry.mask = purify::Mask{};
+            }
+        }
+        for (std::size_t index = 0; index < context_.purified.systems.size(); ++index) {
+            purify::PurifiedSystem& system = context_.purified.systems[index];
+            const bool consumed =
+                purify_only || index < static_cast<std::size_t>(consumed_systems_);
+            if (consumed && !page_needs_review_frames(system.system.page)) {
+                system.frame.image = common::Image{};
+                system.frame.mask = purify::Mask{};
+            }
+        }
+    }
+
+    // --until purify / --dump-level full 的页输出：页完整即可写，不依赖系统窗口；T3-b 起
+    // 整页图由 compose_pages 按需投影（同页全部系统条），再走现有 dump_window/review。
     void process_purify_pages(bool final_page) {
         static_cast<void>(final_page);
         const RunOptions& run = context_.run;
@@ -569,7 +676,29 @@ class WindowPipeline {
         }
         while (next_display_page_ < page_count) {
             const std::size_t position = next_display_page_;
-            const purify::PurifiedPage& page = context_.purified.pages[position];
+            const bool want_review = purify_review &&
+                                      (!review_minimal(run) || position == 0) &&
+                                      !review_.failed();
+            if (!dump_pages && !want_review) {
+                if (purify_review) {
+                    page_review_flushed_[position] = true;
+                }
+                next_display_page_ = position + 1;
+                continue;
+            }
+            auto projected = project_page(static_cast<int>(position),
+                                          dump_pages && needs_page_mask(run));
+            if (!projected) {
+                if (dump_pages) {
+                    fail_window(projected.error(), FatalStage::kPurify);
+                    return;
+                }
+                review_.fail(ReviewStage::kPurify, projected.error().message);
+                page_review_flushed_[position] = true;
+                next_display_page_ = position + 1;
+                continue;
+            }
+            purify::PurifiedPage& page = projected.value();
             if (dump_pages) {
                 const auto started = std::chrono::steady_clock::now();
                 const std::span<const purify::PurifiedPage> one(&page, 1);
@@ -583,8 +712,7 @@ class WindowPipeline {
                 window_dump_ms_ += elapsed_ms(started);
                 wrote_any_purify_page_ = true;
             }
-            if (purify_review && (!review_minimal(run) || page.index == 0) &&
-                !review_.failed()) {
+            if (want_review) {
                 ReviewWindow view;
                 view.pages = std::span<const purify::PurifiedPage>(&page, 1);
                 view.report = &context_.purified.report;
@@ -669,7 +797,7 @@ class WindowPipeline {
     }
 
     // 页闭合后写 review：只写虚拟页号从 next_review_page_ 起连续的闭合页（页升序、每页一次）。
-    // minimal 只写第 1 页；失败后不写后续页（仍推进状态）；T3-a 直接用 purify 保留的页图。
+    // minimal 只写第 1 页；失败后不写后续页（仍推进状态）；整页图由 compose_pages 按需投影。
     void flush_review(ReviewStage stage, bool allow_row_relayout) {
         const RunOptions& run = context_.run;
         if (!run.review || review_final_stage(run) != stage) {
@@ -692,22 +820,25 @@ class WindowPipeline {
                 return;
             }
         }
+        std::vector<purify::PurifiedPage> projected_pages;
         if (!review_.failed()) {
-            const int first = pages.front();
-            const std::size_t count = pages.size();
-            const std::span<const purify::PurifiedPage> page_span(
-                context_.purified.pages.data() + first, count);
-            const PageReviewData data = collect_page_data(stage, pages);
-            ReviewWindow view;
-            view.pages = page_span;
-            view.report = &context_.purified.report;
-            view.meta = session_ ? &session_->result().meta : nullptr;
-            view.measures = data.measures;
-            view.cells = data.cells;
-            view.symbols = data.symbols;
-            view.staff_rows = data.staff_rows;
-            view.allow_row_relayout = allow_row_relayout;
-            review_.run_final(stage, view, first);
+            auto projected = project_pages(pages, false);
+            if (!projected) {
+                review_.fail(stage, projected.error().message);
+            } else {
+                projected_pages = projected.take();
+                const PageReviewData data = collect_page_data(stage, pages);
+                ReviewWindow view;
+                view.pages = projected_pages;
+                view.report = &context_.purified.report;
+                view.meta = session_ ? &session_->result().meta : nullptr;
+                view.measures = data.measures;
+                view.cells = data.cells;
+                view.symbols = data.symbols;
+                view.staff_rows = data.staff_rows;
+                view.allow_row_relayout = allow_row_relayout;
+                review_.run_final(stage, view, pages.front());
+            }
         }
         for (const int page : pages) {
             if (page >= 0 && static_cast<std::size_t>(page) < page_review_flushed_.size()) {
@@ -715,6 +846,7 @@ class WindowPipeline {
             }
         }
         next_review_page_ = pages.back() + 1;
+        release_pixels(false);
     }
 
     // 处理一个系统窗口：skeleton 追加/取裁片 -> dump crops -> 终审 review（页闭合）-> staff ->
@@ -900,8 +1032,9 @@ class WindowPipeline {
                                  // review 渲染只进 review_stats
 };
 
-// V/S full review 的窗口策略：V 用增量行重排 writer；S 自然顺序逐窗；预检失败（任一侧无图或
-// 无 systems）整曲回退单窗口旧整批口径。P 与 minimal/no-review 正常逐窗（P 流式已在回调内）。
+// V/S full review 的窗口策略：V 用增量行重排 writer；S 自然顺序逐页闭合；预检失败（页不可
+// 投影/零系统页无兜底图，或 V 的系统不按页有序）整曲回退单窗口旧整批口径。P 与
+// minimal/no-review 正常逐窗（P 流式已在回调内）。
 void configure_full_review_windows(PipelineContext& context, WindowPipeline& pipeline) {
     const RunOptions& run = context.run;
     if (run.until == "purify" || !review_png_full(run)) {
@@ -912,13 +1045,22 @@ void configure_full_review_windows(PipelineContext& context, WindowPipeline& pip
         return;
     }
     bool pages_scorable = !context.purified.pages.empty();
-    for (const purify::PurifiedPage& page : context.purified.pages) {
-        if (page.image.empty() || page.systems.empty()) {
+    for (std::size_t index = 0; index < context.purified.pages.size(); ++index) {
+        if (!page_projectable(context.purified, index)) {
             pages_scorable = false;
             break;
         }
     }
-    if (!pages_scorable) {
+    bool page_ordered = true;
+    int last_page = -1;
+    for (const purify::PurifiedSystem& system : context.purified.systems) {
+        if (system.system.page < last_page) {
+            page_ordered = false;
+            break;
+        }
+        last_page = system.system.page;
+    }
+    if (!pages_scorable || (cls == purify::PurifyClass::kV && !page_ordered)) {
         pipeline.enable_single_window_batch();
         return;
     }

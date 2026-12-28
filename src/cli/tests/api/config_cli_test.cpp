@@ -143,3 +143,28 @@ TEST_CASE("--window-systems 只接受 1..16（越界按解析错误退出 3）",
         CHECK(result.output.find("E_INPUT") != std::string::npos);
     }
 }
+
+TEST_CASE("--window-pages 已移除（不保留旧语义别名，未知选项退出 3）",
+          "[cli][options][window]") {
+    const fs::path repo_root = repo_configs().parent_path();
+    ScratchDir scratch(repo_root / "build" / "tmp" / "window_old_flag_cli_test");
+    CwdGuard cwd(repo_root);
+    std::vector<std::string> args{"aiaomr",         "run",         "--input",
+                                  "missing.png",    "--out",       (scratch / "out").string(),
+                                  "--class",        "P",           "--until",
+                                  "recognition",    "--no-review", "--json",
+                                  "--window-pages", "2"};
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (std::string& arg : args) {
+        argv.push_back(arg.data());
+    }
+    RunResult result;
+    {
+        StreamCapture capture;
+        result.code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
+        result.output = capture.out.str() + capture.err.str();
+    }
+    CHECK(result.code == 3);
+    CHECK_FALSE(fs::exists(scratch / "out"));
+}

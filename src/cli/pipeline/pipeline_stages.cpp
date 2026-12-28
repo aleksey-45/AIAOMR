@@ -96,8 +96,9 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     }
     // 系统行识别默认开启（无关闭 flag/键）；--detect-systems 仅兼容 no-op；--restack 仍隐含。
     options.restack = options.restack || run.restack;
-    // 页面级 mask 只服务 dump/review 证据（下游层不读）；默认不产，省每页 1 B/px。
-    options.keep_page_mask = run.dump || run.review;
+    // 页面级 mask 只服务 --dump 的 annotations/systems 证据（review 不读 mask）；默认不产，
+    // 省每页 1 B/px。
+    options.keep_page_mask = run.dump;
     if (run.input_max_side_px > 0)
         options.input_max_side_px = run.input_max_side_px;
     if (run.page_max_side_px > 0)
