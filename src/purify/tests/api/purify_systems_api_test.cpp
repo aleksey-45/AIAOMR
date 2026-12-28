@@ -346,9 +346,9 @@ TEST_CASE("purify strip: adjacent system bands include context margin", "[purify
     page.systems = {first, second};
     const std::vector<purify::PurifiedSystem> records = purify::detail::build_system_records(page);
     REQUIRE(records.size() == 2);
-    // 相邻 band：第二系统条从 band.y-3deg 起（覆盖 measure_split ROI 与 header 上下文），
-    // 不是只从 prev.band.y1=band.y 起；第一系统条向下至少到 band.y1+3deg。
-    CHECK(records[1].frame.page_rect.y == 16);
+    // 相邻 band：第二系统条从 band.y-4 起（与 measure_split ROI 对齐），不是只从
+    // prev.band.y1=band.y 起；第一系统条向下至少到 band.y1+max(4,3deg)。
+    CHECK(records[1].frame.page_rect.y == 36);
     CHECK(records[0].frame.page_rect.y + records[0].frame.page_rect.height >= 64);
     CHECK(records[1].frame.neighbor_top == 40);
     CHECK(records[0].frame.neighbor_bottom == 40);

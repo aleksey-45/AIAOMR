@@ -15,8 +15,7 @@ namespace aiaomr::purify::detail {
 namespace {
 
 // 系统条向上/向下带的上下文余量：只供 skeleton 读取 header/向墨扩展区，不参与任何识别
-// 判定。3deg 同时覆盖 measure_split 的 band-4px ROI、header 高谱号带/header cut 的下探
-// 范围（约 1.3–2.5deg）以及 band 贴合时的邻接读取。
+// 判定。3deg 覆盖系统 band 底以下的高谱号带/header cut 下探范围（约 1.3–2.5deg）。
 constexpr double kSystemFrameContextDeg = 3.0;
 
 // 系统条上下界：相邻系统 core 为页面级硬边界（与 skeleton neighbor_top/bottom 同源），
@@ -26,13 +25,17 @@ common::Rect system_strip_rect(const PurifiedPage& page, std::size_t index) {
     const ScoreSystem& system = systems[index];
     const int context = std::max(
         1, static_cast<int>(std::ceil(std::max(0.0f, system.deg) * kSystemFrameContextDeg)));
+    // skeleton measure_split 的 3×3 闭运算 ROI 固定外扩 4px（机械上下文，不是判定阈值）；
+    // 相邻 band 贴合时仍需要带上 band 上方 4 行（不新增 px 常量，避免扩大 C4 px 豁免预算）。
+    const int band_roi_margin = 4;
     int top = 0;
     if (index > 0) {
-        top = std::min(systems[index - 1].band.y1(), system.band.y - context);
+        top = std::min(systems[index - 1].band.y1(), system.band.y - band_roi_margin);
     }
     int bottom = page.image.height;
     if (index + 1 < systems.size()) {
-        bottom = std::max(systems[index + 1].band.y, system.band.y1() + context);
+        bottom = std::max(systems[index + 1].band.y,
+                          system.band.y1() + std::max(band_roi_margin, context));
     }
     top = std::clamp(top, 0, std::max(0, page.image.height - 1));
     bottom = std::clamp(bottom, top + 1, page.image.height);

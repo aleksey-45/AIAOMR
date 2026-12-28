@@ -34,6 +34,10 @@ struct SystemImage {
     common::Image image;      // 全宽系统条：system band + 必要上下文/白边
     Mask mask;                // 与 image 同尺寸；空=全可用
     common::Rect page_rect;   // 该条覆盖的虚拟页坐标区域（坐标映射唯一来源）
+    int page_width;           // 虚拟页宽（与 page_rect.width 一致）
+    int page_height;          // 虚拟页高（系统窗口失去整页图后仍保留页边界）
+    int neighbor_top;         // 上一系统 band 底（page y）；首系统=0
+    int neighbor_bottom;      // 下一系统 band 顶（page y）；末系统=页高
 };
 struct PurifiedSystem {
     ScoreSystem system;       // band/core/rows 保留虚拟 page 坐标，避免重写下游几何
@@ -52,7 +56,8 @@ struct PurifiedSet {
 - 所有几何坐标仍以虚拟 page 坐标表达；skeleton 取系统图时只做 `x-page_rect.x`、`y-page_rect.y` 平移，不重算系统几何。这样 `SystemLayout`/`MeasureCrop`/JSON 的 page 坐标可保持。
 - `SystemImage` 必须覆盖当前 skeleton 会从页图取的全部上下文：band、号行/header、小节框向墨扩展区、上下相邻系统边界、decorative 裁切所需边缘。先以“覆盖旧页中该系统的所需像素”为验收，不做任意最小矩形。
 - 系统图宽度沿用当前系统来源宽度/页宽规则；不做横向重组。跨帧合并图的 provenance 沿用现有 `merged_from`；`source_frames` 只服务评审/统计。
-- page 合成成为显式展示函数（例如 `compose_pages(systems, page_meta)`）；它不参与 skeleton/measure，也不生成识别 result。
+- T1 已实现 `compose_pages(set, page_indices, with_mask)`：只从 `set.systems` 重建指定虚拟页，整页覆盖/缺条/越界显式报错；它不参与 skeleton/measure 识别，也不生成识别 result。
+- 系统条全页宽，非首系统 top=`min(prev.band.y1, band.y-4)`、非末 bottom=`max(next.band.y, band.y1+max(4,3deg))`，首/末到页边（覆盖 skeleton 的 band-4px ROI、header/向墨扩展上下文）。
 - `restack` 只影响 page 投影，不再影响识别系统的内容/顺序；`recover_uncovered_rows` 不保留 page 依赖，先量化其贡献后迁入 purify 或删除。
 
 ## 5. 分任务实现
@@ -90,6 +95,7 @@ struct PurifiedSet {
 ### T4 停止默认页合成（删除缝合怪）
 
 - 默认 run：purify 不再为识别生成 `PurifiedPage.image/mask`；P 直接产系统条；V/S 在系统组装处直接产系统条，必要时仍可按需调用 page 投影做 review。页合成/restack 只留在 evidence/review 路径。
+- 决策：允许单页识别收口期间的临时页级缓冲（页 RGB/灰度/Otsu），但不得进入 `PurifiedSet` 常驻；V/S stitch 与 restack 的虚拟页分组预算本期暂留，避免改变系统分组/顺序。
 - page 预算（`page_max_side_px`）、切页、缩放不再作为识别系统的尺寸决策；系统条保留原生内容比例（只保留既有输入尺度归一化）。若因此改变旧输出，逐单元记录，不把旧行为当硬约束。
 - `append_stitched_pages` 等页收口函数要么仅给展示路径使用，要么移入 review；不再出现在 skeleton 主链。
 - 验收：`src/skeleton/**` 无 `PurifiedPage` 像素依赖；`--no-review` 全链路无整页画布；review/dump 仍生成完整页面。
