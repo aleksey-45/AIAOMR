@@ -15,28 +15,10 @@ namespace {
 
 using detail::duration_ticks;
 using detail::measure_ticks;
-
-bool valid_duration(DurationValue value) {
-    switch (value) {
-    case DurationValue::kWhole:
-    case DurationValue::kHalf:
-    case DurationValue::kQuarter:
-    case DurationValue::kEighth:
-    case DurationValue::kSixteenth:
-    case DurationValue::kThirtySecond:
-    case DurationValue::kSixtyFourth:
-        return true;
-    }
-    return false;
-}
+using detail::valid_duration;
 
 // validate 的跨小节状态：来源顺序只增不减；tie 只接紧邻前一拍同弦音。
-struct ValidationState {
-    int empty_measures = 0;
-    int duration_mismatch_measures = 0;
-    int duration_gap_measures = 0;
-    int duration_overflow_measures = 0;
-    int incomplete_beats = 0;
+struct ValidationState : detail::ValidationLossyCounts {
     bool source_index_known = false;
     int previous_source_index = 0;
     // 弦号（1..header.string_count）-> 上一拍（或上一小节末拍）同弦音的品；缺键 = 无。
@@ -228,35 +210,6 @@ void validate_measure(const Measure& measure, int number, const ScoreHeader& hea
     }
 }
 
-// 结构化 lossy 原因（按 code 聚合，避免逐小节刷屏）；顺序固定，结果可复现。
-void append_lossy_reasons(const ValidationState& state, std::vector<LossyReason>& lossy_reasons) {
-    if (state.empty_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"empty_measure", std::to_string(state.empty_measures) +
-                                             " 个小节没有 beat（空小节），文件可打开但需人工补"});
-    }
-    if (state.incomplete_beats > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"incomplete_beat", std::to_string(state.incomplete_beats) +
-                                               " 个 beat 未读出（kEmpty 占位），未猜音符/休止"});
-    }
-    if (state.duration_mismatch_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"duration_sum_mismatch", std::to_string(state.duration_mismatch_measures) +
-                                                     " 个小节的时值合计与拍号不符"});
-    }
-    if (state.duration_gap_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"duration_gap", std::to_string(state.duration_gap_measures) +
-                                            " 个小节的 beat 合计少于拍号，末尾缺时值（未补猜）"});
-    }
-    if (state.duration_overflow_measures > 0) {
-        lossy_reasons.push_back(LossyReason{
-            "duration_overflow", std::to_string(state.duration_overflow_measures) +
-                                     " 个小节的 beat 合计超过拍号（未截断，优先查检测重复）"});
-    }
-}
-
 } // namespace
 
 ScoreValidation validate_score(const ScoreDocument& document) {
@@ -279,7 +232,7 @@ ScoreValidation validate_score(const ScoreDocument& document) {
         result.errors.push_back("slideTo 之后缺同弦后继音（文档结束）");
     }
     result.incomplete_beats = state.incomplete_beats;
-    append_lossy_reasons(state, result.lossy_reasons);
+    detail::append_lossy_reasons(state, result.lossy_reasons);
     return result;
 }
 

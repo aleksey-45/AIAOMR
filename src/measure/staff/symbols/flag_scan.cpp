@@ -223,27 +223,14 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
         }
         component.ink = std::move(cleaned_ink);
         {
-            int min_x = std::numeric_limits<int>::max();
-            int max_x = std::numeric_limits<int>::min();
-            int min_y = std::numeric_limits<int>::max();
-            int max_y = std::numeric_limits<int>::min();
-            for (const common::PointF& point : component.ink) {
-                const int x = static_cast<int>(std::lround(point.x));
-                const int y = static_cast<int>(std::lround(point.y));
-                min_x = std::min(min_x, x);
-                max_x = std::max(max_x, x);
-                min_y = std::min(min_y, y);
-                max_y = std::max(max_y, y);
-            }
-            const int width = max_x - min_x + 1;
-            const int height = max_y - min_y + 1;
+            const common::Rect bounds = point_bounds(component.ink);
             // 符尾是较大的弯钩：宽度/高度都有下限。横条（partial 梁 stub，26x12）和
             // 符干抗锯齿细条（5x50）会被高度/宽度下限排除；真实符尾在 deg=17 时约
             // 17-27 x 22-69 px（gallery 实测）。
             const double min_width = std::max(3.0, options.min_glyph_width_deg * deg);
             const double min_height = std::max(3.0, options.min_glyph_height_deg * deg);
-            if (static_cast<double>(width) < min_width ||
-                static_cast<double>(height) < min_height) {
+            if (static_cast<double>(bounds.width) < min_width ||
+                static_cast<double>(bounds.height) < min_height) {
                 stem.flag_hooks = 0;
                 continue;
             }
@@ -261,19 +248,7 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             mark.hook_index = static_cast<int>(hook) + 1;
             mark.ink = hook_groups[hook];
             mark.ink.push_back(common::PointF{component.root_x, component.root_y});
-            int min_x = std::numeric_limits<int>::max();
-            int max_x = std::numeric_limits<int>::min();
-            int min_y = std::numeric_limits<int>::max();
-            int max_y = std::numeric_limits<int>::min();
-            for (const common::PointF& point : mark.ink) {
-                const int x = static_cast<int>(std::lround(point.x));
-                const int y = static_cast<int>(std::lround(point.y));
-                min_x = std::min(min_x, x);
-                max_x = std::max(max_x, x);
-                min_y = std::min(min_y, y);
-                max_y = std::max(max_y, y);
-            }
-            mark.box = common::Rect{min_x, min_y, max_x - min_x + 1, max_y - min_y + 1};
+            mark.box = point_bounds(mark.ink);
             // 中心线从 stem 自由端开始，再按列取实际墨迹均值；只用于几何/调试，染色用 ink。
             std::map<int, std::pair<double, int>> columns;
             columns[static_cast<int>(std::lround(component.root_x))] = {component.root_y, 1};

@@ -246,6 +246,7 @@ def expected_counts(truth: dict) -> dict[int, dict[str, int]]:
 def _match_heads(expected: list[tuple[float, bool]], detected: list[tuple[float, bool]]):
     used = [False] * len(detected)
     matched = 0
+    hollow_matched = 0
     for y, hollow in expected:
         for index, (dy, dfill) in enumerate(detected):
             if used[index]:
@@ -253,8 +254,10 @@ def _match_heads(expected: list[tuple[float, bool]], detected: list[tuple[float,
             if abs(dy - y) <= HEAD_TOLERANCE_PX and dfill == hollow:
                 used[index] = True
                 matched += 1
+                if hollow:
+                    hollow_matched += 1
                 break
-    return matched, len(detected) - sum(used)
+    return matched, len(detected) - sum(used), hollow_matched
 
 
 def _clef_offset(clef: str) -> int:
@@ -409,10 +412,11 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
              head.get("fill") == "hollow")
             for head in (cell.get("noteheads") or [])
         ]
-        matched, extra = _match_heads(expected_heads, detected_heads)
+        matched, extra, hollow_matched_here = _match_heads(expected_heads, detected_heads)
         head_recall_expected += len(expected_heads)
         head_recall_matched += matched
         head_extra += extra
+        hollow_matched += hollow_matched_here
         hollow_expected += sum(1 for _, hollow in expected_heads if hollow)
         expected = expected_by_bar[number]
         # truth 可显式覆盖某小节的符干/横梁/符尾计数（换引擎、手动画梁/断梁时用）。
@@ -437,35 +441,6 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
             if not ok:
                 failures.append(f"bar {number}: accidental mismatch "
                                 f"expected={dict(signs_expected)} detected={dict(detected)}")
-
-    # hollow 正确匹配：用同一贪心对重新统计（hollow 匹配数 = 匹配上的空心符头）。
-    hollow_matched = 0
-    for bar in truth_bars:
-        number = int(bar["index"])
-        cell_index = bar_to_cell.get(number)
-        if cell_index is None:
-            continue
-        cell = cells.get(cell_index) or {}
-        measure = measures[cell_index]
-        system = systems[int(measure["system"])]
-        system_staff_rows = _staff_rows(system)
-        lines = system["rows"][0]["lines"]
-        expected_heads = [(y, hollow) for y, hollow, _staff in
-                          _expected_positions(bar, system_staff_rows, lines)]
-        detected_heads = [
-            (float(measure["box"][1]) + float(head["cy"]),
-             head.get("fill") == "hollow")
-            for head in (cell.get("noteheads") or [])
-        ]
-        used = [False] * len(detected_heads)
-        for y, hollow in expected_heads:
-            for index, (dy, dfill) in enumerate(detected_heads):
-                if used[index] or abs(dy - y) > HEAD_TOLERANCE_PX or dfill != hollow:
-                    continue
-                used[index] = True
-                if hollow:
-                    hollow_matched += 1
-                break
 
     missing = head_recall_expected - head_recall_matched
     bars_expected = len(truth_bars)

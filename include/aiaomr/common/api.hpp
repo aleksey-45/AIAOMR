@@ -133,6 +133,9 @@ Json rect_size_to_json(const Rect& rect);
 std::optional<std::int64_t> json_integer(const Json& value, std::int64_t min, std::int64_t max);
 std::optional<std::uint64_t> json_unsigned(const Json& value, std::uint64_t max);
 
+// JSON 值类型名（配置错误文案共用）：boolean/integer/number/string/array/table/null。
+std::string_view json_type_name(const Json& value);
+
 // 配置键读取：严格类型（bool/int/double/string 之间不隐式转换），缺键/类型不符/异常
 // 一律返回 fallback。所有层 config.cpp 共用这一份，避免副本语义漂移。
 template <typename T>

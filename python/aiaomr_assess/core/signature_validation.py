@@ -66,6 +66,37 @@ def _expected_change_errors(label: str, name: str, norm: dict[str, Any],
     return errors
 
 
+def _validate_staves_list(staves: Any, prefix: str, seen_scopes: set[tuple[str, int]],
+                          errors: list[str], parent_track: str | None = None) -> None:
+    if not isinstance(staves, list) or not staves:
+        errors.append(f"{prefix} 必须是非空 list")
+        return
+    for staff_index, item in enumerate(staves):
+        staff_prefix = f"{prefix}[{staff_index}]"
+        if not isinstance(item, dict):
+            errors.append(f"{staff_prefix} 必须是 object")
+            continue
+        if parent_track is not None:
+            track_id = parent_track
+        else:
+            raw_track = item.get("track")
+            if not isinstance(raw_track, str) or not raw_track.strip():
+                errors.append(f"{staff_prefix}.track 必须是非空字符串（TrackId）")
+                track_id = str(raw_track or "")
+            else:
+                track_id = raw_track
+        staff = _as_int(item.get("staff"))
+        if staff is None or staff < 0:
+            errors.append(f"{staff_prefix}.staff 必须是非负整数")
+            staff = staff_index
+        if (track_id, staff) in seen_scopes:
+            errors.append(f"meta scope track={track_id} staff={staff} 重复")
+        seen_scopes.add((track_id, staff))
+        for field in ("clef", "key", "clef_changes", "key_changes"):
+            if field not in item:
+                errors.append(f"{staff_prefix} 缺字段 {field}")
+
+
 def _validate_tracks_shape(meta: dict[str, Any], errors: list[str]) -> None:
     tracks = meta.get("tracks")
     if not isinstance(tracks, list) or not tracks:
@@ -86,54 +117,12 @@ def _validate_tracks_shape(meta: dict[str, Any], errors: list[str]) -> None:
             if track_id in seen_tracks:
                 errors.append(f"meta.tracks track {track_id!r} 重复")
             seen_tracks.add(track_id)
-        staves = track.get("staves")
-        if not isinstance(staves, list) or not staves:
-            errors.append(f"meta.tracks[{track_index}].staves 必须是非空 list")
-            continue
-        for staff_index, item in enumerate(staves):
-            prefix = f"meta.tracks[{track_index}].staves[{staff_index}]"
-            if not isinstance(item, dict):
-                errors.append(f"{prefix} 必须是 object")
-                continue
-            staff = _as_int(item.get("staff"))
-            if staff is None or staff < 0:
-                errors.append(f"{prefix}.staff 必须是非负整数")
-                staff = staff_index
-            if (track_id, staff) in seen_scopes:
-                errors.append(f"meta scope track={track_id} staff={staff} 重复")
-            seen_scopes.add((track_id, staff))
-            for field in ("clef", "key", "clef_changes", "key_changes"):
-                if field not in item:
-                    errors.append(f"{prefix} 缺字段 {field}")
+        _validate_staves_list(track.get("staves"), f"meta.tracks[{track_index}].staves",
+                              seen_scopes, errors, track_id)
 
 
 def _validate_staves_shape(meta: dict[str, Any], errors: list[str]) -> None:
-    staves = meta.get("staves")
-    if not isinstance(staves, list) or not staves:
-        errors.append("meta.staves 必须是非空 list")
-        return
-    seen_scopes: set[tuple[str, int]] = set()
-    for staff_index, item in enumerate(staves):
-        prefix = f"meta.staves[{staff_index}]"
-        if not isinstance(item, dict):
-            errors.append(f"{prefix} 必须是 object")
-            continue
-        raw_track = item.get("track")
-        if not isinstance(raw_track, str) or not raw_track.strip():
-            errors.append(f"{prefix}.track 必须是非空字符串（TrackId）")
-            track_id = str(raw_track or "")
-        else:
-            track_id = raw_track
-        staff = _as_int(item.get("staff"))
-        if staff is None or staff < 0:
-            errors.append(f"{prefix}.staff 必须是非负整数")
-            staff = staff_index
-        if (track_id, staff) in seen_scopes:
-            errors.append(f"meta scope track={track_id} staff={staff} 重复")
-        seen_scopes.add((track_id, staff))
-        for field in ("clef", "key", "clef_changes", "key_changes"):
-            if field not in item:
-                errors.append(f"{prefix} 缺字段 {field}")
+    _validate_staves_list(meta.get("staves"), "meta.staves", set(), errors)
 
 
 def _truth_key_state(truth_entries: list[Any]) -> tuple[str, int | None] | None:

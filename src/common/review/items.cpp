@@ -12,6 +12,26 @@ namespace aiaomr::common::detail {
 
 namespace {
 
+// PointF 序列（vector/array）-> cv::Point 序列（渲染前统一四舍五入）。
+template <typename Points> std::vector<cv::Point> to_cv_points(const Points& points) {
+    std::vector<cv::Point> out;
+    out.reserve(points.size());
+    for (const common::PointF& point : points) {
+        out.emplace_back(static_cast<int>(std::lround(point.x)),
+                         static_cast<int>(std::lround(point.y)));
+    }
+    return out;
+}
+
+// 画 polyline 折线；不足 2 点不画。
+void draw_polyline(cv::Mat& canvas, const std::vector<common::PointF>& points, bool closed,
+                   const cv::Scalar& color, int thickness) {
+    if (points.size() < 2) {
+        return;
+    }
+    cv::polylines(canvas, to_cv_points(points), closed, color, thickness, cv::LINE_AA);
+}
+
 // 所有已知 item.kind 的唯一清单（渲染分派 + annotations 校验）：未知 kind 在 write_review
 // 直接报错，而不是静默退化成只画 label。新增 kind 必须同时登记在这里。
 constexpr std::string_view kKnownKinds[] = {
@@ -91,32 +111,16 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
     } else if (item.kind == "dropped_frame") {
         cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
     } else if (item.kind == "flag" && item.points.has_value()) {
-        std::vector<cv::Point> points;
-        points.reserve(item.points->size());
-        for (const common::PointF& point : *item.points) {
-            points.emplace_back(static_cast<int>(std::lround(point.x)),
-                                static_cast<int>(std::lround(point.y)));
-        }
-        tint_points(canvas, points, color, 0.70);
+        tint_points(canvas, to_cv_points(*item.points), color, 0.70);
     } else if (item.kind == "flag" && item.polyline.has_value()) {
-        std::vector<cv::Point> points;
-        points.reserve(item.polyline->size());
-        for (const common::PointF& point : *item.polyline) {
-            points.emplace_back(static_cast<int>(std::lround(point.x)),
-                                static_cast<int>(std::lround(point.y)));
-        }
+        const std::vector<cv::Point> points = to_cv_points(*item.polyline);
         if (points.size() >= 2) {
             const int radius = std::max(2, std::min(6, item.bbox.width / 3));
             const cv::Rect rect(item.bbox.x, item.bbox.y, item.bbox.width, item.bbox.height);
             tint_ink_near_polyline(canvas, rect, points, radius, color, 0.70);
         }
     } else if (item.kind == "beam" && item.quad.has_value()) {
-        std::vector<cv::Point> points;
-        points.reserve(item.quad->size());
-        for (const common::PointF& point : *item.quad) {
-            points.emplace_back(static_cast<int>(std::lround(point.x)),
-                                static_cast<int>(std::lround(point.y)));
-        }
+        const std::vector<cv::Point> points = to_cv_points(*item.quad);
         if (points.size() >= 2) {
             draw_filled_poly(canvas, points, color, 0.70);
             cv::polylines(canvas, points, true, color, 1, cv::LINE_AA);
@@ -170,30 +174,11 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
             cv::line(canvas, cv::Point(clipped.x, y), cv::Point(clipped.br().x - 1, y), color, 2,
                      cv::LINE_AA);
         }
-    } else if (item.kind == "slide") {
-        // 滑音斜线：沿检测到的墨迹折线画 2 px 橙线；折线缺失时退化为 bbox 框。
-        if (item.polyline.has_value() && item.polyline->size() >= 2) {
-            std::vector<cv::Point> points;
-            points.reserve(item.polyline->size());
-            for (const common::PointF& point : *item.polyline) {
-                points.emplace_back(static_cast<int>(std::lround(point.x)),
-                                    static_cast<int>(std::lround(point.y)));
-            }
-            cv::polylines(canvas, points, false, color, 2, cv::LINE_AA);
-        } else if (has_box) {
-            cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
-        }
-    } else if (item.kind == "staff_tie" || item.kind == "staff_slur" ||
+    } else if (item.kind == "slide" || item.kind == "staff_tie" || item.kind == "staff_slur" ||
                item.kind == "staff_slide") {
-        // staff tie/slur 弧与滑线：颜色由 item.color 决定，沿墨迹折线画 2 px；无折线退化 bbox 框。
+        // 滑音/连音弧：沿检测到的墨迹折线画 2 px；折线缺失时退化为 bbox 框。
         if (item.polyline.has_value() && item.polyline->size() >= 2) {
-            std::vector<cv::Point> points;
-            points.reserve(item.polyline->size());
-            for (const common::PointF& point : *item.polyline) {
-                points.emplace_back(static_cast<int>(std::lround(point.x)),
-                                    static_cast<int>(std::lround(point.y)));
-            }
-            cv::polylines(canvas, points, false, color, 2, cv::LINE_AA);
+            draw_polyline(canvas, *item.polyline, false, color, 2);
         } else if (has_box) {
             cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
         }

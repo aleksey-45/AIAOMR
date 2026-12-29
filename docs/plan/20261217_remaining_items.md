@@ -158,6 +158,15 @@
   `restack_systems`（测试入口）、`degraded`/`source_frames`（公开契约）、`detect_systems`（CLI 兼容位）。
   等价性：plan_b/kletka/hanabi 对删减前 exe 除 `purify/report.json` duration_ms 外 0 diff；
   8 套件 480 cases/115,214 assertions、pytest 131/1、health 7/7。
+- 2026-12-29（omp 三轮精简收尾，见 [报告](../reports/20261229_code_simplify.md)）：**25 文件
+  +387/−691 行（净 −304）；生产 `src+include` +338/−599（净 −261 行）**。精简：`AGENTS.md`
+  16,033→8,011 B；assemble 校验 `valid_duration`/lossy 聚合共用、dump v2/legacy 解析抽 helper；
+  `options.hpp` 重复声明删除；CLI `finish_review_stage`；`template_match` 4 个无调用包装删除；
+  glyph_match bank 遍历/汇总共用；config `json_type_name` 收进 common；flag bbox `point_bounds`；
+  review 折线 helper；`row_ownership` 删 `Feat` + ledger 单遍扫描；Python staff/signature_validation
+  去重复计算。calibration registry 仅两处样本注释行号漂移（sr-080/sr-082），未改阈值/证据/px
+  （legacy 55/55）。验证：8 套件 480/115,214、pytest 131/1、health 7/7；5 单元 out 1,474 +
+  review 100 文件对旧 HEAD 除 duration_ms 外 0 diff；同窗性能相对 `13d9d72f` 基本持平、无回退。
 
 ## P0 残余
 

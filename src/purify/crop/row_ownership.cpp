@@ -52,6 +52,7 @@ struct Comp {
     std::vector<std::pair<int, int>> led; // (band-local y, run width px)
     bool arc{false};
     bool pure_ledger{false};
+    int thick{0};
     std::vector<int> core;       // per R
     std::vector<int> thick_core; // per R
 };
@@ -64,15 +65,6 @@ struct Lab {
     // true = 未决 gap ink 的 shared 兜底：按行 band 切片（每行只拿自己 y 的那段）；
     // 真实跨行音乐符号（core 跨行 / arc 多 owner）保持整段复制给 touch 行的 T14 语义。
     bool band_clip{false};
-};
-
-struct Feat {
-    std::vector<int> core;  // per R
-    std::vector<int> tcore; // per R
-    int thick{0};
-    bool arc{false};
-    bool pure_ledger{false};
-    std::vector<std::pair<int, int>> led;
 };
 
 inline int clamp_int(int v, int lo, int hi) {
@@ -467,12 +459,10 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         }
     }
     const int ncomp = static_cast<int>(comps.size());
-    std::vector<Feat> feat(static_cast<std::size_t>(ncomp));
     for (int i = 0; i < ncomp; ++i) {
         Comp& c = comps[static_cast<std::size_t>(i)];
-        Feat& f = feat[static_cast<std::size_t>(i)];
-        f.core.assign(R.size(), 0);
-        f.tcore.assign(R.size(), 0);
+        c.core.assign(R.size(), 0);
+        c.thick_core.assign(R.size(), 0);
         // 3x3 厚墨（notehead/beam 候选）：全部邻域为 sym。
         for (const int p : c.pix) {
             const int px = p % W;
@@ -489,19 +479,17 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                 }
             }
             if (thick) {
-                ++f.thick;
+                ++c.thick;
             }
             for (int ri = 0; ri < static_cast<int>(R.size()); ++ri) {
                 if (py >= R[ri].top && py <= R[ri].bottom) {
-                    ++f.core[static_cast<std::size_t>(ri)];
+                    ++c.core[static_cast<std::size_t>(ri)];
                     if (thick) {
-                        ++f.tcore[static_cast<std::size_t>(ri)];
+                        ++c.thick_core[static_cast<std::size_t>(ri)];
                     }
                 }
             }
         }
-        c.core = f.core;
-        c.thick_core = f.tcore;
         // arc：细/低填充曲线（slur/tie/tuplet bracket）；beam 填充更高，text glyph 更小。
         {
             const int w = c.x1 - c.x0 + 1;
@@ -525,6 +513,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
             const int full_w_min = std::max(1, static_cast<int>(std::ceil(0.95 * deg)));
             const int full_w_max = static_cast<int>(std::floor(3.2 * deg));
             std::vector<int> rows_hit;
+            std::vector<int> row_width(static_cast<std::size_t>(h), 0);
             for (int yy = 0; yy < h; ++yy) {
                 int x = 0;
                 while (x < w) {
@@ -536,6 +525,8 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                         ++x;
                     }
                     const int run_w = x - a;
+                    row_width[static_cast<std::size_t>(yy)] =
+                        std::max(row_width[static_cast<std::size_t>(yy)], run_w);
                     if (run_w < full_w_min || run_w > full_w_max) {
                         continue;
                     }
@@ -551,48 +542,26 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
                         ++yhi;
                     }
                     if (yhi - ylo + 1 <= max_thick) {
-                        rows_hit.push_back(c.y0 + yy);
+                        rows_hit.push_back(yy);
                     }
                 }
             }
             std::sort(rows_hit.begin(), rows_hit.end());
             rows_hit.erase(std::unique(rows_hit.begin(), rows_hit.end()), rows_hit.end());
-            for (const int y : rows_hit) {
-                f.led.emplace_back(y, 0);
-            }
-            for (std::size_t q = 0; q < f.led.size(); ++q) {
-                // width 只用于 pure-ledger 判定；重新扫该行最大 run width。
-                int best_w = 0;
-                const int yy = f.led[q].first - c.y0;
-                int x = 0;
-                while (x < w) {
-                    while (x < w && mask[static_cast<std::size_t>(yy * w + x)] == 0) {
-                        ++x;
-                    }
-                    const int a = x;
-                    while (x < w && mask[static_cast<std::size_t>(yy * w + x)] != 0) {
-                        ++x;
-                    }
-                    best_w = std::max(best_w, x - a);
-                }
-                f.led[q].second = best_w;
+            int max_w = 0;
+            for (const int yy : rows_hit) {
+                const int run_w = row_width[static_cast<std::size_t>(yy)];
+                c.led.emplace_back(c.y0 + yy, run_w);
+                max_w = std::max(max_w, run_w);
             }
             const double fill = static_cast<double>(c.area) / static_cast<double>(w * h);
-            int max_w = 0;
-            for (const auto& l : f.led) {
-                max_w = std::max(max_w, l.second);
-            }
-            c.pure_ledger = !f.led.empty() && h <= std::max(4.0, 0.45 * deg) && w <= 3.3 * deg &&
+            c.pure_ledger = !c.led.empty() && h <= std::max(4.0, 0.45 * deg) && w <= 3.3 * deg &&
                             max_w >= 0.95 * deg && max_w <= 3.2 * deg && fill >= 0.55;
         }
-        c.led = f.led;
-        f.arc = c.arc;
-        f.pure_ledger = c.pure_ledger;
         // arc 与 pure ledger 互斥（弧线优先走 arc 规则）。
         if (c.arc) {
             c.pure_ledger = false;
         }
-        f.pure_ledger = c.pure_ledger;
     }
 
     // ---- 归属规则（staff 锚定；decoration 不进任何行）--------------------------
@@ -679,7 +648,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         if (h <= 0.35 * deg && w >= 1.0 * deg) {
             return false;
         }
-        return feat[static_cast<std::size_t>(i)].thick <= 145;
+        return comps[static_cast<std::size_t>(i)].thick <= 145;
     };
 
     // pass 0：密集基线带歌词（≥6 glyph 且含 ≥3 连链）+ 邻近单字/连字符/延音线。
@@ -987,7 +956,7 @@ bool compute_row_cut(const common::Image& image, const GrayImage& gray, float da
         }
         const int w = c.x1 - c.x0 + 1;
         const int h = c.y1 - c.y0 + 1;
-        if (feat[static_cast<std::size_t>(i)].thick >= 22 && w <= 2.1 * deg && h <= 2.8 * deg) {
+        if (comps[static_cast<std::size_t>(i)].thick >= 22 && w <= 2.1 * deg && h <= 2.8 * deg) {
             const int owner = nearest_owned(i, 0.4, 2.4, false, false);
             if (owner >= 0) {
                 set_row(i, owner);

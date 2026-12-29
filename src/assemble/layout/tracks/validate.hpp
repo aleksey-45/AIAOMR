@@ -9,6 +9,19 @@
 
 namespace aiaomr::assemble::detail {
 
+// 跨小节校验计数：legacy 与 canonical 两条校验路径共用 lossy 原因聚合。
+struct ValidationLossyCounts {
+    int empty_measures{0};
+    int duration_mismatch_measures{0};
+    int duration_gap_measures{0};
+    int duration_overflow_measures{0};
+    int incomplete_beats{0};
+};
+
+// 结构化 lossy 原因（按 code 聚合）；顺序固定，结果可复现。
+void append_lossy_reasons(const ValidationLossyCounts& counts,
+                          std::vector<LossyReason>& lossy_reasons);
+
 // errors 检查全部 track/staff 结构与内容不变量；warnings/lossy/incomplete_beats 汇总
 // write_tracks 选择的 track（空 = 默认 target 轨的 target staff）。
 ScoreValidation validate_track_document(const ScoreDocument& document,

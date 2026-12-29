@@ -120,31 +120,6 @@ common::Result<WriteTrackSelection> parse_write_tracks(std::string_view text);
 // 任何不在受控根内的 --review-root 都是参数错误；清理前还要校验目标是受控根的严格子路径。
 // 这些 helper 只做纯校验/受控删除，返回值语义统一为“未通过校验时不删除任何东西”。
 
-// --review-group 白名单：single|P|V|S（区分大小写；拒绝空串、路径、.. 等）。
-inline bool is_valid_review_group(std::string_view group);
-
-// --review-root 校验：拒绝空串、含 .. 的路径、仓库根/语料目录/系统目录；允许相对路径（按 base
-// 解析）。 成功返回规范化后的绝对路径；失败返回 nullopt 并写 error（调用方按参数错误退出码 3
-// 处理）。
-inline std::optional<std::filesystem::path> resolve_review_root(const std::filesystem::path& raw,
-                                                                const std::filesystem::path& base,
-                                                                std::string* error);
-
-// 判断已解析路径是否位于受控生成根内（用于清理前的二次校验）。
-inline bool is_controlled_review_root(const std::filesystem::path& resolved,
-                                      const std::filesystem::path& base);
-
-// 校验 remove_all 目标：group 白名单内、song 为安全单段（非 . / .. / 含分隔符）、
-// 目标是受控根下 <review_root>/<group>/<song> 的严格子路径。失败写 error。
-inline bool is_safe_review_unit_path(const std::filesystem::path& review_root,
-                                     const std::string& group, const std::string& song,
-                                     const std::filesystem::path& base, std::string* error);
-
-// 受控清理：先校验再 remove_all；校验失败返回 false 且不删除任何目录。
-inline bool clean_review_unit(const std::filesystem::path& review_root, const std::string& group,
-                              const std::string& song, const std::filesystem::path& base,
-                              std::string* error);
-
 // 解析参数并执行；返回值即进程退出码。
 int run_cli(int argc, char** argv);
 
@@ -155,6 +130,9 @@ int write_command(const std::string& score_doc_path, const std::filesystem::path
                   bool strict = false);
 
 // ---- review 路径策略的实现（header-only：参数校验纯函数，便于 CLI 单测不依赖完整编排）----
+// --review-group 白名单：single|P|V|S（区分大小写）；非法值报参数错误。
+// 受控生成根以 base 为基准：<base>/assessment/review（含自身及子目录）与
+// <base>/build/tmp 的严格子目录；清理前还要校验目标是受控根的严格子路径。
 namespace review_path_detail {
 
 inline std::filesystem::path normalize_path(const std::filesystem::path& path) {

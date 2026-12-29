@@ -192,44 +192,21 @@ ClefAccBankMatch match_soft_bank_at(FloatImageView ink, std::span<const ClefAccK
     const std::span<const SoftTemplate> bank = clef_acc_soft_prototypes();
     std::array<bool, 5> seen{};
     bool have_second = false;
-    for (const ClefAccKind kind : candidates) {
-        const int kind_index = static_cast<int>(kind);
-        if (kind_index < 0 || kind_index >= 5 || seen[static_cast<std::size_t>(kind_index)]) {
-            continue;
-        }
-        seen[static_cast<std::size_t>(kind_index)] = true;
-        const int begin = glyph_templates::clef_acc_kind_begin(kind);
-        const int count = glyph_templates::clef_acc_kind_count(kind);
-        bool have_kind = false;
-        double kind_best = 0.0;
-        int kind_prototype = -1;
-        for (int offset = 0; offset < count; ++offset) {
-            const int index = begin + offset;
-            const double ncc = soft_zncc_at(patch_view, bank[static_cast<std::size_t>(index)]);
-            if (!have_kind || ncc > kind_best) {
-                have_kind = true;
-                kind_best = ncc;
-                kind_prototype = index;
+    detail::for_each_candidate_kind(
+        candidates, seen, [&](const ClefAccKind kind, int begin, int count) {
+            detail::BankKindBest best;
+            for (int offset = 0; offset < count; ++offset) {
+                const int index = begin + offset;
+                const double ncc = soft_zncc_at(patch_view, bank[static_cast<std::size_t>(index)]);
+                if (!best.found || ncc > best.score) {
+                    best = detail::BankKindBest{true, ncc, index, 0.0, 0.0};
+                }
             }
-        }
-        if (!have_kind) {
-            continue;
-        }
-        result.kind_scores[static_cast<std::size_t>(kind_index)] = kind_best;
-        result.kind_prototypes[static_cast<std::size_t>(kind_index)] = kind_prototype;
-        if (result.kind < 0 || kind_best > result.score) {
-            if (result.kind >= 0) {
-                result.second_score = result.score;
-                have_second = true;
+            if (!best.found) {
+                return;
             }
-            result.kind = kind_index;
-            result.prototype = kind_prototype;
-            result.score = kind_best;
-        } else if (!have_second || kind_best > result.second_score) {
-            result.second_score = kind_best;
-            have_second = true;
-        }
-    }
+            detail::accumulate_bank_match(result, kind, best, &have_second);
+        });
     if (result.kind < 0) {
         return result;
     }

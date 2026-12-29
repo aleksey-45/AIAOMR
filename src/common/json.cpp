@@ -6,6 +6,28 @@
 
 namespace aiaomr::common {
 
+std::string_view json_type_name(const Json& value) {
+    if (value.is_boolean()) {
+        return "boolean";
+    }
+    if (value.is_number_integer()) {
+        return "integer";
+    }
+    if (value.is_number_float()) {
+        return "number";
+    }
+    if (value.is_string()) {
+        return "string";
+    }
+    if (value.is_array()) {
+        return "array";
+    }
+    if (value.is_object()) {
+        return "table";
+    }
+    return "null";
+}
+
 std::optional<std::int64_t> json_integer(const Json& value, std::int64_t min, std::int64_t max) {
     if (!value.is_number_integer()) {
         return std::nullopt;

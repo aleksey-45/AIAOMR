@@ -10,6 +10,21 @@ namespace aiaomr::assemble::detail {
 // 沿用既有 tick 分辨率（四分音符 960 tick），不新增校准候选常量。
 constexpr int kTicksPerQuarter = 960;
 
+// DurationValue 合法值检查（防御非法枚举转换）。
+inline bool valid_duration(DurationValue value) {
+    switch (value) {
+    case DurationValue::kWhole:
+    case DurationValue::kHalf:
+    case DurationValue::kQuarter:
+    case DurationValue::kEighth:
+    case DurationValue::kSixteenth:
+    case DurationValue::kThirtySecond:
+    case DurationValue::kSixtyFourth:
+        return true;
+    }
+    return false;
+}
+
 // 时值 -> tick；附点加原值一半（保持既有整数运算顺序）。
 inline int duration_ticks(DurationValue value, bool dotted) {
     const int base = (kTicksPerQuarter * 4) / static_cast<int>(value);

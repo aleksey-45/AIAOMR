@@ -39,28 +39,6 @@ std::string_view expected_name(ValueType type) {
     return "value";
 }
 
-std::string_view actual_name(const common::Json& value) {
-    if (value.is_boolean()) {
-        return "boolean";
-    }
-    if (value.is_number_integer()) {
-        return "integer";
-    }
-    if (value.is_number_float()) {
-        return "number";
-    }
-    if (value.is_string()) {
-        return "string";
-    }
-    if (value.is_array()) {
-        return "array";
-    }
-    if (value.is_object()) {
-        return "table";
-    }
-    return "null";
-}
-
 bool type_matches(const common::Json& value, ValueType type) {
     switch (type) {
     case ValueType::kBool:
@@ -84,7 +62,7 @@ common::Result<void> validate_recognition_config(const common::Json& config) {
     if (!table.is_object()) {
         return common::make_error(common::ErrorCode::kConfigError,
                                   "config recognition: expected table, got " +
-                                      std::string(actual_name(table)));
+                                      std::string(common::json_type_name(table)));
     }
     for (const auto& [key, value] : table.items()) {
         const std::string path = "recognition." + key;
@@ -103,7 +81,7 @@ common::Result<void> validate_recognition_config(const common::Json& config) {
             return common::make_error(common::ErrorCode::kConfigError,
                                       "config " + path + ": expected " +
                                           std::string(expected_name(spec->type)) + ", got " +
-                                          std::string(actual_name(value)));
+                                          std::string(common::json_type_name(value)));
         }
     }
     return {};

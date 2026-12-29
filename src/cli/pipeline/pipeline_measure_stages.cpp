@@ -237,16 +237,7 @@ class WindowPipeline {
                 return fail(written.error(), run.json);
             }
         }
-        review_.finish_row_relayout();
-        review_.flush_failures("skeleton");
-        if (run.review && review_stage_is_final(run, ReviewStage::kSkeleton) && !review_.failed()) {
-            if (auto indexed = update_review_index(context_.review_index_root, run, context_.song,
-                                                   context_.review_instrument(),
-                                                   review_stages_through(ReviewStage::kSkeleton));
-                !indexed) {
-                record_review_failure(context_, "skeleton", "index", indexed.error().message);
-            }
-        }
+        finish_review_stage(ReviewStage::kSkeleton, "skeleton");
         int expanded_measures = 0;
         int printed_read = 0;
         for (const skeleton::MeasureCrop& measure : skeleton.measures) {
@@ -296,16 +287,7 @@ class WindowPipeline {
                 return fail(written.error(), run.json);
             }
         }
-        review_.finish_row_relayout();
-        review_.flush_failures("staff");
-        if (run.review && review_stage_is_final(run, ReviewStage::kStaff) && !review_.failed()) {
-            if (auto indexed = update_review_index(context_.review_index_root, run, context_.song,
-                                                   context_.review_instrument(),
-                                                   review_stages_through(ReviewStage::kStaff));
-                !indexed) {
-                record_review_failure(context_, "staff", "index", indexed.error().message);
-            }
-        }
+        finish_review_stage(ReviewStage::kStaff, "staff");
         {
             const StaffAggregate staff = aggregate_staff(context_.staff_symbols);
             const auto tenth = [](double value) { return std::lround(value * 10.0) / 10.0; };
@@ -414,16 +396,7 @@ class WindowPipeline {
                 return fail(written.error(), run.json);
             }
         }
-        review_.finish_row_relayout();
-        review_.flush_failures("measure");
-        if (run.review && review_stage_is_final(run, ReviewStage::kMeasure) && !review_.failed()) {
-            if (auto indexed = update_review_index(context_.review_index_root, run, context_.song,
-                                                   context_.review_instrument(),
-                                                   review_stages_through(ReviewStage::kMeasure));
-                !indexed) {
-                record_review_failure(context_, "measure", "index", indexed.error().message);
-            }
-        }
+        finish_review_stage(ReviewStage::kMeasure, "measure");
         const bool audit_skipped = !(run.dump || run.review);
         Json summary = measure_summary(counts, audit_skipped);
         common::Json failures = measure::cell_failures_json(measure_result_);
@@ -497,15 +470,7 @@ class WindowPipeline {
                 return fail(written.error(), run.json);
             }
         }
-        review_.flush_failures("purify");
-        if (run.review && review_stage_is_final(run, ReviewStage::kPurify) && !review_.failed()) {
-            if (auto indexed = update_review_index(context_.review_index_root, run, context_.song,
-                                                   context_.review_instrument(),
-                                                   review_stages_through(ReviewStage::kPurify));
-                !indexed) {
-                record_review_failure(context_, "purify", "index", indexed.error().message);
-            }
-        }
+        finish_review_stage(ReviewStage::kPurify, "purify", false);
         const int exit_code = finish_event(context_, Json{{"song", context_.song},
                                                           {"pages", context_.purified.pages.size()},
                                                           {"until", "purify"}});
@@ -515,6 +480,23 @@ class WindowPipeline {
                       << " warnings=" << context_.purified.report.warnings.size() << "\n";
         }
         return exit_code;
+    }
+
+    // 阶段 review 收尾：增量行重排 writer、缓冲失败 flush、终审阶段更新 index。
+    void finish_review_stage(ReviewStage stage, const char* name, bool row_relayout = true) {
+        if (row_relayout) {
+            review_.finish_row_relayout();
+        }
+        review_.flush_failures(name);
+        const RunOptions& run = context_.run;
+        if (run.review && review_stage_is_final(run, stage) && !review_.failed()) {
+            if (auto indexed =
+                    update_review_index(context_.review_index_root, run, context_.song,
+                                        context_.review_instrument(), review_stages_through(stage));
+                !indexed) {
+                record_review_failure(context_, name, "index", indexed.error().message);
+            }
+        }
     }
 
     bool ensure_session() {

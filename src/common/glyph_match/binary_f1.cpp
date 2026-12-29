@@ -412,50 +412,24 @@ ClefAccBankMatch match_binary_bank_at(BinaryImageView binary,
     const std::span<const BinaryTemplate> bank = clef_acc_binary_prototypes();
     std::array<bool, 5> seen{};
     bool have_second = false;
-    for (const ClefAccKind kind : candidates) {
-        const int kind_index = static_cast<int>(kind);
-        if (kind_index < 0 || kind_index >= 5 || seen[static_cast<std::size_t>(kind_index)]) {
-            continue;
-        }
-        seen[static_cast<std::size_t>(kind_index)] = true;
-        const int begin = glyph_templates::clef_acc_kind_begin(kind);
-        const int count = glyph_templates::clef_acc_kind_count(kind);
-        bool have_kind = false;
-        double kind_best = 0.0;
-        int kind_prototype = -1;
-        TemplateScore kind_score;
-        for (int offset = 0; offset < count; ++offset) {
-            const int index = begin + offset;
-            const BinaryTemplate& base = bank[static_cast<std::size_t>(index)];
-            const BinaryTemplate scaled = resample_binary_template(base, w, h);
-            const TemplateScore score = score_binary_at(binary, scaled, x, y);
-            if (!have_kind || score.score > kind_best) {
-                have_kind = true;
-                kind_best = score.score;
-                kind_prototype = index;
-                kind_score = score;
+    detail::for_each_candidate_kind(
+        candidates, seen, [&](const ClefAccKind kind, int begin, int count) {
+            detail::BankKindBest best;
+            for (int offset = 0; offset < count; ++offset) {
+                const int index = begin + offset;
+                const BinaryTemplate& base = bank[static_cast<std::size_t>(index)];
+                const BinaryTemplate scaled = resample_binary_template(base, w, h);
+                const TemplateScore score = score_binary_at(binary, scaled, x, y);
+                if (!best.found || score.score > best.score) {
+                    best = detail::BankKindBest{true, score.score, index, score.coverage,
+                                                score.precision};
+                }
             }
-        }
-        if (!have_kind) {
-            continue;
-        }
-        result.kind_scores[static_cast<std::size_t>(kind_index)] = kind_best;
-        result.kind_prototypes[static_cast<std::size_t>(kind_index)] = kind_prototype;
-        if (result.kind < 0 || kind_best > result.score) {
-            if (result.kind >= 0) {
-                result.second_score = result.score;
-                have_second = true;
+            if (!best.found) {
+                return;
             }
-            result.kind = kind_index;
-            result.prototype = kind_prototype;
-            result.score = kind_best;
-            result.coverage = kind_score.coverage;
-            result.precision = kind_score.precision;
-        } else if (!have_second || kind_best > result.second_score) {
-            result.second_score = kind_best;
-            have_second = true;
-        }
-    }
+            detail::accumulate_bank_match(result, kind, best, &have_second);
+        });
     if (result.kind < 0) {
         return result;
     }

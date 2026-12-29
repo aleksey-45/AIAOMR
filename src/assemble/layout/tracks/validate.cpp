@@ -19,20 +19,7 @@ namespace {
 
 using detail::duration_ticks;
 using detail::measure_ticks;
-
-bool valid_duration(DurationValue value) {
-    switch (value) {
-    case DurationValue::kWhole:
-    case DurationValue::kHalf:
-    case DurationValue::kQuarter:
-    case DurationValue::kEighth:
-    case DurationValue::kSixteenth:
-    case DurationValue::kThirtySecond:
-    case DurationValue::kSixtyFourth:
-        return true;
-    }
-    return false;
-}
+using detail::valid_duration;
 
 bool valid_clef(skeleton::Clef clef) {
     switch (clef) {
@@ -71,13 +58,7 @@ struct Scope {
     ScopeState voice3_state; // 第四声部
 };
 
-struct DiagnosticsState {
-    int empty_measures{0};
-    int duration_mismatch_measures{0};
-    int duration_gap_measures{0};
-    int duration_overflow_measures{0};
-    int incomplete_beats{0};
-};
+using DiagnosticsState = ValidationLossyCounts;
 
 struct EffectiveStaff {
     skeleton::Clef clef{skeleton::Clef::kUnknown};
@@ -414,34 +395,6 @@ void validate_track_structures(const ScoreDocument& document, int target_track_i
     }
 }
 
-void append_lossy_reasons(const DiagnosticsState& state, std::vector<LossyReason>& lossy_reasons) {
-    if (state.empty_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"empty_measure", std::to_string(state.empty_measures) +
-                                             " 个小节没有 beat（空小节），文件可打开但需人工补"});
-    }
-    if (state.incomplete_beats > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"incomplete_beat", std::to_string(state.incomplete_beats) +
-                                               " 个 beat 未读出（kEmpty 占位），未猜音符/休止"});
-    }
-    if (state.duration_mismatch_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"duration_sum_mismatch", std::to_string(state.duration_mismatch_measures) +
-                                                     " 个小节的时值合计与拍号不符"});
-    }
-    if (state.duration_gap_measures > 0) {
-        lossy_reasons.push_back(
-            LossyReason{"duration_gap", std::to_string(state.duration_gap_measures) +
-                                            " 个小节的 beat 合计少于拍号，末尾缺时值（未补猜）"});
-    }
-    if (state.duration_overflow_measures > 0) {
-        lossy_reasons.push_back(LossyReason{
-            "duration_overflow", std::to_string(state.duration_overflow_measures) +
-                                     " 个小节的 beat 合计超过拍号（未截断，优先查检测重复）"});
-    }
-}
-
 void clear_tie_state(ScopeState& state) {
     state.last_fret.clear();
     state.last_pitch.clear();
@@ -459,22 +412,18 @@ void report_slide_pending_break(Scope& scope, const std::string& reason,
     scope.state.slide_pending_pitch.clear();
 }
 
-bool note_range_check(const Note& note, const std::string& where, const TrackHeader& header,
+void note_range_check(const Note& note, const std::string& where, const TrackHeader& header,
                       bool has_tab, std::vector<std::string>& errors) {
     if (!has_tab) {
-        return true;
+        return;
     }
-    bool ok = true;
     const common::TabPosition tab = *note.tab;
     if (tab.string < 1 || tab.string > header.string_count) {
         errors.push_back(where + ": 弦号 " + std::to_string(tab.string) + " 越界");
-        ok = false;
     }
     if (tab.fret < 0 || tab.fret > header.fret_count) {
         errors.push_back(where + ": 品位 " + std::to_string(tab.fret) + " 越界");
-        ok = false;
     }
-    return ok;
 }
 
 void validate_note(const Note& note, const std::string& where, const TrackHeader& header,
@@ -788,6 +737,35 @@ void validate_staff_measure(const ScoreDocument& document, Scope& scope, std::si
 }
 
 } // namespace
+
+void append_lossy_reasons(const ValidationLossyCounts& counts,
+                          std::vector<LossyReason>& lossy_reasons) {
+    if (counts.empty_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"empty_measure", std::to_string(counts.empty_measures) +
+                                             " 个小节没有 beat（空小节），文件可打开但需人工补"});
+    }
+    if (counts.incomplete_beats > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"incomplete_beat", std::to_string(counts.incomplete_beats) +
+                                               " 个 beat 未读出（kEmpty 占位），未猜音符/休止"});
+    }
+    if (counts.duration_mismatch_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"duration_sum_mismatch", std::to_string(counts.duration_mismatch_measures) +
+                                                     " 个小节的时值合计与拍号不符"});
+    }
+    if (counts.duration_gap_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"duration_gap", std::to_string(counts.duration_gap_measures) +
+                                            " 个小节的 beat 合计少于拍号，末尾缺时值（未补猜）"});
+    }
+    if (counts.duration_overflow_measures > 0) {
+        lossy_reasons.push_back(LossyReason{
+            "duration_overflow", std::to_string(counts.duration_overflow_measures) +
+                                     " 个小节的 beat 合计超过拍号（未截断，优先查检测重复）"});
+    }
+}
 
 ScoreValidation validate_track_document(const ScoreDocument& document,
                                         std::span<const common::TrackId> write_tracks) {

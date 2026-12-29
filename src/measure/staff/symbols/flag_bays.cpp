@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -18,23 +17,12 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg,
     if (deg <= 0.0 || ink.size() < deg_area(options.min_ink_area_deg2, deg, 8)) {
         return result;
     }
-    int min_x = std::numeric_limits<int>::max();
-    int max_x = std::numeric_limits<int>::min();
-    int min_y = std::numeric_limits<int>::max();
-    int max_y = std::numeric_limits<int>::min();
-    for (const common::PointF& point : ink) {
-        const int x = static_cast<int>(std::lround(point.x));
-        const int y = static_cast<int>(std::lround(point.y));
-        min_x = std::min(min_x, x);
-        max_x = std::max(max_x, x);
-        min_y = std::min(min_y, y);
-        max_y = std::max(max_y, y);
-    }
+    const common::Rect bounds = point_bounds(ink);
     const int margin = std::max(1, static_cast<int>(std::lround(0.15 * deg)));
-    min_x = std::max(0, min_x - margin);
-    min_y = std::max(0, min_y - margin);
-    max_x += margin + std::max(1, static_cast<int>(std::lround(0.15 * deg)));
-    max_y += margin;
+    const int min_x = std::max(0, bounds.x - margin);
+    const int min_y = std::max(0, bounds.y - margin);
+    const int max_x = bounds.x1() + margin;
+    const int max_y = bounds.y1();
     const int width = max_x - min_x + 1;
     const int height = max_y - min_y + 1;
     if (width < deg_px(options.min_box_deg, deg, 3) ||

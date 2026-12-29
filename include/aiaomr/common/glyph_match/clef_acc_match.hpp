@@ -43,6 +43,56 @@ struct ClefAccBankMatch {
     std::array<int, 5> kind_prototypes{{-1, -1, -1, -1, -1}}; // 各 kind 胜出原型全局下标
 };
 
+namespace detail {
+
+// 每个候选 kind 内全部原型取 best，再汇总 top/second/margin 与 per-kind 结果。
+// coverage/precision 仅在 binary bank 路径填充（soft 路径为 0）。
+struct BankKindBest {
+    bool found{false};
+    double score{0.0};
+    int prototype{-1};
+    double coverage{0.0};
+    double precision{0.0};
+};
+
+// 遍历去重后的候选 kind（跳过越界/重复/seen 已标记），回调拿到该 kind 的原型区间。
+template <typename Fn>
+inline void for_each_candidate_kind(std::span<const ClefAccKind> candidates,
+                                    std::array<bool, 5>& seen, Fn&& fn) {
+    for (const ClefAccKind kind : candidates) {
+        const int kind_index = static_cast<int>(kind);
+        if (kind_index < 0 || kind_index >= 5 || seen[static_cast<std::size_t>(kind_index)]) {
+            continue;
+        }
+        seen[static_cast<std::size_t>(kind_index)] = true;
+        fn(kind, glyph_templates::clef_acc_kind_begin(kind),
+           glyph_templates::clef_acc_kind_count(kind));
+    }
+}
+
+inline void accumulate_bank_match(ClefAccBankMatch& result, const ClefAccKind kind,
+                                  const BankKindBest& best, bool* have_second) {
+    const int kind_index = static_cast<int>(kind);
+    result.kind_scores[static_cast<std::size_t>(kind_index)] = best.score;
+    result.kind_prototypes[static_cast<std::size_t>(kind_index)] = best.prototype;
+    if (result.kind < 0 || best.score > result.score) {
+        if (result.kind >= 0) {
+            result.second_score = result.score;
+            *have_second = true;
+        }
+        result.kind = kind_index;
+        result.prototype = best.prototype;
+        result.score = best.score;
+        result.coverage = best.coverage;
+        result.precision = best.precision;
+    } else if (!*have_second || best.score > result.second_score) {
+        result.second_score = best.score;
+        *have_second = true;
+    }
+}
+
+} // namespace detail
+
 // Legacy/测试用自由拉伸 helper：把每个候选 kind 的全部原型拉伸到 (w,h)。产品分类用
 // clef_acc_binary_prototypes_for_deg + 候选尺寸门，不要用这里的自由拉伸。
 ClefAccBankMatch match_binary_bank_at(BinaryImageView binary,

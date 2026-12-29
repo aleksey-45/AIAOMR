@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -19,6 +20,26 @@ inline int deg_px(double ratio, double deg, int floor_px) {
 
 inline int deg_area(double ratio, double deg, int floor_px) {
     return std::max(floor_px, static_cast<int>(std::lround(ratio * deg * deg)));
+}
+
+// 墨迹点的四舍五入整数 bbox（含端点）；空输入返回空 Rect。
+inline common::Rect point_bounds(const std::vector<common::PointF>& points) {
+    if (points.empty()) {
+        return {};
+    }
+    int min_x = std::numeric_limits<int>::max();
+    int max_x = std::numeric_limits<int>::min();
+    int min_y = std::numeric_limits<int>::max();
+    int max_y = std::numeric_limits<int>::min();
+    for (const common::PointF& point : points) {
+        const int x = static_cast<int>(std::lround(point.x));
+        const int y = static_cast<int>(std::lround(point.y));
+        min_x = std::min(min_x, x);
+        max_x = std::max(max_x, x);
+        min_y = std::min(min_y, y);
+        max_y = std::max(max_y, y);
+    }
+    return common::Rect{min_x, min_y, max_x - min_x + 1, max_y - min_y + 1};
 }
 
 struct BayResult {

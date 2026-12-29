@@ -24,35 +24,13 @@ const std::array<std::string_view, 9> kGlobalKeys{{
     "tab_pad_deg",
 }};
 
-std::string_view actual_name(const common::Json& value) {
-    if (value.is_boolean()) {
-        return "boolean";
-    }
-    if (value.is_number_integer()) {
-        return "integer";
-    }
-    if (value.is_number_float()) {
-        return "number";
-    }
-    if (value.is_string()) {
-        return "string";
-    }
-    if (value.is_array()) {
-        return "array";
-    }
-    if (value.is_object()) {
-        return "table";
-    }
-    return "null";
-}
-
 common::Result<void> check_value(const common::Json& value, const std::string& path) {
     if (value.is_number()) {
         return {};
     }
-    return common::make_error(common::ErrorCode::kConfigError, "config " + path +
-                                                                   ": expected number, got " +
-                                                                   std::string(actual_name(value)));
+    return common::make_error(common::ErrorCode::kConfigError,
+                              "config " + path + ": expected number, got " +
+                                  std::string(common::json_type_name(value)));
 }
 
 common::Result<void> validate_rest_config(const common::Json& config) {
@@ -66,7 +44,7 @@ common::Result<void> validate_rest_config(const common::Json& config) {
     if (!measure.is_object()) {
         return common::make_error(common::ErrorCode::kConfigError,
                                   "config measure: expected table, got " +
-                                      std::string(actual_name(measure)));
+                                      std::string(common::json_type_name(measure)));
     }
     for (const auto& [key, value] : measure.items()) {
         if (key != "rests") {
@@ -76,7 +54,7 @@ common::Result<void> validate_rest_config(const common::Json& config) {
         if (!value.is_object()) {
             return common::make_error(common::ErrorCode::kConfigError,
                                       "config measure.rests: expected table, got " +
-                                          std::string(actual_name(value)));
+                                          std::string(common::json_type_name(value)));
         }
     }
     if (!measure.contains("rests")) {

@@ -865,12 +865,52 @@ void build_legacy_projection(ScoreDocument& document) {
     }
 }
 
+void parse_header_text(const common::Json& header, ScoreHeader& out) {
+    out.title = optional_string(header, "title");
+    out.artist = optional_string(header, "artist");
+    out.tabber = optional_string(header, "tabber");
+}
+
+void parse_navigations(const common::Json& json, ScoreDocument& document) {
+    if (!json.contains("navigations")) {
+        return;
+    }
+    const common::Json& navigations = required_array(json, "navigations");
+    document.navigations.reserve(navigations.size());
+    for (const common::Json& item : navigations) {
+        if (!item.is_object()) {
+            bad_json("navigations 含非对象");
+        }
+        skeleton::NavigationMark mark;
+        mark.measure = required_int(item, "measure");
+        mark.kind = navigation_from_name(required_string(item, "kind"));
+        document.navigations.push_back(mark);
+    }
+}
+
+Measure parse_shared_measure(const common::Json& item, int position, bool v2) {
+    if (v2 && !item.is_object()) {
+        bad_json("measures 含非对象");
+    }
+    Measure measure;
+    measure.index = optional_int(item, "index", position);
+    measure.source_index = optional_int(item, "source_index", 0);
+    if (item.contains("time")) {
+        const common::Json& time = required_object(item, "time");
+        measure.time_beats = optional_int(time, "beats", 4);
+        measure.time_beat_type = optional_int(time, "beat_type", 4);
+    }
+    measure.repeat_open = optional_bool(item, "repeat_open", false);
+    measure.repeat_close = optional_int(item, "repeat_close", -1);
+    measure.repeat_alternative = optional_int(item, "repeat_alternative", 0);
+    measure.barline = barline_from_name(optional_string(item, "barline", "single"));
+    return measure;
+}
+
 ScoreDocument parse_v2_document(const common::Json& json) {
     ScoreDocument document;
     const common::Json& header = required_object(json, "header");
-    document.header.title = optional_string(header, "title");
-    document.header.artist = optional_string(header, "artist");
-    document.header.tabber = optional_string(header, "tabber");
+    parse_header_text(header, document.header);
     document.header.tempo = optional_int(header, "tempo", 120);
     const common::Json& target = required_object(json, "target");
     TargetRef target_ref;
@@ -884,37 +924,9 @@ ScoreDocument parse_v2_document(const common::Json& json) {
     document.measures.reserve(measures.size());
     int position = 0;
     for (const common::Json& item : measures) {
-        if (!item.is_object()) {
-            bad_json("measures 含非对象");
-        }
-        ++position;
-        Measure measure;
-        measure.index = optional_int(item, "index", position);
-        measure.source_index = optional_int(item, "source_index", 0);
-        if (item.contains("time")) {
-            const common::Json& time = required_object(item, "time");
-            measure.time_beats = optional_int(time, "beats", 4);
-            measure.time_beat_type = optional_int(time, "beat_type", 4);
-        }
-        measure.repeat_open = optional_bool(item, "repeat_open", false);
-        measure.repeat_close = optional_int(item, "repeat_close", -1);
-        measure.repeat_alternative = optional_int(item, "repeat_alternative", 0);
-        measure.barline = barline_from_name(optional_string(item, "barline", "single"));
-        document.measures.push_back(std::move(measure));
+        document.measures.push_back(parse_shared_measure(item, ++position, true));
     }
-    if (json.contains("navigations")) {
-        const common::Json& navigations = required_array(json, "navigations");
-        document.navigations.reserve(navigations.size());
-        for (const common::Json& item : navigations) {
-            if (!item.is_object()) {
-                bad_json("navigations 含非对象");
-            }
-            skeleton::NavigationMark mark;
-            mark.measure = required_int(item, "measure");
-            mark.kind = navigation_from_name(required_string(item, "kind"));
-            document.navigations.push_back(mark);
-        }
-    }
+    parse_navigations(json, document);
     const common::Json& tracks = required_array(json, "tracks");
     if (tracks.empty()) {
         bad_json("tracks 为空");
@@ -933,9 +945,7 @@ ScoreDocument parse_legacy_document(const common::Json& json) {
     }
     ScoreDocument document;
     const common::Json& header = required_object(json, "header");
-    document.header.title = optional_string(header, "title");
-    document.header.artist = optional_string(header, "artist");
-    document.header.tabber = optional_string(header, "tabber");
+    parse_header_text(header, document.header);
     document.header.string_count = required_int(header, "string_count");
     const common::Json& tuning = required_array(header, "tuning");
     document.header.tuning.reserve(tuning.size());
@@ -949,42 +959,19 @@ ScoreDocument parse_legacy_document(const common::Json& json) {
     document.header.clef_transpose = optional_int(header, "clef_transpose", -12);
     document.header.tempo = optional_int(header, "tempo", 120);
 
-    if (json.contains("navigations")) {
-        const common::Json& navigations = required_array(json, "navigations");
-        document.navigations.reserve(navigations.size());
-        for (const common::Json& item : navigations) {
-            if (!item.is_object()) {
-                bad_json("navigations 含非对象");
-            }
-            skeleton::NavigationMark mark;
-            mark.measure = required_int(item, "measure");
-            mark.kind = navigation_from_name(required_string(item, "kind"));
-            document.navigations.push_back(mark);
-        }
-    }
+    parse_navigations(json, document);
 
     const common::Json& measures = required_array(json, "measures");
     document.measures.reserve(measures.size());
     int position = 0;
     for (const common::Json& item : measures) {
         ++position;
-        Measure measure;
-        measure.index = optional_int(item, "index", position);
-        measure.source_index = optional_int(item, "source_index", 0);
-        if (item.contains("time")) {
-            const common::Json& time = required_object(item, "time");
-            measure.time_beats = optional_int(time, "beats", 4);
-            measure.time_beat_type = optional_int(time, "beat_type", 4);
-        }
+        Measure measure = parse_shared_measure(item, position, false);
         if (item.contains("key")) {
             const common::Json& key = required_object(item, "key");
             measure.key_fifths = optional_int(key, "fifths", 0);
             measure.key_major = optional_bool(key, "major", true);
         }
-        measure.repeat_open = optional_bool(item, "repeat_open", false);
-        measure.repeat_close = optional_int(item, "repeat_close", -1);
-        measure.repeat_alternative = optional_int(item, "repeat_alternative", 0);
-        measure.barline = barline_from_name(optional_string(item, "barline", "single"));
         measure.clef = clef_from_name(optional_string(item, "clef", "unknown"));
         if (item.contains("slurs")) {
             const common::Json& slurs = required_array(item, "slurs");

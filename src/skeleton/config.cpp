@@ -57,28 +57,6 @@ const std::array<KeySpec, 2> kRootKeys{{
     {"max_measures", ValueType::kInt},
 }};
 
-std::string_view actual_name(const common::Json& value) {
-    if (value.is_boolean()) {
-        return "boolean";
-    }
-    if (value.is_number_integer()) {
-        return "integer";
-    }
-    if (value.is_number_float()) {
-        return "number";
-    }
-    if (value.is_string()) {
-        return "string";
-    }
-    if (value.is_array()) {
-        return "array";
-    }
-    if (value.is_object()) {
-        return "table";
-    }
-    return "null";
-}
-
 std::string_view expected_name(ValueType type) {
     switch (type) {
     case ValueType::kBool:
@@ -134,12 +112,17 @@ common::Result<void> check_value(const KeySpec& spec, const common::Json& value,
     return common::make_error(common::ErrorCode::kConfigError,
                               "config " + path + ": expected " +
                                   std::string(expected_name(spec.type)) + ", got " +
-                                  std::string(actual_name(value)));
+                                  std::string(common::json_type_name(value)));
 }
 
 template <std::size_t N>
 common::Result<void> validate_section(const common::Json& table, const std::string& prefix,
                                       const std::array<KeySpec, N>& keys) {
+    if (!table.is_object()) {
+        return common::make_error(common::ErrorCode::kConfigError,
+                                  "config " + prefix + ": expected table, got " +
+                                      std::string(common::json_type_name(table)));
+    }
     for (const auto& [key, value] : table.items()) {
         const std::string path = prefix + "." + key;
         const KeySpec* spec = find_key(keys, key);
@@ -165,16 +148,11 @@ common::Result<void> validate_skeleton_config(const common::Json& config) {
     if (!table.is_object()) {
         return common::make_error(common::ErrorCode::kConfigError,
                                   "config skeleton: expected table, got " +
-                                      std::string(actual_name(table)));
+                                      std::string(common::json_type_name(table)));
     }
     for (const auto& [key, value] : table.items()) {
         const std::string path = "skeleton." + key;
         if (key == "common" || key == "lines" || key == "split" || key == "crop") {
-            if (!value.is_object()) {
-                return common::make_error(common::ErrorCode::kConfigError,
-                                          "config " + path + ": expected table, got " +
-                                              std::string(actual_name(value)));
-            }
             common::Result<void> valid;
             if (key == "common") {
                 valid = validate_section(value, path, kCommonKeys);
