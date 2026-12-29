@@ -520,9 +520,7 @@ def compute_loo(baseline: dict[str, Any],
                 list(baseline.get("holdout") or []), "unexplained_ink_rate"),
             "audit_explained_coverage": audit_loo(
                 list(baseline.get("holdout") or []), "explained_coverage"),
-            "note": "holdout 无可用 accuracy truth：audit truth 已 skipped；da_shi stitch truth "
-                    "为旧 video_row、当前 manifest 为 ordered_sequence（见 baseline.json "
-                    "truth_assessment）。这里只做 audit 残差的 LOO 观测量。",
+            "note": "holdout 无可用 accuracy truth；这里只做 audit 残差的 LOO 观测量。",
         },
     }
     if perturbation is not None:

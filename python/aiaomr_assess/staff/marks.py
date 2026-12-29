@@ -11,6 +11,55 @@ SLIDE_PAIR_KINDS = ("legato_slide", "shift_slide")
 SLIDE_KIND_ALIASES = {"legato": "legato_slide", "shift": "shift_slide"}
 
 
+def _cells_by_index(staff_dump: dict) -> dict[int, dict[str, Any]]:
+    return {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
+
+
+def _actual_connector_arcs(staff_dump: dict, bar_to_cell: dict[int, int],
+                           kind: str) -> dict[int, int] | None:
+    cells = _cells_by_index(staff_dump)
+    if not any("connectors" in cell for cell in cells.values()):
+        return None
+    actual: dict[int, int] = {}
+    for bar, cell_index in bar_to_cell.items():
+        cell = cells.get(cell_index) or {}
+        actual[int(bar)] = sum(
+            1 for connector in (cell.get("connectors") or [])
+            if isinstance(connector, dict) and connector.get("kind") == kind
+            and int(connector.get("from_head", -1)) >= 0
+            and int(connector.get("to_head", -1)) >= 0)
+    return actual
+
+
+def _bar_comparison(expected_by_bar: dict[int, int], actual_by_bar: dict[int, int],
+                    *, restrict_actual: bool) -> dict[str, Any]:
+    if restrict_actual:
+        actual_by_bar = {bar: count for bar, count in actual_by_bar.items()
+                         if bar in expected_by_bar}
+    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
+    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
+                  for bar in bars)
+    expected_total = sum(expected_by_bar.values())
+    actual_total = sum(actual_by_bar.values())
+    precision = matched / actual_total if actual_total else 1.0
+    recall = matched / expected_total if expected_total else 1.0
+    f1 = (2 * precision * recall / (precision + recall)
+          if (precision + recall) else 0.0)
+    diff_bars = [
+        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
+         "actual": actual_by_bar.get(bar, 0)}
+        for bar in bars
+        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
+    ]
+    return {
+        "matched": matched, "expected_total": expected_total, "actual_total": actual_total,
+        "precision": precision, "recall": recall, "f1": f1,
+        "expected_by_bar": {k: v for k, v in expected_by_bar.items() if v},
+        "actual_by_bar": {k: v for k, v in actual_by_bar.items() if v},
+        "diff_bars": diff_bars,
+    }
+
+
 def expected_tie_arcs(truth: dict) -> dict[int, int]:
     """每小节 intra-bar tie 弧数：同一 string 上相邻音，前音 tieOrigin、当前音 tieFromPrevious。
 
@@ -48,18 +97,7 @@ def actual_tie_arcs(staff_dump: dict, bar_to_cell: dict[int, int]) -> dict[int, 
     只数两端都在本格的弧；跨小节弧挂在 tie_in 所在格、另一端为 -1，与 expected 的
     intra-bar 口径不同，混进来会让 gallery bar54→55 多出 1 条。
     """
-    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
-    if not any("connectors" in cell for cell in cells.values()):
-        return None  # schema <4 / C++ 弧检测未接线：pending，不伪造 0
-    actual: dict[int, int] = {}
-    for bar, cell_index in bar_to_cell.items():
-        cell = cells.get(cell_index) or {}
-        actual[int(bar)] = sum(
-            1 for connector in (cell.get("connectors") or [])
-            if isinstance(connector, dict) and connector.get("kind") == "tie"
-            and int(connector.get("from_head", -1)) >= 0
-            and int(connector.get("to_head", -1)) >= 0)
-    return actual
+    return _actual_connector_arcs(staff_dump, bar_to_cell, "tie")
 
 
 def _tie_arcs_metric(truth: dict, staff_dump: dict,
@@ -97,16 +135,10 @@ def _tie_arcs_metric(truth: dict, staff_dump: dict,
             "detail": ("staff truth 无 tie 标注（tieOrigin/tieFromPrevious 全缺）："
                        "expected 不可用，tie 弧记录 pending；actual 只数本格内弧"),
         }
-    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
-    diff_bars = [
-        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
-         "actual": actual_by_bar.get(bar, 0)}
-        for bar in bars
-        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
-    ]
-    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
-                  for bar in bars)
-    actual_total = sum(actual_by_bar.values())
+    summary = _bar_comparison(expected_by_bar, actual_by_bar, restrict_actual=False)
+    diff_bars = summary["diff_bars"]
+    actual_total = summary["actual_total"]
+    matched = summary["matched"]
     observed = "pass" if not diff_bars else "fail"
     detail = (f"tie 弧记录 actual={actual_total} expected={expected_total} "
               f"matched={matched}；expected 仅 intra-bar tie（同 string 相邻，前音 tieOrigin + "
@@ -120,8 +152,8 @@ def _tie_arcs_metric(truth: dict, staff_dump: dict,
         "actual": actual_total,
         "expected": expected_total,
         "matched": matched,
-        "expected_by_bar": expected_nonzero,
-        "actual_by_bar": {bar: count for bar, count in actual_by_bar.items() if count},
+        "expected_by_bar": summary["expected_by_bar"],
+        "actual_by_bar": summary["actual_by_bar"],
         "diff_bars": diff_bars[:50],
         "detail": detail,
     }
@@ -148,18 +180,7 @@ def expected_slur_arcs(truth: dict) -> dict[int, int]:
 def actual_slur_arcs(staff_dump: dict,
                      bar_to_cell: dict[int, int]) -> dict[int, int] | None:
     """每小节 actual intra-bar slur 弧数（dump connectors kind=="slur"）。"""
-    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
-    if not any("connectors" in cell for cell in cells.values()):
-        return None
-    actual: dict[int, int] = {}
-    for bar, cell_index in bar_to_cell.items():
-        cell = cells.get(cell_index) or {}
-        actual[int(bar)] = sum(
-            1 for connector in (cell.get("connectors") or [])
-            if isinstance(connector, dict) and connector.get("kind") == "slur"
-            and int(connector.get("from_head", -1)) >= 0
-            and int(connector.get("to_head", -1)) >= 0)
-    return actual
+    return _actual_connector_arcs(staff_dump, bar_to_cell, "slur")
 
 
 def _slur_arcs_metric(truth: dict, staff_dump: dict,
@@ -179,19 +200,11 @@ def _slur_arcs_metric(truth: dict, staff_dump: dict,
                 "actual_by_bar": {}, "diff_bars": [],
                 "detail": "staff dump 无 connectors（旧 schema）；slur 弧记录 pending"}
     # truth 只覆盖部分印刷小节（如 old_man 1–38 的 17 格）：范围外的检测弧不参与对比。
-    actual_by_bar = {bar: count for bar, count in actual_by_bar.items()
-                     if bar in expected_by_bar}
-    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
-    diff_bars = [
-        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
-         "actual": actual_by_bar.get(bar, 0)}
-        for bar in bars
-        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
-    ]
-    expected_total = sum(expected_by_bar.values())
-    actual_total = sum(actual_by_bar.values())
-    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
-                  for bar in bars)
+    summary = _bar_comparison(expected_by_bar, actual_by_bar, restrict_actual=True)
+    diff_bars = summary["diff_bars"]
+    expected_total = summary["expected_total"]
+    actual_total = summary["actual_total"]
+    matched = summary["matched"]
     detail = (f"slur 弧记录 actual={actual_total} expected={expected_total} "
               f"matched={matched}；expected 来自 truth.slur_ranges；record-only")
     if diff_bars:
@@ -199,8 +212,8 @@ def _slur_arcs_metric(truth: dict, staff_dump: dict,
             f"{item['bar']}:{item['actual']}/{item['expected']}" for item in diff_bars[:12])
     return {"status": "record", "observed": "pass" if not diff_bars else "fail",
             "actual": actual_total, "expected": expected_total, "matched": matched,
-            "expected_by_bar": {k: v for k, v in expected_by_bar.items() if v},
-            "actual_by_bar": {k: v for k, v in actual_by_bar.items() if v},
+            "expected_by_bar": summary["expected_by_bar"],
+            "actual_by_bar": summary["actual_by_bar"],
             "diff_bars": diff_bars[:50], "detail": detail}
 
 
@@ -216,8 +229,7 @@ def _normalize_slide_kind(kind: Any) -> str:
 def _slide_pair_from_raw(raw: Any) -> dict[str, Any] | None:
     """truth 的一条 slide pair -> 规范 dict（0-based beat；缺 string/fret 为 None）。
 
-    - dict：{bar, from_beat, to_beat, from_string, from_fret, to_string, to_fret, kind}
-      （legacy alias 来自 slur_ranges 时只有 bar/from_beat/to_beat/kind）；
+    - dict：{bar, from_beat, to_beat, from_string, from_fret, to_string, to_fret, kind}；
     - legacy list：[[from_bar, from_beat], [to_bar, to_beat], kind]（v4 truth 的 beat 是
       1-based，归一化成 0-based）。
     """
@@ -279,11 +291,9 @@ def _same_slide_pair(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 
 def normalized_slide_pairs(truth: dict) -> list[dict[str, Any]]:
-    """归一化 truth.slide_pairs，并把 slur_ranges 的 legato/shift 旧别名并入（去重）。
+    """归一化 truth.slide_pairs（去重）。
 
     - kind 别名：legato -> legato_slide、shift -> shift_slide；
-    - 旧单元 `slur_ranges kind:"legato_slide"` 归一化成 slide pair；若同一 pair 同时在
-      `slide_pairs` 与 slur_ranges 出现，只保留一条，不双计；
     - 跨小节 pair 保留在列表里，由 expected_slide_pairs 排除。
     """
     pairs: list[dict[str, Any]] = []
@@ -298,9 +308,6 @@ def normalized_slide_pairs(truth: dict) -> list[dict[str, Any]]:
 
     for raw in truth.get("slide_pairs") or []:
         add(raw)
-    for raw in truth.get("slur_ranges") or []:
-        if isinstance(raw, dict):
-            add(raw)
     return pairs
 
 
@@ -318,7 +325,7 @@ def expected_slide_pairs(truth: dict, kind: str) -> dict[int, int]:
 def actual_slide_pairs(staff_dump: dict, bar_to_cell: dict[int, int],
                        kind: str) -> dict[int, int] | None:
     """每小节 actual SlideTo 数（cell.slide_pairs，kind 匹配且两端 head>=0）。"""
-    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
+    cells = _cells_by_index(staff_dump)
     if not any("slide_pairs" in cell for cell in cells.values()):
         return None  # schema <6 / exe 未产出融合 slide pairs：pending，不伪造 0
     actual: dict[int, int] = {}
@@ -361,22 +368,13 @@ def _slide_pairs_metric(truth: dict, staff_dump: dict, bar_to_cell: dict[int, in
                        f"{kind} 评分 pending；expected={expected_total}；不伪造 actual=0"),
         }
     # 只比较 truth 覆盖的 bars（truth 只覆盖部分小节时，范围外的检测 pair 不计）。
-    actual_by_bar = {bar: count for bar, count in actual_by_bar.items()
-                     if bar in expected_by_bar}
-    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
-    diff_bars = [
-        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
-         "actual": actual_by_bar.get(bar, 0)}
-        for bar in bars
-        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
-    ]
-    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
-                  for bar in bars)
-    actual_total = sum(actual_by_bar.values())
-    precision = matched / actual_total if actual_total else 1.0
-    recall = matched / expected_total if expected_total else 1.0
-    f1 = (2 * precision * recall / (precision + recall)
-          if (precision + recall) else 0.0)
+    summary = _bar_comparison(expected_by_bar, actual_by_bar, restrict_actual=True)
+    diff_bars = summary["diff_bars"]
+    matched = summary["matched"]
+    actual_total = summary["actual_total"]
+    precision = summary["precision"]
+    recall = summary["recall"]
+    f1 = summary["f1"]
     status = "pass" if not diff_bars else "fail"
     detail = (f"{kind} SlideTo actual={actual_total} expected={expected_total} "
               f"matched={matched} P/R/F1={precision:.3f}/{recall:.3f}/{f1:.3f}；"
@@ -388,8 +386,8 @@ def _slide_pairs_metric(truth: dict, staff_dump: dict, bar_to_cell: dict[int, in
         "status": status, "observed": status, "gate": True,
         "actual": actual_total, "expected": expected_total, "matched": matched,
         "precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4),
-        "expected_by_bar": expected_nonzero,
-        "actual_by_bar": {bar: count for bar, count in actual_by_bar.items() if count},
+        "expected_by_bar": summary["expected_by_bar"],
+        "actual_by_bar": summary["actual_by_bar"],
         "diff_bars": diff_bars[:50], "detail": detail,
     }
 
@@ -417,7 +415,7 @@ def expected_single_slides(truth: dict) -> dict[int, int] | None:
 def actual_single_slides(staff_dump: dict,
                          bar_to_cell: dict[int, int]) -> dict[int, int] | None:
     """每小节 actual 单侧斜线数（raw slides 中 from_head==to_head 或一侧 <0）。"""
-    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
+    cells = _cells_by_index(staff_dump)
     if not any("slides" in cell for cell in cells.values()):
         return None
     actual: dict[int, int] = {}
@@ -451,22 +449,13 @@ def _single_slides_metric(truth: dict, staff_dump: dict,
             "expected_by_bar": expected_nonzero, "actual_by_bar": {}, "diff_bars": [],
             "detail": "staff dump 无 slides 字段（旧 schema）；单侧 slide 记录 pending",
         }
-    actual_by_bar = {bar: count for bar, count in actual_by_bar.items()
-                     if bar in expected_by_bar}
-    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
-    diff_bars = [
-        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
-         "actual": actual_by_bar.get(bar, 0)}
-        for bar in bars
-        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
-    ]
-    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
-                  for bar in bars)
-    actual_total = sum(actual_by_bar.values())
-    precision = matched / actual_total if actual_total else 1.0
-    recall = matched / expected_total if expected_total else 1.0
-    f1 = (2 * precision * recall / (precision + recall)
-          if (precision + recall) else 0.0)
+    summary = _bar_comparison(expected_by_bar, actual_by_bar, restrict_actual=True)
+    diff_bars = summary["diff_bars"]
+    matched = summary["matched"]
+    actual_total = summary["actual_total"]
+    precision = summary["precision"]
+    recall = summary["recall"]
+    f1 = summary["f1"]
     detail = (f"单侧 slide 记录 actual={actual_total} expected={expected_total} "
               f"matched={matched} P/R/F1={precision:.3f}/{recall:.3f}/{f1:.3f}；"
               "expected 来自 truth.single_slides；actual 为 raw slides 中 from_head==to_head "
@@ -478,8 +467,8 @@ def _single_slides_metric(truth: dict, staff_dump: dict,
         "status": "record", "observed": "pass" if not diff_bars else "fail", "gate": False,
         "actual": actual_total, "expected": expected_total, "matched": matched,
         "precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4),
-        "expected_by_bar": expected_nonzero,
-        "actual_by_bar": {bar: count for bar, count in actual_by_bar.items() if count},
+        "expected_by_bar": summary["expected_by_bar"],
+        "actual_by_bar": summary["actual_by_bar"],
         "diff_bars": diff_bars[:50], "detail": detail,
     }
 

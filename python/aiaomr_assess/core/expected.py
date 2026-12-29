@@ -12,12 +12,12 @@
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 from ..truth import truth as truth_loader
 from . import signature_validation
+from .values import read_json_or_raise
 
 SCHEMA_VERSION = 1
 LAYER = "skeleton"
@@ -36,10 +36,7 @@ def load_expected(unit_path: Path) -> dict[str, Any] | None:
     path = expected_path(unit_path)
     if not path.is_file():
         return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ExpectedError(f"expected 读取失败: {path}: {exc}") from exc
+    data = read_json_or_raise(path, error_type=ExpectedError, label="expected 读取失败")
     if not isinstance(data, dict):
         raise ExpectedError(f"expected 顶层必须是 object: {path}")
     if data.get("schema_version") != SCHEMA_VERSION:
@@ -184,7 +181,7 @@ def validate_expected(expected: dict[str, Any],
            f"p0_marks.multi_rests 与 truth 换算不一致（truth {derived_multi} "
            f"expected {expected_multi}）", errors)
 
-    # T30：per-track/staff meta（meta.tracks；旧全局 legacy 兼容）+ 全部 key/clef
+    # per-track/staff meta（meta.tracks）+ 全部 key/clef
     # changes + shared time 对账。truth 仅单轨（track 0）；多 track 缺口显式报错。
     errors.extend(signature_validation.validate_expected_signature_meta(
         expected.get("meta") or {},

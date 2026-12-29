@@ -5,12 +5,16 @@ from pathlib import Path
 from typing import Any
 
 from ..core import expected as expected_loader
-from .skeleton_dump import (
+from ..core.results import (
     STATUS_FAIL,
     STATUS_PASS,
     STATUS_PENDING,
+)
+from ..core.results import (
+    metric as _metric,
+)
+from .skeleton_dump import (
     SkeletonDump,
-    _metric,
     system_cell_table,
 )
 from .skeleton_metrics import (

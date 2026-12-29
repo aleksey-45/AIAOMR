@@ -6,13 +6,14 @@ staff truth，均来自报告里已经记录的路径），不改变任何层判
 """
 from __future__ import annotations
 
-import json
-import math
 import re
 from pathlib import Path
 from typing import Any
 
-from ..harness.harness_common import split_of
+from ..core.splits import split_of
+from ..core.values import as_float as _as_float
+from ..core.values import rate as _rate
+from ..core.values import read_json_dict as _load_json
 from ..measure import measure_trace
 
 REPORT_SCHEMA_VERSION = 2
@@ -46,16 +47,14 @@ DEFINITIONS: dict[str, str] = {
     "multirest": "skeleton measures[].multi_rest_count 逐格对比 expected cells；"
                  "value=matched/total；mismatch 列前 8 项。",
     "clef_ok": "T03 谱号子项：逐 staff/track 有效谱号 + 全部 clef_changes；另比 merged "
-               "clef_key_time_ok 仍为 P 硬门/V 记录。旧全局 meta（meta.clef/clef_changes）"
-               "fallback；dump/expected 提供 meta.tracks（或 staves）时按 (TrackId, staff) "
-               "对齐，不按 instrument/顺序；缺/多 scope、重复 scope 均失败。多 scope 的 "
-               "per-track dump 对 legacy expected 无法验证 → pending（T30 补 per-track "
-               "expected）。status=pass/fail/pending；gate=P。",
+               "clef_key_time_ok 仍为 P 硬门/V 记录。dump/expected 的 meta.tracks 按 "
+               "(TrackId, staff) 对齐，不按 instrument/顺序；缺/多 scope、重复 scope 均失败；"
+               "任一侧缺 tracks → pending（不静默通过）。status=pass/fail/pending；gate=P。",
     "key_ok": "T03 调号子项：逐 staff/track 写谱 key 的 fifths + 全部 key_changes；只比 "
               "fifths，不评 major 准确率（生产端 major 恒 true，已知 limitation）。key "
               "unknown（missing/null/非法 fifths）是独立状态，绝不等于 0（0=C/Am）："
               "expected=0 actual=unknown 与 expected=unknown actual=0 都 fail；两边 unknown 才"
-              "匹配。expected legacy 缺 key 字段视为未冻结不检查首调，显式 null 视为 unknown。",
+              "匹配。staff 缺 key 字段或显式 null 都视为 unknown。",
     "time_ok": "T03 拍号子项：比 shared 的全部 time 条目（meta.time_signatures，含首值），"
                "不只比第一条；按 (measure,beats,beat_type) 序列比较，缺失/多余/顺序/重复/"
                "与生效值相同的冗余条目/非法条目均 fail；courtesy 记录不算 change。"
@@ -103,7 +102,7 @@ DEFINITIONS: dict[str, str] = {
                    "按 10 个等宽分箱 [0,0.1)…[0.9,1.0] 统计 count/mean_score/accuracy/gap，"
                    "ECE=Σ(n/N)*|accuracy-mean_score|；缺样本 → N/A。B6 decision_trace 只有"
                    "规则分数、无逐候选正确性标签，不产出校准样本。",
-    "groups": "分组：split（harness_common.split_of：DEV_UNITS/HOLDOUT_UNITS 单源）、"
+    "groups": "分组：split（core.splits.split_of：DEV_UNITS/HOLDOUT_UNITS 单源）、"
               "source（manifest source.kind 只读回填）、domain（P_scan/V_video/V_row）、"
               "class（P/V/S）、dev_only（true=dev-only smoke 无 truth；false=truth 单元）；"
               "units 即按单元分报。",
@@ -127,25 +126,8 @@ def _as_int(value: Any) -> int | None:
     return None
 
 
-def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    result = float(value)
-    return result if math.isfinite(result) else None
-
-
 def _na(reason: str, **extra: Any) -> dict[str, Any]:
     return {"status": "N/A", "reason": reason, **extra}
-
-
-def _load_json(path: Path | None) -> dict[str, Any] | None:
-    if path is None or not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def _resolve_path(raw: Any, root: Path) -> Path | None:
@@ -1106,10 +1088,6 @@ def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
-def _rate(hits: int, attempts: int) -> float | None:
-    return hits / attempts if attempts > 0 else None
-
-
 def _status_counts(entries: list[dict[str, Any]], field: str) -> dict[str, int]:
     counts = {"pass": 0, "pending": 0, "fail": 0, "error": 0}
     for entry in entries:
@@ -1743,7 +1721,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
                  "记录；`clef_changes`/`key_changes` 是 record-only 明细；merged "
                  "`clef_key_time_ok` 仍为兼容 gate。courtesy 不算 change；change 的 "
                  "missing/extra/order/duplicate/base 冲突判失败；per-track 按 (TrackId,staff) "
-                 "对齐，旧全局 meta fallback 见口径定义；C6 字段本身不改 verdict。")
+                  "对齐；C6 字段本身不改 verdict。")
     lines.append("")
     lines.append("### 休止 / 时值")
     lines.append("")
@@ -1825,7 +1803,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{check_cell} | "
             f"{_num(calibration.get('ece')) if calibration.get('status') == 'available' else 'N/A'} |")
     lines.append("")
-    lines.append("> 分组：split 复用 `harness_common.DEV_UNITS/HOLDOUT_UNITS`；source 由 manifest "
+    lines.append("> 分组：split 复用 `core.splits.DEV_UNITS/HOLDOUT_UNITS`；source 由 manifest "
                  "`source.kind` 只读回填（缺失 unknown）；domain=P_scan/V_video/V_row。"
                  "dev_only:true=dev-only smoke（无 truth，只验证 exit/schema/计数），"
                  "dev_only:false=truth 单元；units 逐单元分报见上表；groups 的 `unit` 维度即每个"

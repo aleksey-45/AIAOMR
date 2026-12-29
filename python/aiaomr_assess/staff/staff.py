@@ -16,7 +16,7 @@ writtenPitch/hollow/duration/tuplet）。派生口径与 GP8 排版一致：
 （同 string 相邻，前音 tieOrigin + 当前音 tieFromPrevious；跨小节 tie 不计），
 actual=staff dump cell.connectors 的 kind=="tie" 数；旧 schema（无 connectors）记 pending。
 
-`legato_slide_to` / `shift_slide_to` 是硬门：truth `slide_pairs`（含 legacy 别名归一化）
+`legato_slide_to` / `shift_slide_to` 是硬门：truth `slide_pairs`
 按 bar 给出 expected，staff.json schema 6 的 cell.slide_pairs（kind 匹配、from_head/to_head
 >=0）给出 actual；truth 没有 slide_pairs 标注时 pending（不按 expected=0 计）。
 """

@@ -259,7 +259,7 @@ P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）
   1 中心 + 2 特殊，候选池含 gallery）。gallery 与 V 同为 GP8 刻印，补上 V 的 0/4/9；V 若出现
   新字体差异，按 holdout 流程补通用字体模板，不按曲目加模板。
 - 限制：gallery 模板来自 P 合成单元，不进 V truth；现行独立 holdout 为 da_shi/stay_with_me/yuai
-  （eval_harness `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，
+  （`core.splits.HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，
   不回调阈值。
 - 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不参与判定）；括号成像包络常量在
   `digits/candidates.cpp`。
@@ -1103,8 +1103,7 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
   符头时是多音弧 → slur）；长弧参数按 v4 实测放开（见上）；三连音括线由中心线高度覆盖闸剔除。
 - **truth/评分**（`assessment.md` §3.2/§3.3）：truth `slide_pairs` dict
   `{bar,from_beat,to_beat,from_string,from_fret,to_string,to_fret,kind:"legato_slide"|"shift_slide"}`
-  与 legacy `[[bar,beat],[bar,beat],"legato"]` 归一化；`slur_ranges` 的 `legato_slide`/`shift_slide`
-  作为 legacy 别名并入 `slide_pairs` 并去重。`staff.json` schema<6 或 truth 无 `slide_pairs`
+  与 legacy `[[bar,beat],[bar,beat],"legato"]` 归一化。`staff.json` schema<6 或 truth 无 `slide_pairs`
   → pending；有 truth 时 `legato_slide_to`/`shift_slide_to` 按 bar 精确匹配并进 verdict
   （fail → failures）；`tie_arcs`/`slur_arcs` 仍 record-only。`truth_marks` 的 slide 计数按
   “融合 pair + raw 单侧/同 head 斜线”语义计，一条 legato 只算一次。

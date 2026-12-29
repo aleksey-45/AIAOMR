@@ -3,7 +3,7 @@
 覆盖：当前 16 个 expected/skeleton.json 已是 per-track/staff 形状、manifest hash 一致、
 key_changes 为纯 change 且与 truth 对账通过；validate_expected 能发现 missing/extra/
 order/duplicate/redundant/courtesy/初始声明/unknown/major 差异；clef changes 结构校验；
-共享 time 全量比较；多 scope 的 truth 单轨缺口显式；旧全局 legacy expected 兼容。
+共享 time 全量比较；多 scope 的 truth 单轨缺口显式。
 """
 from __future__ import annotations
 
@@ -249,7 +249,7 @@ def test_validate_expected_checks_shared_time_all_entries() -> None:
 
 
 # ---------------------------------------------------------------------------
-# per-track 形状 / truth 单轨缺口 / 旧 legacy 兼容
+# per-track 形状 / truth 单轨缺口
 # ---------------------------------------------------------------------------
 
 
@@ -305,28 +305,3 @@ def test_track_shape_and_multi_scope_truth_gap_are_explicit() -> None:
 
     errs = errors_after(add_second_staff)
     assert "expected meta 有 2 个 track/staff scope，但 truth 仅 1 轨" in _messages(errs), errs
-
-
-def test_legacy_global_expected_meta_still_validates_when_clean() -> None:
-    expected, truth, _ = _load("P/bass/kletka")
-    staff = _staff(expected)
-    legacy = copy.deepcopy(expected)
-    legacy_meta = {
-        "clef": staff["clef"], "key": copy.deepcopy(staff["key"]),
-        "time_signatures": copy.deepcopy(expected["meta"]["time_signatures"]),
-        "clef_changes": copy.deepcopy(staff["clef_changes"]),
-        "key_changes": copy.deepcopy(staff["key_changes"]),
-        "string_count": expected["meta"]["string_count"],
-    }
-    legacy["meta"] = legacy_meta
-    assert _errors(legacy, truth) == []
-    # 旧格式但 key_changes 仍含 m1 初始声明 → 必须报，不能因 legacy 兼容静默接受。
-    dirty = copy.deepcopy(legacy)
-    dirty["meta"]["key_changes"] = [{"measure": 1, "fifths": -2, "major": True}]
-    errs = _errors(dirty, truth)
-    assert "key_changes 含 1 条 measure=1 初始声明" in _messages(errs), errs
-    # 旧格式缺 key → 也必须报（truth 首调已知）。
-    missing = copy.deepcopy(legacy)
-    missing["meta"].pop("key")
-    errs = _errors(missing, truth)
-    assert "expected 未提供 key，truth 首调 fifths=-2" in _messages(errs), errs

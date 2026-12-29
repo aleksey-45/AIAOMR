@@ -6,9 +6,18 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..core.values import (
+    as_dict as _as_dict,
+)
+from ..core.values import (
+    as_list as _as_list,
+)
+from ..core.values import (
+    normalize_abstain as _normalize_abstain,
+)
+from ..core.values import read_json_or_raise
 from .measure_common import (
     DEFAULT_THRESHOLDS,
-    SCHEMA_LEGACY,
     SCHEMA_TAB,
     MeasureDump,
     MeasureDumpError,
@@ -17,34 +26,14 @@ from .measure_common import (
 
 
 def _read_json(path: Path) -> Any:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise MeasureDumpError(f"measure dump 读取失败: {path}: {exc}") from exc
-
-
-def _as_list(value: Any) -> list[Any]:
-    return value if isinstance(value, list) else []
-
-
-def _as_dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
+    return read_json_or_raise(path, error_type=MeasureDumpError,
+                               label="measure dump 读取失败")
 
 
 def load_measure_thresholds(root: Path | None = None) -> dict[str, Any]:
     """读 assessment/thresholds.toml [measure] 的 tab_* 键；缺失/坏文件/缺键直接报错。"""
     base = Path(root) if root else Path(__file__).resolve().parents[3] / "assessment"
     return load_threshold_toml(base / "thresholds.toml", DEFAULT_THRESHOLDS, "measure")
-
-
-def _normalize_abstain(value: Any) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict):
-        return str(value.get("reason") or "abstain")
-    return str(value)
 
 
 def _normalize_slide(value: Any) -> str | None:
@@ -117,7 +106,7 @@ def _normalize_measure(raw: dict[str, Any], position: int) -> dict[str, Any]:
 
 
 def load_measure_dump(dump_dir: Path) -> MeasureDump | None:
-    """读 <dump>/measure/measure.json；不存在返回 None。兼容 TAB-only 与旧 rhythm schema。"""
+    """读 <dump>/measure/measure.json；不存在返回 None。"""
     path = Path(dump_dir) / "measure.json"
     if not path.is_file():
         return None
@@ -139,26 +128,16 @@ def load_measure_dump(dump_dir: Path) -> MeasureDump | None:
     measures.sort(key=lambda measure: measure["index"])
 
     has_columns = any("columns" in measure["raw"] for measure in measures)
-    has_beats = any("beats" in measure["raw"] for measure in measures)
     has_abstain = any("abstain" in measure["raw"] for measure in measures)
-    if has_columns:
-        schema = SCHEMA_TAB
-    elif has_beats:
-        schema = SCHEMA_LEGACY
-    else:
-        schema = "unknown"
+    schema = SCHEMA_TAB if has_columns else "unknown"
     wired = {
         "tab": schema == SCHEMA_TAB,
         "fields": has_columns or has_abstain,
         "columns": any(bool(measure["columns"]) for measure in measures),
     }
     pending: list[str] = []
-    if schema == SCHEMA_LEGACY:
-        pending.append(
-            "measure.json 仍是旧 rhythm schema（含 beats、无 columns）：TAB 指标 pending，"
-            "等 task-20 TAB-only 落地后复跑")
-    elif schema == "unknown":
-        pending.append("measure.json 既无 columns 也无 beats：契约未接线，TAB 指标 pending")
+    if schema == "unknown":
+        pending.append("measure.json 无 columns：契约未接线，TAB 指标 pending")
     return MeasureDump(dump_dir=Path(dump_dir), raw=raw, measures=measures,
                        summary=_as_dict(raw.get("summary")), schema=schema,
                        wired=wired, pending=pending)

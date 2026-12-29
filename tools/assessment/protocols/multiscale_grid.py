@@ -47,16 +47,16 @@ from PIL import Image
 try:  # 脚本方式运行时同目录可见
     from common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
-        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        exe_info, find_unit, git_state, library_versions, reject_archive_output,
+        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json,
         thresholds_info, utc_now, write_json,
     )
     from transform import apply_condition
 except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, PROTOCOL_SCHEMA_VERSION, ROOT, SEED, UnitInfo, crash_list, display_path,
-        exe_info, find_unit, git_state, harness_rows, library_versions, reject_archive_output,
-        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json, stitch_truth_status,
+        exe_info, find_unit, git_state, library_versions, reject_archive_output,
+        resolve_path, run_cli_measure, score_run, sha256_file, sha256_json,
         thresholds_info, utc_now, write_json,
     )
     from .transform import apply_condition
@@ -530,26 +530,6 @@ def run_grid(
             },
             "scores": scores,
         }
-        if role == "holdout":
-            rows = harness_rows(unit, out_dir / "dump")
-            audit_row = next((row for row in rows if row.get("kind") == "audit"), None)
-            stitch_row = next((row for row in rows if row.get("kind") == "stitch"), None)
-            record["harness"] = {
-                "audit": None if audit_row is None else {
-                    "skipped": bool(audit_row.get("skipped")),
-                    "reason": audit_row.get("reason"),
-                    "truth_annotations_skipped": audit_row.get("truth_annotations_skipped"),
-                    "normalized": audit_row.get("normalized"),
-                },
-                "stitch_status": stitch_truth_status(unit),
-                "stitch_raw": None if stitch_row is None else {
-                    key: stitch_row.get(key) for key in (
-                        "row_tp", "row_fp", "row_fn", "row_precision", "row_recall",
-                        "row_f1", "merge_precision", "unmerged_correct",
-                        "unique_rows_actual", "unique_rows_expected",
-                        "duplicate_leakage")
-                },
-            }
         records.append(record)
         write_json(partial_path, {
             "schema_version": GRID_SCHEMA_VERSION,

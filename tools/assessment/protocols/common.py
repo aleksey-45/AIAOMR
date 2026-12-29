@@ -2,8 +2,8 @@
 
 设计约束（task-46）：
 
-- 所有评分复用 ``python/aiaomr_assess`` 现有实现（evaluate_measure / staff.evaluate /
-  harness evaluate_audit/evaluate_stitch），本模块只做只读封装与汇总；
+ - 所有评分复用 ``python/aiaomr_assess`` 现有实现（evaluate_measure / staff.evaluate），
+   本模块只做只读封装与汇总；
 - 不修改生产代码、生产阈值、assessment 门槛、默认判定；
 - 扰动输入只从 ``assessment/`` 原图派生，写到 ``build/tmp/c3``；
 - 每次运行记录 git HEAD、exe sha256、输入 sha256、退出码、耗时，避免把估算当实测。
@@ -31,7 +31,7 @@ if str(PYTHON_DIR) not in sys.path:
 
 from aiaomr_assess.cli.cli_io import display_path, file_info, parse_events  # noqa: E402
 from aiaomr_assess.core.exe import default_exe  # noqa: E402
-from aiaomr_assess.harness.harness_common import HOLDOUT_UNITS, split_of  # noqa: E402
+from aiaomr_assess.core.splits import split_of  # noqa: E402
 from aiaomr_assess.measure import measure as measure_mod  # noqa: E402
 from aiaomr_assess.measure import measure_expected as measure_expected_loader  # noqa: E402
 from aiaomr_assess.measure.measure_dump import load_measure_thresholds  # noqa: E402
@@ -193,15 +193,6 @@ class UnitInfo:
     @property
     def has_measure_expected(self) -> bool:
         return self.measure_expected_path.is_file()
-
-    @property
-    def audit_truth_path(self) -> Path:
-        return self.path / "truth" / "audit_truth.json"
-
-    @property
-    def stitch_truth_path(self) -> Path:
-        return self.path / "truth" / "stitch_truth.json"
-
 
 def find_unit(unit_id: str) -> UnitInfo:
     for cls in CLASSES:
@@ -639,16 +630,6 @@ def score_run(unit: UnitInfo, out_dir: Path, run: dict[str, Any],
     return result
 
 
-def harness_rows(unit: UnitInfo, dump_dir: Path) -> list[dict[str, Any]]:
-    """在单个 dump 上复用 harness 的 audit/stitch 评分（真值存在时才产出 row）。"""
-    from aiaomr_assess.harness.harness_report import run_harness
-
-    data = run_harness(
-        Path(dump_dir).parent, [unit.unit_id],
-        dump_overrides={unit.unit_id: Path(dump_dir)})
-    return list(data.get("units") or [])
-
-
 def crash_list(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """CLI 退出非 0 / 超时 / 缺 measure 或 skeleton dump 的记录（单页崩溃按单元条件记录）。"""
     crashes: list[dict[str, Any]] = []
@@ -677,48 +658,6 @@ def crash_list(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return crashes
 
 
-def stitch_truth_status(unit: UnitInfo) -> dict[str, Any]:
-    """stitch truth 与当前 manifest 拼接模式是否可比（A1 后 da_shi 改为 ordered_sequence）。"""
-    if not unit.stitch_truth_path.is_file():
-        return {"present": False, "comparable": False,
-                "reason": "stitch_truth.json 缺失"}
-    truth = read_json(unit.stitch_truth_path)
-    truth_domain = truth.get("domain")
-    manifest_mode = unit.stitch_domain
-    comparable = not (truth_domain == "V_row" and manifest_mode != "video_row")
-    reason = None
-    if not comparable:
-        reason = ("truth 标注为 video_row（旧行模式）；当前 manifest 显式 "
-                  f"stitch_domain={manifest_mode!r}（A1 后按页序拼接），"
-                  "row_* observation 语义不再匹配；该行只作原始记录，不作准确率")
-    return {
-        "present": True,
-        "truth_domain": truth_domain,
-        "truth_expected_unique_rows": truth.get("expected_unique_rows"),
-        "truth_sha256": sha256_file(unit.stitch_truth_path),
-        "manifest_stitch_domain": manifest_mode,
-        "comparable": comparable,
-        "reason": reason,
-    }
-
-
-def audit_truth_status(unit: UnitInfo) -> dict[str, Any]:
-    """audit truth 当前只加载/记 skipped（P2-8 起 candidate pipeline 删除）。"""
-    if not unit.audit_truth_path.is_file():
-        return {"present": False, "scorable": False,
-                "reason": "audit_truth.json 缺失"}
-    truth = read_json(unit.audit_truth_path)
-    return {
-        "present": True,
-        "scorable": False,
-        "reason": "audit_candidates_removed（P2-8 删除 candidate pipeline；harness 记 skipped）",
-        "truth_sha256": sha256_file(unit.audit_truth_path),
-        "annotations": len(truth.get("annotations") or []),
-        "audit_missed": len(truth.get("audit_missed") or []),
-        "sampled_cells": len(truth.get("sampled_cells") or []),
-    }
-
-
 def gate_passes(value: float | int | None, threshold: float | int, direction: str,
                 *, multiplier: float = 1.0) -> bool | None:
     """按门槛方向判断：ge = 下限（value >= threshold），le = 上限（value <= threshold）。"""
@@ -735,10 +674,10 @@ __all__ = [
     "ARCHIVE_DIR", "ASSESSMENT", "CLASSES", "DEFAULT_DEV_UNITS",
     "DEFAULT_HOLDOUT_PERTURB_UNITS", "DEFAULT_HOLDOUT_UNITS", "DEFAULT_MEASURE_UNITS",
     "DEFAULT_OUT_ROOT", "DEFAULT_RESULT_DIR", "DEFAULT_STAFF_PHOTOMETRIC_UNITS",
-    "HOLDOUT_UNITS", "PROTOCOL_SCHEMA_VERSION", "PYTHON_DIR", "ROOT", "SEED", "UnitInfo",
+    "PROTOCOL_SCHEMA_VERSION", "PYTHON_DIR", "ROOT", "SEED", "UnitInfo",
     "cli_command",
     "compute_tab_counts", "crash_list", "display_command", "display_path", "ensure_under",
-    "exe_info", "find_unit", "gate_passes", "git_state", "harness_rows", "input_hashes",
+    "exe_info", "find_unit", "gate_passes", "git_state", "input_hashes",
     "library_versions", "load_units", "metric_measured", "reject_archive_output",
     "reset_dir", "resolve_path", "run_cli_measure",
     "score_run", "sha256_file", "sha256_json", "thresholds_info", "utc_now", "write_json",

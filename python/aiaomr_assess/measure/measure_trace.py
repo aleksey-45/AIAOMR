@@ -19,32 +19,15 @@ C++ 在 ``dump/staff/head_decision_trace.json`` 与 ``dump/measure/rest_decision
 
 from __future__ import annotations
 
-import json
-import math
 from pathlib import Path
 from typing import Any
 
+from ..core.values import as_float as _as_float
+from ..core.values import rate as _rate
+from ..core.values import read_json_dict as _read_json
+
 HEAD_TRACE_NAME = "head_decision_trace.json"
 REST_TRACE_NAME = "rest_decision_trace.json"
-
-
-def _read_json(path: Path) -> dict[str, Any] | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    result = float(value)
-    return result if math.isfinite(result) else None
-
-
-def _rate(hits: int, attempts: int) -> float | None:
-    return hits / attempts if attempts > 0 else None
 
 
 def _layout(dump_root: Path) -> dict[str, Any]:

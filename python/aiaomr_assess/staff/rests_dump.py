@@ -1,27 +1,13 @@
 """rests.json 读取与规范化（从 rests.py 拆出）。"""
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..core.values import normalize_abstain as _normalize_abstain
+from ..core.values import read_json_or_raise
 from ..measure.measure_common import load_threshold_toml
-
-STATUS_RECORD = "record"
-
-
-STATUS_PENDING = "pending"
-
-
-STATUS_PASS = "pass"
-
-
-STATUS_FAIL = "fail"
-
-
-STATUS_NA = "N/A"   # 0/0 无样本：不写 1.0、不计 pass/fail
-
 
 REST_ABLATION = "unavailable (template matcher is no-op)"
 
@@ -153,21 +139,9 @@ def _box(value: Any) -> list[int] | None:
     return [x0, y0, x1, y1]
 
 
-def _normalize_abstain(value: Any) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict):
-        return str(value.get("reason") or "abstain")
-    return str(value)
-
-
 def _read_json(path: Path) -> Any:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RestDumpError(f"{path.name} 读取失败: {path}: {exc}") from exc
+    return read_json_or_raise(path, error_type=RestDumpError,
+                               label="rests.json 读取失败")
 
 
 def _normalize_actual_rest(raw: Any) -> dict[str, Any] | None:

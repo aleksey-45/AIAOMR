@@ -5,9 +5,10 @@ from pathlib import Path
 from typing import Any
 
 from ..core import expected as expected_loader
+from ..core.values import read_json_dict as read_json
 from ..skeleton import skeleton as skeleton_mod
 from ..truth import truth as truth_loader
-from .cli_io import display_path, parse_events, read_json
+from .cli_io import display_path, parse_events
 from .cli_pages import _page_checks_failed, check_purify
 from .cli_run import _clean, copy_skeleton_review, events_review_errors, run_cli
 from .cli_units import EXIT_TOOL_ERROR, Unit

@@ -1,6 +1,6 @@
 # assessment — 测试单元与评分设计
 
-> 现行口径（2026-12-29 更新当前计数；类先行搬迁：语料为 `assessment/<class>/<instrument>/<unit>/`，harness 支持 `--set assessment/P[/<instrument>]` 与 `--instrument`，报告逐单元 `instrument` + `summary.by_instrument`；GP7 迁移口径不变：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
+> 现行口径（2026-12-29 更新当前计数；类先行搬迁：语料为 `assessment/<class>/<instrument>/<unit>/`，评估 CLI 支持 `--set assessment/P[/<instrument>]` 与 `--instrument`，报告逐单元 `instrument` + `summary.by_instrument`；GP7 迁移口径不变：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
 
 ## 0. 目标与边界
 
@@ -49,7 +49,7 @@ unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖�
 
 - `id`/目录名匹配 `^[a-z][a-z0-9_]*$`；`display_name` 可中文；`source.origin_name` 必填真实标题（UTF-8）。
 - `class ∈ {P,V,S}` 且与 class 父目录大小写一致；`instrument` 与 instrument 父目录一致且属于 `{bass,piano,guitar,clarinet}`；禁止另建小写目录。`strings` 4..12，缺省由 truth tuning 推导。
-- `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。`instruments`（可选）是 CLI `--instruments` 原值（如 piano 双谱表 `piano:staff,staff*`、clarinet 单谱表 `clarinet:staff*`），与 `rows` 互斥，harness 原样传 `--instruments`；无 TAB 的钢琴/单簧管单元用它指定目标谱表。
+- `truth:null` 时 `eval_scope` 只能 smoke 指标；`rows`（可选）为 `staff|tab|number` 有序列表（≤8），assessment 原样传 `--rows`。`instruments`（可选）是 CLI `--instruments` 原值（如 piano 双谱表 `piano:staff,staff*`、clarinet 单谱表 `clarinet:staff*`），与 `rows` 互斥，评估 CLI 原样传 `--instruments`；无 TAB 的钢琴/单簧管单元用它指定目标谱表。
 - `stitch_domain`（可选）：`scan|ordered_sequence|video_row`，原样传 CLI `--stitch-domain`；行模式视频用 `video_row`（如 `V/piano/cut_your_rings`；行模式现支持无 TAB 的纯 staff 双谱表帧），其余 V 用 `ordered_sequence`（V/bass 6 个），P 可省略。未知值退出 2。
 - `expected_version` 每次重冻 expected 递增。
 
@@ -65,7 +65,7 @@ unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖�
 
 ```
 python/aiaomr_assess/        # 编排/评分 Python 包；业务在 C++ 六层
-  cli/ core/ truth/ staff/ measure/ skeleton/ report/ harness/ tests/
+  cli/ core/ truth/ staff/ measure/ skeleton/ report/ tests/
 tools/assessment/
   run_assessment.py          # 入口（薄包装 python -m aiaomr_assess）
   check_units.py make_expected.py benchmark.py build_staff_fixtures.py
@@ -73,9 +73,9 @@ tools/assessment/
 schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 ```
 
-- `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
+- 旧 `harness/`（V/P audit+stitch 聚合）已删除；`HOLDOUT_UNITS`/`split_of` 迁到 `core.splits`，C3 协议不再产出旧 audit/stitch 字段，holdout 仅保留当前 audit summary 残差观测。`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数（2026-12-29，v0.5.2，代码基线 `82c049cb`）**：语料 P 27（17 ready / 10 dev-only；`P/bass` 19 = 16 ready + 3 dev-only、`P/piano` 3 dev-only（`parade`/`tempruyuan`/`dancing_line`）、`P/guitar/plan_b` 1 ready、`P/clarinet` 4 dev-only（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7 本地（2 ready / 5 dev-only；`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）。C++ 8 套件 **491 cases / 115,381 assertions**（common 13/163、recognition 29/360、purify 65/1,389、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、writers 32/458、cli 67/4,509）；pytest **155 passed / 1 skipped**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **493 条**（skeleton 136 + measure 138 + constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 / legacy 377、new_or_changed 4；decision 430 / pipeline_support 63；px 规则 0，px 豁免 17）；px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；`check_calibration_registry --strict-evidence`、`check_px_thresholds --strict`、`check_spec_counts`、`check_format` 通过。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
+- **当前计数（2026-12-29，v0.5.2，代码基线 `82c049cb`）**：语料 P 27（17 ready / 10 dev-only；`P/bass` 19 = 16 ready + 3 dev-only、`P/piano` 3 dev-only（`parade`/`tempruyuan`/`dancing_line`）、`P/guitar/plan_b` 1 ready、`P/clarinet` 4 dev-only（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7 本地（2 ready / 5 dev-only；`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）。C++ 8 套件 **491 cases / 115,381 assertions**（common 13/163、recognition 29/360、purify 65/1,389、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、writers 32/458、cli 67/4,509）；pytest **152 passed / 1 skipped**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **493 条**（skeleton 136 + measure 138 + constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 / legacy 377、new_or_changed 4；decision 430 / pipeline_support 63；px 规则 0，px 豁免 17）；px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；`check_calibration_registry --strict-evidence`、`check_px_thresholds --strict`、`check_spec_counts`、`check_format` 通过。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
 - **历史计数（2026-12-25 v0.5.1 + 补录三单元；2026-12-26 追加 3 个 clarinet dev-only；以下为当时快照，已过时）**：语料 P 27（`P/bass` 19 + `P/piano` 3（`parade`/`tempruyuan`/`dancing_line`）+ `P/guitar/plan_b` + `P/clarinet` 4（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7（`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）；C++ 8 套件 **17,332 assertions / 397 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12533/120、assemble 1212/68、writers 399/25、cli 799/41）；pytest **115 passed**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **490 条**（2026-12-25 合并后重建；measured 2 / derived 109 / legacy 379 / new_or_changed 0，px 规则 0，px legacy 58）。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
 - 历史（T31，2026-12-23）：`make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当时 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
@@ -166,8 +166,8 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 - 阈值来自 `thresholds.toml [measure]`，缺/坏 fail loud。`truth_scope` 外新弹响输出 `out_of_scope`/`out_of_scope_notes`；`truth_scope.kind=full` 才计入 fabrication，`printed_range` 只记录（如 old_man）。deterministic 比较 measure.json，并在两跑均有 rests.json 时比 rests hash。
 - C6 契约：`metric_contract` 含 `units/groups/summary/verdict/definitions`，`verdict` 分 formal/gate/degraded；每单元固定字段 `note_f1`、`abstain`、`lossy`、`strict`、`warnings_per_page`、`checks`（trace 规则预算：attempts/hits/budget_per_page/status/by_rule）、`calibration`（10 等宽分箱 ECE）、`structure`（`tie` retention、`time_signature`、`measure_count`、`printed_chain`、`multirest`、`rests`、`durations`）。缺证据 → N/A+reason，不写 0；只增字段不改判定/阈值。
 - 0/0 无样本指标：`status="N/A"`、`value` 省略/None + reason，不给 1.0/pass，也不进 fail/pending——`rest_glyph_f1`、`rest_cell_exact`、`rest_coverage`、`rest_tab_clear`（无输出休止）、`structure_f1`（无确认 P0 marks）、`crop_head_coverage`/`head_recall`（无 truth 符头）、`tab_note_f1`（actual/expected 新弹响均 0）、`measure_coverage`/`tab_column_order_ok`/`abstain_rate`（无 expected 显示格）；C6 `checks` attempts=0 也记 N/A。零误报门（`rest_fabrication`、`whole_half_confusion`、`tab_slide_notes` expected=0 须 0 误报、SlideTo truth 覆盖时 expected=0 须零多报）语义保持不变；`rest_tab_clear` 有输出休止但列无法验证时记 pending（limitation 明言不算通过）。
-- C6 `checks` 先取带结构化 `attempts/hits` 的字段（`unit.checks` 混有 purify 页门字段时跳过 → `measure.checks` → `unit.trace.checks`），否则从 `out_dir`/`review_dir` 的 `decision_trace` 兜底；attempts=0 记 N/A，不把 0/0 当 available。C6 `structure` 中 `tie` retention = (expected_ties − dropped)/expected_ties（dropped 取 `write.lossy_reasons` 的 `tie_dropped`，不把检测侧 tie 当保留证明）；`time_signature` 只读 skeleton/review 回填对比 expected；`measure_count` = Σmulti_rest_count；`printed_chain`/`multirest` 逐格 matched/total；`rests` 与 `durations` 只读回填；`status=pass` 仅当 `incomplete_beats=0` 且无 duration lossy。`source` 优先 `unit.source`，否则只读 manifest；`split` 用 harness 单源；`domain` 由 class/checks/stitch_domain/purify warnings 判定。
-- `report.md` 含 C6 总览（gate/formal/lossy/strict 同框）、结构门、休止/时值、分组（来源/域/split/unit/dev）与口径；缺字段 N/A；harness 只覆盖 audit/stitch 子指标，不代表全过。`report.notes` 按 `--until` 选择（`purify`/`skeleton`/`measure`），purify 不贴 measure/staff 文案。C6 测试在 `python/aiaomr_assess/tests/test_report_c6.py`。
+- C6 `checks` 先取带结构化 `attempts/hits` 的字段（`unit.checks` 混有 purify 页门字段时跳过 → `measure.checks` → `unit.trace.checks`），否则从 `out_dir`/`review_dir` 的 `decision_trace` 兜底；attempts=0 记 N/A，不把 0/0 当 available。C6 `structure` 中 `tie` retention = (expected_ties − dropped)/expected_ties（dropped 取 `write.lossy_reasons` 的 `tie_dropped`，不把检测侧 tie 当保留证明）；`time_signature` 只读 skeleton/review 回填对比 expected；`measure_count` = Σmulti_rest_count；`printed_chain`/`multirest` 逐格 matched/total；`rests` 与 `durations` 只读回填；`status=pass` 仅当 `incomplete_beats=0` 且无 duration lossy。`source` 优先 `unit.source`，否则只读 manifest；`split` 用 core.splits 单源；`domain` 由 class/checks/stitch_domain/purify warnings 判定。
+- `report.md` 含 C6 总览（gate/formal/lossy/strict 同框）、结构门、休止/时值、分组（来源/域/split/unit/dev）与口径；缺字段 N/A；单项总表不代表全过。`report.notes` 按 `--until` 选择（`purify`/`skeleton`/`measure`），purify 不贴 measure/staff 文案。C6 测试在 `python/aiaomr_assess/tests/test_report_c6.py`。
 
 ### 3.4.1 报告读法（2026-12-29 审计）
 
@@ -184,13 +184,15 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ### 3.5.1 签名子项与 per-track/staff expected（T03/T30，2026-12-23）
 
-- **T03 签名子项**（`python/aiaomr_assess/core/report_c6.py` 的 `clef_ok/key_ok/time_ok` 及
+ - **T03 签名子项**（`python/aiaomr_assess/report/report_c6.py` 的 `clef_ok/key_ok/time_ok` 及
   `clef_changes/key_changes` 明细）：`clef_ok` 比较逐 staff/track 有效谱号 + 全部
   `clef_changes`；`key_ok` 比较逐 staff/track 写谱 key 的 `fifths` + 全部 `key_changes`
   （`key unknown` 不视为 0，`major` 只冻结 truth 不参与准确率）；`time_ok` 比较 shared
   的全量 `time_signatures`；`clef_changes`/`key_changes` 明细为 record-only（不一致时
-  对应 `clef_ok`/`key_ok` fail）。旧 `clef_key_time_ok` 仍为 P 硬门、V 只记录；旧全局
-  `meta.clef/key/clef_changes/key_changes` 仅 legacy fallback。
+   对应 `clef_ok`/`key_ok` fail）。旧 `clef_key_time_ok` 仍为 P 硬门、V 只记录。
+ - **当前 Python 比较口径（2026-12-29 精简后）**：评分只读 canonical `meta.tracks`；
+   dump 缺 tracks → `clef_ok`/`key_ok` pending（不静默通过）；旧全局 meta 与扁平
+   `meta.staves` 不再兼容（C++ dump 保留的旧全局字段只作输出兼容，不参与评分）。
 - **T30 expected/truth 迁移**：16 个单元的 `expected/skeleton.json` 从旧全局 meta 迁为
   per-track/staff `meta.tracks=[{track,staves:[{staff,clef,key,clef_changes,
   key_changes}]}]`（shared `time_signatures` 留顶层）；旧全局字段删除，manifest sha256
@@ -228,7 +230,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 6. 当前状态摘要（C4 / C3 / B1 / P0）
 
-> 本节是 2026-12-22～25 的阶段快照（C4/C3/B1/P0 的当时数字），保留作历史；**当前计数（C4 493 条、C++ 491/115,381、pytest 155/1、语料 P 27/V 7 等）以 §2 为准**。
+> 本节是 2026-12-22～25 的阶段快照（C4/C3/B1/P0 的当时数字），保留作历史；**当前计数（C4 493 条、C++ 491/115,381、pytest 152/1、语料 P 27/V 7 等）以 §2 为准**。
 
 ### 6.1 C4（registry 449，2026-12-22 最终；2026-12-24 重建后 494 条、2026-12-25 按当前工作树重建后 493 条；2026-12-29 当前 492 条见 §2）
 
@@ -258,7 +260,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 ### 6.5 旧阶段与历史 harness（已删除，不再参与当前 gate）
 
 - V 审核清理/cut-plan/preserve、旧 C4/PX 演进、RESCUE/DE-RESCUE、旧 audit+stitch harness/holdout 的逐条日志已就地删除；当前结论已并入 §3.2（slides/slur/tie 硬门）、§6.1（C4）与 §6.3–6.4（B1/P0）；旧原文见 git 历史。
-- 旧 holdout 流程已废止：无 holdout 准入门，`HOLDOUT_UNITS` 仅作分组；`python/aiaomr_assess/harness/` 仅保留遗留 V/P audit+stitch 聚合，不参与当前 gate；C1 只扩充测试集。
+- 旧 holdout 流程已废止：无 holdout 准入门，`HOLDOUT_UNITS` 仅作 `core.splits` 分组；`python/aiaomr_assess/harness/` 与 audit/stitch truth loader 已删除；C1 只扩充测试集。
 
 ## 7. P 语料摘要（2026-12-21 bass谱.zip 归档；历史）
 

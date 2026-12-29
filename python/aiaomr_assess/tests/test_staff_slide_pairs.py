@@ -86,29 +86,6 @@ def test_kind_alias_and_cross_bar_pair_not_counted() -> None:
     assert result["status"] == "pass", result["failures"]
 
 
-def test_legacy_slur_range_alias_normalized_and_deduped() -> None:
-    # 旧单元把 legato_slide 放在 slur_ranges；同一 pair 又在 slide_pairs 时只算一次。
-    truth, skeleton, dump = _fixture(
-        slide_pairs=[_pair(1, 0, 1, "legato_slide")],
-        slur_ranges=[{"bar": 1, "from_beat": 0, "to_beat": 1, "kind": "legato_slide"}],
-        cell_slide_pairs=[{"kind": "legato_slide", "from_head": 0, "to_head": 1}])
-    result = staff.evaluate(truth, dump, skeleton)
-    assert result["metrics"]["legato_slide_to"]["expected"] == 1
-    assert result["metrics"]["legato_slide_to"]["actual"] == 1
-    assert result["metrics"]["slur_arcs"]["expected"] == 0
-    assert result["status"] == "pass", result["failures"]
-
-    # 只有 slur_ranges 别名、没有 slide_pairs key：归一化后同样进 legato 硬门。
-    alias_truth, alias_skeleton, alias_dump = _fixture(
-        slur_ranges=[{"bar": 1, "from_beat": 0, "to_beat": 1, "kind": "legato_slide"}],
-        cell_slide_pairs=[{"kind": "legato_slide", "from_head": 0, "to_head": 1}])
-    alias = staff.evaluate(alias_truth, alias_dump, alias_skeleton)
-    assert alias["metrics"]["legato_slide_to"]["expected"] == 1
-    assert alias["metrics"]["legato_slide_to"]["status"] == "pass"
-    assert alias["metrics"]["slur_arcs"]["expected"] == 0
-    assert alias["status"] == "pass", alias["failures"]
-
-
 def test_slide_pair_mismatch_is_hard_gate_failure() -> None:
     truth, skeleton, dump = _fixture(
         slide_pairs=[_pair(1, 0, 1, "legato_slide")],
@@ -160,7 +137,6 @@ def test_slur_expected_only_counts_independent_slurs() -> None:
             {"bar": 1, "from_beat": 1, "to_beat": 2, "kind": "slur"},
             {"bar": 1, "from_beat": 2, "to_beat": 3, "kind": "hammer"},
             {"bar": 1, "from_beat": 2, "to_beat": 3, "kind": "pull"},
-            {"bar": 1, "from_beat": 2, "to_beat": 3, "kind": "legato_slide"},
         ],
         connectors=[{"kind": "slur", "from_head": 0, "to_head": 1},
                     {"kind": "tie", "from_head": 1, "to_head": 2}],
@@ -170,7 +146,6 @@ def test_slur_expected_only_counts_independent_slurs() -> None:
     assert slur["status"] == "record"
     assert slur["expected"] == 2 and slur["actual"] == 1
     assert slur["observed"] == "fail"
-    assert result["metrics"]["legato_slide_to"]["expected"] == 1
 
 
 def test_truth_marks_counts_pairs_plus_single_slides_without_double_count() -> None:

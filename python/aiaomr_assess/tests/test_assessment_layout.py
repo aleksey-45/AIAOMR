@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from aiaomr_assess.cli import cli, cli_units
-from aiaomr_assess.harness import harness_report
 from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6
 from conftest import report_envelope, write_json
@@ -163,19 +162,6 @@ def test_report_header_derives_truth_dev_split_for_legacy_summary() -> None:
     report = report_envelope(units)
     text = report_mod.render_markdown(report)
     assert "- 口径拆分：truth_units=1 truth_pass=1；dev_smoke_units=1 dev_smoke_pass=0" in text
-
-
-def test_harness_load_unit_inputs_finds_nested_unit(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = tmp_path / "assessment"
-    _write_unit(tmp_path, "V", "bass", "hanabi")
-    monkeypatch.setattr(harness_report, "ASSESSMENT", root)
-    manifest, unit_path, dump_dir = harness_report.load_unit_inputs(
-        "hanabi", tmp_path / "dumps")
-    assert manifest is not None and manifest["instrument"] == "bass"
-    assert unit_path == root / "V" / "bass" / "hanabi"
-    assert dump_dir == tmp_path / "dumps" / "hanabi" / "dump"
-    assert harness_report.load_unit_inputs("missing", tmp_path / "dumps")[0] is None
 
 
 def test_source_kind_reads_nested_manifest(tmp_path: Path) -> None:

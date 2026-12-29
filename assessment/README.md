@@ -14,7 +14,7 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V �
 （保持旧行为）。缺省不传该参数，行为与旧版一致；未知值视为数据错误（退出码 2）。
 
 **显式行计划**：无 TAB 的钢琴/单簧管单元在 `manifest.json` 写 `instruments`（如
-`piano:staff,staff*`、`clarinet:staff*`），harness 原样传 CLI `--instruments`；与 `rows` 互斥。
+`piano:staff,staff*`、`clarinet:staff*`），评估 CLI 原样传 `--instruments`；与 `rows` 互斥。
 
 ## 当前单元（节选）
 

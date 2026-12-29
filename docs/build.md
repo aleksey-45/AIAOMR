@@ -250,7 +250,7 @@ ctest --test-dir build/ninja -L health --output-on-failure
 > 当前状态（2026-12-29，v0.5.2，代码基线 `82c049cb`）：health **7/7** 通过（layers / format / config_defaults /
 > spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **491 cases / 115,381 assertions**
 > （common 13/163、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
-> writers 32/458、cli 67/4,509）；pytest **155 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
+> writers 32/458、cli 67/4,509）；pytest **152 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
 > `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **493 条**（skeleton 136 + measure 138 +
 > constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 /
 > legacy 377、new_or_changed 4（与基线的差异项，不另加总）；decision 430 / pipeline_support 63；px 规则 0，

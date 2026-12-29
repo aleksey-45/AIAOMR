@@ -65,11 +65,10 @@ def write_skeleton_dump(root: Path, count: int) -> Path:
     return dump
 
 
-def write_tab_dump(root: Path, measures: list[dict], *, legacy: bool = False) -> Path:
-    import copy
+def write_tab_dump(root: Path, measures: list[dict]) -> Path:
     dump = root / "dump" / "measure"
     dump.mkdir(parents=True, exist_ok=True)
-    payload_measures = copy.deepcopy(measures)
+    payload_measures = measures
     columns_total = sum(len(measure.get("columns") or []) for measure in payload_measures)
     notes_total = sum(len(column.get("notes") or [])
                       for measure in payload_measures
@@ -77,12 +76,6 @@ def write_tab_dump(root: Path, measures: list[dict], *, legacy: bool = False) ->
     summary = {"cells": len(payload_measures), "columns": columns_total,
                "notes": notes_total,
                "abstained": sum(1 for measure in payload_measures if measure.get("abstain"))}
-    if legacy:
-        summary = {"measures": len(payload_measures),
-                   "abstained": summary["abstained"], "beats": 1, "notes": notes_total}
-        for measure in payload_measures:
-            measure.pop("columns", None)
-            measure["beats"] = []
     payload: dict = {"schema_version": 1, "layer": "measure", "summary": summary,
                      "measures": payload_measures}
     (dump / "measure.json").write_text(json.dumps(payload, ensure_ascii=False),
@@ -140,17 +133,17 @@ def actual_measures() -> list[dict]:
 
 
 def evaluate(root: Path, measures: list[dict], expected: dict | None = None, *,
-             second: bool = True, enabled: bool = True, legacy: bool = False,
+             second: bool = True, enabled: bool = True,
              skeleton_count: int = 2) -> dict:
     from aiaomr_assess.measure import measure as measure_mod
 
     expected = expected or expected_two_cells()
-    dump_dir = write_tab_dump(root, measures, legacy=legacy)
+    dump_dir = write_tab_dump(root, measures)
     dump = measure_mod.load_measure_dump(dump_dir)
     assert dump is not None
     second_dir = None
     if second:
-        second_dir = write_tab_dump(root / "run2", measures, legacy=legacy)
+        second_dir = write_tab_dump(root / "run2", measures)
     skeleton_dump = measure_mod.skeleton_mod.load_dump(
         write_skeleton_dump(root, skeleton_count))
     assert skeleton_dump is not None

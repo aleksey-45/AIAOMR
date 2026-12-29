@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .cli_io import read_json
+from ..core.values import read_json_dict as read_json
 from .cli_run import STUB_PROVIDER, assess_stub_dir
 from .cli_units import Unit
 

@@ -5,16 +5,20 @@ P2-8：audit.json 只含像素覆盖率与 warnings（cells[].uncovered_ink_rati
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from .measure_common import (
+from ..core.results import (
     STATUS_PENDING,
     STATUS_RECORD,
+)
+from ..core.results import (
+    metric as _metric,
+)
+from ..core.values import read_json_or_raise
+from .measure_common import (
     AuditDump,
     AuditDumpError,
-    _metric,
 )
 from .measure_dump import _as_dict, _as_list
 
@@ -24,10 +28,7 @@ def load_audit_dump(dump_dir: Path) -> AuditDump | None:
     path = Path(dump_dir) / "audit.json"
     if not path.is_file():
         return None
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise AuditDumpError(f"audit dump 读取失败: {path}: {exc}") from exc
+    raw = read_json_or_raise(path, error_type=AuditDumpError, label="audit dump 读取失败")
     if not isinstance(raw, dict):
         raise AuditDumpError(f"audit.json 顶层必须是 object: {path}")
     try:

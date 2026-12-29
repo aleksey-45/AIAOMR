@@ -1,4 +1,4 @@
-"""谱号/调号/拍号 meta 归一化与比较（T03；旧全局 meta fallback + 逐 staff/track）。
+"""谱号/调号/拍号 meta 归一化与比较（T03；逐 staff/track）。
 
 口径（docs/archive/plan/20261222_multistaff_clef_acc_plan.md §3.8）：
 
@@ -10,10 +10,9 @@
 - courtesy 记录（courtesy=true 或 source 含 courtesy）不是 change，不进比较；
 - change 语义：measure 必须为整数且按序递增；同一 measure 重复、与生效值相同的冗余记录、
   与初始值冲突的 measure=1 声明都失败；缺测/多余按 (measure,value) 多重集报缺失/多余；
-- measure=1 且等于初始生效值的记录是“初始声明”，不是 change（旧 expected 有些单元把
-  首调也写进 key_changes；这里归一化掉；T30 已把 expected 清成纯 change 列表）。
+ - measure=1 且等于初始生效值的记录是“初始声明”，不是 change；这里归一化掉。
 
-新 schema（T23 产出 dump / T30 迁移 expected，两边同形）：
+schema（dump 与 expected 同形）：
 
     meta.tracks = [{"track": "<TrackId>", "staves": [
         {"staff": 0, "clef": "bass", "key": {"fifths": -2, "major": true},
@@ -22,15 +21,10 @@
         ...
     ]}, ...]
 
-也接受等价的扁平 `meta.staves = [{"track": ..., "staff": ..., ...}]`。track 是显式
-TrackId（不按 instrument），staff 是轨道内 0 起索引；对齐键 = (track, staff)，与列表顺序
-无关。`time_signatures` 始终是顶层 shared 序列（不按轨各存真值）。TAB 不是轨道，不进 tracks。
+track 是显式 TrackId（不按 instrument），staff 是轨道内 0 起索引；对齐键 = (track, staff)，
+与列表顺序无关。`time_signatures` 始终是顶层 shared 序列（不按轨各存真值）。TAB 不是轨道，
+不进 tracks。
 
-兼容：两边都没有 tracks/staves 时用旧全局 meta（meta.clef/key/clef_changes/key_changes）。
-一边 per-track 一边 legacy 且 per-track 侧只有一个 scope 时按单轨等价比（T23 落地到 T30
-迁移之间的过渡）；多 scope 对旧全局无法验证，返回 pending 并注明 T30 需补 per-track
-expected（不静默通过）。expected 的 legacy meta 缺 key 字段视为「未冻结」不检查首调
-（旧行为），显式 "key": null 视为未知；per-track 的 staff 缺 key 字段按未知处理。
 """
 
 from __future__ import annotations
@@ -40,11 +34,8 @@ from typing import Any
 
 KEY_KNOWN = "known"
 KEY_UNKNOWN = "unknown"
-KEY_ABSENT = "absent"
 
-STATUS_PASS = "pass"
-STATUS_FAIL = "fail"
-STATUS_PENDING = "pending"
+from .results import STATUS_FAIL, STATUS_PASS, STATUS_PENDING
 
 _CHANGE_FIELD = {"key": "fifths", "clef": "clef"}
 
@@ -63,14 +54,10 @@ def normalize_clef(value: Any) -> str:
     return text or "unknown"
 
 
-def read_key_state(mapping: dict[str, Any], *, expected: bool) -> tuple[str, int | None]:
-    """读 meta key：KNOWN(fifths) / UNKNOWN / ABSENT；unknown 与 0 严格分开。
-
-    expected 侧缺 "key" 字段 → ABSENT（未冻结，不检查首调）；显式 null/非法 → UNKNOWN。
-    actual 侧缺字段/null/非法 → UNKNOWN（绝不落到 0）。
-    """
+def read_key_state(mapping: dict[str, Any]) -> tuple[str, int | None]:
+    """读 meta key：KNOWN(fifths) / UNKNOWN；缺字段/null/非法都当 unknown，绝不落到 0。"""
     if not isinstance(mapping, dict) or "key" not in mapping:
-        return (KEY_ABSENT, None) if expected else (KEY_UNKNOWN, None)
+        return KEY_UNKNOWN, None
     value = mapping.get("key")
     if isinstance(value, dict):
         fifths = _as_int(value.get("fifths"))
@@ -335,15 +322,13 @@ def compare_change_lists(kind: str, expected_entries: Any, actual_entries: Any,
     }
 
 
-def normalize_scopes(meta: Any, *, expected: bool) -> dict[str, Any]:
-    """把 meta 归一化为 scope 列表（legacy/global 或 tracks/staves 逐 staff）。"""
+def normalize_scopes(meta: Any) -> dict[str, Any]:
+    """把 meta 归一化为逐 staff scope；缺 tracks 时 mode=missing（不可比较）。"""
     meta_dict = meta if isinstance(meta, dict) else {}
     tracks = meta_dict.get("tracks")
     scopes: list[dict[str, Any]] = []
     duplicate_keys: list[str] = []
-    mode = "legacy"
     if isinstance(tracks, list) and tracks:
-        mode = "per_track"
         seen: set[tuple[str, int]] = set()
         for track_index, track in enumerate(tracks):
             if not isinstance(track, dict):
@@ -357,42 +342,18 @@ def normalize_scopes(meta: Any, *, expected: bool) -> dict[str, Any]:
                     continue
                 staff = _as_int(item.get("staff"))
                 staff = staff_index if staff is None else staff
-                scopes.append(_scope_from_item(item, track=track_id, staff=staff,
-                                               expected=expected, per_track=True))
+                scopes.append(_scope_from_item(item, track=track_id, staff=staff))
                 key = (track_id, staff)
                 if key in seen:
                     duplicate_keys.append(_scope_label(track_id, staff))
                 else:
                     seen.add(key)
-    else:
-        staves = meta_dict.get("staves")
-        if isinstance(staves, list) and staves:
-            mode = "per_track"
-            seen = set()
-            for staff_index, item in enumerate(staves):
-                if not isinstance(item, dict):
-                    continue
-                track_id = str(item.get("track", "") or "")
-                staff = _as_int(item.get("staff"))
-                staff = staff_index if staff is None else staff
-                scopes.append(_scope_from_item(item, track=track_id, staff=staff,
-                                               expected=expected, per_track=True))
-                key = (track_id, staff)
-                if key in seen:
-                    duplicate_keys.append(_scope_label(track_id, staff))
-                else:
-                    seen.add(key)
-        else:
-            scopes.append(_scope_from_item(meta_dict, track="", staff=0,
-                                           expected=expected, per_track=False))
-    return {"mode": mode, "scopes": scopes, "duplicate_keys": duplicate_keys}
+    return {"mode": "per_track" if scopes else "missing",
+            "scopes": scopes, "duplicate_keys": duplicate_keys}
 
 
-def _scope_from_item(item: dict[str, Any], *, track: str, staff: int, expected: bool,
-                     per_track: bool) -> dict[str, Any]:
-    key_state = read_key_state(item, expected=expected)
-    if expected and per_track and key_state[0] == KEY_ABSENT:
-        key_state = (KEY_UNKNOWN, None)  # per-track staff 缺 key 字段按未知，不静默跳过
+def _scope_from_item(item: dict[str, Any], *, track: str, staff: int) -> dict[str, Any]:
+    key_state = read_key_state(item)
     raw_key = item.get("key")
     key_major_present = isinstance(raw_key, dict) and "major" in raw_key
     return {
@@ -418,84 +379,54 @@ def _scope_key(scope: dict[str, Any]) -> str:
     return _scope_label(scope["track"], scope["staff"])
 
 
-def _key_summary(scope: dict[str, Any], *, include_scope: bool) -> dict[str, Any]:
+def _key_summary(scope: dict[str, Any]) -> dict[str, Any]:
     state, fifths = scope["key_state"]
-    if state == KEY_KNOWN:
-        value: Any = fifths
-    elif state == KEY_ABSENT:
-        value = "not_frozen"
-    else:
-        value = "unknown"
-    payload: dict[str, Any] = {}
-    if include_scope:
-        payload["track"] = scope["track"]
-        payload["staff"] = scope["staff"]
-    payload["fifths"] = value
-    return payload
+    return {"track": scope["track"], "staff": scope["staff"],
+            "fifths": fifths if state == KEY_KNOWN else "unknown"}
 
 
-def _clef_summary(scope: dict[str, Any], *, include_scope: bool) -> dict[str, Any]:
-    payload: dict[str, Any] = {}
-    if include_scope:
-        payload["track"] = scope["track"]
-        payload["staff"] = scope["staff"]
-    payload["clef"] = scope["clef"]
-    return payload
+def _clef_summary(scope: dict[str, Any]) -> dict[str, Any]:
+    return {"track": scope["track"], "staff": scope["staff"],
+            "clef": scope["clef"]}
 
 
-def _key_compare(expected: dict[str, Any], actual: dict[str, Any]) -> tuple[bool, bool, str]:
-    """返回 (ok, skipped, problem)。"""
+def _key_compare(expected: dict[str, Any], actual: dict[str, Any]) -> tuple[bool, str]:
+    """返回 (ok, problem)。"""
     e_state, e_fifths = expected["key_state"]
     a_state, a_fifths = actual["key_state"]
-    if e_state == KEY_ABSENT:
-        return True, True, ""
     if e_state == KEY_UNKNOWN:
         if a_state == KEY_UNKNOWN:
-            return True, False, ""
-        return False, False, (f"key expected=unknown actual=fifths={a_fifths} "
-                              f"（unknown 不等于 {a_fifths}）")
+            return True, ""
+        return False, (f"key expected=unknown actual=fifths={a_fifths} "
+                       f"（unknown 不等于 {a_fifths}）")
     if a_state == KEY_UNKNOWN:
-        return False, False, f"key expected=fifths={e_fifths} actual=unknown"
+        return False, f"key expected=fifths={e_fifths} actual=unknown"
     if a_fifths != e_fifths:
-        return False, False, f"key expected=fifths={e_fifths} actual=fifths={a_fifths}"
-    return True, False, ""
+        return False, f"key expected=fifths={e_fifths} actual=fifths={a_fifths}"
+    return True, ""
 
 
 def _pair_scopes(expected_scopes: list[dict[str, Any]],
-                 actual_scopes: list[dict[str, Any]],
-                 mode: str) -> tuple[list[dict[str, Any]], str | None]:
-    """按 (track,staff) 对齐；返回 pairs（含 missing/extra）和 schema 问题。"""
-    if mode == "legacy":
-        return [{"expected": expected_scopes[0], "actual": actual_scopes[0],
-                 "label": "", "issue": None}], None
-    header = "schema mismatch: "
-    if mode == "per_track":
-        expected_map = {_scope_key(scope): scope for scope in expected_scopes}
-        actual_map = {_scope_key(scope): scope for scope in actual_scopes}
-        pairs: list[dict[str, Any]] = []
-        for key, scope in expected_map.items():
-            if key in actual_map:
-                pairs.append({"expected": scope, "actual": actual_map[key],
-                              "label": key, "issue": None})
-            else:
-                pairs.append({"expected": scope, "actual": None, "label": key,
-                              "issue": "missing"})
-        for key, scope in actual_map.items():
-            if key not in expected_map:
-                pairs.append({"expected": None, "actual": scope, "label": key,
-                              "issue": "extra"})
-        return pairs, None
-    if len(expected_scopes) == 1 and len(actual_scopes) == 1:
-        return [{"expected": expected_scopes[0], "actual": actual_scopes[0],
-                 "label": "", "issue": None}], None
-    problem = (f"{header}expected={mode}({len(expected_scopes)} scopes), "
-               f"actual={mode}({len(actual_scopes)} scopes); "
-               "多 track/staff 需 T30 per-track expected 与 T23 per-track dump 对齐")
-    return [], problem
+                 actual_scopes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """按 (track,staff) 对齐；返回 pairs（含 missing/extra）。"""
+    expected_map = {_scope_key(scope): scope for scope in expected_scopes}
+    actual_map = {_scope_key(scope): scope for scope in actual_scopes}
+    pairs: list[dict[str, Any]] = []
+    for key, scope in expected_map.items():
+        if key in actual_map:
+            pairs.append({"expected": scope, "actual": actual_map[key],
+                          "label": key, "issue": None})
+        else:
+            pairs.append({"expected": scope, "actual": None, "label": key,
+                          "issue": "missing"})
+    for key, scope in actual_map.items():
+        if key not in expected_map:
+            pairs.append({"expected": None, "actual": scope, "label": key,
+                          "issue": "extra"})
+    return pairs
 
 
-def _aggregate_changes(kind: str, pairs: list[dict[str, Any]], mode: str) -> dict[str, Any]:
-    include_scope = mode == "per_track"
+def _aggregate_changes(kind: str, pairs: list[dict[str, Any]]) -> dict[str, Any]:
     expected: list[dict[str, Any]] = []
     actual: list[dict[str, Any]] = []
     missing: list[dict[str, Any]] = []
@@ -513,7 +444,7 @@ def _aggregate_changes(kind: str, pairs: list[dict[str, Any]], mode: str) -> dic
     for pair in pairs:
         expected_scope = pair["expected"]
         actual_scope = pair["actual"]
-        scope = pair["label"] if include_scope else None
+        scope = pair["label"]
         if kind == "key":
             expected_base = expected_scope["key_state"] if expected_scope is not None \
                 else (KEY_UNKNOWN, None)
@@ -539,16 +470,13 @@ def _aggregate_changes(kind: str, pairs: list[dict[str, Any]], mode: str) -> dic
             initial[side] += result["initial_ignored"][side]
             invalid[side] += result["invalid"][side]
         for conflict in result["base_conflicts"]:
-            conflicts.append({**conflict, "scope": scope} if scope else conflict)
+            conflicts.append({**conflict, "scope": scope})
         for measure in result["duplicates"]:
-            duplicates.append({"scope": scope, "measure": measure} if scope else measure)
+            duplicates.append({"scope": scope, "measure": measure})
         for item in result["redundant"]:
             value = item["value"]
-            entry: dict[str, Any] = {"measure": item["measure"],
-                                     _CHANGE_FIELD[kind]: value}
-            if scope:
-                entry["scope"] = scope
-            redundant.append(entry)
+            redundant.append({"measure": item["measure"],
+                              _CHANGE_FIELD[kind]: value, "scope": scope})
         problems.extend(result["problems"])
         ok = ok and result["ok"]
     status = STATUS_PASS if ok else STATUS_FAIL
@@ -565,23 +493,22 @@ def _aggregate_changes(kind: str, pairs: list[dict[str, Any]], mode: str) -> dic
             "problems": problems, "detail": detail}
 
 
-def _aggregate_effective(pairs: list[dict[str, Any]], *, mode: str,
+def _aggregate_effective(pairs: list[dict[str, Any]], *,
                          expected_scopes: list[dict[str, Any]],
                          actual_scopes: list[dict[str, Any]], kind: str) -> dict[str, Any]:
-    include_scope = mode != "legacy"
-    expected = ([_clef_summary(scope, include_scope=include_scope)
-                 if kind == "clef" else _key_summary(scope, include_scope=include_scope)
+    expected = ([_clef_summary(scope)
+                 if kind == "clef" else _key_summary(scope)
                  for scope in expected_scopes])
-    actual = ([_clef_summary(scope, include_scope=include_scope)
-               if kind == "clef" else _key_summary(scope, include_scope=include_scope)
+    actual = ([_clef_summary(scope)
+               if kind == "clef" else _key_summary(scope)
                for scope in actual_scopes])
     mismatches: list[str] = []
     matched = total = 0
 
     def single_value(scope: dict[str, Any]) -> Any:
         if kind == "clef":
-            return _clef_summary(scope, include_scope=False)["clef"]
-        return _key_summary(scope, include_scope=False)["fifths"]
+            return _clef_summary(scope)["clef"]
+        return _key_summary(scope)["fifths"]
 
     for pair in pairs:
         expected_scope = pair["expected"]
@@ -600,19 +527,15 @@ def _aggregate_effective(pairs: list[dict[str, Any]], *, mode: str,
             if expected_scope["clef"] == actual_scope["clef"]:
                 matched += 1
             else:
-                prefix = f"{label}: " if label else ""
-                mismatches.append(f"{prefix}clef expected={expected_scope['clef']} "
+                mismatches.append(f"{label}: clef expected={expected_scope['clef']} "
                                   f"actual={actual_scope['clef']}")
         else:
-            ok, skipped, problem = _key_compare(expected_scope, actual_scope)
-            if skipped:
-                continue
+            ok, problem = _key_compare(expected_scope, actual_scope)
             total += 1
             if ok:
                 matched += 1
             else:
-                prefix = f"{label}: " if label else ""
-                mismatches.append(f"{prefix}{problem}")
+                mismatches.append(f"{label}: {problem}")
     status = STATUS_PASS if not mismatches else STATUS_FAIL
     if status == STATUS_PASS:
         detail = f"effective matched={matched}/{total}"
@@ -672,55 +595,40 @@ def _compare_time(expected_meta: dict[str, Any], actual_meta: dict[str, Any]) ->
             "actual": actual, "expected": expected, "detail": detail}
 
 
+def _pending_changes(detail: str) -> dict[str, Any]:
+    return {"status": STATUS_PENDING, "ok": None, "expected": [], "actual": [],
+            "missing": [], "extra": [], "matched": 0, "total": 0, "order_ok": True,
+            "duplicates": [], "redundant": [], "base_conflicts": [],
+            "invalid": {"expected": 0, "actual": 0},
+            "courtesy_ignored": {"expected": 0, "actual": 0},
+            "initial_ignored": {"expected": 0, "actual": 0},
+            "problems": [], "detail": detail}
+
+
 def compare_signature_meta(expected_meta: Any, actual_meta: Any) -> dict[str, Any]:
     """比较 expected/actual meta，返回 clef/key/time 及 changes 的子项结果。"""
     expected_meta_dict = expected_meta if isinstance(expected_meta, dict) else {}
     actual_meta_dict = actual_meta if isinstance(actual_meta, dict) else {}
-    expected = normalize_scopes(expected_meta_dict, expected=True)
-    actual = normalize_scopes(actual_meta_dict, expected=False)
+    expected = normalize_scopes(expected_meta_dict)
+    actual = normalize_scopes(actual_meta_dict)
     e_mode = expected["mode"]
     a_mode = actual["mode"]
-    if e_mode == "legacy" and a_mode == "legacy":
-        mode = "legacy"
-    elif e_mode == "per_track" and a_mode == "per_track":
-        mode = "per_track"
-    else:
-        # 一边 per-track 一边 legacy：仅当两侧都只有 1 个 scope 时可按单轨等价比；
-        # 多 scope 对旧全局无法验证（T23 落地到 T30 迁移之间的过渡）。
-        if len(expected["scopes"]) == 1 and len(actual["scopes"]) == 1:
-            mode = "single_scope_compat"
-        else:
-            mode = "schema_mismatch"
-
     schema_problem: str | None = None
-    pairs: list[dict[str, Any]] = []
-    if mode == "schema_mismatch":
-        schema_problem = (
-            "schema mismatch: expected="
-            f"{e_mode}({len(expected['scopes'])} scopes), actual="
-            f"{a_mode}({len(actual['scopes'])} scopes); "
-            "多 track/staff 需 T30 per-track expected 与 T23 per-track dump 对齐")
+    if e_mode == "per_track" and a_mode == "per_track":
+        mode = "per_track"
+        pairs = _pair_scopes(expected["scopes"], actual["scopes"])
     else:
-        pairs, schema_problem = _pair_scopes(expected["scopes"], actual["scopes"], mode)
+        mode = "schema_mismatch"
+        pairs = []
+        schema_problem = (
+            f"schema mismatch: expected={e_mode}({len(expected['scopes'])} scopes), "
+            f"actual={a_mode}({len(actual['scopes'])} scopes); 需要 per-track meta.tracks")
 
-    clef_changes = _aggregate_changes("clef", pairs, mode) if pairs else {
-        "status": STATUS_PENDING, "ok": None, "expected": [], "actual": [],
-        "missing": [], "extra": [], "matched": 0, "total": 0, "order_ok": True,
-        "duplicates": [], "redundant": [], "base_conflicts": [],
-        "invalid": {"expected": 0, "actual": 0},
-        "courtesy_ignored": {"expected": 0, "actual": 0},
-        "initial_ignored": {"expected": 0, "actual": 0},
-        "problems": [], "detail": schema_problem or "no comparable scopes",
-    }
-    key_changes = _aggregate_changes("key", pairs, mode) if pairs else {
-        "status": STATUS_PENDING, "ok": None, "expected": [], "actual": [],
-        "missing": [], "extra": [], "matched": 0, "total": 0, "order_ok": True,
-        "duplicates": [], "redundant": [], "base_conflicts": [],
-        "invalid": {"expected": 0, "actual": 0},
-        "courtesy_ignored": {"expected": 0, "actual": 0},
-        "initial_ignored": {"expected": 0, "actual": 0},
-        "problems": [], "detail": schema_problem or "no comparable scopes",
-    }
+    empty_detail = schema_problem or "no comparable scopes"
+    clef_changes = (_aggregate_changes("clef", pairs) if pairs
+                    else _pending_changes(empty_detail))
+    key_changes = (_aggregate_changes("key", pairs) if pairs
+                   else _pending_changes(empty_detail))
 
     if schema_problem is not None:
         clef: dict[str, Any] = {
@@ -739,9 +647,9 @@ def compare_signature_meta(expected_meta: Any, actual_meta: Any) -> dict[str, An
     if actual["duplicate_keys"]:
         duplicates_problem.append(
             "duplicate actual scope " + ",".join(actual["duplicate_keys"]))
-    clef_eff = _aggregate_effective(pairs, mode=mode, expected_scopes=expected["scopes"],
+    clef_eff = _aggregate_effective(pairs, expected_scopes=expected["scopes"],
                                     actual_scopes=actual["scopes"], kind="clef")
-    key_eff = _aggregate_effective(pairs, mode=mode, expected_scopes=expected["scopes"],
+    key_eff = _aggregate_effective(pairs, expected_scopes=expected["scopes"],
                                    actual_scopes=actual["scopes"], kind="key")
     # 重复 scope 也计入检查数并判失败（不静默通过）。
     dup_count = len(expected["duplicate_keys"]) + len(actual["duplicate_keys"])
@@ -772,7 +680,7 @@ def compare_signature_meta(expected_meta: Any, actual_meta: Any) -> dict[str, An
 
 
 __all__ = [
-    "KEY_ABSENT", "KEY_KNOWN", "KEY_UNKNOWN",
+    "KEY_KNOWN", "KEY_UNKNOWN",
     "STATUS_FAIL", "STATUS_PASS", "STATUS_PENDING",
     "compare_change_lists", "compare_signature_meta", "is_courtesy_change",
     "normalize_change_events", "normalize_clef", "normalize_scopes",

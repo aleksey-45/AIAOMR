@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core import expected as expected_loader
+from ..core.values import read_json_dict as read_json
 from ..measure import measure as measure_mod
 from ..measure import measure_expected as measure_expected_loader
 from ..measure import measure_truth as measure_truth_loader
@@ -34,7 +35,7 @@ from ..report import report as report_writer
 from ..skeleton import skeleton as skeleton_mod
 from ..staff import staff as staff_mod
 from ..truth import truth as truth_loader
-from .cli_io import display_path, file_info, parse_events, read_json
+from .cli_io import display_path, file_info, parse_events
 from .cli_measure import run_measure_smoke_unit, run_measure_unit, run_purify_unit
 from .cli_measure_review import (
     _measure_result_dict,

@@ -6,19 +6,23 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..core.results import (
+    STATUS_FAIL,
+    STATUS_PASS,
+    STATUS_PENDING,
+)
+from ..core.results import (
+    metric as _metric,
+)
 from ..skeleton import skeleton as skeleton_mod
 from ..staff import rests as rests_mod
 from . import measure_expected as measure_expected_loader
 from .measure_audit import audit_summary, load_audit_dump
 from .measure_common import (
     SCHEMA_TAB,
-    STATUS_FAIL,
-    STATUS_PASS,
-    STATUS_PENDING,
     AuditDump,
     AuditDumpError,
     MeasureDump,
-    _metric,
 )
 from .measure_dump import _as_list, canonical_digest, load_measure_dump
 

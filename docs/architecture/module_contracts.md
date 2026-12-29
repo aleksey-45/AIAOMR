@@ -104,7 +104,8 @@
   （T21，`key_match.cpp`）；`api/finalize.cpp::propagate_effective_meta`（T23）把逐行
   `clef/key` 从 header+变化字形传播为生效值并回填 `SystemRow/MeasureRow`，输出
   `meta.tracks=[{track,staves:[{staff,clef,key,clef_changes,key_changes}]}]`；
-  `time_signatures` 仍 shared；旧全局 `meta.clef/key/changes` 仅兼容视图。
+  `time_signatures` 仍 shared；旧全局 `meta.clef/key/changes` 仅输出兼容视图（Python
+  评分只读 `meta.tracks`）。
   **T20 结构修复（T25 同期）**：高谱号带 soft-NCC 在 F 路径返回 bass 时仍复检并覆盖假
   bass（无新阈值/constexpr；Hello vocal/trumpet/alto/keys-top/piano-top=treble，
   trombone/keys-bottom/piano-bottom/bass=bass；guitar treble-8 仍 bass，已知 gap）。
@@ -203,7 +204,7 @@ purify 每页临时检测/ownership 后直接产系统条，默认不保留页�
 restack 的虚拟页分组仍批量；页窗口大小 `window_pages` 只保留 API 批入口语义。
 
 **时间性能 / 线程预算（2026-12-27 round 3）**：进程级并行预算统一由 `AIAOMR_THREADS` 控制
-（默认 `min(hw, 8)`；评估 harness `jobs>1` 时设 `AIAOMR_THREADS`：**jobs=4 取 3**，其它 jobs 仍 `8//jobs`；
+（默认 `min(hw, 8)`；评估 CLI `jobs>1` 时设 `AIAOMR_THREADS`：**jobs=4 取 3**，其它 jobs 仍 `8//jobs`；
 **外层并行区内**（measure cell/pair、review/dump 输出并行）OpenCV 内部池临时收 1，join 后恢复；串行
 decode/purify/skeleton/cross-measure tail 仍按预算并行）：
 measure 单元格/相邻对与 staff 相邻对

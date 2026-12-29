@@ -99,8 +99,8 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("slur 弧同样 record：expected 来自 truth.slur_ranges 的独立 slur（kind 缺省/"
                      "slur）；legato_slide/hammer 不冒充独立 slur；没有 slur_ranges 的 truth pending；"
                      "只比较 truth 覆盖的 bars。")
-        lines.append("legato/shift SlideTo 是硬门：truth 有 slide_pairs（或 legacy slur_ranges "
-                     "legato_slide 别名归一化）时，expected 按 bar 计 truth.slide_pairs 的 "
+        lines.append("legato/shift SlideTo 是硬门：truth 有 slide_pairs 时，expected 按 bar "
+                     "计 truth.slide_pairs 的 "
                      "legato_slide/shift_slide（intra-bar；跨小节 pair 不计），actual 取 staff.json "
                      "cell.slide_pairs 中 kind 匹配且 from_head/to_head>=0 的条目；act/exp、matched、"
                      "diff bars 不符计入 failures → unit fail。truth 无 slide_pairs 标注（kletka/"

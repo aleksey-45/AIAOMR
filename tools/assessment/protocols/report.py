@@ -279,27 +279,20 @@ def _render_full_perturbation(full: dict[str, Any],
 
     holdout_records = [record for record in records if record.get("role") == "holdout"]
     if holdout_records:
-        lines += ["### 7.7 holdout 扰动观测（da_shi；audit 残差 + 陈旧 stitch raw）", ""]
+        lines += ["### 7.7 holdout 扰动观测（da_shi；audit 残差）", ""]
         rows = []
         for record in holdout_records:
-            harness = record.get("harness") or {}
-            audit = harness.get("audit") or {}
-            normalized = audit.get("normalized") or {}
-            stitch_raw = harness.get("stitch_raw") or {}
             scores = record.get("scores") or {}
+            audit = ((scores.get("audit") or {}).get("summary") or {})
             rows.append([
                 record["condition"], (record.get("run") or {}).get("exit_code"),
-                _fmt(normalized.get("unexplained_ink_rate"), 4),
-                _fmt(normalized.get("explained_coverage"), 4),
-                _fmt(stitch_raw.get("row_precision")),
-                _fmt(stitch_raw.get("row_recall")), _fmt(stitch_raw.get("row_f1")),
+                _fmt(audit.get("unexplained_ink_rate"), 4),
+                _fmt(audit.get("explained_coverage"), 4),
                 _fmt((scores.get("skeleton") or {}).get("measures")),
             ])
         lines += _table(
-            ["condition", "exit", "audit unexplained", "audit explained", "raw row P",
-             "raw row R", "raw row F1", "measures"], rows)
-        lines += ["", "> 与 §2.5 同口径：da_shi 无可用 accuracy truth（audit truth skipped；"
-                  "stitch truth 为旧 V_row，当前 ordered_sequence），只作残差/行数观测。", ""]
+            ["condition", "exit", "audit unexplained", "audit explained", "measures"], rows)
+        lines += ["", "> 与 §2.5 同口径：holdout 无可用 accuracy truth，只作残差/行数观测。", ""]
 
     # 旋转修复核对：after vs before（同 unit/condition）。
     rotation_conditions = [item["name"] for item in (full.get("conditions") or [])
@@ -454,30 +447,15 @@ def render_report(results_dir: Path) -> str:
             for record in holdout:
                 scores = record.get("scores") or {}
                 audit = ((scores.get("audit") or {}).get("summary") or {})
-                assessment = record.get("truth_assessment") or {}
-                audit_truth = assessment.get("audit") or {}
-                stitch = assessment.get("stitch") or {}
-                raw = stitch.get("raw") or {}
                 rows.append([
                     record["unit"], len(record.get("inputs") or []),
                     (record.get("run") or {}).get("exit_code"),
-                    _fmt(audit_truth.get("skipped")), audit_truth.get("reason") or "—",
                     _fmt(audit.get("unexplained_ink_rate"), 4),
                     _fmt(audit.get("explained_coverage"), 4),
-                    _fmt(stitch.get("truth_present")), _fmt(stitch.get("comparable")),
-                    _fmt(raw.get("row_precision")), _fmt(raw.get("row_recall")),
-                    _fmt(raw.get("row_f1")),
-                    f"{_fmt(raw.get('unique_rows_actual'))}/{_fmt(raw.get('unique_rows_expected'))}",
                 ])
             lines += _table(
-                ["unit", "pages", "exit", "audit truth skipped", "audit skip reason",
-                 "audit unexplained", "audit explained", "stitch truth", "stitch comparable",
-                 "raw row P", "raw row R", "raw row F1", "unique rows act/exp"], rows)
-            lines += ["", "> `audit_truth` 在当前 harness 中一律 skipped（P2-8 起 candidate "
-                      "pipeline 删除），normalized 指标只来自当前 C++ audit.summary。"
-                      "`da_shi` 的 stitch truth 为旧 `V_row` 标注，当前 manifest 为 "
-                      "`ordered_sequence`（A1 后页序拼接），因此 raw row 指标只作原始记录、"
-                      "**不作准确率**；其余 holdout 无 stitch truth。", ""]
+                ["unit", "pages", "exit", "audit unexplained", "audit explained"], rows)
+            lines += ["", "> holdout 无可用 accuracy 门；此处只记录当前 C++ audit.summary 残差观测。", ""]
 
     if perturbation:
         summary = perturbation.get("summary") or {}
@@ -574,28 +552,21 @@ def render_report(results_dir: Path) -> str:
 
         holdout_records = [record for record in records if record.get("role") == "holdout"]
         if holdout_records:
-            lines += ["### 2.5 holdout 扰动观测（da_shi；audit 残差 + 陈旧 stitch raw）", ""]
+            lines += ["### 2.5 holdout 扰动观测（da_shi；audit 残差）", ""]
             rows = []
             for record in sorted(holdout_records, key=lambda item: conditions.index(
                     item["condition"]) if item["condition"] in conditions else 999):
-                harness = record.get("harness") or {}
-                audit = harness.get("audit") or {}
-                normalized = audit.get("normalized") or {}
-                stitch_raw = harness.get("stitch_raw") or {}
                 scores = record.get("scores") or {}
+                audit = ((scores.get("audit") or {}).get("summary") or {})
                 rows.append([
                     record["condition"], (record.get("run") or {}).get("exit_code"),
-                    _fmt(normalized.get("unexplained_ink_rate"), 4),
-                    _fmt(normalized.get("explained_coverage"), 4),
-                    _fmt(stitch_raw.get("row_precision")),
-                    _fmt(stitch_raw.get("row_recall")), _fmt(stitch_raw.get("row_f1")),
+                    _fmt(audit.get("unexplained_ink_rate"), 4),
+                    _fmt(audit.get("explained_coverage"), 4),
                     _fmt((scores.get("skeleton") or {}).get("measures")),
                 ])
             lines += _table(
-                ["condition", "exit", "audit unexplained", "audit explained", "raw row P",
-                 "raw row R", "raw row F1", "measures"], rows)
-            lines += ["", "> 该表 metric 无可用 holdout accuracy truth（audit truth skipped；"
-                      "stitch truth 陈旧），只用于观察扰动下残差/行数是否崩溃式变化。", ""]
+                ["condition", "exit", "audit unexplained", "audit explained", "measures"], rows)
+            lines += ["", "> 该表 metric 无可用 holdout accuracy truth，只用于观察扰动下残差/行数是否崩溃式变化。", ""]
 
     if loo and loo.get("baseline"):
         lines += ["## 3. LOO（逐曲贡献 + 逐曲最优 vs 全局最优）", ""]

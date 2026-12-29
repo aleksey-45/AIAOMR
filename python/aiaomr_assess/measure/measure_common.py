@@ -6,21 +6,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-STATUS_PASS = "pass"
-
-
-STATUS_FAIL = "fail"
-
-
-STATUS_PENDING = "pending"
-
-
-STATUS_RECORD = "record"   # 非门指标（gate=false）：只记录，不进 pass/fail 汇总
-
-
-STATUS_NA = "N/A"   # 无样本/0-0 分母：不写 1.0、不计 pass/fail
-
-
 DEFAULT_THRESHOLDS: dict[str, Any] = {
     "tab_note_f1": 0.95,
     "fabrication": 0,
@@ -29,9 +14,6 @@ DEFAULT_THRESHOLDS: dict[str, Any] = {
 
 
 SCHEMA_TAB = "tab_columns"
-
-
-SCHEMA_LEGACY = "legacy_beats"
 
 
 class ThresholdError(RuntimeError):
@@ -122,32 +104,6 @@ class AuditDump:
     schema_version: int
     cells: list[dict[str, Any]] = field(default_factory=list)
     summary: dict[str, Any] = field(default_factory=dict)
-
-
-def _metric(status: str, *, gate: bool, actual: Any = None, expected: Any = None,
-            detail: str = "", value: Any = None,
-            observed: str | None = None) -> dict[str, Any]:
-    payload: dict[str, Any] = {"status": status, "gate": gate, "detail": detail}
-    if observed is not None:
-        payload["observed"] = observed
-    if actual is not None or expected is not None:
-        payload["actual"] = actual
-        payload["expected"] = expected
-    if value is not None:
-        payload["value"] = value
-    return payload
-
-
-def _prf_multiset(expected: Counter, actual: Counter) -> tuple[float, int, int, int]:
-    """多重集 P/R/F1：tp=sum(min(count))。"""
-    tp = sum(min(count, actual[key]) for key, count in expected.items())
-    fn = sum(expected.values()) - tp
-    fp = sum(actual.values()) - tp
-    precision = tp / (tp + fp) if (tp + fp) else 1.0
-    recall = tp / (tp + fn) if (tp + fn) else 1.0
-    denominator = precision + recall
-    f1 = (2 * precision * recall / denominator) if denominator else 0.0
-    return f1, tp, fp, fn
 
 
 def _slide_entries(counter: Counter, limit: int = 4) -> str:

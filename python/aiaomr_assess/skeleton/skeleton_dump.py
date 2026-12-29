@@ -9,17 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-STATUS_PASS = "pass"
-
-
-STATUS_FAIL = "fail"
-
-
-STATUS_PENDING = "pending"
-
-
-STATUS_NA = "N/A"   # 0/0 无样本：不写 1.0、不计 pass/fail
-
+from ..core.values import as_dict as _as_dict
+from ..core.values import as_list as _as_list
+from ..core.values import read_json_or_raise
 
 FALSE_CELL_DEG_RATIO = 3.0
 
@@ -51,18 +43,8 @@ class SkeletonDump:
 
 
 def _read_json(path: Path) -> Any:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DumpError(f"skeleton dump 读取失败: {path}: {exc}") from exc
-
-
-def _as_list(value: Any) -> list[Any]:
-    return value if isinstance(value, list) else []
-
-
-def _as_dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
+    return read_json_or_raise(path, error_type=DumpError,
+                               label="skeleton dump 读取失败")
 
 
 def load_dump(dump_dir: Path) -> SkeletonDump | None:
@@ -84,13 +66,8 @@ def load_dump(dump_dir: Path) -> SkeletonDump | None:
     raw_multi_rests = meta.get("multi_rests")
     wired = {
         "clef_key_time": (
-            meta.get("clef") not in (None, "unknown")
-            or meta.get("key") is not None
+            bool(_as_list(meta.get("tracks")))
             or bool(_as_list(meta.get("time_signatures")))
-            or bool(_as_list(meta.get("clef_changes")))
-            or bool(_as_list(meta.get("key_changes")))
-            or bool(_as_list(meta.get("tracks")))
-            or bool(_as_list(meta.get("staves")))
         ),
         "marks": any(bool(_as_list(meta.get(name))) for name in
                      ("barlines", "repeat_counts", "endings", "multi_rests", "navigations")),
@@ -105,8 +82,7 @@ def load_dump(dump_dir: Path) -> SkeletonDump | None:
     pending: list[str] = []
     if not wired["clef_key_time"]:
         pending.append(
-            "clef_key_time_ok: dump meta 为默认值（clef=unknown/key=null/time_signatures=[]），"
-            "C++ S4 未接线；tracks/staves 也为空")
+            "clef_key_time_ok: dump meta 无 tracks/time_signatures，无法校验签名")
     if not wired["marks"]:
         pending.append(
             "structure_f1: dump meta.barlines/repeat_counts/endings/multi_rests/navigations 全空，"
@@ -157,17 +133,6 @@ def canonical_digest(dump_dir: Path) -> dict[str, Any]:
         "combined_sha256": hashlib.sha256(
             f"{digest}\n{crops_digest}".encode()).hexdigest(),
     }
-
-
-def _metric(status: str, *, gate: bool, actual: Any = None, expected: Any = None,
-            detail: str = "", value: Any = None) -> dict[str, Any]:
-    payload: dict[str, Any] = {"status": status, "gate": gate, "detail": detail}
-    if actual is not None or expected is not None:
-        payload["actual"] = actual
-        payload["expected"] = expected
-    if value is not None:
-        payload["value"] = value
-    return payload
 
 
 def _measures_by_system(dump: SkeletonDump) -> dict[int, list[dict[str, Any]]]:

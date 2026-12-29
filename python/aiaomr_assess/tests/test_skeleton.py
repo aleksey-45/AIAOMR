@@ -29,7 +29,7 @@ def test_clef_key_time_metric_passes_with_wired_meta() -> None:
     expected = expected_for("night_dancer")
     dump = skeleton_mod.SkeletonDump(
         dump_dir=Path("."), raw={}, systems=[], measures=[],
-        meta={"clef": "bass", "key": {"fifths": -2, "major": True},
+        meta={"tracks": expected["meta"]["tracks"],
               "time_signatures": [{"measure": 1, "beats": 4, "beat_type": 4}]},
         warnings=[], wired={"clef_key_time": True}, pending=[])
     metric = skeleton_mod._clef_key_time_ok(dump, expected)

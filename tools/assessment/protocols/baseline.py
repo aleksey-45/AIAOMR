@@ -22,7 +22,7 @@ try:
     from common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
         DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, UnitInfo, display_path,
-        exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
+        exe_info, find_unit, git_state, input_hashes, library_versions,
         reject_archive_output, reset_dir, resolve_path, run_cli_measure, score_run,
         thresholds_info, utc_now, write_json,
     )
@@ -30,7 +30,7 @@ except ImportError:  # pragma: no cover - 包方式导入
     from .common import (
         BUILD_TMP, DEFAULT_DEV_UNITS, DEFAULT_HOLDOUT_UNITS, DEFAULT_OUT_ROOT,
         DEFAULT_RESULT_DIR, PROTOCOL_SCHEMA_VERSION, SEED, UnitInfo, display_path,
-        exe_info, find_unit, git_state, harness_rows, input_hashes, library_versions,
+        exe_info, find_unit, git_state, input_hashes, library_versions,
         reject_archive_output, reset_dir, resolve_path, run_cli_measure, score_run,
         thresholds_info, utc_now, write_json,
     )
@@ -40,9 +40,6 @@ def _truth_meta(unit: UnitInfo) -> dict[str, Any]:
     meta: dict[str, Any] = {
         "measure_expected": None,
         "staff_truth": None,
-        "audit_truth": unit.audit_truth_path.is_file(),
-        "stitch_truth": unit.stitch_truth_path.is_file(),
-        "stitch_domain": unit.stitch_domain,
     }
     if unit.has_measure_expected:
         meta["measure_expected"] = display_path(unit.measure_expected_path)
@@ -58,50 +55,6 @@ def _truth_meta(unit: UnitInfo) -> dict[str, Any]:
         meta["staff_truth"] = display_path(
             unit.path / str(unit.staff_truth_meta.get("truth")))
     return meta
-
-
-def _truth_assessment(unit: UnitInfo, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """holdout truth 的可用性判定：audit truth 已 skipped；stitch truth 可能因模式切换陈旧。"""
-    audit_row = next((row for row in rows if row.get("kind") == "audit"), None)
-    stitch_row = next((row for row in rows if row.get("kind") == "stitch"), None)
-    assessment: dict[str, Any] = {
-        "audit": None,
-        "stitch": None,
-    }
-    if audit_row is not None:
-        assessment["audit"] = {
-            "truth_present": bool(audit_row.get("truth_present")),
-            "scorable": not bool(audit_row.get("skipped")),
-            "skipped": bool(audit_row.get("skipped")),
-            "reason": audit_row.get("reason"),
-            "truth_annotations_skipped": audit_row.get("truth_annotations_skipped"),
-            "normalized": audit_row.get("normalized"),
-            "truth_sha256": audit_row.get("truth_sha256"),
-            "dump_sha256": audit_row.get("dump_sha256"),
-        }
-    if stitch_row is not None:
-        truth_path = unit.stitch_truth_path
-        truth_domain = None
-        expected_unique = None
-        if truth_path.is_file():
-            truth = json.loads(truth_path.read_text(encoding="utf-8"))
-            truth_domain = truth.get("domain")
-            expected_unique = truth.get("expected_unique_rows")
-        manifest_mode = unit.stitch_domain
-        comparable = not (truth_domain == "V_row" and manifest_mode != "video_row")
-        assessment["stitch"] = {
-            "truth_present": bool(stitch_row.get("truth_present")),
-            "truth_domain": truth_domain,
-            "truth_expected_unique_rows": expected_unique,
-            "manifest_stitch_domain": manifest_mode,
-            "comparable": comparable,
-            "reason": (None if comparable else
-                       "truth 标注为 video_row（旧行模式）；当前 manifest 显式 "
-                       f"stitch_domain={manifest_mode!r}（A1 后按页序拼接），"
-                       "row_* observation 语义不再匹配；该行只作原始记录，不作准确率"),
-            "raw": stitch_row,
-        }
-    return assessment
 
 
 def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
@@ -125,7 +78,6 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
                               timeout=timeout, dump_level="eval")
         scores = score_run(unit, out_dir, run, evaluate_staff=True,
                            thresholds=thresholds_values)
-        rows = harness_rows(unit, out_dir / "dump")
         record = {
             "unit": unit_id, "class": unit.cls, "split": unit.split,
             "mode": "baseline", "truth": _truth_meta(unit),
@@ -135,7 +87,6 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
                 "command", "exit_code", "duration_ms", "timed_out",
                 "stdout_path", "stderr_path", "events_end", "stderr_tail")},
             "scores": scores,
-            "harness_rows": rows,
         }
         dev_records.append(record)
         if verbose:
@@ -156,7 +107,6 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
                               timeout=timeout, dump_level="json")
         scores = score_run(unit, out_dir, run, evaluate_staff=True,
                            thresholds=thresholds_values)
-        rows = harness_rows(unit, out_dir / "dump")
         record = {
             "unit": unit_id, "class": unit.cls, "split": unit.split,
             "mode": "baseline_holdout", "truth": _truth_meta(unit),
@@ -166,17 +116,12 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
                 "command", "exit_code", "duration_ms", "timed_out",
                 "stdout_path", "stderr_path", "events_end", "stderr_tail")},
             "scores": scores,
-            "harness_rows": rows,
-            "truth_assessment": _truth_assessment(unit, rows),
         }
         holdout_records.append(record)
         if verbose:
-            audit = record["truth_assessment"].get("audit") or {}
-            stitch = record["truth_assessment"].get("stitch") or {}
+            audit = ((scores.get("audit") or {}).get("summary") or {})
             print(f"[baseline] holdout {unit_id}: exit={run.get('exit_code')} "
-                  f"audit_skipped={audit.get('skipped')} "
-                  f"stitch_present={stitch.get('truth_present')} "
-                  f"stitch_comparable={stitch.get('comparable')} "
+                  f"audit_unexplained={audit.get('unexplained_ink_rate')} "
                   f"duration_ms={run.get('duration_ms')}", file=sys.stderr)
 
     exe_after = exe_info(exe_path)

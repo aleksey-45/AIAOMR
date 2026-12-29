@@ -4,10 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ..core.values import read_json_dict as read_json
 from ..measure import measure as measure_mod
 from ..measure import measure_expected as measure_expected_loader
 from ..skeleton import skeleton as skeleton_mod
-from .cli_io import display_path, parse_events, read_json
+from .cli_io import display_path, parse_events
 from .cli_measure_review import (
     _measure_result_dict,
     _measure_truth_info,

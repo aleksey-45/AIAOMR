@@ -1,16 +1,18 @@
 """休止符指标工具（从 rests.py 拆出）。"""
 from __future__ import annotations
 
-from collections import Counter
 from typing import Any
 
-from ..measure import measure_expected as measure_expected_loader
-from ..skeleton import skeleton as skeleton_mod
-from .rests_dump import (
+from ..core.results import (
     STATUS_FAIL,
     STATUS_PASS,
     STATUS_PENDING,
     STATUS_RECORD,
+)
+from ..core.results import metric as _metric
+from ..measure import measure_expected as measure_expected_loader
+from ..skeleton import skeleton as skeleton_mod
+from .rests_dump import (
     TAB_PAD_DEG,
     RestDump,
     _box,
@@ -88,31 +90,6 @@ def _crop_geometry(skeleton_dump: skeleton_mod.SkeletonDump | None) -> dict[int,
             deg = None
         geometry[index] = {"width": width, "deg": deg}
     return geometry
-
-
-def _metric(status: str, *, gate: bool = False, actual: Any = None, expected: Any = None,
-            value: Any = None, observed: str | None = None,
-            detail: str = "") -> dict[str, Any]:
-    payload: dict[str, Any] = {"status": status, "gate": gate, "detail": detail}
-    if observed is not None:
-        payload["observed"] = observed
-    if actual is not None or expected is not None:
-        payload["actual"] = actual
-        payload["expected"] = expected
-    if value is not None:
-        payload["value"] = value
-    return payload
-
-
-def _prf_multiset(expected: Counter, actual: Counter) -> tuple[float, int, int, int]:
-    tp = sum(min(count, actual[key]) for key, count in expected.items())
-    fn = sum(expected.values()) - tp
-    fp = sum(actual.values()) - tp
-    precision = tp / (tp + fp) if (tp + fp) else 1.0
-    recall = tp / (tp + fn) if (tp + fn) else 1.0
-    denominator = precision + recall
-    f1 = (2 * precision * recall / denominator) if denominator else 0.0
-    return f1, tp, fp, fn
 
 
 def _ratio_observed(value: float, threshold: float, *, at_least: bool = True) -> str:

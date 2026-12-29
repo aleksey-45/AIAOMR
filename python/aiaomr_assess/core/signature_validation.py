@@ -9,7 +9,6 @@ from typing import Any
 
 from .signature_meta import (
     _CHANGE_FIELD,
-    KEY_ABSENT,
     KEY_KNOWN,
     KEY_UNKNOWN,
     _as_int,
@@ -67,7 +66,7 @@ def _expected_change_errors(label: str, name: str, norm: dict[str, Any],
 
 
 def _validate_staves_list(staves: Any, prefix: str, seen_scopes: set[tuple[str, int]],
-                          errors: list[str], parent_track: str | None = None) -> None:
+                          errors: list[str], track_id: str) -> None:
     if not isinstance(staves, list) or not staves:
         errors.append(f"{prefix} 必须是非空 list")
         return
@@ -76,15 +75,6 @@ def _validate_staves_list(staves: Any, prefix: str, seen_scopes: set[tuple[str, 
         if not isinstance(item, dict):
             errors.append(f"{staff_prefix} 必须是 object")
             continue
-        if parent_track is not None:
-            track_id = parent_track
-        else:
-            raw_track = item.get("track")
-            if not isinstance(raw_track, str) or not raw_track.strip():
-                errors.append(f"{staff_prefix}.track 必须是非空字符串（TrackId）")
-                track_id = str(raw_track or "")
-            else:
-                track_id = raw_track
         staff = _as_int(item.get("staff"))
         if staff is None or staff < 0:
             errors.append(f"{staff_prefix}.staff 必须是非负整数")
@@ -121,10 +111,6 @@ def _validate_tracks_shape(meta: dict[str, Any], errors: list[str]) -> None:
                               seen_scopes, errors, track_id)
 
 
-def _validate_staves_shape(meta: dict[str, Any], errors: list[str]) -> None:
-    _validate_staves_list(meta.get("staves"), "meta.staves", set(), errors)
-
-
 def _truth_key_state(truth_entries: list[Any]) -> tuple[str, int | None] | None:
     if not truth_entries or not isinstance(truth_entries[0], dict):
         return None
@@ -155,11 +141,10 @@ def validate_expected_signature_meta(expected_meta: Any, *,
                                      truth_time_signatures: Any = None,
                                      truth_tracks_available: int = 1,
                                      truth_track_count: int | None = None) -> list[str]:
-    """校验 expected meta（per-track `tracks` 或旧全局 legacy）与 truth 对账。
+    """校验 expected meta（per-track `tracks`）与 truth 对账。
 
-    - expected 必须按 T23 形状填 `meta.tracks=[{track, staves:[{staff, clef, key,
-      clef_changes, key_changes}]}]`；旧全局 meta（clef/key/clef_changes/key_changes）
-      仍兼容读取（legacy expected 文件），但新文件应迁到 tracks；
+    - expected 必须填 `meta.tracks=[{track, staves:[{staff, clef, key,
+      clef_changes, key_changes}]}]`；
     - key：初始 fifths 与 truth 首调一致、key_changes 全量核对（缺失/多余/顺序/重复/
       冗余/初值冲突/unknown/非法）；expected 的 key_changes/clef_changes 必须是纯 change
       （measure=1 初始声明、courtesy 记录都应清掉）；expected 携带的 `major` 若存在必须
@@ -174,14 +159,10 @@ def validate_expected_signature_meta(expected_meta: Any, *,
     """
     meta = expected_meta if isinstance(expected_meta, dict) else {}
     errors: list[str] = []
-    if "tracks" in meta:
-        _validate_tracks_shape(meta, errors)
-    elif "staves" in meta:
-        _validate_staves_shape(meta, errors)
-    normalized = normalize_scopes(meta, expected=True)
+    _validate_tracks_shape(meta, errors)
+    normalized = normalize_scopes(meta)
     scopes = normalized["scopes"]
-    per_track = normalized["mode"] == "per_track"
-    if per_track and len(scopes) > truth_tracks_available:
+    if len(scopes) > truth_tracks_available:
         extra = ""
         if (isinstance(truth_track_count, int)
                 and truth_track_count > truth_tracks_available):
@@ -200,9 +181,7 @@ def validate_expected_signature_meta(expected_meta: Any, *,
         if truth_entries and isinstance(truth_entries[0], dict) else None)
 
     for scope in scopes:
-        label = _scope_label(scope["track"], scope["staff"]) if per_track else "meta(legacy)"
-        if per_track and not scope["track"]:
-            errors.append(f"{label}: staff scope 缺 track（TrackId）")
+        label = _scope_label(scope["track"], scope["staff"])
 
         # --- clef ---
         clef = scope["clef"]
@@ -242,11 +221,7 @@ def validate_expected_signature_meta(expected_meta: Any, *,
                 f"{label}: key.major expected={scope['key_major']} "
                 f"truth={truth_initial_major}"
                 "（major 只冻结 truth，不参与 T03 准确率）")
-        if key_state[0] == KEY_ABSENT:
-            errors.append(
-                f"{label}: expected 未提供 key，truth 首调 fifths={truth_base[1]}"
-                "（legacy expected 也需填 key）")
-        elif key_state[0] == KEY_UNKNOWN:
+        if key_state[0] == KEY_UNKNOWN:
             errors.append(
                 f"{label}: expected key=unknown，但 truth 首调 fifths={truth_base[1]}；"
                 "unknown 不得当 0 或通过")

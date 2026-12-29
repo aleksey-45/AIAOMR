@@ -129,9 +129,9 @@
 
 | 文件 | 职责 |
 |---|---|
-| `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`；强制 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、harness 封装、崩溃清单、门槛方向判断 |
+| `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`；强制 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、崩溃清单、门槛方向判断 |
 | `transform.py` | 20 个固定条件的确定性图像变换 + 噪声种子派生 + 输入 sha/尺寸记录；只写 `build/tmp/c3` |
-| `baseline.py` | 5 dev（measure/staff truth）+ 3 holdout（audit/stitch 最小 truth）baseline；记录 exe/git/输入 sha/退出码/耗时 |
+| `baseline.py` | 5 dev（measure/staff truth）+ 3 holdout baseline；记录 exe/git/输入 sha/退出码/耗时 |
 | `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；`--staff-units/--holdout-units` 可显式为空（分阶段补跑）；baseline 条件与 `baseline.json` 对拍 |
 | `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
@@ -159,8 +159,8 @@
 ## 评分与口径
 
 - 评分复用 `aiaomr_assess`：`measure.evaluate_measure`（tab_note_f1/fabrication/
-  measure_coverage/rest_*/crop_ok/fatal_free）、`staff.evaluate`、`audit.json.summary`、
-  harness `evaluate_audit/evaluate_stitch`。本包不重新实现读谱或阈值。
+  measure_coverage/rest_*/crop_ok/fatal_free）、`staff.evaluate`、`audit.json.summary`。
+  本包不重新实现读谱或阈值。
 - `--until measure --dump`（class hint）与 assessment 的 `--until write --dump-level eval`
   在 kletka 对拍时 measure/skeleton/staff/rests/audit dump **逐字节一致**；purify/report.json
   仅 `duration_ms` 不同。baseline 单跑，`deterministic` 门标 `not_run_single_pass`（报 pending），
@@ -183,12 +183,10 @@
   crop/shift/noise/contrast、kletka scale_140/contrast_p10/screenshot、old_man
   `tab_slide_notes`（shift_y/screenshot）、staff_gallery contrast_p10/jpeg_q50。LOO/sensitivity/
   ablation 未对全量重算（仍为 before/B6 版本）。
-- **遗留 holdout split（`HOLDOUT_UNITS`，历史命名）无可用 accuracy truth**：`audit_truth` 在 P2-8 后一律 skipped；
-  `da_shi_sui_xiong_kou` 的 `stitch_truth.json` 仍为旧 `V_row` 标注，但 manifest 已改为
-  `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
-  已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
-  audit 残差与扰动观测；C1 测试集尚未补齐真源单元（S 暂缺），这是测试集覆盖缺口，
-  不是其它事项的前置/阻塞（C1＝扩充测试集；旧 holdout 计划已归档，不再生效）。
+- **遗留 holdout split（`core.splits.HOLDOUT_UNITS`，历史命名）无可用 accuracy truth**：旧
+  audit truth 与 V_row stitch truth 已不参与评分，旧 harness 与对应 truth loader 已删除。
+  holdout 仅作当前 C++ audit 残差与扰动观测；C1 测试集尚未补齐真源单元（S 暂缺），
+  这是测试集覆盖缺口，不是其它事项的前置/阻塞（C1＝扩充测试集；旧 holdout 计划已归档，不再生效）。
 - **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind`（历史名）→ `ablation.json`
   `unavailable`，仅 da_shi 38 个 `notehead_score` 标记；B6 续跑（新 exe，4 dev 单元）后
   `ablation_b6.json` 已聚合 8 个 rule_id / 7346 attempts / 158 hits 与逐页观测。
@@ -219,8 +217,8 @@
    因此 `not_computed`。聚合结果不会把缺失字段补 0。
 2. C1 新增 真源测试单元 / 新 OOD 语料加入 `assessment/` 后，在 `baseline.py`/`perturb.py` 的
    units 参数对应位置登记（`holdout` 仅为遗留 split 命名；是否参与调参不是门槛）；
-   `split_of` 自动分开；若 truth/模式变化，更新 `common.stitch_truth_status` 的可比性判定前
-   先重新锚定 truth。C1 仅扩充测试集，不设准入/前置，没有事项等待 C1。
+   `split_of` 自动分开；holdout 没有准确率 truth。C1 仅扩充测试集，不设准入/前置，
+   没有事项等待 C1。
 3. 若 C4 registry 提供 rule_id↔阈值→候选 score 的 dump 映射，可在 `sensitivity.py` 增加
    候选级重判（不改生产阈值）；当前仅门槛曲面是实测。
 

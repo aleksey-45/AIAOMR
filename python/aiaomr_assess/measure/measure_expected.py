@@ -13,11 +13,11 @@
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from . import measure_truth as measure_truth_loader
+from ..core.values import read_json_or_raise
+from .measure_truth_load import MeasureTruth
 
 SCHEMA_VERSION = 2
 LAYER = "measure"
@@ -35,10 +35,8 @@ def load_measure_expected(unit_path: Path) -> dict[str, Any] | None:
     path = expected_measure_path(unit_path)
     if not path.is_file():
         return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise MeasureExpectedError(f"expected/measure 读取失败: {path}: {exc}") from exc
+    data = read_json_or_raise(path, error_type=MeasureExpectedError,
+                              label="expected/measure 读取失败")
     if not isinstance(data, dict):
         raise MeasureExpectedError(f"expected/measure 顶层必须是 object: {path}")
     if data.get("schema_version") != SCHEMA_VERSION:
@@ -91,7 +89,7 @@ def _beats_equal(actual: list[dict[str, Any]], expected: list[dict[str, Any]]) -
 
 
 def validate_measure_expected(expected: dict[str, Any],
-                              measure_truth: measure_truth_loader.MeasureTruth) -> list[str]:
+                              measure_truth: MeasureTruth) -> list[str]:
     errors: list[str] = []
     scope = expected.get("truth_scope") or {}
     cells = expected.get("cells") or []

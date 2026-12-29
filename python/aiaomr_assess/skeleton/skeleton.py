@@ -6,47 +6,22 @@ dump 契约见 src/skeleton/api.cpp::to_json。C++ 的 meta/marks 字段是后�
 """
 from __future__ import annotations
 
-from ..core import expected as expected_loader
-from .skeleton_dump import (
-    FALSE_CELL_DEG_RATIO,
-    STATUS_FAIL,
-    STATUS_NA,
-    STATUS_PASS,
-    STATUS_PENDING,
-    DumpError,
-    SkeletonDump,
-    _as_dict,
-    _as_list,
-    _measures_by_system,
-    _metric,
-    _png_size,
-    _read_json,
-    _system_deg,
-    _width,
-    canonical_digest,
-    load_dump,
-    system_cell_table,
-)
+from .skeleton_dump import SkeletonDump, _png_size, load_dump
 from .skeleton_eval import evaluate_skeleton
 from .skeleton_metrics import (
-    _check_crops,
     _clef_key_time_ok,
-    _deterministic,
-    _fatal_free,
-    _multirest_counts,
     _multirest_metric,
-    _printed_metric,
-    _scope_measures,
     _signature_metrics,
     _structure_f1,
 )
 
 __all__ = [
-    "FALSE_CELL_DEG_RATIO", "STATUS_FAIL", "STATUS_NA", "STATUS_PASS",
-    "STATUS_PENDING", "DumpError", "SkeletonDump", "_as_dict", "_as_list", "_check_crops",
-    "_clef_key_time_ok", "_deterministic", "_fatal_free", "_measures_by_system", "_metric", "_multirest_counts",
-    "_multirest_metric", "_png_size", "_printed_metric", "_read_json", "_scope_measures",
-    "_signature_metrics", "_structure_f1",
-    "_system_deg", "_width", "canonical_digest", "evaluate_skeleton", "expected_loader", "load_dump",
-    "system_cell_table",
+    "SkeletonDump",
+    "_clef_key_time_ok",
+    "_multirest_metric",
+    "_png_size",
+    "_signature_metrics",
+    "_structure_f1",
+    "evaluate_skeleton",
+    "load_dump",
 ]

@@ -25,9 +25,9 @@ try:
         DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
         ARCHIVE_DIR, DEFAULT_RESULT_DIR, SEED, UnitInfo,
-        crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
+        crash_list, display_path, exe_info, find_unit, git_state,
         library_versions, reject_archive_output, resolve_path,
-        run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
+        run_cli_measure, score_run, sha256_json, thresholds_info,
         utc_now, write_json,
     )
     from transform import (
@@ -38,9 +38,9 @@ except ImportError:  # pragma: no cover - 包方式导入
         DEFAULT_HOLDOUT_PERTURB_UNITS, DEFAULT_MEASURE_UNITS,
         DEFAULT_OUT_ROOT, DEFAULT_STAFF_PHOTOMETRIC_UNITS, PROTOCOL_SCHEMA_VERSION,
         ARCHIVE_DIR, DEFAULT_RESULT_DIR, SEED, UnitInfo,
-        crash_list, display_path, exe_info, find_unit, git_state, harness_rows,
+        crash_list, display_path, exe_info, find_unit, git_state,
         library_versions, reject_archive_output, resolve_path,
-        run_cli_measure, score_run, sha256_json, stitch_truth_status, thresholds_info,
+        run_cli_measure, score_run, sha256_json, thresholds_info,
         utc_now, write_json,
     )
     from .transform import (
@@ -269,26 +269,6 @@ def run_perturbation(
                 "stdout_path", "stderr_path", "events_end", "stderr_tail")},
             "scores": scores,
         }
-        if role == "holdout":
-            rows = harness_rows(unit, out_dir / "dump")
-            audit_row = next((row for row in rows if row.get("kind") == "audit"), None)
-            stitch_row = next((row for row in rows if row.get("kind") == "stitch"), None)
-            record["harness"] = {
-                "audit": None if audit_row is None else {
-                    "skipped": bool(audit_row.get("skipped")),
-                    "reason": audit_row.get("reason"),
-                    "truth_annotations_skipped": audit_row.get("truth_annotations_skipped"),
-                    "normalized": audit_row.get("normalized"),
-                },
-                "stitch_status": stitch_truth_status(unit),
-                "stitch_raw": None if stitch_row is None else {
-                    key: stitch_row.get(key) for key in (
-                        "row_tp", "row_fp", "row_fn", "row_precision", "row_recall",
-                        "row_f1", "merge_precision", "unmerged_correct",
-                        "unique_rows_actual", "unique_rows_expected",
-                        "duplicate_leakage")
-                },
-            }
         records.append(record)
         write_json(partial_path, {
             "schema_version": PROTOCOL_SCHEMA_VERSION, "kind": "c3_perturbation_partial",

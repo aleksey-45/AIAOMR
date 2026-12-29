@@ -6,13 +6,17 @@ from typing import Any
 
 from ..core import expected as expected_loader
 from ..core import signature_meta
-from .skeleton_dump import (
+from ..core.results import (
     STATUS_FAIL,
     STATUS_NA,
     STATUS_PASS,
     STATUS_PENDING,
+)
+from ..core.results import (
+    metric as _metric,
+)
+from .skeleton_dump import (
     SkeletonDump,
-    _metric,
     _png_size,
     canonical_digest,
 )

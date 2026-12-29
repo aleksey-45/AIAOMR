@@ -523,8 +523,8 @@ recognition 时都走 `purify_append` 流式（restack 再走 `purify_finish`）
 - `observation_id = f<frame>b<band>-<content_hash>`：`content_hash` 是 band 灰度样本的
   FNV-1a，作为跨跑稳定的 observation 身份；truth/eval 以 `(frame, band)` observation
   集合匹配（content hash 只用于稳定性/复核）。
-- 与 `row_assembly_report` warning 同源信息，JSON 是机器可读真源；缺失/坏文件时
-  eval_harness 退回解析 report warnings（兼容旧 dump）。
+- 与 `row_assembly_report` warning 同源信息，JSON 是机器可读真源；缺失/坏文件不影响主流程；
+  旧 harness 的 report warnings 回退已删除。
 - 只读诊断：写失败不影响主流程；`report.json`/PNG/skeleton 输出与无 assembly 时逐字节一致。
 M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`）：
 - 覆盖证明的前提：partial 不能与按内容顺序**紧邻下一帧**的互补半行通过结构校验（线数/弦距/

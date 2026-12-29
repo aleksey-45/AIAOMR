@@ -4,16 +4,19 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from ..measure import measure_expected as measure_expected_loader
-from ..skeleton import skeleton as skeleton_mod
-from .rests_dump import (
-    _LIMITATIONS,
-    REST_ABLATION,
+from ..core.results import (
     STATUS_FAIL,
     STATUS_NA,
     STATUS_PASS,
     STATUS_PENDING,
     STATUS_RECORD,
+)
+from ..core.results import prf_multiset as _prf_multiset
+from ..measure import measure_expected as measure_expected_loader
+from ..skeleton import skeleton as skeleton_mod
+from .rests_dump import (
+    _LIMITATIONS,
+    REST_ABLATION,
     RestDump,
     annotation_variants,
     load_rest_thresholds,
@@ -21,7 +24,6 @@ from .rests_dump import (
 from .rests_metrics import (
     _metric,
     _pending_metrics,
-    _prf_multiset,
     _ratio_observed,
     _tab_clear_check,
     actual_rest_cells,

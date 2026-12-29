@@ -180,8 +180,8 @@ def render_markdown(report: dict[str, Any]) -> str:
                      "audit_warnings；candidate/site 链路已删除，不再输出 audit_candidates/"
                      "audit_cells_with_candidates/audit_candidates_by_guess；record-only，"
                      "不参与 verdict、不设硬门。")
-        lines.append("- 缺 audit.json 时列显示 pending（不报错）；audit truth 在 harness 中按 "
-                     "skipped（candidate pipeline removed）处理，不计算 site P/R/F1。")
+        lines.append("- 缺 audit.json 时列显示 pending（不报错）；site P/R/F1 已随 candidate "
+                     "pipeline 删除，不再评分。")
         lines.append("")
         lines.append("## tab_slide_notes（P 硬门；V 记录）")
         lines.append("")
