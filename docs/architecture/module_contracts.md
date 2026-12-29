@@ -33,10 +33,10 @@
 - **坐标帧/单位/证据归属写进契约**：谁产生、属于哪一帧、谁换算、谁只读，见 §3.4/§3.5。
 - **非职责显式**：不属于本模块的判断不在这里做；`audit`/`evidence` 只读（不重新判定、不改阈值、
   不改输出）；`Abstain`/`Error` 语义按 outline §1.9，不猜。
-- **离线训练（设计稿，未实现）**：所有离线训练统一规范见 [training_spec.md](../spec/training_spec.md)（设计稿，未实现）。
-  运行时公共模型（≥2 层消费）放 `common/glyph_match`，单层模型留该层；训练代码/清单集中 `tools/training/`，
-  原始数据/实验产物只写 `build/tmp/training/`；权重嵌入源码、纯 C++ 运行时、无 Python/sklearn 运行依赖；
-  任务范围（如印刷数字排除拍号与 X）由 `tools/training/<task>/README.md` 定义。当前尚无已实现训练任务。
+- **离线训练/研究（设计稿，未实现）**：研究与训练已迁至同级仓库 `AIAOMR-research`；本仓
+  [training_spec.md](../spec/training_spec.md) 仅为迁移指针。运行时公共模型（≥2 层消费）放
+  `common/glyph_match`、单层模型留该层；训练代码/清单/数据/产物在研究仓；权重嵌入源码、纯 C++ 运行时、
+  无 Python/sklearn 运行依赖；任务范围（如印刷数字排除拍号、X 为正类）由研究仓任务 README 定义。
 - **强制**：层间 include、measure 子模块 include 白名单、evidence/audit 只读方向由
   `tools/check_layers.py` 静态检查；A12 只对 measure 强制子模块白名单（试点），其它层先落契约。
 

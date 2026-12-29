@@ -71,10 +71,10 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
 skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进公共头。各层不得再保存自己的
 灰度循环或模板副本。
 
-- **模型训练（设计稿，未实现）**：所有离线训练统一规范见 [training_spec.md](../spec/training_spec.md)（设计稿，未实现）。
-  运行时公共模型（≥2 层消费）放 `common/glyph_match`，单层模型留该层；训练代码/清单集中 `tools/training/`，
-  原始数据/实验产物只写 `build/tmp/training/`；权重嵌入源码，产品运行链纯 C++、无 Python/sklearn 运行依赖；
-  任务范围（如印刷数字排除拍号与 X）由 `tools/training/<task>/README.md` 定义。当前尚无已实现训练任务。
+- **模型训练/研究（设计稿，未实现）**：研究与训练已迁至同级仓库 `AIAOMR-research`；本仓
+  [training_spec.md](../spec/training_spec.md) 仅为迁移指针。运行时公共模型（≥2 层消费）放
+  `common/glyph_match`、单层模型留该层；训练代码/清单/数据/产物在研究仓；权重嵌入源码，产品运行链
+  纯 C++、无 Python/sklearn 运行依赖；任务范围（如印刷数字排除拍号、X 为正类）由研究仓任务 README 定义。
 
 ### 1.2 图像识别层（recognition）
 

@@ -3,7 +3,7 @@
 这里是从 `build/tmp/` 转正的 **两个 dev-only 案例**：单簧管 `viii_get_together` 与钢琴 `dancing_line`。
 两者都 **没有冻结 truth**（`truth: null`），因此**没有 F1/准确率**，只做结构对照、耗时、OOD 观察和人工看谱。
 主 benchmark（有 truth 的五方表）仍在 [`../omr_benchmark/report.md`](../omr_benchmark/report.md)。
-通用大模型 OMR 文献（Cecilia, 2026；含 GPT-6 Astra baseline 与速度字段核查）见 [`../llm_omr/README.md`](../llm_omr/README.md)。
+通用大模型 OMR 文献（Cecilia, 2026；含 GPT-6 Astra baseline 与速度字段核查）已迁至研究仓 `AIAOMR-research/docs/research/llm_omr/README.md`（本仓 `docs/research/README.md` 有迁移说明）。
 
 ## 目录
 
