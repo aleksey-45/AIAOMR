@@ -49,7 +49,8 @@ cv::Scalar parse_hex_color(std::string_view hex) {
 
 double font_scale_for(const cv::Mat& canvas) {
     const double short_side = static_cast<double>(std::min(canvas.cols, canvas.rows));
-    return std::clamp(short_side * 0.00025, 0.35, 0.70);
+    // 下限保证短页（如 V 重排页 2438x620）的标签仍有约 14px，而不是随短边缩到 9px。
+    return std::clamp(short_side * 0.00025, 0.55, 0.70);
 }
 
 void draw_filled_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color,
@@ -133,11 +134,21 @@ void draw_text_box(cv::Mat& canvas, int x, int y, const std::string& text,
     int baseline = 0;
     const cv::Size size =
         cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, scale, thickness, &baseline);
-    const int left = std::clamp(x, 0, std::max(0, canvas.cols - size.width));
+    const int pad_x = 3;
+    const int pad_y = 2;
+    const int left = std::clamp(x, pad_x, std::max(pad_x, canvas.cols - size.width - pad_x));
     const int gap = std::max(4, size.height / 2);
-    const int top = std::clamp(y - size.height - gap, 0, std::max(0, canvas.rows - size.height));
+    const int top = std::clamp(y - size.height - gap, pad_y,
+                               std::max(pad_y, canvas.rows - size.height - pad_y));
+    // 标签压在乐谱/框上时用 65% 黑底 + 白字保证可读；底边 2px 保留对象色，颜色仍是辅助线索。
+    const cv::Rect background(left - pad_x, top - pad_y, size.width + pad_x * 2,
+                              size.height + pad_y * 2);
+    draw_filled_rect(canvas, background, cv::Scalar(0, 0, 0), 0.65);
+    cv::rectangle(canvas,
+                  cv::Rect(background.x, background.y + background.height - 2, background.width, 2),
+                  color, cv::FILLED);
     cv::putText(canvas, text, cv::Point(left, top + size.height), cv::FONT_HERSHEY_SIMPLEX, scale,
-                color, thickness, cv::LINE_AA);
+                cv::Scalar(255, 255, 255), thickness, cv::LINE_AA);
 }
 
 void draw_dashed_line(cv::Mat& canvas, cv::Point from, cv::Point to, const cv::Scalar& color,

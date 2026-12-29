@@ -23,6 +23,9 @@ cv::Mat render_review_page(const ReviewPage& page, double* draw_ms) {
     for (const auto& item : page.items) {
         draw_item(canvas, item);
     }
+    for (const auto& item : page.items) {
+        draw_label(canvas, item);
+    }
     if (page.draw_legend) {
         draw_legend(canvas, page.items);
     }

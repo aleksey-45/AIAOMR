@@ -107,7 +107,6 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         cv::line(canvas, clipped.tl(), clipped.br(), color, 1, cv::LINE_AA);
         cv::line(canvas, cv::Point(clipped.br().x, clipped.y), cv::Point(clipped.x, clipped.br().y),
                  color, 1, cv::LINE_AA);
-        draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
     } else if (item.kind == "dropped_frame") {
         cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
     } else if (item.kind == "flag" && item.points.has_value()) {
@@ -160,12 +159,10 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         if (has_box) {
             tint_glyph_ink(canvas, clipped, color);
             cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
-            draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
         }
     } else if (item.kind == "tab_digit" || item.kind == "tab_mute") {
         if (has_box) {
             cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
-            draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
         }
     } else if (item.kind == "tie") {
         // 连音线：2 px 青线，沿 bbox 水平中心贯穿。
@@ -192,10 +189,16 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         // 行末 courtesy 拍号：2 px 实线框 + 标签（manual_review_spec §1.4）。
         cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
     }
+}
 
-    if (!item.label.empty()) {
-        draw_text_box(canvas, item.bbox.x, item.bbox.y, item.label, color);
+void draw_label(cv::Mat& canvas, const ReviewItem& item) {
+    if (item.label.empty()) {
+        return;
     }
+    const cv::Rect box(item.bbox.x, item.bbox.y, item.bbox.width, item.bbox.height);
+    const cv::Rect clipped = box & cv::Rect(0, 0, canvas.cols, canvas.rows);
+    const cv::Rect label_box = clipped.empty() ? box : clipped;
+    draw_text_box(canvas, label_box.x, label_box.y, item.label, parse_hex_color(item.color));
 }
 
 } // namespace aiaomr::common::detail

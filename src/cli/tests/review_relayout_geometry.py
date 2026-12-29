@@ -166,7 +166,11 @@ def main():
     for item in annotations['items']:
         if item['kind'] != 'measure':
             continue
-        measure_items[int(item['label'][1:])] = item
+        label = str(item['label'])
+        if not label.startswith('M'):
+            continue
+        # 标签可能是 M<cell>、M<cell> p<printed>、M<cell> x<multi_rest>；定位仍按 cell。
+        measure_items[int(label[1:].split(' ', 1)[0])] = item
 
     failures = []
     checked = 0

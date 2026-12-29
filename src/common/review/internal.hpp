@@ -62,8 +62,10 @@ void tint_ink_near_polyline(cv::Mat& canvas, const cv::Rect& rect,
 void tint_dark_pixels(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color);
 void tint_glyph_ink(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color);
 
-// 按 item.kind 分派绘制；调用顺序由 render_review_page 保证（items → legend → footer）。
+// 按 item.kind 分派绘制几何；标签在全部几何之后单独画（labels → legend → footer），
+// 避免后绘的染色/框盖住先绘的标签。
 void draw_item(cv::Mat& canvas, const ReviewItem& item);
+void draw_label(cv::Mat& canvas, const ReviewItem& item);
 void draw_legend(cv::Mat& canvas, const std::vector<ReviewItem>& items);
 void draw_footer(cv::Mat& canvas, const std::string& footer);
 

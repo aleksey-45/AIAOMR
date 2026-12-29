@@ -58,7 +58,8 @@ def measure_boxes(unit: dict[str, Any]) -> dict[int, dict[str, Any]]:
         if item.get("kind") != "measure" or not label.startswith("M"):
             continue
         try:
-            index = int(label[1:])
+            # 标签可能是 M<cell>、M<cell> p<printed>、M<cell> x<multi_rest>；定位仍按 cell。
+            index = int(label[1:].split(" ", 1)[0])
         except ValueError:
             continue
         boxes[index] = {"image": str(item.get("image")),

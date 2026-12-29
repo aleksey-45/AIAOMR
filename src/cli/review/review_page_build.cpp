@@ -125,9 +125,9 @@ void append_rest_items(common::ReviewPage& review, const skeleton::MeasureCrop& 
         item_systems->push_back(system);
     };
     if (include_abstain && rest.abstain.has_value()) {
-        add_item(
-            common::ReviewItem{"abstain", crop.box, "#FF3B30", "A", std::nullopt, std::nullopt},
-            crop.system);
+        add_item(common::ReviewItem{"abstain", crop.box, "#FF3B30",
+                                    "abstain " + rest.abstain->reason, std::nullopt, std::nullopt},
+                 crop.system);
     }
     const common::Rect crop_frame{crop.box.x, crop.box.y, 0, 0};
     for (const measure::StaffRest& staff_rest : rest.rests) {
@@ -171,7 +171,8 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
             const bool mute = evidence.kind == "tab_mute";
             std::string kind = "failure";
             const char* color = "#FF3B30";
-            std::string label = "F";
+            std::string label =
+                evidence.label.empty() ? "failure " + evidence.kind : evidence.label;
             if (digit) {
                 kind = "tab_digit";
                 color = "#F28C28";
@@ -331,8 +332,17 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
             add_signature_items(review, *meta, page.index, &item_systems);
             if (found != crops_by_page.end()) {
                 for (const skeleton::MeasureCrop* crop : found->second) {
-                    add_item(common::ReviewItem{"measure", crop->box, "#40A9FF",
-                                                "M" + std::to_string(crop->index), std::nullopt,
+                    // M<cell> 是显示格序号（下游按 cell 定位）；印刷号与多小节休止范围直接写在同一
+                    // 标签里，避免把 M4 误读成印刷第 4 小节。
+                    std::string label = "M" + std::to_string(crop->index);
+                    if (crop->printed > 0 && crop->printed != crop->index) {
+                        label += " p" + std::to_string(crop->printed);
+                    }
+                    if (crop->multi_rest_count > 1) {
+                        label += " x" + std::to_string(crop->multi_rest_count);
+                    }
+                    const char* color = (crop->index % 2 == 1) ? "#FF4D4F" : "#40A9FF";
+                    add_item(common::ReviewItem{"measure", crop->box, color, label, std::nullopt,
                                                 std::nullopt},
                              crop->system);
                 }
@@ -378,8 +388,9 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
                                 continue;
                             }
                             add_item(common::ReviewItem{"abstain", crop_row.box, "#FF3B30",
-                                                        "A row" + std::to_string(row->row_index) +
-                                                            ":" + row->rests->abstain->reason,
+                                                        "abstain row" +
+                                                            std::to_string(row->row_index) + ":" +
+                                                            row->rests->abstain->reason,
                                                         std::nullopt, std::nullopt},
                                      crop->system);
                             break;

@@ -107,6 +107,15 @@ int count_kind(const common::Json& items, const std::string& kind) {
     return count;
 }
 
+bool has_label(const common::Json& items, const std::string& kind, const std::string& label) {
+    for (const common::Json& item : items) {
+        if (item.at("kind").get<std::string>() == kind &&
+            item.at("label").get<std::string>() == label) {
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 TEST_CASE("task-8: review 画全部 staff 行，各用自己 row frame", "[cli][review]") {
@@ -168,6 +177,9 @@ TEST_CASE("task-17: review 标注非目标行 rests（crop 帧），目标行不
     const purify::PurifiedSet set = two_staff_page();
     // crop.box={20,10,90,70}：验证 rests 用整格裁片帧（+crop.box）而不是 row.box。
     skeleton::SkeletonResult skeleton = two_row_skeleton(common::Rect{20, 10, 90, 70});
+    skeleton::MeasureCrop& crop = skeleton.measures.front();
+    crop.printed = 9;
+    crop.multi_rest_count = 8;
     measure::StaffSymbols target = row_symbols(10, 6, 8, 4);
     measure::StaffRowSymbols top;
     top.index = 1;
@@ -221,6 +233,8 @@ TEST_CASE("task-17: review 标注非目标行 rests（crop 帧），目标行不
         CHECK(count_kind(items, "rest") == 2);
         CHECK(has_item(items, "rest", {41, 21, 53, 41})); // target（MeasureResult）
         CHECK(has_item(items, "rest", {59, 57, 69, 73})); // bottom：row rests 在 crop 帧
+        CHECK(has_label(items, "rest", "r8"));            // 休止标签只写时值，不带 @L/full
+        CHECK(has_label(items, "measure", "M1 p9 x8"));   // cell + 印刷号 + 多小节计数
         CHECK(count_kind(items, "rest_hook") == 1);
         CHECK(has_item(items, "rest_hook", {71, 59, 77, 69}));
         CHECK(count_kind(items, "glyph") == 1);

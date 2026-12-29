@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -12,7 +13,8 @@
 namespace aiaomr::cli::review_detail {
 
 std::string label_for_rest(const measure::StaffRest& rest) {
-    // review 标签用紧凑休止缩写：r1/r2/r4/r8/r16/r32/r64（分母=时值）。
+    // review 标签只写时值：r1/r2/r4/r8/r16/r32/r64（分母=时值）；线位/整小节由框与
+    // 底图表达，不把内部 line_index/full_bar 塞进标签。附点保留 `.`，因为它是时值的一部分。
     const char* name = "?";
     switch (rest.kind) {
     case measure::RestKind::kWhole:
@@ -40,13 +42,37 @@ std::string label_for_rest(const measure::StaffRest& rest) {
         name = "?";
         break;
     }
-    std::string label = "r" + std::string(name) + " @L";
-    label += rest.line_index >= 0 ? std::to_string(rest.line_index) : "?";
-    if (rest.full_bar) {
-        label += " full";
-    }
+    std::string label = "r" + std::string(name);
+    const int dots = rest.dot_count > 0 ? rest.dot_count : (rest.dotted ? 1 : 0);
+    label.append(static_cast<std::string::size_type>(dots), '.');
     return label;
 }
+
+namespace {
+
+// 证据标签来自 measure 层（"slide intoFromBelow G:3"）；review 用短方向词，
+// 避免把内部枚举名画到图上。
+std::string compact_slide_label(std::string_view label) {
+    struct Replacement {
+        std::string_view from;
+        std::string_view to;
+    };
+    static constexpr Replacement kReplacements[] = {
+        {"intoFromBelow", "up"},  {"intoFromAbove", "down"}, {"outUpwards", "up"},
+        {"outDownwards", "down"}, {"shiftSlideTo", "shift"}, {"legatoSlideTo", "legato"},
+    };
+    std::string out(label);
+    for (const Replacement& replacement : kReplacements) {
+        const std::size_t pos = out.find(replacement.from);
+        if (pos != std::string::npos) {
+            out.replace(pos, replacement.from.size(), replacement.to);
+            break;
+        }
+    }
+    return out;
+}
+
+} // namespace
 
 common::Rect offset_rect(const common::Rect& box, const common::Rect& frame) {
     return common::Rect{box.x + frame.x, box.y + frame.y, box.width, box.height};
@@ -179,7 +205,7 @@ common::ReviewItem slide_review_item(const measure::Evidence& evidence, const co
     common::ReviewItem item;
     item.kind = "slide";
     item.color = "#FFD400"; // 滑音/斜线统一黄色，便于和紫色横梁区分
-    item.label = evidence.label;
+    item.label = compact_slide_label(evidence.label);
     item.bbox = offset_rect(evidence.box, frame);
     if (evidence.points.size() >= 2) {
         std::vector<common::PointF> points;
