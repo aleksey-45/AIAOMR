@@ -128,6 +128,10 @@ class WindowPipeline {
         page_review_flushed_.resize(page_count, false);
         sync_page_system_ends();
         process_purify_pages();
+        // 页级展示投影/页 PNG 写完后，有系统条的页不再需要整页图；零系统页的兜底图按
+        // keep_zero_system_image/review 页闭合保留。提前到窗口处理前释放，避免当前页整页
+        // RGB 与系统条/裁片同时在手。系统条帧不在这里释放（本轮尚未消费）。
+        release_pixels(false);
         if (run.until == "purify") {
             release_pixels(true);
             return;
@@ -145,7 +149,7 @@ class WindowPipeline {
             consumed_systems_ = static_cast<int>(total);
             process_window(
                 std::span<const purify::PurifiedSystem>(context_.purified.systems).subspan(start),
-                true);
+                true, start);
             release_pixels(false);
             return;
         }
@@ -178,7 +182,7 @@ class WindowPipeline {
             consumed_systems_ = static_cast<int>(end);
             process_window(std::span<const purify::PurifiedSystem>(context_.purified.systems)
                                .subspan(start, end - start),
-                           false);
+                           false, start);
         }
         release_pixels(false);
     }
@@ -511,6 +515,7 @@ class WindowPipeline {
         }
         skeleton::SkeletonOptions options = loaded.take();
         const RunOptions& run = context_.run;
+        system_sort_printed_ = options.system_sort_printed;
         // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
         // 默认运行让 measure 按 box 现裁。
         options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
@@ -650,11 +655,16 @@ class WindowPipeline {
                 entry.mask = purify::Mask{};
             }
         }
-        for (std::size_t index = 0; index < context_.purified.systems.size(); ++index) {
+        release_frames_through(purify_only ? context_.purified.systems.size()
+                                           : static_cast<std::size_t>(consumed_systems_));
+    }
+
+    // 释放下标 < limit 的已处理系统条像素；review 仍需投影的页保留到页闭合。
+    void release_frames_through(std::size_t limit) {
+        const std::size_t bound = std::min(limit, context_.purified.systems.size());
+        for (std::size_t index = 0; index < bound; ++index) {
             purify::PurifiedSystem& system = context_.purified.systems[index];
-            const bool consumed =
-                purify_only || index < static_cast<std::size_t>(consumed_systems_);
-            if (consumed && !page_needs_review_frames(system.system.page)) {
+            if (!page_needs_review_frames(system.system.page)) {
                 system.frame.image = common::Image{};
                 system.frame.mask = purify::Mask{};
             }
@@ -850,7 +860,8 @@ class WindowPipeline {
 
     // 处理一个系统窗口：skeleton 追加/取裁片 -> dump crops -> 终审 review（页闭合）-> staff ->
     // measure -> 终审 review（页闭合）。每阶段/错误语义与旧页窗口流水线一致。
-    void process_window(std::span<const purify::PurifiedSystem> systems, bool allow_row_relayout) {
+    void process_window(std::span<const purify::PurifiedSystem> systems, bool allow_row_relayout,
+                        std::size_t systems_begin) {
         if (systems.empty()) {
             return;
         }
@@ -870,11 +881,33 @@ class WindowPipeline {
         // 1) skeleton：按系统条追加（虚拟页号取 system.system.page），取本窗口裁片。
         {
             const auto started = std::chrono::steady_clock::now();
-            auto appended = session_->append_window(systems);
-            if (!appended) {
-                fail_window(appended.error(), FatalStage::kSkeleton);
-                window_ = skeleton::MeasureCropWindow{};
-                return;
+            if (system_sort_printed_) {
+                auto appended = session_->append_window(systems);
+                if (!appended) {
+                    fail_window(appended.error(), FatalStage::kSkeleton);
+                    window_ = skeleton::MeasureCropWindow{};
+                    return;
+                }
+            } else {
+                // 逐完整虚拟页 append：窗口边界/裁片集合不变；每页处理完即释放该页已消费的
+                // 系统条帧（无 review 时立即生效），避免同窗下一页处理时整窗条带常驻。
+                std::size_t local = 0;
+                while (local < systems.size()) {
+                    const int page = systems[local].system.page;
+                    std::size_t next = local + 1;
+                    while (next < systems.size() && systems[next].system.page == page) {
+                        ++next;
+                    }
+                    if (auto appended =
+                            session_->append_window(systems.subspan(local, next - local));
+                        !appended) {
+                        fail_window(appended.error(), FatalStage::kSkeleton);
+                        window_ = skeleton::MeasureCropWindow{};
+                        return;
+                    }
+                    release_frames_through(systems_begin + next);
+                    local = next;
+                }
             }
             auto taken = session_->take_window();
             if (!taken) {
@@ -1021,6 +1054,7 @@ class WindowPipeline {
     std::vector<int> page_system_end_;          // 页最后系统下标 +1
     std::vector<uint8_t> page_review_flushed_;  // 页 review 已处理
     bool single_window_batch_{false};
+    bool system_sort_printed_{false}; // skeleton 整批排序需一次传入全部系统条
     bool wrote_any_purify_page_{false};
     double skeleton_ms_{0.0};
     double staff_ms_{0.0};

@@ -67,9 +67,15 @@ bool prepare_content_rect(const cv::Mat& ink, const cv::Mat& binary,
     return true;
 }
 
+// coarse（大裁片）路径只用半分辨率自建响应，不再为整帧分配响应/掩码；非 coarse 才按全帧分配。
+bool use_coarse_scan(const cv::Mat& ink_roi) {
+    return ink_roi.cols >= 64 && ink_roi.rows >= 48;
+}
+
 // 响应/掩码缓冲按“最小模板 → 最大输出”一次分配；候选复用的 ROI 缓冲按 1.25 倍画布分配。
 ScanBuffers allocate_scan_buffers(const cv::Mat& ink_roi,
-                                  const std::vector<HeadTemplate>& templates, double deg) {
+                                  const std::vector<HeadTemplate>& templates, double deg,
+                                  bool coarse) {
     ScanBuffers buffers;
     buffers.window = std::max(3, static_cast<int>(std::lround(0.35 * deg)) | 1);
     int min_template_w = ink_roi.cols;
@@ -84,8 +90,10 @@ ScanBuffers allocate_scan_buffers(const cv::Mat& ink_roi,
     }
     const int max_out_w = std::max(1, ink_roi.cols - min_template_w + 1);
     const int max_out_h = std::max(1, ink_roi.rows - min_template_h + 1);
-    buffers.response_buf = cv::Mat(max_out_h, max_out_w, CV_32F);
-    buffers.mask_buf = cv::Mat(max_out_h, max_out_w, CV_8U);
+    if (!coarse) {
+        buffers.response_buf = cv::Mat(max_out_h, max_out_w, CV_32F);
+        buffers.mask_buf = cv::Mat(max_out_h, max_out_w, CV_8U);
+    }
     const int max_exp_w = std::max(3, static_cast<int>(std::lround(max_template_w * 1.25)));
     const int max_exp_h = std::max(3, static_cast<int>(std::lround(max_template_h * 1.25)));
     buffers.filled_buf = cv::Mat(max_exp_h, max_exp_w, CV_8U);
@@ -116,9 +124,8 @@ struct CoarseCandidates {
 
 CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
                                            const HeadTemplate& head_template,
-                                           const cv::Mat& ink_half, const cv::Mat& ink_sum,
-                                           const cv::Rect& content, int window,
-                                           double proposal_floor, double* match_ms) {
+                                           const cv::Mat& ink_half, const cv::Rect& content,
+                                           int window, double proposal_floor, double* match_ms) {
     CoarseCandidates collected;
     constexpr int kMaxCoarsePeaks = 64;
     cv::Mat templ_half;
@@ -179,14 +186,15 @@ CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
         // 细化只会在 search 内跑一个小型 matchTemplate；结果 patch 的 top-left 只可能是
         // 其中 (sw-w+1)*(sh-h+1) 个位置之一。先用积分图检查是否有任一位置可能通过后续
         // ink_fraction 门；全部必然被拒时无需付 full-res matchTemplate 的代价。
+        // 只需 search 矩形自己的局部积分图（w×h 模板 + 4px 余量），不占整帧 CV_64F 积分。
+        cv::Mat local_sum;
+        cv::integral(context.ink(cv::Rect(sx, sy, sw, sh)), local_sum, CV_64F);
         bool ink_window_possible = false;
         for (int dy = 0; dy + h <= sh && !ink_window_possible; ++dy) {
             for (int dx = 0; dx + w <= sw; ++dx) {
-                const int px = sx + dx;
-                const int py = sy + dy;
-                const double sum = ink_sum.at<double>(py + h, px + w) -
-                                   ink_sum.at<double>(py, px + w) - ink_sum.at<double>(py + h, px) +
-                                   ink_sum.at<double>(py, px);
+                const double sum = local_sum.at<double>(dy + h, dx + w) -
+                                   local_sum.at<double>(dy, dx + w) -
+                                   local_sum.at<double>(dy + h, dx) + local_sum.at<double>(dy, dx);
                 const double mean = sum / static_cast<double>(w * h);
                 if (candidate_ink_fraction_possible(mean)) {
                     ink_window_possible = true;
@@ -297,14 +305,12 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const cv::Rect& content, ScanBuffers& buffers) {
     std::vector<Hit> hits;
     CandidateContext candidate_context = context; // 每候选 trace 收集器不同
-    const bool use_coarse = ink_roi.cols >= 64 && ink_roi.rows >= 48;
+    const bool use_coarse = use_coarse_scan(ink_roi);
     cv::Mat ink_half;
-    cv::Mat ink_sum;
     if (use_coarse) {
         cv::resize(ink_roi, ink_half,
                    cv::Size(std::max(1, ink_roi.cols / 2), std::max(1, ink_roi.rows / 2)), 0.0, 0.0,
                    cv::INTER_AREA);
-        cv::integral(context.ink, ink_sum, CV_64F);
     }
     struct PendingCandidate {
         TemplateGroup group{TemplateGroup::kSolid};
@@ -328,8 +334,8 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
         if (use_coarse) {
             double match_ms = 0.0;
             CoarseCandidates coarse =
-                collect_coarse_candidates(context, head_template, ink_half, ink_sum, content,
-                                          buffers.window, proposal_floor, &match_ms);
+                collect_coarse_candidates(context, head_template, ink_half, content, buffers.window,
+                                          proposal_floor, &match_ms);
             candidates = std::move(coarse.primary);
             for (HeadCandidate& candidate : coarse.overflow) {
                 overflow_candidates.emplace_back(group, std::move(candidate));
@@ -707,7 +713,7 @@ std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::M
                                    .count();
     }
 
-    ScanBuffers buffers = allocate_scan_buffers(ink_roi, templates, deg);
+    ScanBuffers buffers = allocate_scan_buffers(ink_roi, templates, deg, use_coarse_scan(ink_roi));
     const auto candidates_started = std::chrono::steady_clock::now();
     CandidateContext context{ink,
                              binary,
