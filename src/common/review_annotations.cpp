@@ -22,6 +22,16 @@ struct ImageOutcome {
     double draw_ms{0.0};
 };
 
+// 可选几何字段与 staff.json dump 同口径：点一律 [[x, y], ...]（4 位小数）；
+// 仅在 item 实际带几何时写出，旧 annotations（无几何字段）仍为合法 v1。
+template <typename Points> Json review_points_json(const Points& points) {
+    Json array = Json::array();
+    for (const common::PointF& point : points) {
+        array.push_back(Json::array({json_number(point.x), json_number(point.y)}));
+    }
+    return array;
+}
+
 } // namespace
 
 Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
@@ -125,10 +135,26 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
                 entry["color"] = item.color;
                 entry["label"] = item.label;
                 if (item.confidence.has_value()) {
-                    entry["confidence"] = *item.confidence;
+                    entry["confidence"] = json_number(*item.confidence);
                 }
                 if (item.reason.has_value()) {
                     entry["reason"] = *item.reason;
+                }
+                if (item.angle_deg != 0.0 || item.ellipse_axes.has_value()) {
+                    entry["angle_deg"] = json_number(item.angle_deg);
+                }
+                if (item.ellipse_axes.has_value()) {
+                    entry["ellipse_axes"] = Json::array(
+                        {json_number(item.ellipse_axes->x), json_number(item.ellipse_axes->y)});
+                }
+                if (item.quad.has_value()) {
+                    entry["quad"] = review_points_json(*item.quad);
+                }
+                if (item.polyline.has_value()) {
+                    entry["polyline"] = review_points_json(*item.polyline);
+                }
+                if (item.points.has_value()) {
+                    entry["points"] = review_points_json(*item.points);
                 }
                 annotations["items"].push_back(std::move(entry));
             }
