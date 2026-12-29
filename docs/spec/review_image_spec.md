@@ -1,6 +1,6 @@
 # review 图片标注规范（review image spec）
 
-> 状态：v1.0（2026-12-29）。适用于 `aiaomr run --review` 生成的 `page_XXX.<stage>.review.png` 及配套 `json/annotations.<stage>.review.json`。
+> 状态：v1.1（2026-12-29；补标签避让/截断、JSON bbox 裁剪、reason、V 预检回退）。适用于 `aiaomr run --review` 生成的 `page_XXX.<stage>.review.png` 及配套 `json/annotations.<stage>.review.json`。
 > 本文件是 review 图片标注语法、标签与颜色的事实来源；CLI 发布、窗口合并、V 行重排流程见 [manual_review_spec.md](manual_review_spec.md)。
 > review 只给人看，不参与评分/golden；图上画的是**检测器输出**，不是 truth/expected。
 
@@ -25,14 +25,14 @@
 - `recognition` 不生成 review 图片，只写 `json/page_XXX.profile.json`。
 - `--review-level minimal` 只写第一页，仅作冒烟，不代表整曲。
 - V 类按行重排后出图：`image`/`bbox` 都是重排后的页坐标，不是源帧坐标；重排公式见 [manual_review_spec.md](manual_review_spec.md) §1.5.2。
-- V 的每页必须至少有一个 system；零系统页不是合法的重排输入。当前 CLI 预检可能放行、随后增量 writer 失败，这是已知问题（见 §9）。
+- V 的每页必须至少有一个 system；零系统页不是合法的重排输入。CLI 预检不满足时整曲回退单窗口批处理，不再进入增量 writer。
 
 ## 3. 坐标与几何
 
 - `bbox = [x0, y0, x1, y1)`，整数，review 页原生像素；右下边界不包含。
 - `x0 < x1`、`y0 < y1`；空框不画。
 - 每个 item 带 `image` 与 `scale`；`scale` 恒为 `1.0`。顶层 header 不再放 `image/page/system/measure/scale`。
-- PNG 绘制会裁剪到画布；JSON 当前写的是未裁剪的原始 `bbox`。越界 item 在 JSON 中可能超出图范围（已知问题，见 §9）。
+- PNG 绘制与 JSON `bbox` 都裁剪到画布 `[0,width]×[0,height]`；完全在画布外的 item 会得到空框（`x0==x1` 或 `y0==y1`），标签仍可能夹紧到画布内显示。
 - 旋转/去斜页以 `compose_pages` 投影后的虚拟页为基准；原始坐标变换写 `source.transform`（如有）。
 
 ## 4. 视觉语法
@@ -80,6 +80,7 @@
 - 使用 ASCII 大写/小写字母、数字和少量符号；不用中文、emoji、内部枚举名。
 - 不写 `@L2` 这类行号、不写坐标、不写 `full`/`dotted` 等可由底图/几何看出的字段。
 - 标签可为空：符头、符干、横梁、符尾、tie/slur、staff 滑音、休止钩、临时记号/附点等以图形为主，`label` 写空串；JSON 允许空 label。
+- 超长标签在 PNG 中截断为“最长可放前缀 + `...`”；JSON 保留完整 label。
 - 一个对象只画一个标签；标签在所有几何之后统一绘制（当前实现）。
 
 ### 6.2 小节
@@ -129,8 +130,9 @@
 
 - 字体：OpenCV Hershey Simplex（`FONT_HERSHEY_SIMPLEX`），字号由短边决定：`scale = clamp(short_side * 0.00025, 0.55, 0.70) * 0.9`；约 14–17 px。
 - 标签：白字；65% 黑底；底边 2 px 对象色；内边距 3 px/2 px。
-- 位置：优先放在 bbox 上方，左对齐；贴边时向画布内夹紧；标签绘制在所有几何之后。
-- **未实现**：标签互叠避让、超长截断、按 `layer → confidence` 排序。当前长标签（如 `slide up ...` 与 `E:6`）仍可能重叠；超长不截断，完整内容在 JSON。
+- 位置：优先放在 bbox 上方，左对齐；与已占用标签矩形冲突时依次尝试下方/右侧/左侧/四向偏移；贴边时向画布内夹紧；标签绘制在所有几何之后。
+- 避让：每页维护已占用标签矩形；12 个候选全部冲突时取重叠面积最小者（并列取候选顺序最早）。超长标签按画布宽度截断为最长前缀 + `...`。
+- **未实现**：按 `layer → confidence` 排序、低置信视觉样式；标签仍可能盖住乐谱（黑底保证可读）。
 - 阅读建议：review 图按原生像素输出，标签为 100% 缩放设计；整页缩放到屏幕时标签会变小，建议用 `python tools/assessment/review_inspect.py --review-root <root> crop <unit> --bar <n>` 裁切查看。
 
 ## 8. `json/annotations.<stage>.review.json`（v1）
@@ -149,7 +151,7 @@
      "label": "r8", "confidence": 0.892},
     {"image": "page_001.measure.review.png", "kind": "abstain",
      "bbox": [2119, 4494, 2147, 4522], "scale": 1.0, "color": "#FF3B30",
-     "label": "abstain glyph_unreadable"}
+     "label": "abstain glyph_unreadable", "reason": "glyph_unreadable"}
   ]
 }
 ```
@@ -163,27 +165,23 @@
 | `stage_dir` | 是 | 歌曲/单曲目录名 |
 | `items[].image` | 是 | 相对当前 song 目录的 PNG 文件名 |
 | `items[].kind` | 是 | 见 §5；未登记 kind 使写出报 `E_TOOL` |
-| `items[].bbox` | 是 | 原生像素 `[x0,y0,x1,y1)`；当前不裁剪 |
+| `items[].bbox` | 是 | 原生像素 `[x0,y0,x1,y1)`；已裁剪到画布 |
 | `items[].scale` | 是 | 恒 `1.0` |
 | `items[].color` | 是 | 与 §5 一致 |
 | `items[].label` | 是 | 人读文字；**允许空串**（见 §6.1） |
 | `items[].confidence` | 否 | 0–1；当前仅部分 rest 有 |
-| `items[].reason` | 否 | 当前全链路未赋值；原因写在 label 里（已知问题，见 §9） |
+| `items[].reason` | 否 | 原因码；abstain/failure 写入（rest/data/evidence/行级），label 同时保留可读原因 |
 
 当前 JSON 是**索引**，不是可重绘的完整几何：`quad`、`polyline`、`points`、`ellipse_axes`、`angle_deg` 未序列化；`id`、逐 item `layer`、`page/system/measure`、`variant`、`hook_bboxes` 也不存在。重绘/精确比对需同时保留 PNG 或 dump。
 
 ## 9. 已知差距（按优先级）
 
-1. **V 零系统页预检**：CLI 预检可能放行零系统页，随后增量 writer 报错或漏页；应预检每页至少一个 system 或回退单窗口批处理。
-2. **标签互叠**：当前无避让/截断；P 的 `A:12` 与 `slide up A:12`、V 的 `G:3` 与 `slide up G:3` 可重叠。
-3. **JSON 与 PNG 坐标不一致**：JSON bbox 未裁剪；PNG 会裁剪。越界 item 需要统一裁剪。
-4. **`reason` 未写入**：abstain/failure 的原因只在 label；应同时写结构化 `reason`。
-5. **低置信未表达**：head/tab 的 confidence 未传入 review，也没有虚线/角标。
-6. **V seam 归行**：源页多条 seam 都归到该源页第一行并夹紧，可能叠在一起；应分配所属行或另出接缝诊断页。
-7. **分阶段图内容**：purify 只有 seam；skeleton 没有 system/crop/rows 线；staff 没有小节框。若需要回答旧规范 §7 的 purify/skeleton 问题，需要补输入/overlay。
-8. **JSON 完整几何**：`quad/polyline/points/ellipse_axes/angle_deg` 未序列化；如要机器重绘，需补字段。
+1. **低置信未表达**：head/tab 的 confidence 未传入 review，也没有虚线/角标。
+2. **V seam 归行**：源页多条 seam 都归到该源页第一行并夹紧，可能叠在一起；应分配所属行或另出接缝诊断页。
+3. **分阶段图内容**：purify 只有 seam；skeleton 没有 system/crop/rows 线；staff 没有小节框。若需要回答旧规范 §7 的 purify/skeleton 问题，需要补输入/overlay。
+4. **JSON 完整几何**：`quad/polyline/points/ellipse_axes/angle_deg` 未序列化；如要机器重绘，需补字段。
+5. **标签层级**：没有逐 item `layer`/`confidence` 排序；同位置标签按 items 顺序占位。
 
 ## 10. 与旧 `manual_review_spec.md` 的关系
 
 本文件覆盖旧文件 §1–§3、§5–§6 中关于 review 图片颜色、标签、字体、图例、JSON 字段的描述；旧文件中与本文冲突的示例（`r8 @L2`、`M<n>` 仅 cell、`label` 必填、图例/页脚、`m0001.png`、`s=2 f=5` 等）以本文为准。旧文件保留 CLI 产物分级、review 发布/窗口合并、V 行重排公式与各层检查表。
-

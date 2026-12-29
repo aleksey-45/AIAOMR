@@ -20,6 +20,7 @@
 #include "image.hpp"
 #include "io.hpp"
 #include "review/review_index.hpp"
+#include "review/review_internal.hpp"
 #include "review/review_page.hpp"
 
 namespace common = aiaomr::common;
@@ -75,6 +76,15 @@ RelayoutFixture make_v_fixture() {
             fill_rect(purified.image, common::Rect{0, band_y(system), kPageWidth, 26},
                       static_cast<std::uint8_t>(40 + system * 13));
             fill_rect(purified.image, common::Rect{12 + local * 20, band_y(system) + 6, 6, 6}, 20);
+            purify::ScoreSystem score_system;
+            score_system.index = system;
+            score_system.page = page;
+            purified.systems.push_back(score_system);
+            purify::PurifiedSystem record;
+            record.system = score_system;
+            record.frame.image = white_image(kPageWidth, 26);
+            record.frame.page_rect = common::Rect{0, band_y(system), kPageWidth, 26};
+            f.set.systems.push_back(std::move(record));
         }
         purified.seams = {2, 45 + page, 80};
         f.set.pages.push_back(std::move(purified));
@@ -178,6 +188,10 @@ RelayoutFixture make_v_fixture() {
         digit.label = "A:3";
         digit.confidence = 0.9;
         tab.evidence.push_back(digit);
+        tab.evidence.push_back(
+            {"glyph_unreadable", common::Rect{2, 12, 6, 6}, 0.0, "abstain glyph_unreadable"});
+        tab.evidence.push_back({"tab_scan_unavailable", common::Rect{2, 20, 6, 6}, 0.0, ""});
+        tab.abstain = measure::Abstain{"tab_scan_unavailable"};
         cell.measure = std::move(tab);
         if (system % 3 == 0) {
             measure::RestData rests;
@@ -188,6 +202,7 @@ RelayoutFixture make_v_fixture() {
             rest.confidence = 0.75;
             rest.line_index = 2;
             rests.rests.push_back(rest);
+            rests.abstain = measure::Abstain{"rest_row_failed"};
             cell.rests = std::move(rests);
         }
         f.result.cells.push_back(std::move(cell));
@@ -229,6 +244,12 @@ RelayoutFixture make_v_fixture_last_page_without_systems() {
         std::remove_if(f.result.cells.begin(), f.result.cells.end(),
                        [](const measure::MeasureCell& cell) { return cell.index() > 8; }),
         f.result.cells.end());
+    f.set.pages.back().systems.clear();
+    f.set.systems.erase(std::remove_if(f.set.systems.begin(), f.set.systems.end(),
+                                       [](const purify::PurifiedSystem& record) {
+                                           return record.system.index > 8;
+                                       }),
+                        f.set.systems.end());
     return f;
 }
 
@@ -260,12 +281,29 @@ std::map<std::string, std::vector<std::uint8_t>> tree_bytes(const fs::path& root
     return files;
 }
 
+bool has_reason(const common::Json& items, const std::string& kind, const std::string& label,
+                const std::string& reason) {
+    for (const auto& item : items) {
+        if (item.at("kind") == kind && item.at("label") == label) {
+            return item.at("reason") == reason;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 TEST_CASE("V relayout writer: 逐窗口与整批重排字节一致（K=1/2/4，skeleton/staff/measure）",
           "[cli][review][relayout]") {
     ScratchDir root("cli_relayout_writer_synth");
     const RelayoutFixture fixture = make_v_fixture();
+    CHECK(cli::review_pages_support_row_relayout(fixture.set));
+    // T4 默认：系统页 page.image 为空，review 后续才 project_pages；系统页仍满足 writer 前置。
+    RelayoutFixture t4 = make_v_fixture();
+    for (purify::PurifiedPage& page : t4.set.pages) {
+        page.image = common::Image{};
+    }
+    CHECK(cli::review_pages_support_row_relayout(t4.set));
     for (const cli::ReviewStage stage :
          {cli::ReviewStage::kSkeleton, cli::ReviewStage::kStaff, cli::ReviewStage::kMeasure}) {
         const std::string name = cli::review_stage_name(stage);
@@ -323,6 +361,15 @@ TEST_CASE("V relayout writer: 逐窗口与整批重排字节一致（K=1/2/4，s
                   std::vector<std::string>{"M1", "M2", "M3", "M4", "M5"});
             CHECK(labels[page_file(2, stage)] ==
                   std::vector<std::string>{"M6", "M7", "M8", "M9", "M10"});
+            const auto& items = parsed.value().at("items");
+            if (stage == cli::ReviewStage::kMeasure) {
+                CHECK(has_reason(items, "abstain", "abstain glyph_unreadable", "glyph_unreadable"));
+                CHECK(has_reason(items, "failure", "failure tab_scan_unavailable",
+                                 "tab_scan_unavailable"));
+                CHECK(has_reason(items, "abstain", "abstain tab_scan_unavailable",
+                                 "tab_scan_unavailable"));
+                CHECK(has_reason(items, "abstain", "abstain rest_row_failed", "rest_row_failed"));
+            }
         }
     }
 }
@@ -357,6 +404,8 @@ TEST_CASE("V relayout writer: 前置条件不满足时报错且不写半成品",
         window.cells = f.result.cells;
         window.symbols = f.symbols;
         cli::RowRelayoutReviewWriter writer(cli::ReviewStage::kMeasure, root / "norow" / "unit");
+        CHECK_FALSE(cli::review_pages_support_row_relayout(f.set));
+        CHECK(cli::review_pages_support_row_relayout(make_v_fixture().set));
         const auto bad = writer.append_window(window, 0);
         REQUIRE_FALSE(bad.ok());
         CHECK_FALSE(fs::exists(root / "norow" / "unit"));
@@ -418,4 +467,32 @@ TEST_CASE("review window annotations: 非规范 target 回退 parse/append/dump�
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().code == common::ErrorCode::kInputError);
     CHECK(read_text(broken / relative) == "{not json");
+}
+
+TEST_CASE("review hardening: flag 空 ink 走 centerline polyline 分支", "[cli][review][hardening]") {
+    ScratchDir root("cli_review_flag_polyline_tmp");
+    measure::FlagMark flag;
+    flag.hook_index = 1;
+    flag.box = common::Rect{8, 8, 16, 8};
+    flag.centerline = {common::PointF{10, 10}, common::PointF{22, 10}};
+    const common::ReviewItem item = aiaomr::cli::review_detail::flag_review_item(flag, 0, 0);
+    CHECK_FALSE(item.points.has_value());
+    REQUIRE(item.polyline.has_value());
+    CHECK(item.bbox.x == 10);
+    CHECK(item.bbox.y == 10);
+    CHECK(item.bbox.width == 12);
+    CHECK(item.bbox.height == 1);
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.deg = 10.0f;
+    skeleton::MeasureCropImages images;
+    images.staff_image = white_image(40, 32);
+    fill_rect(images.staff_image, common::Rect{10, 9, 12, 3}, 20);
+    measure::StaffSymbols symbols;
+    symbols.flags.push_back(flag);
+    const fs::path path = root / "flag" / "measure_1.staff.review.png";
+    REQUIRE(aiaomr::cli::write_single_measure_review(crop, images, symbols, path).ok());
+    const auto decoded = common::decode_image(path);
+    REQUIRE(decoded.ok());
+    CHECK(decoded.value().pixel(12, 10)[0] > 40);
 }

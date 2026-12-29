@@ -77,6 +77,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/common/row_kind.cpp",
         "src/common/sha256.cpp",
         "src/common/tests/test_main.cpp",
+        "src/common/tests/unit/review_label_layout_test.cpp",
         "src/common/tests/unit/review_write_test.cpp",
         "src/common/tests/unit/json_value_test.cpp",
         "src/measure/api/row_cells.cpp",

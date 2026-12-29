@@ -64,6 +64,12 @@ struct SourceReview {
 };
 
 bool review_needs_row_relayout(const skeleton::ScoreMeta& meta);
+// 单系统行矩形 = band ∪ 本系统全部 crop / 签名字形 / 拍号事件框（整批与增量 writer 共用）。
+common::Rect review_system_row_rect(const skeleton::SystemLayout& layout,
+                                    std::span<const skeleton::MeasureCrop> measures,
+                                    const skeleton::ScoreMeta& meta);
+// 页高上限 = 页宽 × kReviewPageHeightRatio（整批与增量 writer 共用）。
+int review_page_height_cap(int page_width);
 bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta& meta,
                       std::span<const skeleton::MeasureCrop> measures,
                       std::vector<ReviewRow>* rows);

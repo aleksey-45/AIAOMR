@@ -103,4 +103,9 @@ common::Result<common::ReviewRenderStats> write_single_measure_review(
     const skeleton::MeasureCrop& crop, const skeleton::MeasureCropImages& images,
     const measure::StaffSymbols& symbols, const std::filesystem::path& path);
 
+// V full review 增量行重排的页级前置条件（与 RowRelayoutReviewWriter 契约一致）：每页至少一个
+// system，且同页系统条 frame 非空。T4 默认系统页 page.image 为空（review 后续 project_pages
+// 投影），故不检查系统页 image；零系统页直接返回 false，CLI 据此回退单窗口批处理。
+bool review_pages_support_row_relayout(const purify::PurifiedSet& set);
+
 } // namespace aiaomr::cli

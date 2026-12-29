@@ -386,4 +386,30 @@ write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonR
     return write_review_window(window, stage, dir, max_pages, false);
 }
 
+bool review_pages_support_row_relayout(const purify::PurifiedSet& set) {
+    if (set.pages.empty()) {
+        return false;
+    }
+    for (std::size_t page_index = 0; page_index < set.pages.size(); ++page_index) {
+        const purify::PurifiedPage& page = set.pages[page_index];
+        if (page.systems.empty()) {
+            return false;
+        }
+        bool any = false;
+        for (const purify::PurifiedSystem& system : set.systems) {
+            if (system.system.page != static_cast<int>(page_index)) {
+                continue;
+            }
+            any = true;
+            if (system.frame.image.empty()) {
+                return false;
+            }
+        }
+        if (!any) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace aiaomr::cli

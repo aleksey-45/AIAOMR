@@ -36,6 +36,17 @@ common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
     return common::Rect{crop.box.x + frame.x, crop.box.y + frame.y, 0, 0};
 }
 
+// 结构化 reason：原因码优先（evidence.kind）；通用 abstain/failure kind 从可读 label 去前缀。
+std::string evidence_reason(const std::string& kind, const std::string& label) {
+    if (kind == "abstain" && label.rfind("abstain ", 0) == 0) {
+        return label.substr(std::string("abstain ").size());
+    }
+    if (kind == "failure" && label.rfind("failure ", 0) == 0) {
+        return label.substr(std::string("failure ").size());
+    }
+    return kind;
+}
+
 } // namespace
 
 std::string signature_label(const skeleton::SignatureGlyph& glyph) {
@@ -126,7 +137,8 @@ void append_rest_items(common::ReviewPage& review, const skeleton::MeasureCrop& 
     };
     if (include_abstain && rest.abstain.has_value()) {
         add_item(common::ReviewItem{"abstain", crop.box, "#FF3B30",
-                                    "abstain " + rest.abstain->reason, std::nullopt, std::nullopt},
+                                    "abstain " + rest.abstain->reason, std::nullopt,
+                                    rest.abstain->reason},
                  crop.system);
     }
     const common::Rect crop_frame{crop.box.x, crop.box.y, 0, 0};
@@ -173,6 +185,7 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
             const char* color = "#FF3B30";
             std::string label =
                 evidence.label.empty() ? "failure " + evidence.kind : evidence.label;
+            std::optional<std::string> reason;
             if (digit) {
                 kind = "tab_digit";
                 color = "#F28C28";
@@ -190,15 +203,18 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
                 // 不可读块：红框 + X + 原因（label 由 measure 层给）。
                 kind = "abstain";
                 label = evidence.label.empty() ? evidence.kind : evidence.label;
+                reason = evidence_reason(kind, label);
+            } else {
+                reason = evidence_reason(kind, label);
             }
             add_item(common::ReviewItem{kind, padded_rect(evidence.box, tab_frame, crop.deg), color,
-                                        label, std::nullopt, std::nullopt},
+                                        label, std::nullopt, reason},
                      crop.system);
         }
         if (data->abstain.has_value()) {
             add_item(common::ReviewItem{"abstain", crop.box, "#FF3B30",
                                         "abstain " + data->abstain->reason, std::nullopt,
-                                        std::nullopt},
+                                        data->abstain->reason},
                      crop.system);
         }
     }
@@ -391,7 +407,7 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
                                                         "abstain row" +
                                                             std::to_string(row->row_index) + ":" +
                                                             row->rests->abstain->reason,
-                                                        std::nullopt, std::nullopt},
+                                                        std::nullopt, row->rests->abstain->reason},
                                      crop->system);
                             break;
                         }

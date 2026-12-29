@@ -23,8 +23,10 @@ cv::Mat render_review_page(const ReviewPage& page, double* draw_ms) {
     for (const auto& item : page.items) {
         draw_item(canvas, item);
     }
+    // 标签仍全部在几何之后绘制；已占用标签矩形只在本页内累积，用于互叠避让。
+    std::vector<cv::Rect> occupied_labels;
     for (const auto& item : page.items) {
-        draw_label(canvas, item);
+        draw_label(canvas, item, occupied_labels);
     }
     if (page.draw_legend) {
         draw_legend(canvas, page.items);

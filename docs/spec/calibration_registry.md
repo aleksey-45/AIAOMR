@@ -7,7 +7,7 @@
 
 - thresholds（skeleton）：8/8 组、136/136 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，114 键为层内常量）。
 - measure 阈值结构（第二阶段）：4/4 结构、14/14 组、138/138 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，129 键为结构默认值）；unit=`unrecorded` 0 键（不编造单位，§2.2）。
-- constexpr：扫描 322 条声明 / 315 个唯一名；登记阈值候选 218 条（216 名），豁免 104 条（格式不变量 43、运行限制 49、机械像素 7、哨兵/保护 5），未分类 0。
+- constexpr：扫描 328 条声明 / 321 个唯一名；登记阈值候选 218 条（216 名），豁免 110 条（格式不变量 43、运行限制 55、机械像素 7、哨兵/保护 5），未分类 0。
 - 样本引用：183 行（src 156 + include api 27；含样本名 61 行 = src 51 + api 10）；映射 49 行 → 39 条规则（constexpr + measure 阈值字段/组）；未映射 134 行（原因见 §7）。
 - 证据：measured 2 / comment_only 37 / none 453（skeleton 136 + measure 138 + constexpr 218 = 492 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
 - 规则分类（492 条：**decision 430** / pipeline_support 62）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
@@ -37,7 +37,7 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,assemble,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 322 条声明 / 315 个唯一名（其中 src-only 321 条 / 315 名，api-only 1 条 / 1 名；另有 90 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 218 条、`unrecorded` 0 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 328 条声明 / 321 个唯一名（其中 src-only 327 条 / 321 名，api-only 1 条 / 1 名；另有 91 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 218 条、`unrecorded` 0 条（不编造单位）。
 
 ### 2.4 样本引用
 
@@ -45,7 +45,7 @@
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/archive/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 321、样本引用 156（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+1 constexpr、+27 样本引用），故为 322/183；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 138 字段），不混入 136/8。
+`docs/archive/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 327、样本引用 156（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+1 constexpr、+27 样本引用），故为 328/183；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（136/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 138 字段），不混入 136/8。
 
 ## 3. 字段与状态
 
@@ -523,7 +523,7 @@
 | api | 1 | 0 | 1 |
 | assemble | 3 | 0 | 3 |
 | cli | 6 | 0 | 6 |
-| common | 2 | 1 | 1 |
+| common | 8 | 1 | 7 |
 | measure | 129 | 108 | 21 |
 | purify | 128 | 80 | 48 |
 | recognition | 4 | 0 | 4 |
@@ -774,7 +774,7 @@
 | `cal.ce.skeleton.system.printed.count_bar.kLongBarMinRatio` | 0.45 | ratio | src/skeleton/system/printed/count_bar.cpp:94 | comment_only: hanabi |
 | `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` | 0.6 | deg | src/skeleton/system/printed/count_bar.cpp:199 | comment_only |
 
-### 6.2 豁免（104 条）
+### 6.2 豁免（110 条）
 
 豁免由脚本内显式名字表分类；`reason` 逐条记录（未登记为阈值候选，不参与阈值校验）。
 
@@ -826,12 +826,18 @@
 | `cal.ex.writers.musicxml.kDefaultVoiceStride` | `4` | src/writers/musicxml.cpp:37 | MusicXML 每 staff 预留的 voice 编号步长 4（格式布局常量） |
 | `cal.ex.writers.musicxml_plan.kDivisions` | `960` | src/writers/musicxml_plan.hpp:17 | MusicXML divisions=960（每四分音符 tick 数；格式常量） |
 
-#### 6.2.2 operational_limit（49 条）
+#### 6.2.2 operational_limit（55 条）
 
 | rule_id | value | source | reason |
 |---|---|---|---|
 | `cal.ex.cli.review.review_internal.kReviewPageHeightRatio` | `1.5` | src/cli/review/review_internal.hpp:46 | review 输出页高比例（输出布局，不参与判定） |
 | `cal.ex.common.review.canvas.kAabbPad` | `2` | src/common/review/canvas.cpp:14 | review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelPadX` | `3` | src/common/review/canvas.cpp:17 | review 标签背景水平内边距 3px（输出布局，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelPadY` | `2` | src/common/review/canvas.cpp:18 | review 标签背景垂直内边距 2px（输出布局，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelUnderline` | `2` | src/common/review/canvas.cpp:19 | review 标签底边对象色下划线厚度 2px（输出布局，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelMinGap` | `4` | src/common/review/canvas.cpp:20 | review 标签与 bbox 的最小间距 4px（输出布局，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelThickness` | `1` | src/common/review/canvas.cpp:21 | review 标签文字线宽 1（输出布局，不参与判定） |
+| `cal.ex.common.review.canvas.kLabelScaleFactor` | `0.9` | src/common/review/canvas.cpp:22 | review 标签字号相对页面短边尺度的 0.9 系数（输出布局，不参与判定） |
 | `cal.ex.measure.audit.internal.kSoftLineBandPx` | `2.0` | src/measure/audit/internal.hpp:23 | audit 软带半径 2px（仅残差审计降权，非判定阈值） |
 | `cal.ex.measure.staff.head.scan.kMaxCoarsePeaks` | `64` | src/measure/staff/head/scan.cpp:123 | 符头粗筛候选峰值上限（性能限制） |
 | `cal.ex.measure.staff.head.verify.kShift` | `2` | src/measure/staff/head/verify.cpp:105 | WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗） |

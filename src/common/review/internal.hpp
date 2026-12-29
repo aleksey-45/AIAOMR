@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -49,7 +50,23 @@ void draw_filled_poly(cv::Mat& canvas, const std::vector<cv::Point>& points,
                       const cv::Scalar& color, double alpha);
 void draw_filled_ellipse(cv::Mat& canvas, cv::Point center, cv::Size axes, double angle,
                          const cv::Scalar& color, double alpha);
-void draw_text_box(cv::Mat& canvas, int x, int y, const std::string& text, const cv::Scalar& color);
+
+// 标签布局结果：text 为可能截断后的文字；left/top 为文字原点；background 为含内边距与
+// 2px 下划线的标签矩形（也是避让时登记/检查的占用矩形）。
+struct LabelPlacement {
+    std::string text;
+    int left{0};
+    int top{0};
+    cv::Size text_size;
+    cv::Rect background;
+};
+
+// 为 label 选位：优先 bbox 上方，冲突时依次尝试下方/右侧/左侧与四向偏移，贴边夹紧到画布；
+// 全部候选都冲突时取与已占用矩形重叠面积最小者（并列取候选顺序最早）。超长标签按画布
+// 宽度截断为最长前缀 + "..."（完整 label 仍在 JSON）；不修改画布。
+LabelPlacement layout_label(const cv::Mat& canvas, const cv::Rect& anchor, std::string_view label,
+                            const std::vector<cv::Rect>& occupied);
+void draw_text_box(cv::Mat& canvas, const LabelPlacement& placement, const cv::Scalar& color);
 void draw_dashed_line(cv::Mat& canvas, cv::Point from, cv::Point to, const cv::Scalar& color,
                       int thickness, int dash = 12);
 
@@ -65,7 +82,8 @@ void tint_glyph_ink(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& col
 // 按 item.kind 分派绘制几何；标签在全部几何之后单独画（labels → legend → footer），
 // 避免后绘的染色/框盖住先绘的标签。
 void draw_item(cv::Mat& canvas, const ReviewItem& item);
-void draw_label(cv::Mat& canvas, const ReviewItem& item);
+// 标签占用的矩形登记到 occupied，供后续标签避让；空 label 不绘制也不占位。
+void draw_label(cv::Mat& canvas, const ReviewItem& item, std::vector<cv::Rect>& occupied);
 void draw_legend(cv::Mat& canvas, const std::vector<ReviewItem>& items);
 void draw_footer(cv::Mat& canvas, const std::string& footer);
 

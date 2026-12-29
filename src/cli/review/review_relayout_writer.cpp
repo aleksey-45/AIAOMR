@@ -1,7 +1,6 @@
 #include "review_page.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -28,36 +27,14 @@ namespace fs = std::filesystem;
 
 using review_detail::build_source_pages;
 using review_detail::clamp_item_to_band;
-using review_detail::kReviewPageHeightRatio;
+using review_detail::review_page_height_cap;
+using review_detail::review_system_row_rect;
 using review_detail::ReviewRow;
 using review_detail::SourceReview;
 using review_detail::translate_review_item;
 
 common::Error relayout_error(std::string message) {
     return common::make_error(common::ErrorCode::kToolError, std::move(message));
-}
-
-// 与 plan_review_rows 同公式：system 行矩形 = band ∪ 本系统全部 crop / 签名字形 / 拍号事件框。
-common::Rect system_row_rect(const skeleton::SystemLayout& layout,
-                             std::span<const skeleton::MeasureCrop> measures,
-                             const skeleton::ScoreMeta& meta) {
-    common::Rect rect = layout.band;
-    for (const skeleton::MeasureCrop& crop : measures) {
-        if (crop.system == layout.index) {
-            rect = common::unite(rect, crop.box);
-        }
-    }
-    for (const skeleton::SignatureGlyph& glyph : meta.signature_glyphs) {
-        if (glyph.system == layout.index) {
-            rect = common::unite(rect, glyph.box);
-        }
-    }
-    for (const skeleton::TimeSigEvent& event : meta.time_sig_events) {
-        if (event.system == layout.index) {
-            rect = common::unite(rect, event.box);
-        }
-    }
-    return rect;
 }
 
 // 一页源页的 items 按 system 分组的下标（保持源页内顺序）；负 system 是页级 items（seam 等）。
@@ -223,14 +200,13 @@ struct RowRelayoutReviewWriter::Impl {
             const std::size_t local = static_cast<std::size_t>(layout.page - page_offset);
             const common::Image& image = window.pages[local].image;
             const common::Rect row_rect =
-                common::intersect(system_row_rect(layout, window.measures, meta),
+                common::intersect(review_system_row_rect(layout, window.measures, meta),
                                   common::Rect{0, 0, image.width, image.height});
             if (row_rect.empty()) {
                 return fail(relayout_error("review relayout writer: empty row for system " +
                                            std::to_string(layout.index)));
             }
-            const int height_cap =
-                static_cast<int>(std::lround(page_width * kReviewPageHeightRatio));
+            const int height_cap = review_page_height_cap(page_width);
             if (rows_in_page > 0 && dest_y + row_rect.height > height_cap) {
                 ++dest_page;
                 dest_y = 0;

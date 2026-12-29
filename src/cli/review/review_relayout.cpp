@@ -1,6 +1,7 @@
 #include "review_internal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <span>
@@ -36,6 +37,32 @@ bool review_needs_row_relayout(const skeleton::ScoreMeta& meta) {
         }
     }
     return false;
+}
+
+common::Rect review_system_row_rect(const skeleton::SystemLayout& layout,
+                                    std::span<const skeleton::MeasureCrop> measures,
+                                    const skeleton::ScoreMeta& meta) {
+    common::Rect rect = layout.band;
+    for (const skeleton::MeasureCrop& crop : measures) {
+        if (crop.system == layout.index) {
+            rect = common::unite(rect, crop.box);
+        }
+    }
+    for (const skeleton::SignatureGlyph& glyph : meta.signature_glyphs) {
+        if (glyph.system == layout.index) {
+            rect = common::unite(rect, glyph.box);
+        }
+    }
+    for (const skeleton::TimeSigEvent& event : meta.time_sig_events) {
+        if (event.system == layout.index) {
+            rect = common::unite(rect, event.box);
+        }
+    }
+    return rect;
+}
+
+int review_page_height_cap(int page_width) {
+    return static_cast<int>(std::lround(page_width * kReviewPageHeightRatio));
 }
 
 // 按 skeleton 顺序把系统行分到 review 页。行矩形只由 skeleton 自己的几何决定
@@ -92,7 +119,7 @@ bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleto
         if (row_rect.empty()) {
             return false;
         }
-        const int height_cap = static_cast<int>(std::lround(page_width * kReviewPageHeightRatio));
+        const int height_cap = review_page_height_cap(page_width);
         if (rows_in_page > 0 && dest_y + row_rect.height > height_cap) {
             ++dest_page;
             dest_y = 0;

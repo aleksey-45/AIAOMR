@@ -213,6 +213,31 @@ TEST_CASE("window review: 逐窗口合并 annotations 与整批字节相同", "[
     }
 }
 
+TEST_CASE("review annotations: bbox 裁剪到画布且保留 reason", "[cli][review][annotations]") {
+    ScratchDir dir("cli_review_bbox_clip_tmp");
+    common::ReviewDoc doc;
+    doc.layer = "measure";
+    common::ReviewPage page;
+    page.file = "page_001.measure.review.png";
+    page.image = white_image(32, 24);
+    page.draw_legend = false;
+    page.items.push_back(common::ReviewItem{"measure", common::Rect{-4, -2, 10, 10}, "#40A9FF",
+                                            "M1", std::nullopt, std::nullopt});
+    page.items.push_back(common::ReviewItem{"abstain", common::Rect{28, 20, 10, 10}, "#FF3B30",
+                                            "abstain glyph_unreadable", std::nullopt,
+                                            std::string{"glyph_unreadable"}});
+    doc.pages.push_back(std::move(page));
+    REQUIRE(common::write_review(doc, dir).ok());
+    const auto parsed = common::parse_json_file(dir / "annotations.json");
+    REQUIRE(parsed.ok());
+    const auto& items = parsed.value().at("items");
+    REQUIRE(items.size() == 2);
+    CHECK(items[0].at("bbox") == common::Json::array({0, 0, 6, 8}));
+    CHECK(items[1].at("bbox") == common::Json::array({28, 20, 32, 24}));
+    CHECK(items[1].at("label") == "abstain glyph_unreadable");
+    CHECK(items[1].at("reason") == "glyph_unreadable");
+}
+
 TEST_CASE("A9: dump-level eval 只保留 JSON + measure crop", "[cli][dump]") {
     using aiaomr::cli::DumpLevel;
     using aiaomr::cli::RunOptions;

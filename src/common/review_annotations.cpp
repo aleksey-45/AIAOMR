@@ -1,5 +1,6 @@
 #include "aiaomr/common/api.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -108,12 +109,18 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
 
     if (options.annotations) {
         for (const auto& page : doc.pages) {
+            // JSON bbox 与 PNG 同口径：裁剪到画布 [0,width]×[0,height]，越界框不写原始坐标。
+            const int width = page.image.width;
+            const int height = page.image.height;
             for (const auto& item : page.items) {
                 Json entry;
                 entry["image"] = page.file;
                 entry["kind"] = item.kind;
-                entry["bbox"] =
-                    Json::array({item.bbox.x, item.bbox.y, item.bbox.x1(), item.bbox.y1()});
+                const int x0 = std::clamp(item.bbox.x, 0, width);
+                const int y0 = std::clamp(item.bbox.y, 0, height);
+                const int x1 = std::clamp(item.bbox.x1(), 0, width);
+                const int y1 = std::clamp(item.bbox.y1(), 0, height);
+                entry["bbox"] = Json::array({x0, y0, x1, y1});
                 entry["scale"] = 1.0;
                 entry["color"] = item.color;
                 entry["label"] = item.label;

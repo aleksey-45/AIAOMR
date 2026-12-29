@@ -191,14 +191,16 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
     }
 }
 
-void draw_label(cv::Mat& canvas, const ReviewItem& item) {
+void draw_label(cv::Mat& canvas, const ReviewItem& item, std::vector<cv::Rect>& occupied) {
     if (item.label.empty()) {
         return;
     }
     const cv::Rect box(item.bbox.x, item.bbox.y, item.bbox.width, item.bbox.height);
     const cv::Rect clipped = box & cv::Rect(0, 0, canvas.cols, canvas.rows);
-    const cv::Rect label_box = clipped.empty() ? box : clipped;
-    draw_text_box(canvas, label_box.x, label_box.y, item.label, parse_hex_color(item.color));
+    const cv::Rect anchor = clipped.empty() ? box : clipped;
+    const LabelPlacement placement = layout_label(canvas, anchor, item.label, occupied);
+    draw_text_box(canvas, placement, parse_hex_color(item.color));
+    occupied.push_back(placement.background);
 }
 
 } // namespace aiaomr::common::detail

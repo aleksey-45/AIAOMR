@@ -43,8 +43,9 @@ Json measure_summary(const measure::MeasureSummary& counts, bool audit_skipped) 
                 {"audit_skipped", audit_skipped}, {"audit_warnings", counts.audit_warnings}};
 }
 
-// 展示投影可用性：系统页需要同页全部系统条 frame 仍在手；零系统页在 T3 暂用保留页图兜底
-// （T4 前须按计划定夺；compose_pages 本身对无系统页显式报错）。
+// S 展示投影可用性：系统页需要同页全部系统条 frame 仍在手；零系统页在 review/dump 需要页
+// 证据时用保留页图兜底。V 不走这里：行重排 writer 要求每页至少一个 system，见
+// review_pages_support_row_relayout。
 bool page_projectable(const purify::PurifiedSet& set, std::size_t page_index) {
     const purify::PurifiedPage& page = set.pages[page_index];
     if (page.systems.empty()) {
@@ -1028,9 +1029,9 @@ class WindowPipeline {
                                  // review 渲染只进 review_stats
 };
 
-// V/S full review 的窗口策略：V 用增量行重排 writer；S 自然顺序逐页闭合；预检失败（页不可
-// 投影/零系统页无兜底图，或 V 的系统不按页有序）整曲回退单窗口旧整批口径。P 与
-// minimal/no-review 正常逐窗（P 流式已在回调内）。
+// V/S full review 的窗口策略：V 用增量行重排 writer；S 自然顺序逐页闭合；预检失败（V 零系统
+// 页/系统条缺帧或 V 的系统不按页有序，或 S 页不可投影）整曲回退单窗口旧整批口径。
+// P 与 minimal/no-review 正常逐窗（P 流式已在回调内）。
 void configure_full_review_windows(PipelineContext& context, WindowPipeline& pipeline) {
     const RunOptions& run = context.run;
     if (run.until == "purify" || !review_png_full(run)) {
@@ -1041,10 +1042,15 @@ void configure_full_review_windows(PipelineContext& context, WindowPipeline& pip
         return;
     }
     bool pages_scorable = !context.purified.pages.empty();
-    for (std::size_t index = 0; index < context.purified.pages.size(); ++index) {
-        if (!page_projectable(context.purified, index)) {
-            pages_scorable = false;
-            break;
+    if (cls == purify::PurifyClass::kV) {
+        // 零系统页不满足 RowRelayoutReviewWriter 契约：预检阶段回退单窗口批处理。
+        pages_scorable = review_pages_support_row_relayout(context.purified);
+    } else {
+        for (std::size_t index = 0; index < context.purified.pages.size(); ++index) {
+            if (!page_projectable(context.purified, index)) {
+                pages_scorable = false;
+                break;
+            }
         }
     }
     bool page_ordered = true;

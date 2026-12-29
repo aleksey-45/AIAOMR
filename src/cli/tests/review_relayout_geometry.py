@@ -27,6 +27,7 @@
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -36,6 +37,11 @@ import cv2
 def load_json(path):
     with open(path, encoding='utf-8') as f:
         return json.load(f)
+
+
+def lround(value):
+    """与 C++ std::lround 对齐（非负 half-up）；避免 Python round 的 banker's rounding。"""
+    return int(math.floor(value + 0.5))
 
 
 def unite(a, b):
@@ -87,7 +93,7 @@ def build_rows(skeleton, page_sizes, relayout):
             continue
         rect = rects[system['index']]
         height = rect[3] - rect[1]
-        height_cap = round(page_width * ratio)
+        height_cap = lround(page_width * ratio)
         if rows_in_page > 0 and dest_y + height > height_cap:
             dest_page += 1
             dest_y = 0
@@ -247,7 +253,7 @@ def main():
                 for item in page_beams)
             if not matched:
                 failures.append(f'beam measure {index}: expected bbox '
-                                f'{tuple(round(v) for v in expected)} not found on '
+                                f'{tuple(lround(v) for v in expected)} not found on '
                                 f'{page_name}')
             beam_checked += 1
 

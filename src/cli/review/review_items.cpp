@@ -129,12 +129,12 @@ common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int d
     item.kind = "flag";
     item.color = flag_color(flag.hook_index);
     item.polyline = flag.centerline;
-    item.points = flag.ink;
     for (common::PointF& point : *item.polyline) {
         point.x += static_cast<float>(dx);
         point.y += static_cast<float>(dy);
     }
-    if (item.points.has_value()) {
+    if (!flag.ink.empty()) {
+        item.points = flag.ink;
         for (common::PointF& point : *item.points) {
             point.x += static_cast<float>(dx);
             point.y += static_cast<float>(dy);
@@ -143,7 +143,7 @@ common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int d
     // bbox 必须由平移后的几何算（flag.box 是 staff_image 坐标，不能直接当页面坐标）；
     // 优先用墨迹点，其次中心线，最后才用平移后的 box 兜底。
     std::vector<common::PointF> extents;
-    if (item.points.has_value() && !item.points->empty()) {
+    if (item.points.has_value()) {
         extents = *item.points;
     } else if (!item.polyline->empty()) {
         extents = *item.polyline;

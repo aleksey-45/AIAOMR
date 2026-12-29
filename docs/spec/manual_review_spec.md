@@ -290,8 +290,8 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
   不用像素点阵字体，避免缺字被画成 `?`；同一输入两跑逐字节一致。
 - 字号：`scale = clamp(short_side * 0.00025, 0.55, 0.70) * 0.9`；短页（如 2438×620）约 14 px，长页约 17 px。
 - 线宽：`line_px = clamp(1, round(min(w, h) / 1000 + 1), 3)`；轮廓/错误可 +1 px。
-- 标签：白字、65% 黑底、底边 2 px 对象色、内边距 3 px/2 px；单行；当前不截断，完整内容进 annotations JSON。
-- 标签位置：bbox 上方、左对齐；贴边时向画布内夹紧。当前**没有**互叠避让；长标签仍可能重叠。
+- 标签：白字、65% 黑底、底边 2 px 对象色、内边距 3 px/2 px；单行；超长截断为“最长可放前缀 + `...`”，完整内容进 annotations JSON。
+- 标签位置：bbox 上方、左对齐；与已占用标签冲突时尝试下方/右侧/左侧/偏移；贴边夹紧；全部冲突取重叠面积最小者。
 - 当前 review 图不画图内 legend/footer（见 §6）；页/阶段信息由文件名与 JSON 提供。
 
 ## 3. 绘制顺序与不遮挡规则
@@ -305,8 +305,8 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 7. 标签（全部几何之后统一绘制）
 8. 图例/页脚（当前 review 不画）
 
-- 半透明染色不得超过 70%；标签用黑底保证压在乐谱上也可读，但当前没有避让/截断。
-- 当前没有逐 item 的 `layer`/`confidence` 排序；同一位置按 items 顺序绘制，后绘标签盖先绘标签。
+- 半透明染色不得超过 70%；标签用黑底保证压在乐谱上也可读，并做占用矩形避让/超长截断。
+- 当前没有逐 item 的 `layer`/`confidence` 排序；同一位置按 items 顺序占位，全部候选冲突时取重叠面积最小者。
 - 弃权/失败当前用红框 + X + 原因标签；低置信虚线尚未实现。
 
 ## 4. 坐标与缩放
@@ -323,7 +323,7 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 > 2026-12-29 起以 [review_image_spec.md](review_image_spec.md) §8 为准。v1 实际 header 是
 > `{schema_version, layer, stage_dir, items}`；每个 item 带 `image`/`scale`，没有顶层
 > `image/page/system/measure/scale`，没有 `id`、逐 item `layer`、`variant`、`hook_bboxes`。
-> `label` 允许空串；`reason` 当前未写入。`kind` 枚举见 review_image_spec §5 与
+> `label` 允许空串；`reason` 对 abstain/failure 写入原因码；`bbox` 已裁剪到画布。`kind` 枚举见 review_image_spec §5 与
 > `src/common/review/items.cpp` 的 `kKnownKinds`；未登记 kind 仍使写出返回 `E_TOOL`。
 > 旧示例中的 `r8 @L2+0.5`、`m0001.png`、`s=2 f=5` 已废弃。
 
