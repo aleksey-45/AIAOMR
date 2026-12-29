@@ -18,6 +18,28 @@
   `{bass,piano,guitar,clarinet}` 口径一致；`check_units --strict` ready=19 / dev-only=11，
   pytest 115 passed。
 
+### 修复
+
+- **assessment 信任语义**：0/0 无样本指标（rest F1/exact/coverage、structure_f1、
+  crop_head_coverage、tab_note_f1 等）改记 `N/A`，不再给 1.0/pass；`pending` 拆为 gate
+  `pending` 与 `informational_pending`，退出码只由前者决定；`--formal` 必须同时有最终 `.gp`
+  且 CLI exit 0，无 `.gp` 的 purify-only 不计 formal pass；报告顶部给 gate pending 原因并分列
+  pending 节，`purify` notes 不再贴 measure 文案，`_check` 增加 decision_trace 兜底。
+- **review 数据正确性**：V 零系统页预检失败回退单窗口批处理；annotations JSON `bbox` 裁剪到
+  画布；abstain/failure 写结构化 `reason`；`flag` 空 ink 时走 centerline；几何脚本 half-up
+  舍入与 C++ `std::lround` 对齐。
+- **review 图片可读性**：标签白字 + 65% 黑底 + 2px 对象色下划线，字号下限提高；标签全部几何
+  之后绘制，增加占用矩形避让（12 候选）与超长 `...` 截断；休止标签简化为 `r1/r2/r4...`，
+  小节标签补 `p<printed>`/`x<N>`，TAB 滑音改 `slide up/down`，小节框红/蓝交替。
+
+### 性能
+
+- **skeleton 页级灰度共享**：`build_page_runtimes` 在页级 flatten/cut 后把页缓冲移入共享存储，
+  各 `SystemRuntime.gray` 只保存窗口视图，删除逐系统整页灰度复制；隔离 A/B（5 次交替）
+  skeleton 耗时 kletka -9.6%、hanabi -8.9%、plan_b -9.7%，端到端 wall 约 -2.5%～-3.5%；
+  端到端 peak WS 无实质下降。输出对拍 212/228/733 文件一致（仅 `purify/report.json`
+  `duration_ms` 不同）。
+
 ## [0.5.1] - 2026-12-25
 
 对应 `v0.5.0` 之后的提交：类先行评估迁移与并行 WIP 落地、纯谱线逐像素擦除和评审/符号改进。

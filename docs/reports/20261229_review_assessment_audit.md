@@ -4,7 +4,18 @@
 
 图片标注规范见 [review_image_spec.md](../spec/review_image_spec.md)。
 
+## 0.1 同日修复结果（2026-12-29 后续）
+
+- **assessment**：0/0 指标改 `N/A`（不写 1.0/pass，也不进 fail/pending）；`pending` 拆为 gate `pending` 与 `informational_pending`，退出码只由前者决定；`--formal` 要求 `final_gp` 且 CLI exit 0，purify-only 不再计 formal pass；`purify` notes 按 `--until` 选择；`_check` 增加 trace 兜底；报告顶部给 gate pending 原因并分列 pending 节；pytest 增至 147 passed / 1 skipped。
+- **review**：V 零系统页预检改为回退单窗口批处理；JSON `bbox` 裁剪到画布；abstain/failure 写结构化 `reason`；`flag` 空 ink 时走 centerline polyline；几何脚本 half-up 舍入；标签新增占用矩形避让（12 候选）与超长 `...` 截断。
+- **性能**：skeleton 页级灰度改为共享页缓冲，各 `SystemRuntime.gray` 只保存窗口视图，删除逐系统整页灰度复制。隔离 A/B（5 次交替）skeleton 耗时 kletka 368.0→332.8 ms（-9.6%）、hanabi 216.7→197.5 ms（-8.9%）、plan_b 2744.1→2476.9 ms（-9.7%）；端到端 wall 约 -2.5%～-3.5%；**端到端 peak WS 无实质下降**（kletka 250.3→251.0 MB、hanabi 133.4→133.2 MB、plan_b 487.1→488.5 MB）。输出对拍 212/228/733 文件全同（仅 `purify/report.json` 的 `duration_ms` 不同）。最终共享 build exe 3 次中位数：kletka wall 912.3 ms / skeleton 338.6 ms / peak 250.2 MB（基线 967.1/387.4/250.2）；hanabi 926.4/204.5/133.2（968.3/223.8/133.2）；plan_b 7374.3/2642.7/487.4（7522.1/2865.4/483.4）。
+- **验证**：干净重建 399 targets；C++ 8 套件 486 cases / 115,303 assertions；pytest 147 passed / 1 skipped；health 7/7；`check_layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds` 通过。
+- **仍待处理**：`strict` 仍是反事实推断；`summary.pass` 仍含 dev-only smoke；低置信视觉表达未做；V seam 归行、purify/skeleton review overlay、JSON 完整几何（quad/polyline/points/ellipse_axes）未做；峰值内存未下降。
+
+
 ## 0. 结论摘要
+
+> 以下为审计时（修复前）的发现；已在同日修复的项见 §0.1，未修复项见 §0.1“仍待处理”。
 
 - 当前 `assessment` 的 `pass` 只表示“当前 `--until` 模式下已实现的门通过”，不是六层全过；dev-only smoke 也计 pass。
 - `pending` 会使退出码为 1，但它既可能是硬门证据缺失，也可能只是 informational 备注；报告可能同时出现“全部硬门通过”和“pending 不算通过”。
