@@ -99,7 +99,7 @@ aiaomr run --input assessment/P/bass/night_dancer/images --out out/... --class P
 ```
 
 - 选择单元：`--set assessment/P`（该类全部 instrument）、`--set assessment/P/piano`、`--set assessment/V/bass`，或 `--instrument bass`（逗号分隔，如 `bass,guitar`）；`--set` 与 `--instrument` 可叠加，`--case <unit_id>` 仍按 unit id 选中并可叠加过滤。manifest.instrument 与父目录不一致、未知 instrument 目录、重复 unit id 直接报数据错误（退出 2）；未知 `--set`/`--instrument` 取值报参数错误（退出 3）。
-- `--until` 默认 `write`；逐层可跑 `recognition/purify/skeleton/measure/write`。
+- `--until` 当前默认 `purify`，可选 `purify/skeleton/measure`；`measure`/staff 路径内部会跑到 CLI `write` 并产出 `.gp`，但 Python 侧不单独评 writers roundtrip/audit。
 - 离线评估默认不触发 AI：`--provider stub`；设置 `AIAOMR_ASSESS_STUB_DIR` 时每单元传 `--class auto --provider stub --stub-path <root>/<unit.cls>` 并记 `recognition_auto_checked`，`class_match` 要求 `profile.class==unit.cls && provider=="stub"`；否则保持 class-hint 语义（不把 hint 当 recognition 覆盖）。真实 AI 仅手动/nightly `--provider deepseek` 并记成本。
 - 正式输出可写 `out/assessment/<class>/<id>/`；`aiaomr_assess` 测试 dump 默认写 `build/tmp/aiaomr_assess_*` 并清理，report/review 写 `assessment/review/`（平铺，一次覆盖）。review 根受控（P0-1）：默认 `assessment/review`；`--review-root` 仅允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法参数期退出 3 且不删除；清理只删已知入口。
 - `--until measure`：同时有 `manifest.staff_truth` 与 `expected/measure.json` 的单元（`P/bass/kletka`、`P/bass/night_dancer`、`P/bass/old_man_and_sea`、`V/bass/hanabi`）复用同一次 CLI：先按 staff truth 逐小节核对，再评 measure 硬门（含 `tab_slide_notes`）；两者都 pass 才 pass。默认再跑一次 CLI 比对 measure/rests dump hash（deterministic）；`--no-deterministic` 时该门 pending（不算通过）。仅 staff truth 的 `P/bass/staff_gallery` 只跑 staff 门。
@@ -145,10 +145,10 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 |---|---|---|
 | recognition row sequence / class | 1.00 | 顺序全对；错类 fail |
 | skeleton measure count | 精确相等 | 对 truth/expected |
-| measure note F1 | ≥0.90 | 有 truth 单元 |
+| measure note F1 | ≥0.95 | 有 truth 单元（`assessment/thresholds.toml [measure]`） |
 | measure tab_slide_notes | P：expected>0 完全匹配、expected=0 零误报；V：记录 | `(cell,string,fret,slide)` 多重集；old_man_and_sea 硬门；V/bass/hanabi 有真实斜线但 GP truth 缺 slides（truth 缺口）只记录 |
 | measure residual audit | 记录，不设硬门 | `audit.json` summary 的 uncovered_ratio_max / warnings；缺 → pending |
-| measure measure-exact | ≥0.80 | 整小节全对率 |
+| measure measure-exact | 未实现 | 当前没有整小节全对率门；`thresholds.toml` 与代码均无此门 |
 | staff symbols exact | 精确相等 | gallery 符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
 | staff 符头位置容差 | `HEAD_TOLERANCE_PX=4.0` | 理想线位 vs 检测质心；deg≈30.5 偏移可达 ~3.4px，4px < 最小线距一半 6.5px |
 | staff tie/slur arcs | 记录，不设硬门 | 见 §3.2；稳定后再开硬门 |
@@ -157,16 +157,25 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 | writers roundtrip / audit | true / pitch=0,bar=0 | 必须 |
 | abstain rate | 记录，不设硬门 | 过高需人工看 |
 
-`class_match`：未设 `AIAOMR_ASSESS_STUB_DIR` 只核对 class；设置时同时要求 `provider=="stub"` 与 `recognition_auto_checked`。聚合：单元级逐层 pass/fail；类别 P/V/S 宏平均并报 note/measure 加权；总报告 pass 需全部必需门通过，dev/incomplete 单列。
+`class_match`：未设 `AIAOMR_ASSESS_STUB_DIR` 只核对 class；设置时同时要求 `provider=="stub"` 与 `recognition_auto_checked`。聚合：类别 P/V/S 宏平均并报 note/measure 加权。**`pass` 的实际口径见 §3.4.1，不要读成六层全过**；dev-only smoke 当前也计入 `summary.pass`。
 
 ### 3.4 报告
 
-- `report.json` 当前 `schema_version=2`，带 `metric_contract{version=1, report_schema_version=2}`；`report.md` 只列摘要/失败/跳过，详细 diff 链到 review。退出码：0 全 pass；1 有 fail；2 工具/数据错误；3 参数错误。
+- `report.json` 当前 `schema_version=2`，带 `metric_contract{version=1, report_schema_version=2}`；`report.md` 只列摘要/失败/跳过，详细 diff 链到 review。退出码：0 全 pass；1 有 fail **或有 pending**；2 工具/数据错误；3 参数错误。
 - `--formal`（C5）：仅当产出最终 `.gp`（报告字段 `final_gp`，review 检查 `review_final_gp`）且 CLI exit 0 才记 pass；保留 `gate_status`/`degraded[]`/`failures`，报告顶层给 `formal`/`gate_summary`/`degraded`；无最终 `.gp` 或 CLI 非 0 不降级。runner 未捕获异常 → `status="error"`（退出 2），不丢单元；review `index.json` 按本次 report 重建，写失败记 `index_error` 返回 2。
 - 阈值来自 `thresholds.toml [measure]`，缺/坏 fail loud。`truth_scope` 外新弹响输出 `out_of_scope`/`out_of_scope_notes`；`truth_scope.kind=full` 才计入 fabrication，`printed_range` 只记录（如 old_man）。deterministic 比较 measure.json，并在两跑均有 rests.json 时比 rests hash。
 - C6 契约：`metric_contract` 含 `units/groups/summary/verdict/definitions`，`verdict` 分 formal/gate/degraded；每单元固定字段 `note_f1`、`abstain`、`lossy`、`strict`、`warnings_per_page`、`checks`（trace 规则预算：attempts/hits/budget_per_page/status/by_rule）、`calibration`（10 等宽分箱 ECE）、`structure`（`tie` retention、`time_signature`、`measure_count`、`printed_chain`、`multirest`、`rests`、`durations`）。缺证据 → N/A+reason，不写 0；只增字段不改判定/阈值。
 - C6 `structure` 中 `tie` retention = (expected_ties − dropped)/expected_ties（dropped 取 `write.lossy_reasons` 的 `tie_dropped`，不把检测侧 tie 当保留证明）；`time_signature` 只读 skeleton/review 回填对比 expected；`measure_count` = Σmulti_rest_count；`printed_chain`/`multirest` 逐格 matched/total；`rests` 与 `durations` 只读回填；`status=pass` 仅当 `incomplete_beats=0` 且无 duration lossy。`source` 优先 `unit.source`，否则只读 manifest；`split` 用 harness 单源；`domain` 由 class/checks/stitch_domain/purify warnings 判定。
 - `report.md` 含 C6 总览（gate/formal/lossy/strict 同框）、结构门、休止/时值、分组（来源/域/split/unit/dev）与口径；缺字段 N/A；harness 只覆盖 audit/stitch 子指标，不代表全过。C6 测试在 `python/aiaomr_assess/tests/test_report_c6.py`。
+
+### 3.4.1 报告读法（2026-12-29 审计）
+
+- `status=pass` 只表示**当前 `--until` 模式下已实现的门**通过，不等于六层全过：`measure` 模式不跑 skeleton 语义、recognition 行序列、purify 像素、writers roundtrip/audit；dev-only smoke 也会计 pass，`summary` 未单列。
+- `pending` 是“未接线/证据缺失/被 `--no-deterministic` 跳过”，会使退出码为 1；它和 fail 不同但同样不算通过。报告可能同时出现“全部硬门通过”和“pending 不算通过”；informational pending 文本不应与门 pending 混读。
+- `--formal` 的 pass 是降级后的交付状态：有 `.gp` 且 CLI exit 0 时，内部 gate fail/pending 会进 `degraded[]`；读正式结论必须同时看 `gate_summary`/`degraded`。无 `.gp` 的 purify-only 单元当前仍可能保留 pass，与“formal 必须有 `.gp`”不一致。
+- `strict` 默认是反事实推断（`lossy=false` 且 `final_gp` 且 `exit=0`），不是实际 `--strict` 运行；无 write 的单元不进分母。
+- 0/0 指标（如无 expected 休止时的 `rest_glyph_f1`/`rest_coverage`、无多小节误报时的 `structure_f1`）当前给 1.0/pass，应读作“无样本”，不是“已验证”。
+- `truth` 可能是 `.gp` 或 `.json`；`expected` 是从 truth 自动转写的回归冻结物，不是独立人工真相；`truth_conflicts`/`counts` override 会改期望，需看证据。
 
 ### 3.5 重新冻结 expected
 
@@ -206,9 +215,9 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 4. 人工审核
 
-- 计划见 [manual_review.md](../archive/architecture/manual_review.md)，颜色/线型见 [manual_review_spec.md](../spec/manual_review_spec.md)。
+- 图片标注语法/标签/颜色/JSON 字段见 [review_image_spec.md](../spec/review_image_spec.md)；CLI 发布、V 行重排与检查表见 [manual_review_spec.md](../spec/manual_review_spec.md)。
 - 每单元至少留一份可复现命令；`notes.md` 记已知回归/争议样本。
-- `--dump` 原始中间图；`--review` 标注图（仅供人看，不参与评分/golden）：recognition 行结构、purify 前后/拼页/掩码、skeleton 谱行/裁片、measure 框与读数；路径 `assessment/review/<class>/<id>/`（单曲 `.../single/<song>/`），图/md 在根、JSON 在 `json/`；该目录已 gitignore。
+- `--dump` 原始中间图；`--review` 标注图（仅供人看，不参与评分/golden，画的是检测器输出而非 truth）：purify 页/接缝、skeleton 小节框/签名字形、staff 符号、measure 框与 TAB/休止读数；路径 `assessment/review/<class>/<id>/`（单曲 `.../single/<song>/`），图/md 在根、JSON 在 `json/`；该目录已 gitignore。当前 purify review 只有 seam，P 无接缝时无标注。
 - 抽查标准：框不错位、裁片不切字、接缝不切音符、abstain 有原因；truth 只用于评分，不参与 prompt/参数调；调参只能用 dev split。
 
 ## 5. CI 与范围
@@ -297,4 +306,4 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 - [B1 结果](../archive/reports/20261222_blsme_b1_result.md) · [rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md) · [B1 验证记录](../../build/tmp/b1_final_verify/README_t30.md) · [B0/C3 归因](../../build/tmp/b0_c3/README.md)
 - [C4 registry 清单](../spec/calibration_registry.md) · [threshold_policy.md](threshold_policy.md) · [measure_spec.md](../spec/measure_spec.md) · [measure_parameters.md](../spec/measure_parameters.md) · [module_contracts.md](module_contracts.md)
-- [P eval report](../../build/tmp/bass_import/eval_report.md) · [P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md) · [P0 复评](../../build/tmp/rest_truth_fix/README.md) · [manual_review_spec.md](../spec/manual_review_spec.md) · [assessment_migration.md](../archive/plan/assessment_migration.md)
+- [P eval report](../../build/tmp/bass_import/eval_report.md) · [P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md) · [P0 复评](../../build/tmp/rest_truth_fix/README.md) · [review_image_spec.md](../spec/review_image_spec.md) · [manual_review_spec.md](../spec/manual_review_spec.md) · [assessment_migration.md](../archive/plan/assessment_migration.md)

@@ -1,5 +1,10 @@
 # 人工审核标注规范（manual review spec）
 
+> **2026-12-29 图片规范拆分**：review 图片的标签语法、颜色/线型、字体与标签底、图例策略、
+> JSON v1 字段以 [review_image_spec.md](review_image_spec.md) 为准。本文件保留 CLI 产物分级、
+> review 发布/窗口合并、V 行重排公式与各层检查表；§1–§3/§5–§6 中与图片语法冲突的旧示例
+> （`r8 @L2`、仅 `M<n>`、`label` 必填、图内 legend/footer、`m0001.png` 等）以新文件为准。
+>
 > 状态：Draft v0.4（2026-11-18）。输出计划见
 > [architecture/manual_review.md](../archive/architecture/manual_review.md)；本文规定颜色、线型、字号与画法。
 > v0.4：休止青色本体/钩、assessment 消融双版本；附点不在本期；配合
@@ -169,11 +174,14 @@
 
 ### 1.4 skeleton
 
+> 当前 review 实际只画小节框、签名字形、courtesy 拍号和 seam；下表五线谱带/TAB 带/crop/decor/stitched
+> 属于 dump 证据，不在 review 图里。小节标签是 `M<cell>`，可带 `p<printed>`/`x<N>`（见 review_image_spec §6.2）。
+
 | 对象 | 颜色 | Hex | 画法 |
 |---|---|---|---|
 | 五线谱带 | 青 | `#00A6D6` | 实线 2 px |
 | TAB 带 | 橙 | `#F28C28` | 实线 2 px |
-| 小节框 | 红/蓝交替 | `#FF4D4F` / `#40A9FF` | 实线 2 px；相邻小节交替 |
+| 小节框 | 红/蓝交替 | `#FF4D4F` / `#40A9FF` | 实线 1 px；奇 cell 红、偶 cell 蓝 |
 | 印刷小节号 | 黄 | `#FFD400` | 文本标签，放在小节框上方 |
 | 裁片 `crop` | 亮绿 | `#00FF66` | 实线 2 px |
 | 签名字形（谱号/调号） | 青 | `#00E5FF` | 实线 1 px + `B/T`、`n#/nb` 标签（header 与系统内变更同色） |
@@ -211,14 +219,16 @@
 | 低置信 | 黄 | `#FFD400` | 虚线外框 |
 
 > 青色只用于休止：连音线仍用深青 `#00ACC1` 细线。休止本体 `#00FFFF`，钩 `#00C4D6`；
-> 先染本体，再在钩带行范围染钩。休止 label 用紧凑缩写 `r2 @L2`、`r8 @L2+0.5`（r1/r2/r4/r8/r16/r32/r64），
-> 整小节休止加 ` full`；附点不在本期，不写 `d` 后缀；认不准的候选画青色虚线框 + 红 X + 原因。
+> 先染本体，再在钩带行范围染钩。休止 label 只写时值 `r1/r2/r4/r8/r16/r32/r64`（如 `r2`、`r8`），
+> 附点每个加一个 `.`（如 `r4.`）；不再写 `@L`/`full`（线位与整小节由底图/框表示）。认不准的候选画红框 + X + 原因。
 > staff 子阶段（`page_XXX.staff.review.png`）画符头 70% 椭圆填充、符干 1 px 细线、
 > 横梁 70% 填充 + 1 px 轮廓、符尾 70% 粗带、tie/slur/滑音 2 px 黄色折线、临时记号/附点/休止附点绿色墨迹染色；
 > 这些符号也增量叠进 `page_XXX.measure.review.png`。
 
 ### 1.5.1 休止消融双版本
 
+- **2026-12-29 现状**：模板匹配未实现（`REST_ABLATION="unavailable (template matcher is no-op)"`），
+  当前不产出 `structure_only`/`with_templates` 两版；下节为历史设计。
 - assessment 同时出 `structure_only`（默认基线）与 `with_templates`（可选）两版。
 - 每版独立目录/文件：`ablation/<variant>/json/rests.json`、`ablation/<variant>/page_XXX.measure.review.png`、
   `ablation/<variant>/json/annotations.measure.review.json`；不把两版叠图。
@@ -276,13 +286,13 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 
 ## 2. 字体、字号与线宽
 
-- 字体：review 图统一用 OpenCV Hershey 矢量字体（`FONT_HERSHEY_SIMPLEX`，字号 0.45、线宽 1）；
+- 字体：review 图统一用 OpenCV Hershey 矢量字体（`FONT_HERSHEY_SIMPLEX`，线宽 1）；
   不用像素点阵字体，避免缺字被画成 `?`；同一输入两跑逐字节一致。
-- 字号：`font_px = clamp(12, round(0.012 * min(w, h)), 28)`；标签内边距 3 px。
+- 字号：`scale = clamp(short_side * 0.00025, 0.55, 0.70) * 0.9`；短页（如 2438×620）约 14 px，长页约 17 px。
 - 线宽：`line_px = clamp(1, round(min(w, h) / 1000 + 1), 3)`；轮廓/错误可 +1 px。
-- 标签：白字黑底（65% 不透明），单行；超长截断为 `前缀…`，完整内容进 annotations JSON。
-- 标签位置：框左上角外侧；与其它标签/音乐内容重叠时，向上/向右偏移；仍冲突则只画编号，图例给全名。
-- 每图左上角固定 `legend`（最多 6 项），底部固定 `page=001 layer=skeleton scale=1.0`。
+- 标签：白字、65% 黑底、底边 2 px 对象色、内边距 3 px/2 px；单行；当前不截断，完整内容进 annotations JSON。
+- 标签位置：bbox 上方、左对齐；贴边时向画布内夹紧。当前**没有**互叠避让；长标签仍可能重叠。
+- 当前 review 图不画图内 legend/footer（见 §6）；页/阶段信息由文件名与 JSON 提供。
 
 ## 3. 绘制顺序与不遮挡规则
 
@@ -292,17 +302,17 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 4. 细线（stem/beam/string）
 5. 休止本体染色 → 钩带染色（只染 rest 字形像素，不覆盖谱线/相邻符号）
 6. 点/小框（head/dot/digit）
-7. 标签
-8. 图例/页脚
+7. 标签（全部几何之后统一绘制）
+8. 图例/页脚（当前 review 不画）
 
-- 不允许填充覆盖音符/数字；标签不得压住相邻小节边界。
-- 同一位置多个标注：按 `layer → confidence` 排序，高置信在上；被遮挡项在 annotations JSON 保留。
-- 弃权/低置信必须同时有虚线或 X，不能只用颜色。
+- 半透明染色不得超过 70%；标签用黑底保证压在乐谱上也可读，但当前没有避让/截断。
+- 当前没有逐 item 的 `layer`/`confidence` 排序；同一位置按 items 顺序绘制，后绘标签盖先绘标签。
+- 弃权/失败当前用红框 + X + 原因标签；低置信虚线尚未实现。
 
 ## 4. 坐标与缩放
 
 - `bbox = [x0, y0, x1, y1)`，整数，页面原生像素；右下边界不包含。
-- `x0<x1`、`y0<y1`；越界裁剪到图内；空框不画。
+- `x0<x1`、`y0<y1`；PNG 绘制会裁剪到画布，空框不画；JSON 当前写未裁剪的原始 bbox，越界 item 可能超出图范围（已知差距）。
 - **不做二次缩放**：T4 后 `page_max_side_px` 不再缩放识别页；review 与 dump 按
   `purify::compose_pages` 投影页（或零系统页的 page fallback）原生像素出图，`json/annotations.<stage>.review.json`
   的 `scale` 恒为 `1.0`；不按长边、也不按宽高比再缩一次。
@@ -310,61 +320,19 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 
 ## 5. `json/annotations.<stage>.review.json`
 
-```json
-{
-  "schema_version": 1,
-  "layer": "measure",
-  "image": "m0001.png",
-  "page": 1,
-  "system": 1,
-  "measure": 1,
-  "scale": 1.0,
-  "items": [
-    {"id": "h1", "kind": "head", "bbox": [120, 340, 138, 358],
-     "color": "#FF0000", "label": "head filled", "confidence": 0.97},
-    {"id": "d1", "kind": "tab_digit", "bbox": [420, 512, 446, 540],
-     "color": "#F28C28", "label": "s=2 f=5", "confidence": 0.93},
-    {"id": "r1", "kind": "rest", "variant": "structure_only", "bbox": [300, 480, 345, 500],
-     "hook_bboxes": [[300, 485, 315, 500]], "color": "#00FFFF",
-     "label": "r8 @L2+0.5", "confidence": 0.94},
-    {"id": "a1", "kind": "abstain", "bbox": [600, 500, 640, 545],
-     "color": "#FF3B30", "label": "beam_group_conflict"}
-  ]
-}
-```
+> 2026-12-29 起以 [review_image_spec.md](review_image_spec.md) §8 为准。v1 实际 header 是
+> `{schema_version, layer, stage_dir, items}`；每个 item 带 `image`/`scale`，没有顶层
+> `image/page/system/measure/scale`，没有 `id`、逐 item `layer`、`variant`、`hook_bboxes`。
+> `label` 允许空串；`reason` 当前未写入。`kind` 枚举见 review_image_spec §5 与
+> `src/common/review/items.cpp` 的 `kKnownKinds`；未登记 kind 仍使写出返回 `E_TOOL`。
+> 旧示例中的 `r8 @L2+0.5`、`m0001.png`、`s=2 f=5` 已废弃。
 
-字段：
+## 6. 图例与页脚
 
-| 字段 | 必填 | 说明 |
-|---|---|---|
-| `schema_version` | 是 | 当前 `1` |
-| `layer` | 是 | 真实 stage：purify/skeleton/staff/measure（recognition 无 review 产物；不把 purify/skeleton 写成 measure） |
-| `image` | 是 | 相对当前 song 目录的 PNG 文件名 |
-| `page/system/measure` | 否 | 定位；整页图为空 |
-| `scale` | 是 | 输出图/页面图像素比例，恒 `1.0`（不做二次缩放，见 §4） |
-| `items[].kind` | 是 | 下表枚举 |
-| `items[].bbox` | 是 | 原图坐标 `[x0,y0,x1,y1)` |
-| `items[].color` | 是 | 与 spec 一致 |
-| `items[].label` | 是 | 人读文字；不得为空 |
-| `items[].confidence` | 否 | 0–1 |
-| `items[].reason` | 弃权时 | 原因码 |
-| `items[].variant` | 否 | rest 消融版本：`structure_only` / `with_templates` |
-| `items[].hook_bboxes` | 否 | rest 钩带像素框数组；无钩为空 |
-
-`kind` 枚举（渲染分派与 `write_review` 校验共用同一张表；未登记的 kind 使写出返回
-`E_TOOL`，并在 `--review` 下按 §0.3 进入 `review_errors`，不静默退化成只画标签）：
-`mask`、`seam`、`abstain`、`failure`、`dropped_frame`、`flag`、`beam`、`staff_box`、
-`staff_ellipse`、`glyph`、`rest_hook`、`staff_line`、`ink`、`rest`、`tab_digit`、`tab_mute`、
-`tie`、`slide`、`staff_tie`、`staff_slur`、`staff_slide`、`content`、`crop`、`measure`、`system`、
-`signature`、`signature_clef`、`signature_key`、`signature_time`、`time_signature`、`row_label`、
-`printed_number`、`excluded_header`、`head`、`stem`、`dot`、`note_mapping`。
-
-## 6. 图例
-
-- 每图左上角画 6 项以内的 legend，格式：`色块 + 文本`。
-- 休止 legend 分两项：`rest` 本体 `#00FFFF`、`rest hook` `#00C4D6`。
-- legend 不覆盖乐谱；放不下时移到图外白边（不改原图内容）。
-- `legend.png` 可选；CI 报告可直接引用 annotations JSON 的颜色表。
+- 当前 review 图**不画图内 legend，也不画 footer**（`draw_legend=false`、`footer.clear()`）；
+  颜色/标签表以 [review_image_spec.md](review_image_spec.md) 为准，实例清单以 annotations JSON 为准。
+- 文件名 `page_XXX.<stage>.review.png` 与 JSON 的 `layer`/`stage_dir` 提供页/阶段元数据。
+- 不预留图内白边放图例，避免图例压住乐谱或改变坐标。
 
 ## 7. 各层审核检查表
 
