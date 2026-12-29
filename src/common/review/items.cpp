@@ -189,6 +189,7 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         // 行末 courtesy 拍号：2 px 实线框 + 标签（manual_review_spec §1.4）。
         cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
     }
+    draw_low_confidence_border(canvas, item, clipped, has_box);
 }
 
 void draw_label(cv::Mat& canvas, const ReviewItem& item, std::vector<cv::Rect>& occupied) {

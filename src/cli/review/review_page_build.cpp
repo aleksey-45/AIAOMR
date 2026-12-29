@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <span>
@@ -78,7 +79,7 @@ void add_signature_items(common::ReviewPage& review, const skeleton::ScoreMeta& 
                                ? "signature_clef"
                                : (is_time ? "signature_time" : "signature_key");
         review.items.push_back(common::ReviewItem{kind, glyph.box, is_time ? "#00B0FF" : "#00E5FF",
-                                                  signature_label(glyph), std::nullopt,
+                                                  signature_label(glyph), glyph.confidence,
                                                   std::nullopt});
         item_systems->push_back(glyph.system);
     }
@@ -100,19 +101,23 @@ void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCro
                  crop.system);
     }
     for (const measure::BeamMark& beam : symbols.beams) {
-        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y), crop.system);
+        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y,
+                                  beam_review_confidence(beam, symbols.stems)),
+                 crop.system);
     }
     for (const measure::FlagMark& flag : symbols.flags) {
-        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y), crop.system);
+        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y,
+                                  flag_review_confidence(flag, symbols.stems)),
+                 crop.system);
     }
     for (const measure::Accidental& accidental : symbols.accidentals) {
         add_item(common::ReviewItem{"glyph", offset_rect(accidental.box, staff_frame), "#00FF00",
-                                    "", std::nullopt, std::nullopt},
+                                    "", static_cast<double>(accidental.confidence), std::nullopt},
                  crop.system);
     }
     for (const measure::DotMark& dot : symbols.dots) {
         add_item(common::ReviewItem{"glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
-                                    std::nullopt, std::nullopt},
+                                    static_cast<double>(dot.confidence), std::nullopt},
                  crop.system);
     }
     for (const measure::ConnectorMark& connector : symbols.connectors) {
@@ -186,18 +191,22 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
             std::string label =
                 evidence.label.empty() ? "failure " + evidence.kind : evidence.label;
             std::optional<std::string> reason;
+            std::optional<double> confidence;
             if (digit) {
                 kind = "tab_digit";
                 color = "#F28C28";
                 label = evidence.label;
+                confidence = evidence.confidence;
             } else if (tie) {
                 kind = "tie";
                 color = "#FFD400";
                 label = evidence.label;
+                confidence = evidence.confidence;
             } else if (mute) {
                 kind = "tab_mute";
                 color = "#8E24AA";
                 label = "X";
+                confidence = evidence.confidence;
             } else if (evidence.kind == "abstain" || evidence.kind.rfind("abstain", 0) == 0 ||
                        !evidence.label.empty()) {
                 // 不可读块：红框 + X + 原因（label 由 measure 层给）。
@@ -208,7 +217,7 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
                 reason = evidence_reason(kind, label);
             }
             add_item(common::ReviewItem{kind, padded_rect(evidence.box, tab_frame, crop.deg), color,
-                                        label, std::nullopt, reason},
+                                        label, confidence, reason},
                      crop.system);
         }
         if (data->abstain.has_value()) {
@@ -338,14 +347,70 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
             source_ready[page_pos] = true;
             continue;
         }
+        // purify 阶段：system band/core/rows 行线（与 purify dump 证据同 kind/颜色/标签）。
+        if (stage == ReviewStage::kPurify) {
+            for (const purify::ScoreSystem& system : page.systems) {
+                add_item(common::ReviewItem{"system", system.band, "#1E88E5",
+                                            "system " + std::to_string(system.index), std::nullopt,
+                                            std::nullopt},
+                         -1);
+                add_item(common::ReviewItem{"crop", system.core, "#F28C28",
+                                            "core " + std::to_string(system.index), std::nullopt,
+                                            std::nullopt},
+                         -1);
+                for (const purify::RowLine& row : system.rows) {
+                    for (const float line : row.lines) {
+                        add_item(
+                            common::ReviewItem{"staff_box",
+                                               common::Rect{system.band.x,
+                                                            static_cast<int>(std::lround(line)),
+                                                            system.band.width, 1},
+                                               "#9E9E9E", "", std::nullopt, std::nullopt},
+                            -1);
+                    }
+                }
+            }
+        }
         // 白边已由净化层裁掉，页面即内容区，不再画 content 框；只保留接缝。
         for (int seam_y : page.seams) {
+            const int system = meta == nullptr ? -1
+                                               : seam_system_for_y(*meta, measures, page.index,
+                                                                   page.image.height, seam_y);
             add_item(common::ReviewItem{"seam", common::Rect{0, seam_y, page.image.width, 1},
                                         "#FFD400", "S", std::nullopt, std::nullopt},
-                     -1);
+                     system);
         }
         if (meta != nullptr && stage != ReviewStage::kPurify) {
             add_signature_items(review, *meta, page.index, &item_systems);
+            if (stage == ReviewStage::kSkeleton) {
+                // skeleton 阶段：system band / rows 行线 / crop 框（measure 框随后绘制在最上层）。
+                for (const skeleton::SystemLayout& layout : meta->systems) {
+                    if (layout.page != page.index) {
+                        continue;
+                    }
+                    add_item(common::ReviewItem{"system", layout.band, "#00A6D6", "", std::nullopt,
+                                                std::nullopt},
+                             layout.index);
+                    for (const skeleton::SystemRow& row : layout.rows) {
+                        for (const float line : row.lines) {
+                            add_item(
+                                common::ReviewItem{"staff_box",
+                                                   common::Rect{layout.band.x,
+                                                                static_cast<int>(std::lround(line)),
+                                                                layout.band.width, 1},
+                                                   "#9E9E9E", "", std::nullopt, std::nullopt},
+                                layout.index);
+                        }
+                    }
+                }
+                if (found != crops_by_page.end()) {
+                    for (const skeleton::MeasureCrop* crop : found->second) {
+                        add_item(common::ReviewItem{"crop", crop->box, "#00FF66", "", std::nullopt,
+                                                    std::nullopt},
+                                 crop->system);
+                    }
+                }
+            }
             if (found != crops_by_page.end()) {
                 for (const skeleton::MeasureCrop* crop : found->second) {
                     // M<cell> 是显示格序号（下游按 cell 定位）；印刷号与多小节休止范围直接写在同一
@@ -374,7 +439,7 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
                         ? std::to_string(event.beats) + "/" + std::to_string(event.beat_type)
                         : "time?";
                 add_item(common::ReviewItem{"time_signature", event.box, "#00B0FF", label,
-                                            std::nullopt, std::nullopt},
+                                            event.confidence, std::nullopt},
                          event.system);
             }
         }

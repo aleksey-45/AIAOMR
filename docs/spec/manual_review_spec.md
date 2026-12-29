@@ -136,7 +136,7 @@
 | 警告/warn | 琥珀 | `#F9A825` | 2 px | 需人工看 |
 | 错误/error | 红 | `#C62828` | 3 px | 测试失败/不一致 |
 | 弃权/abstain | 红 | `#FF3B30` | 2 px 虚线 | 必须带原因文字 |
-| 低置信 | 黄 | `#FFD400` | 2 px 虚线 | confidence < 阈值 |
+| 低置信 | 黄 | `#FFD400` | 2 px 虚线 | confidence < `kReviewLowConfidenceThreshold`（0.60；仅视觉，不参与判定） |
 | 参考线/辅助 | 灰 | `#9E9E9E` | 1 px | 弦线/边界辅助 |
 
 ### 1.2 recognition
@@ -171,11 +171,14 @@
 > 之前（先 band 描边，再 core 描边，最后逐行画 `rows[].lines` 的灰横线，不填充、不盖谱面）。
 > `mark_rows` 不单独画，band 已覆盖号行区域。行线用中灰而非半透明：review 渲染器对细线
 > 不支持 alpha，1 px 灰线是等效的低存在感画法。
+> review 图的 `purify` 阶段同样叠加这组 band/core/rows（`system`/`crop`/`staff_box`，1 px，同上色与标签）；
+> UI mask 仍只在 dump 的 purify 证据里，不在 review 图。
 
 ### 1.4 skeleton
 
-> 当前 review 实际只画小节框、签名字形、courtesy 拍号和 seam；下表五线谱带/TAB 带/crop/decor/stitched
-> 属于 dump 证据，不在 review 图里。小节标签是 `M<cell>`，可带 `p<printed>`/`x<N>`（见 review_image_spec §6.2）。
+> 当前 skeleton review 画小节框、签名字形、courtesy 拍号、seam，并补 system band（`system`，1 px）、
+> rows 行线（`staff_box` 灰横线）与 crop 框（`crop`，1 px 绿；与 measure 同框、先画，measure 后画覆盖同位置 1 px 边界）；
+> 五线谱带/TAB 带/decor/stitched 仍属于 dump 证据。小节标签是 `M<cell>`，可带 `p<printed>`/`x<N>`（见 review_image_spec §6.2）。
 
 | 对象 | 颜色 | Hex | 画法 |
 |---|---|---|---|
@@ -192,6 +195,8 @@
 
 > 签名字形在 annotations 里的 kind 为 `signature_clef`/`signature_key`/`signature_time`（1 px 框 +
 > 标签，已进渲染分派）；行末 courtesy 拍号 kind 为 `time_signature`（2 px 框 + 标签）。
+> review 图实际用 `system`/`crop`/`staff_box` 叠加 system band/crop/rows 行线（均 1 px，见 review_image_spec §5）；
+> 上表 2 px 为 dump 证据表口径。
 
 ### 1.5 measure
 
@@ -216,9 +221,9 @@
 | 弦线 | 灰 | `#9E9E9E` | 线 1 px |
 | 连音线 | 黄 | `#FFD400` | 线 2 px |
 | 弃权 | 红 | `#FF3B30` | 大 X + 原因标签 |
-| 低置信 | 黄 | `#FFD400` | 虚线外框 |
+| 低置信 | 黄 | `#FFD400` | 虚线外框（confidence < 0.60，仅视觉） |
 
-> 青色只用于休止：连音线仍用深青 `#00ACC1` 细线。休止本体 `#00FFFF`，钩 `#00C4D6`；
+> 连音线/滑音用黄 `#FFD400`（与 review_image_spec §5 一致；`#00ACC1` 已废弃）。休止本体 `#00FFFF`，钩 `#00C4D6`；
 > 先染本体，再在钩带行范围染钩。休止 label 只写时值 `r1/r2/r4/r8/r16/r32/r64`（如 `r2`、`r8`），
 > 附点每个加一个 `.`（如 `r4.`）；不再写 `@L`/`full`（线位与整小节由底图/框表示）。认不准的候选画红框 + X + 原因。
 > staff 子阶段（`page_XXX.staff.review.png`）画符头 70% 椭圆填充、符干 1 px 细线、
@@ -251,13 +256,14 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
   `page_001` 是排序后最前的小节行。
 - 坐标：item 在创建时就记录所属 skeleton system，重排时**按归属确定性映射**到目标行
   （1:1，不增删 item），再按 `dx=-rect.x`、`dy=dest_y0-rect.y` 平移 bbox 与 polyline/points/quad；
-  不使用"竖向重叠最大"之类的坐标启发式。整页 `seam` 归到该来源页输出顺序的第一行并
-  夹进行矩形再平移，避免画出跨页大框。
+  不使用"竖向重叠最大"之类的坐标启发式。`seam` 按 `seam_y` 归到覆盖它的源页行（行矩形 = band ∪ 本行
+  measure/签名字形/拍号框；行外取纵向最近行，等距取先出现者），再夹到行矩形（x/y 都夹）并平移；
+  源页无 system 时保持页级，由批处理回退或增量 writer 报错（预检已避开）。
 - item bbox 必须由平移后的几何计算（beam 的 quad、flag 的墨迹/中心线、tie/slur/滑音的折线）：
   不能把未平移的裁片坐标和页面坐标混进 min/max，否则 bbox 会跨整页并导致归行/标签错位。
 - 阶段：skeleton/staff/measure 三个阶段的 review 都按上述重排、页编号一致；`--until purify`
-  时还没有 skeleton，仍按来源 purified 页输出（拼接诊断视图）；`--until` 更靠后时 purify review
-  推迟到 skeleton 阶段写，同样按行重排。
+  时还没有 skeleton，仍按来源 purified 页输出（拼接诊断视图，不做行重排）；只写 `--until`
+  停下的最后环节的图（§0.1），不为更早阶段另写一份。
 - 页数/页高随行数变化（不再等于 purified 页数）；annotations JSON 里的 `image`/`bbox` 都是
   重排后页面的坐标。
 - 几何回归：`src/cli/tests/review_relayout_geometry.py` 用 dump 的 skeleton/staff/measure 数据
@@ -302,17 +308,18 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 4. 细线（stem/beam/string）
 5. 休止本体染色 → 钩带染色（只染 rest 字形像素，不覆盖谱线/相邻符号）
 6. 点/小框（head/dot/digit）
-7. 标签（全部几何之后统一绘制）
-8. 图例/页脚（当前 review 不画）
+7. 低置信虚线框（每个 item 几何后立即叠加；仅带 `confidence` 且 < 0.60）
+8. 标签（全部几何之后统一绘制）
+9. 图例/页脚（当前 review 不画）
 
 - 半透明染色不得超过 70%；标签用黑底保证压在乐谱上也可读，并做占用矩形避让/超长截断。
 - 当前没有逐 item 的 `layer`/`confidence` 排序；同一位置按 items 顺序占位，全部候选冲突时取重叠面积最小者。
-- 弃权/失败当前用红框 + X + 原因标签；低置信虚线尚未实现。
+- 弃权/失败用红框 + X + 原因标签；低置信用黄色 2 px 虚线框（阈值仅视觉，不参与判定/裁剪/排序）。
 
 ## 4. 坐标与缩放
 
 - `bbox = [x0, y0, x1, y1)`，整数，页面原生像素；右下边界不包含。
-- `x0<x1`、`y0<y1`；PNG 绘制会裁剪到画布，空框不画；JSON 当前写未裁剪的原始 bbox，越界 item 可能超出图范围（已知差距）。
+- `x0<x1`、`y0<y1`；PNG 绘制与 JSON `bbox` 都裁剪到画布，空框不画；可选几何字段（`quad`/`polyline`/`points`/`ellipse_axes`/`angle_deg`）保留 item 原始坐标（V 重排后已平移），重绘时按画布裁剪。
 - **不做二次缩放**：T4 后 `page_max_side_px` 不再缩放识别页；review 与 dump 按
   `purify::compose_pages` 投影页（或零系统页的 page fallback）原生像素出图，`json/annotations.<stage>.review.json`
   的 `scale` 恒为 `1.0`；不按长边、也不按宽高比再缩一次。
@@ -323,7 +330,9 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 > 2026-12-29 起以 [review_image_spec.md](review_image_spec.md) §8 为准。v1 实际 header 是
 > `{schema_version, layer, stage_dir, items}`；每个 item 带 `image`/`scale`，没有顶层
 > `image/page/system/measure/scale`，没有 `id`、逐 item `layer`、`variant`、`hook_bboxes`。
-> `label` 允许空串；`reason` 对 abstain/failure 写入原因码；`bbox` 已裁剪到画布。`kind` 枚举见 review_image_spec §5 与
+> `label` 允许空串；`reason` 对 abstain/failure 写入原因码；`bbox` 已裁剪到画布；
+> `confidence`（4 位小数）在 head/accidental/dot/rest/TAB 数字/tie/闷音/签名字形/拍号事件及由 stem 派生的 beam/flag 上写出，
+> `< 0.60` 画黄色虚线框；有几何的 item 写出可选 `quad/polyline/points/ellipse_axes/angle_deg`。`kind` 枚举见 review_image_spec §5 与
 > `src/common/review/items.cpp` 的 `kKnownKinds`；未登记 kind 仍使写出返回 `E_TOOL`。
 > 旧示例中的 `r8 @L2+0.5`、`m0001.png`、`s=2 f=5` 已废弃。
 

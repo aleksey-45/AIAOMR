@@ -248,7 +248,40 @@ void draw_dashed_line(cv::Mat& canvas, cv::Point from, cv::Point to, const cv::S
         }
         return;
     }
+    if (from.x == to.x) {
+        for (int y = std::min(from.y, to.y); y < std::max(from.y, to.y); y += dash * 2) {
+            cv::line(canvas, cv::Point(from.x, y),
+                     cv::Point(from.x, std::min(y + dash, std::max(from.y, to.y))), color,
+                     thickness, cv::LINE_AA);
+        }
+        return;
+    }
     cv::line(canvas, from, to, color, thickness, cv::LINE_AA);
+}
+
+void draw_dashed_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color,
+                      int thickness) {
+    if (rect.width <= 0 || rect.height <= 0) {
+        return;
+    }
+    const int left = rect.x;
+    const int right = rect.br().x - 1;
+    const int top = rect.y;
+    const int bottom = rect.br().y - 1;
+    draw_dashed_line(canvas, cv::Point(left, top), cv::Point(right, top), color, thickness);
+    draw_dashed_line(canvas, cv::Point(left, bottom), cv::Point(right, bottom), color, thickness);
+    draw_dashed_line(canvas, cv::Point(left, top), cv::Point(left, bottom), color, thickness);
+    draw_dashed_line(canvas, cv::Point(right, top), cv::Point(right, bottom), color, thickness);
+}
+
+void draw_low_confidence_border(cv::Mat& canvas, const ReviewItem& item, const cv::Rect& clipped,
+                                bool has_box) {
+    if (!has_box || !item.confidence.has_value() ||
+        *item.confidence >= kReviewLowConfidenceThreshold) {
+        return;
+    }
+    // 黄色与 tie/slur/slide/seam 复用；这里用虚线外框 + confidence 字段区分（仅视觉提示）。
+    draw_dashed_rect(canvas, clipped, parse_hex_color("#FFD400"), 2);
 }
 
 } // namespace aiaomr::common::detail

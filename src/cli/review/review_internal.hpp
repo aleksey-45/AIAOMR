@@ -10,6 +10,7 @@
 #include "review_page.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -28,8 +29,15 @@ std::string label_for_rest(const measure::StaffRest& rest);
 common::Rect offset_rect(const common::Rect& box, const common::Rect& frame);
 int count_staff_rows(const skeleton::MeasureCrop& crop);
 common::ReviewItem head_review_item(const measure::NoteHead& head, double deg, int dx, int dy);
-common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy);
-common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy);
+common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy,
+                                    std::optional<double> confidence = std::nullopt);
+common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy,
+                                    std::optional<double> confidence = std::nullopt);
+// beam 取组成 stems 的最小置信；flag 取所属 stem 的置信；索引缺失/越界返回 nullopt。
+std::optional<double> beam_review_confidence(const measure::BeamMark& beam,
+                                             std::span<const measure::Stem> stems);
+std::optional<double> flag_review_confidence(const measure::FlagMark& flag,
+                                             std::span<const measure::Stem> stems);
 common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg);
 common::ReviewItem slide_review_item(const measure::Evidence& evidence, const common::Rect& frame);
 common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy);
@@ -68,6 +76,11 @@ bool review_needs_row_relayout(const skeleton::ScoreMeta& meta);
 common::Rect review_system_row_rect(const skeleton::SystemLayout& layout,
                                     std::span<const skeleton::MeasureCrop> measures,
                                     const skeleton::ScoreMeta& meta);
+// V seam 归行：按 seam_y 取覆盖它的源页行矩形（band ∪ crop ∪ 签名/拍号框）；行外取纵向
+// 最近行（等距取先出现者）；该页无 system 返回 -1（保持页级，由批处理/预检处理）。
+int seam_system_for_y(const skeleton::ScoreMeta& meta,
+                      std::span<const skeleton::MeasureCrop> measures, int page_index,
+                      int page_height, int seam_y);
 // 页高上限 = 页宽 × kReviewPageHeightRatio（整批与增量 writer 共用）。
 int review_page_height_cap(int page_width);
 bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta& meta,

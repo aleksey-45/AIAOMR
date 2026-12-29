@@ -111,6 +111,7 @@ common::ReviewItem head_review_item(const measure::NoteHead& head, double deg, i
     item.color = "#FF00FF";
     item.label = "";
     item.bbox = head_review_box(head, dx, dy);
+    item.confidence = head.confidence;
     if (deg > 0.0 && head.ellipse_width_deg > 0.0f && head.ellipse_height_deg > 0.0f) {
         // 直接画匹配模板的椭圆（全轴长），不再用 head.box 反解；box 只用于定位/标注。
         item.ellipse_axes = common::PointF{static_cast<float>(head.ellipse_width_deg * deg),
@@ -124,10 +125,12 @@ common::ReviewItem head_review_item(const measure::NoteHead& head, double deg, i
     return item;
 }
 
-common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy) {
+common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy,
+                                    std::optional<double> confidence) {
     common::ReviewItem item;
     item.kind = "flag";
     item.color = flag_color(flag.hook_index);
+    item.confidence = confidence;
     item.polyline = flag.centerline;
     for (common::PointF& point : *item.polyline) {
         point.x += static_cast<float>(dx);
@@ -168,11 +171,12 @@ common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int d
     item.bbox = bbox;
     return item;
 }
-
-common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy) {
+common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy,
+                                    std::optional<double> confidence) {
     common::ReviewItem item;
     item.kind = "beam";
     item.color = "#C77DFF";
+    item.confidence = confidence;
     item.quad = beam.quad;
     float min_x = beam.quad[0].x + static_cast<float>(dx);
     float max_x = min_x;
@@ -192,7 +196,6 @@ common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int d
                      std::max(1, static_cast<int>(std::lround(max_y - min_y)))};
     return item;
 }
-
 common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg) {
     const int pad = std::max(1, static_cast<int>(std::lround(0.1 * static_cast<double>(deg))));
     return common::Rect{box.x + frame.x - pad, box.y + frame.y - pad, box.width + pad * 2,
@@ -218,7 +221,6 @@ common::ReviewItem slide_review_item(const measure::Evidence& evidence, const co
     }
     return item;
 }
-
 // tie/slur 弧：staff.json connectors 的 box/points 都是裁片坐标，按 staff 阶段偏移平移；
 // 折线点少于 2 个时只留 bbox（review_draw 退化为框）。颜色按弧类型固定，label 为空。
 common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy) {
@@ -239,7 +241,6 @@ common::ReviewItem connector_review_item(const measure::ConnectorMark& connector
     }
     return item;
 }
-
 common::ReviewItem staff_slide_review_item(const measure::StaffSlide& slide, int dx, int dy) {
     common::ReviewItem item;
     // 与 TAB 旁的 `slide`（kind=slide）区分：staff 侧滑线是五线谱墨迹符号。
@@ -283,17 +284,16 @@ void translate_review_item(common::ReviewItem& item, int dx, int dy) {
     }
 }
 
-// 页级标注（整页 content / 接缝线）夹到目标行的 band 内再平移，
+// 页级标注 / 接缝线夹到目标行矩形内再平移（接缝线宽=页宽，按行裁到行宽），
 // 保证 item 数量 1:1 不变、又不会在图外画出巨大的框。
 void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band) {
-    const int band_bottom = band.y + band.height;
-    if (item.bbox.y >= band.y && item.bbox.y + item.bbox.height <= band_bottom) {
-        return;
-    }
-    const int top = std::clamp(item.bbox.y, band.y, std::max(band.y, band_bottom - 1));
-    const int bottom = std::max(std::min(item.bbox.y + item.bbox.height, band_bottom), top + 1);
-    item.bbox.y = top;
-    item.bbox.height = bottom - top;
+    const int right = band.x + band.width;
+    const int bottom = band.y + band.height;
+    const int x0 = std::clamp(item.bbox.x, band.x, std::max(band.x, right - 1));
+    const int x1 = std::max(std::min(item.bbox.x + item.bbox.width, right), x0 + 1);
+    const int y0 = std::clamp(item.bbox.y, band.y, std::max(band.y, bottom - 1));
+    const int y1 = std::max(std::min(item.bbox.y + item.bbox.height, bottom), y0 + 1);
+    item.bbox = common::Rect{x0, y0, x1 - x0, y1 - y0};
 }
 
 } // namespace aiaomr::cli::review_detail

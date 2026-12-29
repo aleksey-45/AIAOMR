@@ -51,6 +51,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/cli/tests/api/event_contract_test.cpp",
         "src/cli/tests/api/purify_class_profile_test.cpp",
         "src/cli/tests/api/review_all_rows_test.cpp",
+        "src/cli/tests/api/review_overlay_test.cpp",
         "src/cli/tests/api/review_publish_test.cpp",
         "src/cli/tests/api/window_streaming_test.cpp",
         "src/cli/pipeline/window_review.cpp",

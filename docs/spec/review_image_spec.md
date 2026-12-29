@@ -1,6 +1,6 @@
 # review 图片标注规范（review image spec）
 
-> 状态：v1.1（2026-12-29；补标签避让/截断、JSON bbox 裁剪、reason、V 预检回退）。适用于 `aiaomr run --review` 生成的 `page_XXX.<stage>.review.png` 及配套 `json/annotations.<stage>.review.json`。
+> 状态：v1.2（2026-12-29；补 JSON 完整几何、低置信虚线、V seam 归行、purify/skeleton 阶段 overlay）。适用于 `aiaomr run --review` 生成的 `page_XXX.<stage>.review.png` 及配套 `json/annotations.<stage>.review.json`。
 > 本文件是 review 图片标注语法、标签与颜色的事实来源；CLI 发布、窗口合并、V 行重排流程见 [manual_review_spec.md](manual_review_spec.md)。
 > review 只给人看，不参与评分/golden；图上画的是**检测器输出**，不是 truth/expected。
 
@@ -17,10 +17,10 @@
 
 | stage | 底图 | 叠加内容 | 备注 |
 |---|---|---|---|
-| `purify` | `compose_pages` 投影页（零系统页用 page fallback） | `seam`（若有） | P 无接缝时可能没有任何标注，只用于看净化后的页面；不画 UI mask、system band/core、rows 行线（这些在 dump 的 purify 证据里，不在 review 图）。 |
-| `skeleton` | 同上 | 小节框、签名字形、行末 courtesy 拍号、`seam` | 不画 staff/TAB 符号。 |
-| `staff` | 同上 | 符头、符干、横梁、符尾、临时记号、附点、tie/slur、staff 滑音 | 不画小节框/签名字形/TAB/休止。 |
-| `measure` | 同上 | staff 符号 + 签名字形 + 小节框 + TAB 数字/闷音/tie/滑音 + 休止/钩/附点 + 弃权/失败 + `seam` | `--until write` 写的就是这一层。 |
+| `purify` | `compose_pages` 投影页（零系统页用 page fallback） | `system band`（`system`）、`core`（`crop`）、`rows[].lines` 灰横线（`ScoreSystem` 可得时，顺序在 seam 前）、`seam`（若有） | 不画 UI mask（在 dump 的 purify 证据里）。P 无接缝时仍有 band/core/rows 标注。 |
+| `skeleton` | 同上 | `SystemLayout.band`（`system`）、`rows` 行线（`staff_box`）、crop 框（`crop`，与 measure 同框、先画）、小节框、签名字形、行末 courtesy 拍号、`seam` | 不画 staff/TAB 符号；`measure` 框后画，覆盖同位置 crop 1 px 边界。 |
+| `staff` | 同上 | 符头、符干、横梁、符尾、临时记号、附点、tie/slur、staff 滑音、低置信虚线 | 不画小节框/签名字形/TAB/休止。 |
+| `measure` | 同上 | staff 符号 + 签名字形 + 小节框 + TAB 数字/闷音/tie/滑音 + 休止/钩/附点 + 弃权/失败 + `seam` + 低置信虚线 | `--until write` 写的就是这一层。 |
 
 - `recognition` 不生成 review 图片，只写 `json/page_XXX.profile.json`。
 - `--review-level minimal` 只写第一页，仅作冒烟，不代表整曲。
@@ -33,7 +33,9 @@
 - `x0 < x1`、`y0 < y1`；空框不画。
 - 每个 item 带 `image` 与 `scale`；`scale` 恒为 `1.0`。顶层 header 不再放 `image/page/system/measure/scale`。
 - PNG 绘制与 JSON `bbox` 都裁剪到画布 `[0,width]×[0,height]`；完全在画布外的 item 会得到空框（`x0==x1` 或 `y0==y1`），标签仍可能夹紧到画布内显示。
+- `confidence` 写出时保留 4 位小数（与 dump 数值精度契约一致）。
 - 旋转/去斜页以 `compose_pages` 投影后的虚拟页为基准；原始坐标变换写 `source.transform`（如有）。
+- 可选完整几何字段：`quad`/`polyline`/`points` 为 `[[x,y],...]`，`ellipse_axes` 为 `[a,b]`（完整轴长），`angle_deg` 为度；坐标与 item 保存坐标一致（V 重排后已平移），不裁剪到画布；`bbox` 仍裁剪到画布。
 
 ## 4. 视觉语法
 
@@ -43,9 +45,9 @@
 | 半透明染色 | 已识别墨迹（符头、beam、flag、rest、临时记号/附点） | alpha 0.70；rest 本体只染字形墨迹，不染谱线。 |
 | 折线/线 | tie、slur、滑音、符干、seam | 2 px；tie/slur/滑音沿检测点画折线，无点时退化为 bbox 框。 |
 | 标签 | 文字证据 | 白字 + 65% 黑底 + 底边 2 px 对象色；放在 bbox 上方。 |
-| X / 虚线 | 弃权、失败、低置信 | 当前 abstain/failure 用红框 + X；低置信虚线尚未实现（见 §9）。 |
+| X / 虚线 | 弃权、失败、低置信 | abstain/failure 用红框 + X；带 `confidence` 且 `< 0.60` 的 item 在几何外叠加黄色 2 px 虚线框（仅视觉提示，不裁剪/不改判定）。 |
 
-绘制顺序：底图 → 所有几何/染色/框 → 所有标签 →（可选）legend/footer。当前 review 不画 legend/footer。
+绘制顺序：底图 → 按 items 顺序画几何/染色/框（每个 item 的几何后立即叠加其低置信虚线框）→ 所有标签 →（可选）legend/footer。当前 review 不画 legend/footer。
 
 ## 5. 颜色与线型
 
@@ -70,8 +72,14 @@
 | 休止附点 | `glyph` | `#00FF00` | 只染点墨迹 |
 | 弃权/失败 | `abstain` / `failure` | `#FF3B30` | 1 px 框 + X + 原因标签 |
 | 拼接接缝 | `seam` | `#FFD400` | 2 px 虚线 + 标签 `S` |
+| system band（purify） | `system` | `#1E88E5` | 1 px 实线 + 标签 `system N` |
+| system core（purify） | `crop` | `#F28C28` | 1 px 实线 + 标签 `core N` |
+| system band（skeleton） | `system` | `#00A6D6` | 1 px 实线；无标签 |
+| crop（skeleton） | `crop` | `#00FF66` | 1 px 实线；无标签；与 measure 同框、先画 |
+| rows 行线（purify/skeleton） | `staff_box` | `#9E9E9E` | 1 px 横线（1 px 高框），无标签 |
+| 低置信提示 | 任意带 `confidence` 的 item | `#FFD400` | 对象外框外的 2 px 虚线矩形；confidence < 0.60 |
 
-说明：颜色有复用（黄色同时用于 tie/slur/滑音/seam，红色同时用于小节框/弃权），必须结合线型、X、标签和 kind 判断；不要只看颜色。
+说明：颜色有复用（黄色同时用于 tie/slur/滑音/seam/低置信，红色同时用于小节框/弃权），必须结合线型、X、标签、kind 和 `confidence` 判断；不要只看颜色。低置信阈值是命名常量 `kReviewLowConfidenceThreshold = 0.60`，仅审核图视觉提示（低于实测已接受项的最低置信，不参与识别/评分/裁剪）。
 
 ## 6. 标签规范（核心）
 
@@ -132,7 +140,7 @@
 - 标签：白字；65% 黑底；底边 2 px 对象色；内边距 3 px/2 px。
 - 位置：优先放在 bbox 上方，左对齐；与已占用标签矩形冲突时依次尝试下方/右侧/左侧/四向偏移；贴边时向画布内夹紧；标签绘制在所有几何之后。
 - 避让：每页维护已占用标签矩形；12 个候选全部冲突时取重叠面积最小者（并列取候选顺序最早）。超长标签按画布宽度截断为最长前缀 + `...`。
-- **未实现**：按 `layer → confidence` 排序、低置信视觉样式；标签仍可能盖住乐谱（黑底保证可读）。
+- **未实现**：按 `layer → confidence` 排序。低置信已实现为黄色虚线框（不改标签、不排序）；标签仍可能盖住乐谱（黑底保证可读）。
 - 阅读建议：review 图按原生像素输出，标签为 100% 缩放设计；整页缩放到屏幕时标签会变小，建议用 `python tools/assessment/review_inspect.py --review-root <root> crop <unit> --bar <n>` 裁切查看。
 
 ## 8. `json/annotations.<stage>.review.json`（v1）
@@ -169,18 +177,23 @@
 | `items[].scale` | 是 | 恒 `1.0` |
 | `items[].color` | 是 | 与 §5 一致 |
 | `items[].label` | 是 | 人读文字；**允许空串**（见 §6.1） |
-| `items[].confidence` | 否 | 0–1；当前仅部分 rest 有 |
+| `items[].confidence` | 否 | 0–1（4 位小数）；head/accidental/dot/rest/TAB 数字/tie/闷音/签名字形/拍号事件及由 stem 派生的 beam/flag 等有置信时写；< 0.60 画黄色虚线框 |
 | `items[].reason` | 否 | 原因码；abstain/failure 写入（rest/data/evidence/行级），label 同时保留可读原因 |
+| `items[].angle_deg` | 否 | 旋转角（度，4 位小数）；带椭圆几何时写（当前 `staff_ellipse`） |
+| `items[].ellipse_axes` | 否 | `[a,b]` 完整轴长（不是半轴/外接框）；`staff_ellipse` 写 |
+| `items[].quad` | 否 | beam 四角 `[[x,y]×4]`（左上/右上/右下/左下） |
+| `items[].polyline` | 否 | 折线 `[[x,y],...]`（`flag` 中心线、`slide`/`staff_tie`/`staff_slur`/`staff_slide`） |
+| `items[].points` | 否 | 离散墨迹点 `[[x,y],...]`（`flag` ink） |
 
-当前 JSON 是**索引**，不是可重绘的完整几何：`quad`、`polyline`、`points`、`ellipse_axes`、`angle_deg` 未序列化；`id`、逐 item `layer`、`page/system/measure`、`variant`、`hook_bboxes` 也不存在。重绘/精确比对需同时保留 PNG 或 dump。
+当前 JSON 是**索引 + 可选完整几何**（v1 向后兼容：旧 item 可无几何字段）：有几何的 item 按字段写出 `quad`/`polyline`/`points`/`ellipse_axes`/`angle_deg`，点坐标保留 4 位小数；`bbox` 已裁剪到画布，几何字段保留原始 item 坐标（重绘时按画布裁剪）。`id`、逐 item `layer`、`page/system/measure`、`variant`、`hook_bboxes` 仍不存在。
 
 ## 9. 已知差距（按优先级）
 
-1. **低置信未表达**：head/tab 的 confidence 未传入 review，也没有虚线/角标。
-2. **V seam 归行**：源页多条 seam 都归到该源页第一行并夹紧，可能叠在一起；应分配所属行或另出接缝诊断页。
-3. **分阶段图内容**：purify 只有 seam；skeleton 没有 system/crop/rows 线；staff 没有小节框。若需要回答旧规范 §7 的 purify/skeleton 问题，需要补输入/overlay。
-4. **JSON 完整几何**：`quad/polyline/points/ellipse_axes/angle_deg` 未序列化；如要机器重绘，需补字段。
-5. **标签层级**：没有逐 item `layer`/`confidence` 排序；同位置标签按 items 顺序占位。
+1. **标签层级**：没有逐 item `layer` 排序；同位置标签按 items 顺序占位。
+2. **staff 图**：仍只画符号（加低置信虚线），不含小节框/签名字形/TAB/休止/阶段 overlay。
+3. **skeleton crop 可见性**：crop 与 measure 同框且先画，1 px 边界被后画的 measure 框覆盖；JSON 保留两类 item，肉眼主要看 measure 红/蓝框。
+4. **purify UI mask**：review 图仍不画 mask（保留在 dump 的 purify 证据里）；系统行 overlay 只覆盖 band/core/rows。
+5. **V seam 诊断**：源页行外/多条 seam 夹到最近行；同一行内多条仍按原 y 区分，但不另出接缝诊断页。
 
 ## 10. 与旧 `manual_review_spec.md` 的关系
 

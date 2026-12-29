@@ -70,6 +70,16 @@ void draw_text_box(cv::Mat& canvas, const LabelPlacement& placement, const cv::S
 void draw_dashed_line(cv::Mat& canvas, cv::Point from, cv::Point to, const cv::Scalar& color,
                       int thickness, int dash = 12);
 
+// 低置信视觉提示阈值（仅审核图样式，不参与识别/评分/写出判定）：item 带 confidence 且低于
+// 此值时在几何外叠加黄色虚线框。0.60 低于 dev 实测已接受项的最低置信（rest/stem 0.80、
+// head 0.854、accidental 0.871、tab_digit >0.90），只提示异常/回退路径，不刷屏正常项。
+inline constexpr double kReviewLowConfidenceThreshold = 0.60;
+void draw_dashed_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color,
+                      int thickness);
+// 低置信样式：仅当 item 带 confidence 且 < kReviewLowConfidenceThreshold 时画虚线框。
+void draw_low_confidence_border(cv::Mat& canvas, const ReviewItem& item, const cv::Rect& clipped,
+                                bool has_box);
+
 // 墨迹染色：只改暗像素/中心线附近的实际墨迹，不把谱线等背景一起染色。
 void tint_points(cv::Mat& canvas, const std::vector<cv::Point>& points, const cv::Scalar& color,
                  double alpha);

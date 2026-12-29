@@ -61,6 +61,29 @@ common::Rect review_system_row_rect(const skeleton::SystemLayout& layout,
     return rect;
 }
 
+int seam_system_for_y(const skeleton::ScoreMeta& meta,
+                      std::span<const skeleton::MeasureCrop> measures, int page_index,
+                      int page_height, int seam_y) {
+    int best_system = -1;
+    int best_distance = 0;
+    const int limit = std::max(1, page_height);
+    for (const skeleton::SystemLayout& layout : meta.systems) {
+        if (layout.page != page_index) {
+            continue;
+        }
+        const common::Rect raw = review_system_row_rect(layout, measures, meta);
+        const int top = std::clamp(raw.y, 0, limit - 1);
+        const int bottom = std::clamp(raw.y + raw.height, top + 1, limit);
+        const int distance =
+            seam_y < top ? top - seam_y : (seam_y >= bottom ? seam_y - (bottom - 1) : 0);
+        if (best_system < 0 || distance < best_distance) {
+            best_system = layout.index;
+            best_distance = distance;
+        }
+    }
+    return best_system;
+}
+
 int review_page_height_cap(int page_width) {
     return static_cast<int>(std::lround(page_width * kReviewPageHeightRatio));
 }
@@ -238,6 +261,8 @@ std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceRe
                 continue;
             }
             common::ReviewItem item = source.page.items[item_index];
+            if (item.kind == "seam")
+                clamp_item_to_band(item, row.rect);
             translate_review_item(item, dx, dy);
             review.items.push_back(std::move(item));
             ++placed;

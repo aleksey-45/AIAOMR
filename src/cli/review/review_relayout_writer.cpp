@@ -311,6 +311,8 @@ struct RowRelayoutReviewWriter::Impl {
                 found != items.by_system.end()) {
                 for (const std::size_t item_index : found->second) {
                     common::ReviewItem item = source.page.items[item_index];
+                    if (item.kind == "seam")
+                        clamp_item_to_band(item, row.rect);
                     translate_review_item(item, dx, dy);
                     open_items.push_back(std::move(item));
                 }

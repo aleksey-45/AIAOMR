@@ -165,6 +165,7 @@ PIPELINE_SUPPORT_MODULE_PREFIXES = {
     "purify.stitch": "跨帧拼接/去重/配对的版面支持（不判定乐谱符号）",
     "skeleton.api.ui_barline": "UI 细竖线识别与剔除（不判定乐谱小节线本身）",
     "common.review.canvas": "review 画布 AABB padding（仅审核图渲染布局）",
+    "common.review.internal": "review 低置信虚线样式阈值（仅审核图视觉提示，不参与识别/判分）",
 }
 # 无后缀/命名无法自动推断的 constexpr：逐项按源码语义定单位（不按数值猜）。
 CONSTEXPR_UNIT_OVERRIDES = {
@@ -211,6 +212,7 @@ CONSTEXPR_UNIT_OVERRIDES = {
     "kAccidentalProposalMinPrecision": "ratio",
     "kAccidentalVerifyMinPrecision": "ratio",
     "kRestAltVerifyMinPrecision": "ratio",
+    "kReviewLowConfidenceThreshold": "score",
 }
 CLASSIFICATION_DECISION = "decision"
 CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
@@ -218,6 +220,19 @@ CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
 
 # 新增 measure 参数的几何推导种子（不编造 measured 分布；--build 写入后由准入检查验证）。
 MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
+    # review 低置信虚线阈值：仅审核图视觉提示，不参与识别/评分/写出判定。
+    "cal.ce.common.review.internal.kReviewLowConfidenceThreshold": {
+        "owner": "common.review.internal",
+        "selection_method": "visual_only_below_dev_accepted_confidence_minima",
+        "derivation": (
+            "Review visual-only low-confidence threshold 0.60: dev dumps across "
+            "kletka/hanabi/plan_b/old_man_and_sea show accepted confidence minima rest/stem "
+            "0.80, head 0.854, accidental 0.871, tab_digit >0.90 (rests median .887, heads "
+            ".935); 0.60 lies below all accepted floors and above the 0.5 signature-known "
+            "midpoint, so only abnormal/fallback scores get the yellow dashed box. Annotation "
+            "style only; never used for recognition, scoring, or pruning."
+        ),
+    },
     # 2026-12-23 T14/T20/T22/T02：derived 种子（非 measured 分布；T24 重建/准入用）。
     # T14 行归属系数来自 T14E 6 页人工审计原型（不是独立 measured）；C++ 仅移植。
     "cal.ce.purify.crop.row_ownership.kTouchBandDeg": {

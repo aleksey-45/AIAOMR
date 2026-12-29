@@ -1,6 +1,8 @@
 // A8/A9：write_review 的公开统计、JSON/PNG 分级写出、未知 kind 报错与写失败注入。
 #include <filesystem>
+#include <cstdint>
 #include <string>
+#include <tuple>
 
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
@@ -169,4 +171,110 @@ TEST_CASE("A9: append_annotations 既有 annotations 损坏/非对象报 kToolEr
         CHECK(written.error().message.find("annotations.json") != std::string::npos);
         CHECK(read_text(dir / "annotations.json") == bad);
     }
+}
+
+TEST_CASE("review annotations: 可选几何字段有则写、保持 v1", "[common][review][annotations]") {
+    ScratchDir dir("aiaomr_common_review_write_tmp/geometry");
+    common::ReviewDoc doc;
+    doc.layer = "measure";
+    common::ReviewPage page;
+    page.file = "page_001.measure.review.png";
+    page.image = white_image(80, 60);
+    page.draw_legend = false;
+    common::ReviewItem head{
+        "staff_ellipse", common::Rect{20, 15, 12, 8}, "#FF00FF", "", std::nullopt, std::nullopt};
+    head.ellipse_axes = common::PointF{14.0f, 7.5f};
+    head.angle_deg = -12.5;
+    page.items.push_back(head);
+    common::ReviewItem beam{"beam",      common::Rect{4, 4, 20, 6}, "#C77DFF", "", std::nullopt,
+                            std::nullopt};
+    beam.quad =
+        std::array<common::PointF, 4>{common::PointF{4.0f, 4.0f}, common::PointF{24.0f, 4.0f},
+                                      common::PointF{24.0f, 10.0f}, common::PointF{4.0f, 10.0f}};
+    page.items.push_back(beam);
+    common::ReviewItem flag{"flag",      common::Rect{2, 2, 4, 4}, "#F48FB1", "", std::nullopt,
+                            std::nullopt};
+    flag.polyline = {common::PointF{2.0f, 2.0f}, common::PointF{6.0f, 6.0f}};
+    flag.points = {common::PointF{2.0f, 2.0f}, common::PointF{5.0f, 6.0f}};
+    page.items.push_back(flag);
+    doc.pages.push_back(std::move(page));
+    REQUIRE(common::write_review(doc, dir, common::ReviewWriteOptions{false, true}).ok());
+    const auto parsed = common::parse_json_file(dir / "annotations.json");
+    REQUIRE(parsed.ok());
+    const auto& root = parsed.value();
+    CHECK(root.at("schema_version") == 1);
+    const auto& items = root.at("items");
+    REQUIRE(items.size() == 3);
+    CHECK(items[0].at("ellipse_axes") == common::Json::array({14.0, 7.5}));
+    CHECK(items[0].at("angle_deg") == -12.5);
+    CHECK_FALSE(items[0].contains("quad"));
+    CHECK_FALSE(items[0].contains("polyline"));
+    CHECK_FALSE(items[0].contains("points"));
+    REQUIRE(items[1].at("quad").size() == 4);
+    CHECK(items[1].at("quad")[2] == common::Json::array({24.0, 10.0}));
+    CHECK_FALSE(items[1].contains("ellipse_axes"));
+    CHECK_FALSE(items[1].contains("angle_deg"));
+    CHECK(items[2].at("polyline") ==
+          common::Json::array({common::Json::array({2.0, 2.0}), common::Json::array({6.0, 6.0})}));
+    CHECK(items[2].at("points") ==
+          common::Json::array({common::Json::array({2.0, 2.0}), common::Json::array({5.0, 6.0})}));
+}
+
+TEST_CASE("review 低置信视觉：confidence < 0.60 画黄色虚线框，等于阈值不画",
+          "[common][review][confidence]") {
+    const auto render = [](const fs::path& dir, double confidence) {
+        common::ReviewDoc doc;
+        doc.layer = "measure";
+        common::ReviewPage page;
+        page.file = "page_001.measure.review.png";
+        page.image = white_image(80, 60);
+        page.draw_legend = false;
+        page.items.push_back(common::ReviewItem{"row_label", common::Rect{10, 10, 40, 30},
+                                                "#FFD400", "", confidence, std::nullopt});
+        doc.pages.push_back(std::move(page));
+        REQUIRE(common::write_review(doc, dir).ok());
+        const auto decoded = common::decode_image(dir / "page_001.measure.review.png");
+        REQUIRE(decoded.ok());
+        const common::Image& image = decoded.value();
+        int total = 0;
+        int top = 0;
+        int bottom = 0;
+        int left = 0;
+        int right = 0;
+        for (int y = 0; y < image.height; ++y) {
+            for (int x = 0; x < image.width; ++x) {
+                const std::uint8_t* pixel = image.pixel(x, y);
+                const bool ink = pixel[0] < 250 || pixel[1] < 250 || pixel[2] < 250;
+                if (!ink) {
+                    continue;
+                }
+                ++total;
+                if (y >= 10 && y <= 11) {
+                    ++top;
+                }
+                if (y >= 38 && y <= 39) {
+                    ++bottom;
+                }
+                if (x >= 10 && x <= 11) {
+                    ++left;
+                }
+                if (x >= 48 && x <= 49) {
+                    ++right;
+                }
+            }
+        }
+        return std::tuple<int, int, int, int, int>{total, top, bottom, left, right};
+    };
+    ScratchDir low_dir("aiaomr_common_review_write_tmp/low_conf");
+    const auto [total, top, bottom, left, right] = render(low_dir, 0.59);
+    CHECK(total > 0);
+    CHECK(top > 0);
+    CHECK(bottom > 0);
+    CHECK(left > 0);
+    CHECK(right > 0);
+    const auto parsed = common::parse_json_file(low_dir / "annotations.json");
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().at("items")[0].at("confidence") == 0.59);
+    ScratchDir at_dir("aiaomr_common_review_write_tmp/low_conf_at");
+    CHECK(std::get<0>(render(at_dir, 0.60)) == 0);
 }

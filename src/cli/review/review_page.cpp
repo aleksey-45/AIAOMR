@@ -23,11 +23,13 @@ namespace fs = std::filesystem;
 
 // 本文件只做编排与落盘；item 构造 / 行重排 / purified 页构建都在
 // review_detail（review_items.cpp、review_relayout.cpp、review_page_build.cpp）。
+using review_detail::beam_review_confidence;
 using review_detail::beam_review_item;
 using review_detail::build_source_pages;
 using review_detail::compose_review_pages;
 using review_detail::connector_review_item;
 using review_detail::count_staff_rows;
+using review_detail::flag_review_confidence;
 using review_detail::flag_review_item;
 using review_detail::head_review_item;
 using review_detail::offset_rect;
@@ -142,6 +144,27 @@ std::optional<std::string> splice_annotations_text(const std::string& target,
 } // namespace
 
 namespace review_detail {
+
+std::optional<double> beam_review_confidence(const measure::BeamMark& beam,
+                                             std::span<const measure::Stem> stems) {
+    std::optional<double> confidence;
+    for (const int index : beam.stems) {
+        if (index < 0 || static_cast<std::size_t>(index) >= stems.size()) {
+            continue;
+        }
+        const double value = stems[static_cast<std::size_t>(index)].confidence;
+        confidence = confidence.has_value() ? std::min(*confidence, value) : value;
+    }
+    return confidence;
+}
+
+std::optional<double> flag_review_confidence(const measure::FlagMark& flag,
+                                             std::span<const measure::Stem> stems) {
+    if (flag.stem_index < 0 || static_cast<std::size_t>(flag.stem_index) >= stems.size()) {
+        return std::nullopt;
+    }
+    return stems[static_cast<std::size_t>(flag.stem_index)].confidence;
+}
 
 // 本窗口的 annotations.json → json/annotations.<stage>.review.json：
 // append=false 覆盖 target（旧行为：删旧文件再改名）；true 读已有 target、把本窗口 items 追加
@@ -264,18 +287,21 @@ common::Result<common::ReviewRenderStats> write_single_measure_review(
                                                 "#FF00FF", "", std::nullopt, std::nullopt});
     }
     for (const measure::BeamMark& beam : symbols.beams) {
-        page.items.push_back(beam_review_item(beam, dx, dy));
+        page.items.push_back(
+            beam_review_item(beam, dx, dy, beam_review_confidence(beam, symbols.stems)));
     }
     for (const measure::FlagMark& flag : symbols.flags) {
-        page.items.push_back(flag_review_item(flag, dx, dy));
+        page.items.push_back(
+            flag_review_item(flag, dx, dy, flag_review_confidence(flag, symbols.stems)));
     }
     for (const measure::Accidental& accidental : symbols.accidentals) {
-        page.items.push_back(common::ReviewItem{"glyph", offset_rect(accidental.box, frame),
-                                                "#00FF00", "", std::nullopt, std::nullopt});
+        page.items.push_back(
+            common::ReviewItem{"glyph", offset_rect(accidental.box, frame), "#00FF00", "",
+                               static_cast<double>(accidental.confidence), std::nullopt});
     }
     for (const measure::DotMark& dot : symbols.dots) {
         page.items.push_back(common::ReviewItem{"glyph", offset_rect(dot.box, frame), "#00FF00", "",
-                                                std::nullopt, std::nullopt});
+                                                static_cast<double>(dot.confidence), std::nullopt});
     }
     for (const measure::ConnectorMark& connector : symbols.connectors) {
         page.items.push_back(connector_review_item(connector, dx, dy));
