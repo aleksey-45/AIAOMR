@@ -1,6 +1,8 @@
 """expected measure 构造（从 measure_truth.py 拆出）。"""
 from __future__ import annotations
 
+import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,13 +66,19 @@ def build_expected_cells(measure_truth: MeasureTruth,
 
 
 def build_measure_expected(unit: str, unit_path: Path,
-                           skeleton_expected: dict[str, Any]) -> dict[str, Any]:
+                           skeleton_expected: dict[str, Any], *,
+                           change_reason: str) -> dict[str, Any]:
     """从 measure truth（`.gp` 或用户 JSON）+ skeleton expected 生成 expected/measure.json。
 
     - measure 音符/连音以 manifest.truth 声明的文件为准（hanabi 用手写 JSON：视频谱面真值）；
     - 显示格结构（小节数/多小节压缩/印刷号）取 skeleton expected 的 structure truth
       （`truth/<unit>.gp`）；JSON measure truth 单元与 actual truth 单元都如此。
+    - 每次冻结记录真实 frozen_at、existing expected_version+1、measure truth 文件
+      sha256 与 change_reason（--reason）；gated/truth_conflicts 沿用旧文件。
     """
+    if not isinstance(change_reason, str) or not change_reason.strip():
+        raise MeasureTruthError(f"{unit}: 冻结 expected/measure 需要非空 change_reason")
+    change_reason = change_reason.strip()
     truth_path = resolve_truth_path(unit_path)
     if not truth_path.is_file():
         raise MeasureTruthError(f"measure truth 缺失: {truth_path}")
@@ -85,19 +93,13 @@ def build_measure_expected(unit: str, unit_path: Path,
     scope = skeleton_expected.get("truth_scope") or {}
     note_count = measure_truth.note_count_in_scope(cells)
     expanded = sum(int(cell["multi_rest_count"]) for cell in cells)
-    existing_expected = unit_path / "expected" / "measure.json"
+    existing_payload = _load_existing_measure_payload(unit, unit_path)
     existing_gated: bool | None = None
     existing_conflicts: dict[str, Any] | None = None
-    if existing_expected.is_file():
-        try:
-            import json
-
-            existing_payload = json.loads(
-                existing_expected.read_text(encoding="utf-8"))
-            existing_gated = existing_payload.get("gated")
-            existing_conflicts = existing_payload.get("truth_conflicts")
-        except (OSError, ValueError, json.JSONDecodeError):  # 旧文件损坏时回退默认
-            existing_gated = None
+    if existing_payload is not None:
+        existing_gated = existing_payload.get("gated")
+        existing_conflicts = existing_payload.get("truth_conflicts")
+    expected_version = _next_expected_version(unit, existing_payload)
     gated_default = str(skeleton_expected.get("class", "P")) == "P"
     gated = bool(existing_gated) if existing_gated is not None else gated_default
     record_only = not gated
@@ -129,8 +131,10 @@ def build_measure_expected(unit: str, unit_path: Path,
         "layer": LAYER,
         "unit": unit,
         "class": skeleton_expected.get("class", "P"),
-        "expected_version": 1,
-        "frozen_at": "2026-11-17",
+        "expected_version": expected_version,
+        "frozen_at": datetime.now().isoformat(timespec="seconds"),
+        "truth_sha256": measure_truth.sha256,
+        "change_reason": change_reason,
         "gated": gated,
         "record_only": record_only,
         "truth_conflicts": existing_conflicts,
@@ -171,3 +175,79 @@ def build_measure_expected(unit: str, unit_path: Path,
             f"展开小节={expanded}、scope 内音数={note_count}。" +
             ("" if not record_only else "本单元 class!=P：只记录，不硬门（crop/deterministic/fatal_free 除外）。")),
     }
+
+
+def _load_existing_measure_payload(unit: str, unit_path: Path) -> dict[str, Any] | None:
+    path = unit_path / "expected" / "measure.json"
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise MeasureTruthError(f"{unit}: 现有 expected/measure.json 无法读取: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise MeasureTruthError(f"{unit}: 现有 expected/measure.json 顶层必须是 object")
+    return payload
+
+
+def _next_expected_version(unit: str, payload: dict[str, Any] | None) -> int:
+    if payload is None:
+        return 1
+    previous = payload.get("expected_version", 0)
+    if isinstance(previous, bool) or not isinstance(previous, int) or previous < 0:
+        raise MeasureTruthError(
+            f"{unit}: 现有 expected/measure.json expected_version 非法: {previous!r}")
+    return previous + 1
+
+
+def backfill_measure_expected_trace(unit: str, unit_path: Path, *,
+                                    change_reason: str) -> dict[str, Any]:
+    """仅回填现有 expected/measure.json 的溯源字段，不改 cells/notes/gated/pending。
+
+    用于历史 expected 的一次性补录（expected_version+1、真实 frozen_at、truth_sha256、
+    change_reason）；回填前用 validate_measure_expected 按 truth 对账，内容已漂移则拒绝。
+    新单元或重算语义内容走 build_measure_expected。
+    """
+    if not isinstance(change_reason, str) or not change_reason.strip():
+        raise MeasureTruthError(f"{unit}: 回填 expected/measure 需要非空 change_reason")
+    change_reason = change_reason.strip()
+    existing = _load_existing_measure_payload(unit, unit_path)
+    if existing is None:
+        raise MeasureTruthError(f"{unit}: 回填需要现有 expected/measure.json；新单元请先 freeze")
+    if existing.get("unit") != unit:
+        raise MeasureTruthError(f"{unit}: 现有 expected/measure.json unit 不一致")
+    truth_path = resolve_truth_path(unit_path)
+    if not truth_path.is_file():
+        raise MeasureTruthError(f"measure truth 缺失: {truth_path}")
+    measure_truth = load_measure_truth(truth_path)
+    from .measure_expected import validate_measure_expected
+
+    errors = validate_measure_expected(existing, measure_truth)
+    if errors:
+        raise MeasureTruthError(
+            f"{unit}: 现有 expected/measure.json 与 truth 对账失败，拒绝回填: "
+            + "; ".join(errors[:6]))
+    version = _next_expected_version(unit, existing)
+    frozen_at = datetime.now().isoformat(timespec="seconds")
+    updated: dict[str, Any] = {}
+    for key, value in existing.items():
+        if key == "expected_version":
+            updated[key] = version
+            if "frozen_at" not in existing:
+                updated["frozen_at"] = frozen_at
+                updated["truth_sha256"] = measure_truth.sha256
+                updated["change_reason"] = change_reason
+        elif key == "frozen_at":
+            updated[key] = frozen_at
+            updated["truth_sha256"] = measure_truth.sha256
+            updated["change_reason"] = change_reason
+        elif key in ("truth_sha256", "change_reason"):
+            continue
+        else:
+            updated[key] = value
+    if "frozen_at" not in updated:
+        updated["expected_version"] = version
+        updated["frozen_at"] = frozen_at
+        updated["truth_sha256"] = measure_truth.sha256
+        updated["change_reason"] = change_reason
+    return updated

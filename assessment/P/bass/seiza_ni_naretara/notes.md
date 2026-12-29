@@ -23,7 +23,7 @@
 ## expected
 
 - `expected/skeleton.json`：`layout_pending=true`，`pages/systems=null`，`display_model=none`（explicit_runs=0 条），`truth_scope=full` 1..131，display_cells=131、sum_multi_rest=131、p0_marks.multi_rests=0 段；`frozen_at=2026-12-21`。
-- `expected/measure.json`：由 `build_measure_expected` 生成；cells=131、展开小节=131、scope 内音数=953；gated=True、record_only=False；`frozen_at` 字段沿用该函数的 `2026-11-17`（文件内容中的固定值，不是生成日期）。
+- `expected/measure.json`：由 `build_measure_expected` 生成；cells=131、展开小节=131、scope 内音数=953；gated=True、record_only=False；`frozen_at=2026-12-29T20:18:49`（v0.5.2 溯源回填的真实冻结时间）、expected_version=2、change_reason=`v0.5.2 traceability backfill`、truth_sha256=`eaa4e831c2e3…`（truth 文件 sha256）。
 - `expected/manifest.json`：`skeleton.json` 与 `measure.json` 的 sha256。
 
 ## 校验

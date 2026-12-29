@@ -24,7 +24,7 @@
 
 - `expected/skeleton.json`：`layout_pending=true`，`pages/systems=null`，`display_model=explicit`（explicit_runs=4 条），`truth_scope=full` 1..189，display_cells=162、sum_multi_rest=189、p0_marks.multi_rests=4 段；`frozen_at=2026-12-21`。
 - 多小节休止段（来自 display_model.explicit_runs）：cell1(printed=1,count=22)、cell8(printed=29,count=2)、cell113(printed=135,count=3)、cell131(printed=155,count=4)。
-- `expected/measure.json`：由 `build_measure_expected` 生成；cells=162、展开小节=189、scope 内音数=832；gated=True、record_only=False；`frozen_at` 字段沿用该函数的 `2026-11-17`（文件内容中的固定值，不是生成日期）。
+- `expected/measure.json`：由 `build_measure_expected` 生成；cells=162、展开小节=189、scope 内音数=832；gated=True、record_only=False；`frozen_at=2026-12-29T20:18:48`（v0.5.2 溯源回填的真实冻结时间）、expected_version=2、change_reason=`v0.5.2 traceability backfill`、truth_sha256=`d2746a392488…`（truth 文件 sha256）。
 - `expected/manifest.json`：`skeleton.json` 与 `measure.json` 的 sha256。
 
 ## 校验

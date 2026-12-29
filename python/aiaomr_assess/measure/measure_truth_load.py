@@ -1,6 +1,7 @@
 """measure truth 解析/缓存：`.gp`（纯 Python GPIF）、alphaTab bass 轨 JSON 与用户手写 JSON。"""
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,7 @@ class MeasureTruth:
     duration_histogram: dict[str, int] = field(default_factory=dict)
     multi_voice_measures: list[int] = field(default_factory=list)
     bar_mismatches: list[dict[str, Any]] = field(default_factory=list)
+    sha256: str = ""
 
     def measure(self, index: int) -> dict[str, Any] | None:
         if 1 <= index <= len(self.measures):
@@ -79,7 +81,9 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
     """
     import json
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    digest = hashlib.sha256(raw).hexdigest()
     raw_measures = data.get("measures") or []
     if not raw_measures:
         raise MeasureTruthError(f"JSON truth 没有 measures: {path}")
@@ -171,7 +175,8 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                         hammer_notes_total=hammer_notes_total,
                         duration_histogram=duration_histogram,
                         multi_voice_measures=[],
-                        bar_mismatches=bar_mismatches)
+                        bar_mismatches=bar_mismatches,
+                        sha256=digest)
 
 
 def resolve_truth_path(unit_path: Path) -> Path:
@@ -210,7 +215,11 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
             facts = read_gp7_measure(path)
         except GP7TruthError as exc:
             raise MeasureTruthError(f"GP7 truth 解析失败: {path}: {exc}") from exc
-        truth_gp = MeasureTruth(path=_display_path(path), **facts)
+        try:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise MeasureTruthError(f"truth 不存在或不可读: {path} ({exc})") from exc
+        truth_gp = MeasureTruth(path=_display_path(path), sha256=digest, **facts)
         _CACHE[cache_key] = truth_gp
         return truth_gp
     raise MeasureTruthError(

@@ -4,7 +4,8 @@
 用法：
   python tools/assessment/make_expected.py --check
   python tools/assessment/make_expected.py --print-cells night_dancer
-  python tools/assessment/make_expected.py --freeze-measure [--unit night_dancer]
+  python tools/assessment/make_expected.py --freeze-measure --reason "..." [--unit night_dancer]
+  python tools/assessment/make_expected.py --backfill-trace --reason "..." [--unit night_dancer]
 
 - `--check`：对 assessment/*/*/expected/skeleton.json 与 expected/measure.json 用 truth 对账：
   skeleton（显示格数/sum/printed/拍号调号/多小节休止）+ measure（逐格 beats/tick/duration/
@@ -12,7 +13,12 @@
 - `--print-cells`：打印 truth 按 display_model 换算出的显示格，用于人工复核 expected。
 - `--freeze-measure`：从 truth + 已冻结的 skeleton expected（display_model/truth_scope/
   class）生成/覆盖 expected/measure.json。
+  必须给 `--reason`（写入 change_reason）；每次冻结 expected_version+1、写真实
+  frozen_at 与 measure truth 文件的 truth_sha256；gated/truth_conflicts 沿用旧文件。
   这是唯一会写 expected 的入口；skeleton expected 不会被自动改写。
+- `--backfill-trace`：只回填现有 expected/measure.json 的 expected_version/frozen_at/
+  truth_sha256/change_reason，不重算 cells/notes/gated/pending；回填前按 truth 对账，
+  内容漂移则拒绝。同样必须给 `--reason`。用于未改语义的历史 expected 一次性补溯源。
 """
 from __future__ import annotations
 
@@ -157,7 +163,7 @@ def print_cells(unit_name: str) -> int:
     return 0
 
 
-def freeze_measure(unit_id: str | None) -> int:
+def freeze_measure(unit_id: str | None, reason: str) -> int:
     units = iter_units(unit_id, need_skeleton=True)
     if not units:
         print("no units with skeleton expected", file=sys.stderr)
@@ -172,20 +178,50 @@ def freeze_measure(unit_id: str | None) -> int:
             continue
         try:
             payload = measure_truth_loader.build_measure_expected(unit.name, unit,
-                                                                  skeleton_expected)
+                                                                  skeleton_expected,
+                                                                  change_reason=reason)
         except (measure_truth_loader.MeasureTruthError, truth_loader.TruthError) as exc:
             print(f"FAIL {unit.name}: {exc}", file=sys.stderr)
             failed += 1
             continue
-        path = measure_expected_loader.expected_measure_path(unit)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8")
+        path = _write_measure_payload(unit, payload)
         scope = payload["truth_scope"]
         print(f"wrote measure/{unit.name}: cells={len(payload['cells'])} "
               f"expanded={scope['sum_multi_rest']} notes={scope['note_count']} "
-              f"record_only={payload['record_only']} -> {path.relative_to(ROOT).as_posix()}")
+              f"record_only={payload['record_only']} version={payload['expected_version']} "
+              f"sha256={payload['truth_sha256'][:12]}… "
+              f"-> {path.relative_to(ROOT).as_posix()}")
     return 0 if failed == 0 else 1
+
+
+def backfill_trace(unit_id: str | None, reason: str) -> int:
+    units = [unit for unit in iter_units(unit_id, need_skeleton=True)
+             if measure_expected_loader.expected_measure_path(unit).is_file()]
+    if not units:
+        print("no units with existing expected/measure.json", file=sys.stderr)
+        return 1
+    failed = 0
+    for unit in units:
+        try:
+            payload = measure_truth_loader.backfill_measure_expected_trace(
+                unit.name, unit, change_reason=reason)
+        except (measure_truth_loader.MeasureTruthError, truth_loader.TruthError) as exc:
+            print(f"FAIL {unit.name}: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        path = _write_measure_payload(unit, payload)
+        print(f"backfilled measure/{unit.name}: version={payload['expected_version']} "
+              f"sha256={payload['truth_sha256'][:12]}… "
+              f"-> {path.relative_to(ROOT).as_posix()}")
+    return 0 if failed == 0 else 1
+
+
+def _write_measure_payload(unit: Path, payload: dict) -> Path:
+    path = measure_expected_loader.expected_measure_path(unit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8")
+    return path
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,11 +233,30 @@ def main(argv: list[str] | None = None) -> int:
                         metavar="UNIT", help="打印 truth 换算出的显示格")
     parser.add_argument("--freeze-measure", dest="freeze_measure", action="store_true",
                         help="从 truth+skeleton expected 生成 expected/measure.json（唯一写入口）")
+    parser.add_argument("--backfill-trace", dest="backfill_trace", action="store_true",
+                        help="仅回填现有 expected/measure.json 的溯源字段（不重算 cells；需 --reason）")
+    parser.add_argument("--reason", default=None,
+                        help="--freeze-measure/--backfill-trace 的变更理由（必填，写入 change_reason）")
     args = parser.parse_args(argv)
     if args.print_cells:
         return print_cells(args.print_cells)
+    if args.freeze_measure and args.backfill_trace:
+        print("--freeze-measure 与 --backfill-trace 只能二选一", file=sys.stderr)
+        return 3
+    if args.backfill_trace:
+        reason = (args.reason or "").strip()
+        if not reason:
+            print("--backfill-trace 需要 --reason（变更理由，写入 change_reason）",
+                  file=sys.stderr)
+            return 3
+        return backfill_trace(args.unit, reason)
     if args.freeze_measure:
-        return freeze_measure(args.unit)
+        reason = (args.reason or "").strip()
+        if not reason:
+            print("--freeze-measure 需要 --reason（变更理由，写入 change_reason）",
+                  file=sys.stderr)
+            return 3
+        return freeze_measure(args.unit, reason)
     units = iter_units(args.unit, need_skeleton=True)
     measure_units = iter_units(args.unit, need_skeleton=False)
     if not units:

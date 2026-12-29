@@ -111,12 +111,48 @@ def test_formal_gate_lossy_strict_same_frame(tmp_path: Path) -> None:
     assert contract["summary"]["structure"]["durations"]["incomplete_beats"] == 0
     text = report_mod.render_markdown(report)
     row = next(line for line in text.splitlines() if line.startswith("| `P/kletka` |"))
-    assert "| fail | pass | yes | fail |" in row
+    assert "| fail | pass | yes | fail* |" in row
     assert "口径分列：formal（交付）pass=1" in text
     assert "gate（降级前）pass=0" in text
+    assert "gate truth_pass=0/1 dev_smoke_pass=0/0" in text
     assert "degraded=P/kletka" in text
     # C5 的 failures 字段/notes 仍由原 report 提供，C6 不改写 verdict
     assert report["summary"]["pass"] == 1 and report["gate_summary"]["fail"] == 1
+
+
+def test_strict_inferred_marked_with_star_but_json_keeps_inferred(tmp_path: Path) -> None:
+    """strict 表格：推断用 pass*/fail*，实际 --strict 运行不加星；JSON 保留 status+inferred。"""
+    inferred_pass = dict(_rich_units()[0])
+    inferred_pass["id"] = "inferred_pass"
+    actual_pass = dict(inferred_pass)
+    actual_pass["id"] = "actual_pass"
+    actual_pass["write"] = {**inferred_pass["write"], "strict": True}
+    inferred_fail = dict(inferred_pass)
+    inferred_fail["id"] = "inferred_fail"
+    inferred_fail["write"] = {**inferred_pass["write"], "lossy": True,
+                              "lossy_reasons": [{"code": "tie_dropped", "message": "m1: 1"}]}
+    report = report_envelope([inferred_pass, actual_pass, inferred_fail])
+    contract = report_c6.derive_c6(report, root=tmp_path)
+    assert contract["units"]["P/inferred_pass"]["strict"]["status"] == "pass"
+    assert contract["units"]["P/inferred_pass"]["strict"]["inferred"] is True
+    assert contract["units"]["P/actual_pass"]["strict"]["status"] == "pass"
+    assert contract["units"]["P/actual_pass"]["strict"]["inferred"] is False
+    assert contract["units"]["P/inferred_fail"]["strict"]["status"] == "fail"
+    assert contract["units"]["P/inferred_fail"]["strict"]["inferred"] is True
+    assert contract["summary"]["strict"]["inferred_units"] == 2
+    text = report_mod.render_markdown(report)
+
+    def overview_row(name: str) -> str:
+        return next(line for line in text.splitlines()
+                    if line.startswith(f"| `P/{name}` | dev | scan | P_scan |"))
+
+    assert "| pass* |" in overview_row("inferred_pass")
+    assert "| pass |" in overview_row("actual_pass")
+    assert "| fail* |" in overview_row("inferred_fail")
+    assert "strict 可过=2/3（inferred=2/3；* 为反事实推断，非实际 --strict）" in text
+    assert "> strict 列：`pass*`/`fail*`" in text
+    assert "*; inferred=2" in next(line for line in text.splitlines()
+                                  if line.startswith("| all | 3 |"))
 
 
 def _rich_units() -> list[dict[str, Any]]:
@@ -196,12 +232,17 @@ def test_groups_by_source_domain_split_and_unit(tmp_path: Path) -> None:
     assert contract["units"]["V/hanabi"]["domain"] == "V_video"
     groups = contract["groups"]
     for key in ("source:scan", "source:video_screenshot", "domain:P_scan", "domain:V_row",
-                "domain:V_video", "split:dev", "split:holdout", "class:P", "class:V"):
+                "domain:V_video", "split:dev", "split:holdout", "class:P", "class:V",
+                "dev_only:true", "dev_only:false"):
         assert key in groups, key
     assert groups["split:dev"]["units"] == 2
     assert groups["split:holdout"]["units"] == 1
     assert groups["domain:V_row"]["units"] == 1
     assert groups["source:video_screenshot"]["units"] == 2
+    assert groups["dev_only:true"]["units"] == 1
+    assert groups["dev_only:false"]["units"] == 2
+    assert contract["units"]["V/da_shi_sui_xiong_kou"]["dev_only"] is True
+    assert contract["units"]["P/kletka"]["dev_only"] is False
     # note F1：宏平均只算可得单元；dev-only/holdout 无 truth → N/A 计数
     assert abs(groups["split:dev"]["note_f1"]["value"] - 0.7) < 1e-9
     assert groups["split:dev"]["note_f1"]["units_available"] == 2
@@ -231,6 +272,8 @@ def test_groups_by_source_domain_split_and_unit(tmp_path: Path) -> None:
     assert "| split:holdout | 1 |" in text
     assert "| source:video_screenshot | 2 |" in text
     assert "| domain:V_video | 1 |" in text
+    assert "| dev_only:true | 1 |" in text
+    assert "| dev_only:false | 2 |" in text
 
 
 def test_checks_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None:

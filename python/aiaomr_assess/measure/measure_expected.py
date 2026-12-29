@@ -108,6 +108,15 @@ def validate_measure_expected(expected: dict[str, Any],
     _check(int(expected["truth"].get("truth_measures", -1)) == len(measure_truth.measures),
            f"truth.truth_measures={expected['truth'].get('truth_measures')} 与 "
            f"{len(measure_truth.measures)} 不一致", errors)
+    # 新冻结的 expected 带 truth_sha256；旧 expected 无此字段时保持兼容，不强行补。
+    if "truth_sha256" in expected:
+        declared_sha = expected.get("truth_sha256")
+        _check(isinstance(declared_sha, str) and len(declared_sha) == 64
+               and all(ch in "0123456789abcdef" for ch in declared_sha),
+               f"truth_sha256={declared_sha!r} 必须是 64 位小写 hex", errors)
+        _check(declared_sha == measure_truth.sha256,
+               f"truth_sha256 与 truth 文件不一致（expected={declared_sha!r} "
+               f"actual={measure_truth.sha256!r}；truth 变更后需重新冻结）", errors)
 
     _check(bool(cells), "cells 不能为空", errors)
     _check([int(cell.get("index", 0)) for cell in cells] == list(range(1, len(cells) + 1)),

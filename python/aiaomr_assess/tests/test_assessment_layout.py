@@ -10,8 +10,9 @@ from typing import Any
 import pytest
 from aiaomr_assess.cli import cli, cli_units
 from aiaomr_assess.harness import harness_report
+from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6
-from conftest import write_json
+from conftest import report_envelope, write_json
 
 
 def _write_unit(root: Path, cls: str, instrument: str, unit_id: str, *,
@@ -130,6 +131,38 @@ def test_summaries_group_by_instrument_and_gate_status() -> None:
     assert gate["pass"] == 1 and gate["fail"] == 2
     assert gate["by_instrument"]["piano"] == {
         "units": 1, "pass": 0, "fail": 1, "pending": 0, "error": 0}
+
+
+def test_summaries_split_truth_and_dev_only_smoke_without_changing_pass_total() -> None:
+    results = [
+        {"instrument": "bass", "status": "pass", "gate_status": "fail", "dev_only": False},
+        {"instrument": "bass", "status": "fail", "gate_status": "fail", "dev_only": False},
+        {"instrument": "piano", "status": "pass", "gate_status": "pass", "dev_only": True},
+        {"instrument": "piano", "status": "error", "gate_status": "error", "dev_only": True},
+    ]
+    summary = cli._summarize(results)
+    # pass 总数保留（2 = truth 1 + dev-only smoke 1），不因拆分改变口径。
+    assert summary["units"] == 4 and summary["pass"] == 2
+    assert summary["truth_units"] == 2 and summary["truth_pass"] == 1
+    assert summary["dev_smoke_units"] == 2 and summary["dev_smoke_pass"] == 1
+    gate = cli._gate_summary(results)
+    # gate 用降级前 gate_status：formal 降级的 truth 单元在 summary 算 pass、gate 不算。
+    assert gate["pass"] == 1 and gate["fail"] == 2 and gate["error"] == 1
+    assert gate["truth_units"] == 2 and gate["truth_pass"] == 0
+    assert gate["dev_smoke_units"] == 2 and gate["dev_smoke_pass"] == 1
+    report = report_envelope([], summary={**summary, "informational_pending_units": 0})
+    text = report_mod.render_markdown(report)
+    assert "- 口径拆分：truth_units=2 truth_pass=1；dev_smoke_units=2 dev_smoke_pass=1" in text
+
+
+def test_report_header_derives_truth_dev_split_for_legacy_summary() -> None:
+    units = [
+        {"id": "truth_unit", "class": "P", "status": "pass", "dev_only": False},
+        {"id": "dev_unit", "class": "P", "status": "fail", "dev_only": True},
+    ]
+    report = report_envelope(units)
+    text = report_mod.render_markdown(report)
+    assert "- 口径拆分：truth_units=1 truth_pass=1；dev_smoke_units=1 dev_smoke_pass=0" in text
 
 
 def test_harness_load_unit_inputs_finds_nested_unit(

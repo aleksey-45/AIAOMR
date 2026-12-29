@@ -82,7 +82,8 @@ DEFINITIONS: dict[str, str] = {
              "reason_counts 为 write.lossy_reasons 的 code 计数。",
     "strict": "strict 可过 = write.lossy=false 且 final_gp 存在且 exit_code=0；评估默认未启用 "
               "--strict，此时 inferred=true（反事实推断）；write.strict=true 时为实际运行。"
-              "strict 通过率 = pass 单元数 / 可评单元数。",
+              "strict 通过率 = pass 单元数 / 可评单元数；report 表格 inferred 时用 pass*/fail*、"
+              "分组率带 *，JSON 见 strict.inferred，避免读成实际 --strict 运行。",
     "warnings_per_page": "结构化 warning 计数之和 / pages：report.warnings、purify.warnings"
                          "（或 purify.done.warnings）、skeleton.done.warnings、"
                          "write.done.warnings、audit_warnings（measure 或 smoke.audit）；"
@@ -104,7 +105,8 @@ DEFINITIONS: dict[str, str] = {
                    "规则分数、无逐候选正确性标签，不产出校准样本。",
     "groups": "分组：split（harness_common.split_of：DEV_UNITS/HOLDOUT_UNITS 单源）、"
               "source（manifest source.kind 只读回填）、domain（P_scan/V_video/V_row）、"
-              "class（P/V/S）；units 即按单元分报。",
+              "class（P/V/S）、dev_only（true=dev-only smoke 无 truth；false=truth 单元）；"
+              "units 即按单元分报。",
     "verdict": "gate 取 unit.gate_status（--formal 时是降级前状态，否则=status）；"
                "formal_status 仅在 --formal 时为 unit.status；两者与 lossy/strict 同框展示，"
                "不把单项总表当全过；C6 字段不改 verdict。",
@@ -1082,6 +1084,7 @@ def _unit_entry(unit: dict[str, Any], report: dict[str, Any], root: Path) -> dic
     formal_status = unit.get("status") if report.get("formal") else None
     return {
         "unit": key, "id": uid, "class": cls,
+        "dev_only": bool(unit.get("dev_only")),
         "split": split_of(uid),
         "source": _source_kind(unit, root),
         "domain": _domain(unit),
@@ -1449,6 +1452,7 @@ def _build_groups(entries: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any
             f"source:{entry['source']}",
             f"domain:{entry['domain']}",
             f"class:{entry['class']}",
+            f"dev_only:{str(entry.get('dev_only', False)).lower()}",
         ]
         for key in keys:
             buckets.setdefault(key, []).append(entry)
@@ -1477,6 +1481,7 @@ def derive_c6(report: dict[str, Any], root: Path | str | None = None) -> dict[st
             "C6 字段只观测、不改变任何层判定/阈值；verdict 仍以既有 gate/formal 口径为准。",
             "N/A=报告字段或结构证据缺失（reason 给出原因），不是 0；不写无数据支撑的指标。",
             "gate 与 formal（--formal 时）分列并与 lossy/strict 同框；单项总表不等于全过。",
+            "dev_only:true/false 分组把 dev-only smoke 与 truth 单元分开计数，不改 gate 口径。",
         ],
     }
 
@@ -1520,6 +1525,14 @@ def _pct_or_na(value: Any) -> str:
     return "N/A" if value is None else _pct(value)
 
 
+def _strict_cell(strict: dict[str, Any]) -> str:
+    """strict 表格单元：推断结果加 *（pass*/fail*），实际 --strict 运行不加星。"""
+    status = str(strict.get("status", "N/A"))
+    if status in ("pass", "fail") and strict.get("inferred"):
+        return f"{status}*"
+    return status
+
+
 def _contract_for(report: dict[str, Any]) -> dict[str, Any]:
     existing = report.get("metric_contract")
     if isinstance(existing, dict) and existing.get("version") == C6_CONTRACT_VERSION:
@@ -1539,6 +1552,13 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
     lines.append("")
     gate = verdict.get("gate_summary") or summary.get("gate") or {}
     formal_summary = verdict.get("formal_summary")
+    strict_summary = summary.get("strict") or {}
+    strict_evaluated = int(strict_summary.get("evaluated_units") or 0)
+    strict_inferred = int(strict_summary.get("inferred_units") or 0)
+    strict_marker = ""
+    if strict_evaluated:
+        strict_marker = (f"（inferred={strict_inferred}/{strict_evaluated}；* 为反事实推断，"
+                         "非实际 --strict）" if strict_inferred else "（实际 --strict 运行）")
     formal_text = "（未启用 --formal）"
     if formal_summary:
         formal_text = (f"pass={formal_summary.get('pass', 0)} "
@@ -1551,12 +1571,13 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
         f"lossy={summary.get('lossy', {}).get('lossy_units', 0)}/"
         f"{summary.get('lossy', {}).get('evaluated_units', 0)}；"
         f"strict 可过={summary.get('strict', {}).get('passed_units', 0)}/"
-        f"{summary.get('strict', {}).get('evaluated_units', 0)}；"
+        f"{strict_evaluated}{strict_marker}；"
         f"degraded={', '.join(verdict.get('degraded_units') or []) or '无'}")
     lines.append("- 读法：gate 是门状态（--formal 时为降级前 `gate_status`），formal 是交付状态；"
                  "lossy/strict 来自 write 输出；本表同框展示，不把单项总表当“全过”。"
                  "strict 默认是反事实推断（评估未启用 `--strict`）：lossy=false 且产出 .gp "
-                 "且 exit=0 才记 pass。N/A=无数据（原因见 `metric_contract.units[*].*`）。")
+                 "且 exit=0 才记 pass；表格用 `pass*`/`fail*`、分组率用 * 标记推断，"
+                 "不是实际 --strict 运行。N/A=无数据（原因见 `metric_contract.units[*].*`）。")
     signature = (summary.get("structure") or {})
     signature_parts = []
     for name, label in (("clef", "clef_ok"), ("key", "key_ok"),
@@ -1597,12 +1618,16 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"| `{entry.get('unit')}` | {entry.get('split')} | {entry.get('source')} | "
             f"{entry.get('domain')} | {entry.get('gate')} | {formal_cell if formal_cell else '—'} | "
             f"{_num(lossy.get('value')) if lossy.get('status') == 'available' else 'N/A'} | "
-            f"{strict.get('status', 'N/A')} | "
+            f"{_strict_cell(strict)} | "
             f"{_num(note_f1.get('value')) if note_f1.get('status') == 'available' else 'N/A'} | "
             f"{tie_cell} | "
             f"{_pct_or_na(abstain.get('rate')) if abstain.get('status') == 'available' else 'N/A'} | "
             f"{_num(warn.get('value'), 2) if warn.get('status') == 'available' else 'N/A'} | "
             f"{check_cell} | {calibration_cell} |")
+    lines.append("")
+    lines.append("> strict 列：`pass*`/`fail*` 表示评估未启用 `--strict`，按 lossy=false 且产出"
+                 " .gp 且 exit=0 反事实推断（JSON `metric_contract.units[*].strict.inferred=true`）；"
+                 "仅 `write.strict=true` 的实际运行不加星。")
     lines.append("")
     check_summary = summary.get("checks") or {}
     check_rules = check_summary.get("by_rule") or []
@@ -1788,7 +1813,9 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{_pct_or_na(lossy.get('rate'))} ({lossy.get('lossy_units', 0)}/"
             f"{lossy.get('evaluated_units', 0)}) | "
             f"{_pct_or_na(strict.get('rate'))} ({strict.get('passed_units', 0)}/"
-            f"{strict.get('evaluated_units', 0)}) | "
+            f"{strict.get('evaluated_units', 0)}"
+            + (f"*; inferred={strict.get('inferred_units')}"
+               if strict.get("inferred_units") else "") + ") | "
             f"{_num(f1.get('value'))} (n={f1.get('units_available', 0)}/"
             f"N/A={f1.get('units_na', 0)}) | "
             f"{_pct_or_na(tie.get('retention'))} ({tie.get('retained', 0)}/"
@@ -1800,7 +1827,10 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
     lines.append("")
     lines.append("> 分组：split 复用 `harness_common.DEV_UNITS/HOLDOUT_UNITS`；source 由 manifest "
                  "`source.kind` 只读回填（缺失 unknown）；domain=P_scan/V_video/V_row。"
-                 "units 逐单元分报见上表；groups 的 `unit` 维度即每个单元条目本身。")
+                 "dev_only:true=dev-only smoke（无 truth，只验证 exit/schema/计数），"
+                 "dev_only:false=truth 单元；units 逐单元分报见上表；groups 的 `unit` 维度即每个"
+                 "单元条目本身。strict pass rate 带 * = 该组含 inferred 反事实推断单元"
+                 "（inferred 数已在括号内列出）。")
     lines.append("")
     lines.append("### C6 口径（可复算；JSON 完整定义见 `metric_contract.definitions`）")
     lines.append("")

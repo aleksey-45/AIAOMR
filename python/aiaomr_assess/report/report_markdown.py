@@ -23,6 +23,31 @@ from .report_cells import (
 from .report_sections import _render_sections
 
 
+def _truth_dev_counts(report: dict[str, Any], summary: dict[str, Any], *,
+                      gate: bool = False) -> tuple[int, int, int, int]:
+    """report 顶部拆分：优先 summary 字段；旧报告缺字段时按 units 的 status 回算。"""
+    units = [unit for unit in report.get("units", []) if isinstance(unit, dict)]
+    truth_units = summary.get("truth_units")
+    truth_pass = summary.get("truth_pass")
+    dev_units = summary.get("dev_smoke_units")
+    dev_pass = summary.get("dev_smoke_pass")
+    if truth_units is None or truth_pass is None:
+        truth_results = [unit for unit in units if not unit.get("dev_only")]
+        truth_units = len(truth_results)
+        truth_pass = sum(1 for unit in truth_results
+                         if _unit_status(unit, gate=gate) == "pass")
+    if dev_units is None or dev_pass is None:
+        dev_results = [unit for unit in units if unit.get("dev_only")]
+        dev_units = len(dev_results)
+        dev_pass = sum(1 for unit in dev_results
+                       if _unit_status(unit, gate=gate) == "pass")
+    return int(truth_units), int(truth_pass), int(dev_units), int(dev_pass)
+
+
+def _unit_status(unit: dict[str, Any], *, gate: bool = False) -> Any:
+    return (unit.get("gate_status") or unit.get("status")) if gate else unit.get("status")
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     """把 report dict 渲染成 markdown 文本。"""
     lines: list[str] = []
@@ -36,6 +61,12 @@ def render_markdown(report: dict[str, Any]) -> str:
                  f"fail={summary.get('fail', 0)} error={summary.get('error', 0)}；"
                  f"退出码={report.get('exit_code')}；"
                  f"informational_pending={summary.get('informational_pending_units', 0)}")
+    truth_units, truth_pass, dev_smoke_units, dev_smoke_pass = _truth_dev_counts(
+        report, summary)
+    lines.append(f"- 口径拆分：truth_units={truth_units} truth_pass={truth_pass}；"
+                 f"dev_smoke_units={dev_smoke_units} dev_smoke_pass={dev_smoke_pass}"
+                 "（pass 总数为两者之和；truth 单元含缺 expected 退回 purify smoke 的单元，"
+                 "dev-only smoke 无 truth、只验证 exit/schema/计数）")
     pending_units = [unit for unit in report.get("units", [])
                      if (unit.get("gate_status") or unit.get("status")) == "pending"
                      and isinstance(unit, dict)]
@@ -72,12 +103,16 @@ def render_markdown(report: dict[str, Any]) -> str:
     if report.get("formal") and isinstance(report.get("gate_summary"), dict):
         gate = report.get("gate_summary") or {}
         formal = summary or {}
+        gate_truth_units, gate_truth_pass, gate_dev_units, gate_dev_pass = _truth_dev_counts(
+            report, gate, gate=True)
         lines.append(
             f"- 口径分列：formal（交付）pass={formal.get('pass', 0)} "
             f"pending={formal.get('pending', 0)} fail={formal.get('fail', 0)} "
             f"error={formal.get('error', 0)}；gate（降级前）pass={gate.get('pass', 0)} "
             f"pending={gate.get('pending', 0)} fail={gate.get('fail', 0)} "
-            f"error={gate.get('error', 0)}；degraded={len(report.get('degraded') or [])}")
+            f"error={gate.get('error', 0)}；gate truth_pass={gate_truth_pass}/"
+            f"{gate_truth_units} dev_smoke_pass={gate_dev_pass}/{gate_dev_units}；"
+            f"degraded={len(report.get('degraded') or [])}")
         lines.append("")
 
     lines.extend(render_c6_section(report))

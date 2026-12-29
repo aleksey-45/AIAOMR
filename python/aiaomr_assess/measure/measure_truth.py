@@ -20,7 +20,11 @@
 from __future__ import annotations
 
 from ..truth import truth as structure_truth
-from .measure_truth_build import build_expected_cells, build_measure_expected
+from .measure_truth_build import (
+    backfill_measure_expected_trace,
+    build_expected_cells,
+    build_measure_expected,
+)
 from .measure_truth_load import (
     LAYER,
     ROOT,
@@ -37,6 +41,7 @@ __all__ = [
     "TICKS_PER_BEAT",
     "MeasureTruth",
     "MeasureTruthError",
+    "backfill_measure_expected_trace",
     "build_expected_cells",
     "build_measure_expected",
     "load_measure_truth",

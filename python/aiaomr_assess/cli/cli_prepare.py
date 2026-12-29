@@ -331,7 +331,34 @@ def _by_instrument(
 
 
 def _summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
-    return {**_count_statuses(results), "by_instrument": _by_instrument(results)}
+    return {**_count_statuses(results), **_truth_dev_split(results),
+            "by_instrument": _by_instrument(results)}
+
+
+def _truth_dev_split(results: list[dict[str, Any]], *,
+                     gate: bool = False) -> dict[str, int]:
+    """把 pass 总数拆回 truth 单元与 dev-only smoke（pass 总数本身保持不变）。
+
+    truth 单元 = 有 truth 的单元（含缺 expected 退回 purify smoke 的单元）；
+    dev-only smoke 无 truth，只验证 exit/schema/计数，不计准确率。
+    """
+    truth_results = [result for result in results if not result.get("dev_only")]
+    dev_results = [result for result in results if result.get("dev_only")]
+
+    def passes(items: list[dict[str, Any]]) -> int:
+        return sum(1 for result in items
+                   if _result_status(result, gate=gate) == "pass")
+
+    return {
+        "truth_units": len(truth_results),
+        "truth_pass": passes(truth_results),
+        "dev_smoke_units": len(dev_results),
+        "dev_smoke_pass": passes(dev_results),
+    }
+
+
+def _result_status(result: dict[str, Any], *, gate: bool = False) -> Any:
+    return result.get("gate_status", result.get("status")) if gate else result.get("status")
 
 
 def _exit_code(results: list[dict[str, Any]]) -> int:
@@ -346,7 +373,7 @@ def _exit_code(results: list[dict[str, Any]]) -> int:
 
 def _gate_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     """按降级前 gate_status 汇总（与 formal 的 summary 分列；非 formal 与 summary 相同）。"""
-    return {**_count_statuses(results, gate=True),
+    return {**_count_statuses(results, gate=True), **_truth_dev_split(results, gate=True),
             "by_instrument": _by_instrument(results, gate=True)}
 
 
