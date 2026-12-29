@@ -1,8 +1,8 @@
 # 审计 01：运行时底座（kernel / events / CLI 编排 / eval）
 
-- 审计对象：`archive/aiaomr-python-v0/`，git HEAD `2d9dfb0`（2026-11-12，归档提交）。
+- 审计对象：旧 Python v0，git HEAD `2d9dfb0`（2026-11-12，归档提交；现已移出本仓库）。
 - 审阅范围（只读）：`src/aiaomr/{kernel,events,cli,eval}/**`；7 个指定测试文件；`configs/*.toml`；`docs/spec-v3.md` §3.1/§5/§7/§8/§10/§13；`docs/current-state.md` §4/§8/§10/§11；`tools/code_health.py`。
-- 方法：全部结论来自本次实读；数字用 PowerShell/Python AST 现数，未跑全量 pytest（专项门禁只跑了 `tools/code_health.py`）。文中路径均相对 `archive/aiaomr-python-v0/`；`file:line` 指该文件的物理行。
+- 方法：全部结论来自本次实读；数字用 PowerShell/Python AST 现数，未跑全量 pytest（专项门禁只跑了 `tools/code_health.py`）。文中路径均按旧版归档内相对路径记录；`file:line` 指该文件的物理行。
 - 行数口径：物理行 = 含空行；非空行另行标注。任务背景里的"约 2.6 万行 src"对应**非空行 25,934**，物理行是 **29,940**（176 个 py 文件）。
 
 ---

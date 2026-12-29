@@ -1,6 +1,6 @@
 # staff_gallery
 
-- 来源：旧版 gallery 语料 `archive/aiaomr-python-v0/tests/fixtures/staff/gallery/gallery.gp`（本地归档，不入库）
+- 来源：旧 Python v0 归档的 gallery 语料 `gallery.gp`（已移出本仓库）
 - 图片：Guitar Pro 8 导出 PNG，4960×7015，600dpi，3 页
 - 原始文件名：`gallery#1.png`、`gallery#2.png`、`gallery#3.png`
 - 真值：`truth/staff_gallery.gp`（88 小节，bass TAB）

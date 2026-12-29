@@ -2,8 +2,8 @@
 
 详细调研与架构提案见 [`../survey.md`](survey.md)；简版架构纲要见 [`../outline.md`](../../architecture/outline.md)。
 
-审计对象：`archive/aiaomr-python-v0/`（git `2d9dfb0`，2026-11-12 归档）。该目录只保留在本地、
-不入库（`.gitignore` 已排除 `archive/`），报告里的 archive 路径与链接仅作历史记录。
+审计对象：旧 Python v0（git `2d9dfb0`，2026-11-12 归档）。该归档现已移出本仓库，报告中的旧版路径仅作历史记录。
+
 方法：只读代码 + 文档 + 测试清单；未修改旧代码，未跑全量 pytest。
 
 | 编号 | 报告 | 覆盖范围 | 主要产出 |

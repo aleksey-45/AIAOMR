@@ -6,7 +6,7 @@
 
 ## 0. 背景与目标
 
-旧版语料在 `archive/aiaomr-python-v0/corpus/`：入库 29 文件 ≈6.8 MB，但**半自包含**——
+旧版语料在旧 Python v0 归档的 `corpus/`：入库 29 文件 ≈6.8 MB，但**半自包含**——
 class-3 四曲只有 truth、没有图片；class-5 部分有图/无 truth。旧版根目录 `out/`（5.3 GB）已整体移入
 `archive/out/`，只能作迁移参考，**不能当新 assessment 的 expected**。
 
@@ -21,15 +21,15 @@ class-3 四曲只有 truth、没有图片；class-5 部分有图/无 truth。旧
 
 | 来源 | 内容 | 状态 |
 |---|---|---|
-| `archive/aiaomr-python-v0/corpus/class3-kletka/truth/Клетка.gp5` | 6.5 KB truth | 有 truth，无图 |
-| `.../class3-night-dancer/truth/NIGHT DANCER.gp5` | 6.6 KB truth | 有 truth，无图 |
-| `.../class3-old-man/truth/老人与海.gp5` | 2.9 KB truth | 有 truth，无图 |
-| `.../class3-rokunen/` | 空 | 无图、无 truth |
-| `.../class5-hanabi/images/1..4.png` | 4 帧，2.59 MB | 有图 + truth |
-| `.../class5-hanabi/truth/打上花火.gp5` | 107 小节 | 与 GPX 真值逐小节一致 |
-| `.../class5-hanabi/truth-user.json` | 用户手写 107 小节 | 只作评分输入，不调参 |
-| `.../class5-yuai/images/01..07.jpg` | 7 帧，1.64 MB | 有图，无 truth |
-| `.../class5-stay-with-me/images/01..12.jpg` | 12 帧，2.57 MB | 有图，无 truth |
+| 旧版 corpus 的 `class3-kletka/truth/Клетка.gp5` | 6.5 KB truth | 有 truth，无图 |
+| 旧版 corpus 的 `class3-night-dancer/truth/NIGHT DANCER.gp5` | 6.6 KB truth | 有 truth，无图 |
+| 旧版 corpus 的 `class3-old-man/truth/老人与海.gp5` | 2.9 KB truth | 有 truth，无图 |
+| 旧版 corpus 的 `class3-rokunen/` | 空 | 无图、无 truth |
+| 旧版 corpus 的 `class5-hanabi/images/1..4.png` | 4 帧，2.59 MB | 有图 + truth |
+| 旧版 corpus 的 `class5-hanabi/truth/打上花火.gp5` | 107 小节 | 与 GPX 真值逐小节一致 |
+| 旧版 corpus 的 `class5-hanabi/truth-user.json` | 用户手写 107 小节 | 只作评分输入，不调参 |
+| 旧版 corpus 的 `class5-yuai/images/01..07.jpg` | 7 帧，1.64 MB | 有图，无 truth |
+| 旧版 corpus 的 `class5-stay-with-me/images/01..12.jpg` | 12 帧，2.57 MB | 有图，无 truth |
 | `archive/out/`（根 `out/` 已移入） | 5.3 GB / 41,726 文件 | 旧运行产物；只作迁移参考 |
 
 旧 class 与新区间（暂定，需样本确认）：

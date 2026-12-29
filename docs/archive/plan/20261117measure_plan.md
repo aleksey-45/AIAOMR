@@ -2,7 +2,7 @@
 
 > 范围：TAB 小节层 + 对应 assessment 模块。依据 [outline.md §1.5/§5](../../architecture/outline.md)、
 > M2 交付 [skeleton_spec.md](../../spec/skeleton_spec.md)、[m2_skeleton_review.md](../review/m2_skeleton_review.md)。
-> 旧 Python 只作 oracle 参考（`archive/aiaomr-python-v0/`），数字不作为新仓库验收。
+> 旧 Python 只作 oracle 参考（其归档现已移出本仓库），数字不作为新仓库验收。
 
 ## 0. 前提与结论
 

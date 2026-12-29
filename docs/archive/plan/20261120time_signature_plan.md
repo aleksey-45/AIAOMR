@@ -28,7 +28,7 @@
 - `gallery`（88 小节 / 5 页 / 30 系统，600dpi 导出，`deg≈35.5`）拍号变更真实存在：
   `m26 6/8 → m30 3/4 → m32 2/2 → m35 2/4 → m37 4/4 → m48 3/4 → m49 6/8 → m50 4/4
   → m83 12/8 → m84 5/4 → m85 4/4`（含连续小节变更，适合压测）。
-  来源：[gallery README](../../../archive/aiaomr-python-v0/tests/fixtures/staff/gallery/README.md)、
+  来源：旧 Python v0 归档的 gallery README、
   `gallery.gp5`、`pages.json`（每页系统与 bars 区间）、`export/page0X.png`。
 - 典型变更位置：小节线正后方（新小节起点）；行末 courtesy 拍号（换行提示）也常见；
   grand staff 可能两行都印，也可能只印一行。
@@ -164,8 +164,8 @@ review：蓝框只出现在真实变更处；无新 fabrication
 
 ## 7. 参考
 
-- [gallery README / pages.json / truth.json](../../../archive/aiaomr-python-v0/tests/fixtures/staff/gallery/README.md)
-- 旧 Python 拍号/调号：`archive/aiaomr-python-v0/src/aiaomr/score/locate/staff/headers.py`、
+- 旧 Python v0 归档中的 gallery README / pages.json / truth.json
+- 旧 Python 拍号/调号：旧版归档的 `src/aiaomr/score/locate/staff/headers.py`、
   `skeleton_printed.py`（只作 oracle）
 - [skeleton_spec](../../spec/skeleton_spec.md)、[measure_spec](../../spec/measure_spec.md)、
   [manual_review_spec](../../spec/manual_review_spec.md)

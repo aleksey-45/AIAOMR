@@ -5,8 +5,8 @@
 #include <vector>
 
 // S4：单系统内印刷小节号 + 多小节休止计数字形。
-// 判据与常量复用旧 Python v0（archive/aiaomr-python-v0/src/aiaomr/score/locate/staff/
-// numbers.py、numbers_chain.py、locate/skeleton_const.py、locate/skeleton_printed.py），
+// 判据与常量参考旧 Python v0 的印刷号实现（旧版归档已移出本仓库）。
+//
 // 按新页实测复核：P 页 8192 长边、deg≈20–36px 时印刷号高 0.93–0.94deg、底边离谱线上线
 // 0.45–0.51deg；计数字形高 2.4–2.6deg、底边离谱线上线 0.68–0.74deg。
 // 所有单位都是 deg=谱线间距；P/V 共用同一套阈值。

@@ -37,7 +37,7 @@
 - `plan/20261122beams_plan.md` 中指向 `docs/spec/beam_truth_spec.md` 的链接：该 spec 已并入其他规格/已删。
 - `reports/20261222_rest_truth_conflicts.md` 中指向 `build/tmp/b1_truth_audit/...`、`build/tmp/rest_truth_fix/...` 的链接：本地产物，不入库且可能已清理。
 - `review/m1_review.md` 中指向 `assessment/review/202611131323/...` 的审核图与目录：当时的审核产物，`assessment/review/` 已被 `.gitignore` 排除且该目录已不在本机。
-- `plan/20261120time_signature_plan.md`、`survey/survey.md` 中指向仓库根 `archive/aiaomr-python-v0/...` 的链接：旧 Python v0 本地 oracle，`.gitignore` 不入库；有本地归档才可打开。
+
 - `reports/20261225_long_file_review_evidence/pipeline.md` 中指向 `src/skeleton/meta/signature_helpers.cpp`、`src/skeleton/tests/unit/measure_split_thin_right_edge_test.cpp` 的链接，以及 `reports/20261225_test_deletion_review.md` 中指向 `measure_split_thin_right_edge_test.cpp` 的链接：移动前即已失效（源文件已删/改名），保留为历史线索、未修复。
 - 归档 `reports/` 中指向 `build/tmp/...` 的链接均为本地一次性产物（不入库、可能已清理）；归档报告之间/与归档计划之间的相对链接在 2026-12-29 移动后已有效 rebase。
 

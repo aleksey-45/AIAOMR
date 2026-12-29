@@ -1,6 +1,6 @@
 # 05 · 验证资产与工程实践审计（旧 Python v0 → C++ 重写）
 
-> 审计员：audit-quality；任务：task-5；审计对象：`archive/aiaomr-python-v0`（归档提交 `2d9dfb0`，2026-11-12 20:12 +0800）。
+> 审计员：audit-quality；任务：task-5；审计对象：旧 Python v0（归档提交 `2d9dfb0`，2026-11-12 20:12 +0800；现已移出本仓库）。
 > 方式：只读 + 轻量命令。**没有跑全量 pytest**（旧版依赖未入库的 `out/`、Node、外部语料根），
 > 所有实跑命令与输出见文末 §10；正文用「实测 / 文档声称 / 未验证」严格区分。
 > 本文件是审计报告，不是规范；与 `docs/spec-v3.md` 冲突时以规格为准。
@@ -27,7 +27,7 @@
 ### 1.1 规模与分布
 
 ```text
-$ python -m pytest --collect-only -q -p no:cacheprovider        # cwd = archive/aiaomr-python-v0
+$ python -m pytest --collect-only -q -p no:cacheprovider        # cwd = 旧 Python v0 归档目录
 876 tests collected in 1.75s
 $ python -m pytest --collect-only -q -p no:cacheprovider -m "not slow"
 796/876 tests collected (80 deselected) in 1.64s
@@ -122,7 +122,7 @@ tests/fixtures/
 **打上花火是 class-5**，单独作为页级/整曲实验能力。任务描述把 `class5-hanabi` 列入四曲，
 与旧版文档口径不一致，写 outline 时需统一。
 
-### 3.2 入库语料清单（`git ls-files archive/aiaomr-python-v0/corpus` = 29 个文件）
+### 3.2 入库语料清单（旧版归档内 `corpus` = 29 个文件）
 
 | 目录 | 图片 | truth | 入库 | 可用于评测？ |
 |---|---|---|---|---|
@@ -201,7 +201,7 @@ tests/fixtures/
 
 ## 5. 质量门禁：实测状态与盲区
 
-**本次真跑（cwd=`archive/aiaomr-python-v0`）**
+**本次真跑（cwd=旧 Python v0 归档目录）**
 
 ```text
 $ python tools/code_health.py                → 违规 0 条
@@ -337,7 +337,7 @@ crop_plan 并行实现细节等）按质量审计需要时从 git 恢复，属�
 
 ## 10. 复现命令与未验证声明
 
-本次实际执行（cwd 均为 `E:\Workspace\AIAOMR\archive\aiaomr-python-v0`，Python 用
+本次实际执行（cwd 均为旧 Python v0 归档目录，Python 用
 `E:\Workspace\AIAOMR\.venv\Scripts\python.exe`，Python 3.10.11 / cv2 5.0.0 / numpy 2.2.6 /
 pydantic 2.14.1 / pytest 9.1.1）：
 

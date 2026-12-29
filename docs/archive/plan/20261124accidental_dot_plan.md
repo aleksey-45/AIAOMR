@@ -20,7 +20,7 @@
 |---|---|---|
 | ♯ | gallery page_001 measure 13（P 扫描，deg=17） | 61,63,17,47 |
 | ♭ | gallery page_003 measure 6（P 扫描，deg=17） | 274,16,16,41 |
-| ♮ | `archive/aiaomr-python-v0/tests/fixtures/staff/accidentals/rok_p2_s1_natural.png`（真实旧语料字形画布，deg=35.5） | 31,22,24,96 |
+| ♮ | 旧 Python v0 归档的 `tests/fixtures/staff/accidentals/rok_p2_s1_natural.png`（真实旧语料字形画布，deg=35.5） | 31,22,24,96 |
 
 重生成命令见脚本 docstring。模板按候选 bbox 最近邻缩放后做 1px 容差评分
 （与休止模板共用 `rest::resample_template`/`rest::score_at`）。
@@ -75,7 +75,7 @@ margin=.. assoc=..`，用于标定模板/门槛。
 
 ## 5. 验证（2026-11-24，锚定检索 + gallery 真值核对）
 
-gallery page3（打印小节 63–65）用 `archive/aiaomr-python-v0/tests/fixtures/staff/gallery/truth.json`
+gallery page3（打印小节 63–65）用旧 Python v0 归档的 `tests/fixtures/staff/gallery/truth.json`
 逐小节核对：按 truth 的 `keySignature` 与 `writtenPitch` 推导渲染出的临时记号（降号调取降号拼写、
 同拍同字母只印一个），再与本模块 staff.json 的 `accidentals[].kind` 对比。
 

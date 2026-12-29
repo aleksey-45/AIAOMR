@@ -1,6 +1,6 @@
 # 02 · 定位与视觉几何证据层审计（旧 Python v0）
 
-- 审计对象：`archive/aiaomr-python-v0/`（下称"旧版"），只读。
+- 审计对象：旧 Python v0（下称“旧版”，归档现已移出本仓库），只读。
 - 审计日期：2026-11-12。审计人：audit-locate（task-2）。
 - 证据口径：所有行号按当前归档快照计；行数用 `Measure-Object -Line` 实测；准确率/耗时只引用仓库内文档或测试的既有记录，未重新跑全量 pytest（任务要求）。
 - 结论强度标注：**实测**（仓库内有数字+分母）/ **代码可判定**（读代码即可确定）/ **推断**（由代码结构推出，未跑）。
@@ -345,7 +345,7 @@ cut[裁片像素] ──crop_layout()──► TabCropLayout(top_frac,bottom_fra
 
 - 未重跑任何测试；文中准确率、耗时全部转引旧版 docs/测试注释，未独立复算。
 - `score/locate/**` 实测 8903 行与任务背景"约 8200 行"不符；`staff/` 实测 33 文件与背景"26"不符（拆分口径差异，见 §1）。
-- 任务范围里的 `legacy/geometry/**` 不在 `archive/aiaomr-python-v0/src/aiaomr/legacy/`，而在仓库归档根的 `legacy/geometry/`（`legacy/README.md:1-20`）；本报告只做了体量与 README 对照，未逐行审旧几何算法（它是被废弃的另一条路线）。
+- 任务范围里的 `legacy/geometry/**` 不在旧版归档的 `src/aiaomr/legacy/`，而在仓库归档根的 `legacy/geometry/`（`legacy/README.md:1-20`）；本报告只做了体量与 README 对照，未逐行审旧几何算法（它是被废弃的另一条路线）。
 - class-5 的 `consensus.py` 只读了文档与调用点，未逐行读 216 行实现（生产默认关闭，优先级低）。
 - 5/6 弦 bug 的结论是"代码可判定"（未用 5/6 弦真图复现）；现有语料全是 4 弦。
 - "OpenCV 版本间不确定性"是推断（基于 `matchTemplate`/`fitLine` 的已知实现差异），未做跨版本 A/B。

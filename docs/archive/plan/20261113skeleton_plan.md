@@ -5,7 +5,7 @@
 > 状态：Draft v1.0（2026-11-13）。范围：M2 skeleton（P 类优先）。
 > 依据：[outline.md §1.4/§2/§5](../../architecture/outline.md)、[purify spec](../../spec/purify_spec.md)、
 > [评估架构](../../architecture/assessment.md)、旧版审计 [survey/03-music-structure.md](../survey/03-music-structure.md)
-> 与 `archive/aiaomr-python-v0/` 的 locate/skeleton 代码（只读参照）。
+> 与旧 Python v0 归档的 locate/skeleton 代码（只读参照）。
 > 本文件只写计划，不含实现；不改 outline，不新增依赖。
 
 ## 0. 结论先行

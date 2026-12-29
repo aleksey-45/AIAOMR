@@ -1,6 +1,6 @@
 # 审计 03：乐理语义、结构打分、验算与装配（旧 Python v0）
 
-> 对象：`archive/aiaomr-python-v0`（根 README.md:3 确认旧版已整体归档）的语义/裁决层。
+> 对象：旧 Python v0（归档提交 `2d9dfb0`，现已移出本仓库）的语义/裁决层。
 > 方法：**只读静态审计**。逐文件读代码 + 文档 + 测试清单；**未运行 pytest、未跑端到端、未改任何旧文件**。
 > 行号均为归档树内 `file:line`；"物理行"按 `Get-Content` 口径（与 `tools/code_health.py` 一致），
 > 非空行口径少 10–25%（见 `docs/structure-review.md:7`）。数字凡未复算者标"文档口径"。

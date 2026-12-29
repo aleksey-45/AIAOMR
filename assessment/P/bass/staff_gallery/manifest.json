@@ -9,7 +9,7 @@
     "kind": "synthetic",
     "origin_name": "AIAOMR Staff Gallery",
     "license": "internal-only",
-    "notes": "Guitar Pro 8 PNG export, 4960x7015, 600dpi; source archive/aiaomr-python-v0/tests/fixtures/staff/gallery/gallery.gp. Synthetic reference for mandatory P-class coverage; not a scan."
+    "notes": "Guitar Pro 8 PNG export, 4960x7015, 600dpi; source: legacy gallery corpus gallery.gp (old Python v0 archive, now removed). Synthetic reference for mandatory P-class coverage; not a scan."
   },
   "images": [
     "images/page_001.png",
