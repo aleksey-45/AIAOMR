@@ -153,6 +153,26 @@ def evaluate_skeleton(expected: dict[str, Any], *,
     else:
         status = STATUS_PASS
 
+    informational_pending: list[str] = []
+    for item in dump.pending:
+        name = item.split(":", 1)[0].strip()
+        base = name.split(".", 1)[0]
+        metric = metrics.get(name) or metrics.get(base)
+        if isinstance(metric, dict) and metric.get("gate") \
+                and metric.get("status") == STATUS_PENDING:
+            # gate 阻塞项已由 gated metrics 循环写入 pending（同一 metric，不重复列）。
+            continue
+        informational_pending.append(item)
+    known_prefixes = {item.split(":", 1)[0].strip() for item in informational_pending}
+    for name, metric in metrics.items():
+        if metric.get("gate"):
+            continue
+        if metric.get("status") == STATUS_PENDING or metric.get("observed") == STATUS_PENDING:
+            if name in known_prefixes:
+                continue
+            informational_pending.append(f"{name}: {metric.get('detail', '')}")
+            known_prefixes.add(name)
+
     false_cells = [
         {"system": mismatch["system"], "measure_index": cell["measure_index"],
          "width": cell["width"]}
@@ -163,7 +183,8 @@ def evaluate_skeleton(expected: dict[str, Any], *,
         "status": status,
         "metrics": metrics,
         "failures": failures,
-        "pending": pending + list(dump.pending),
+        "pending": pending,
+        "informational_pending": informational_pending,
         "system_cells": table,
         "system_cell_mismatches": mismatches,
         "false_cells": false_cells,

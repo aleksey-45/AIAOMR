@@ -873,27 +873,37 @@ def _check(unit: dict[str, Any], page_count: int | None,
             root: Path | None = None) -> dict[str, Any]:
     measure = unit.get("measure") if isinstance(unit.get("measure"), dict) else {}
     raw = None
-    source = "unit.checks（结构化字段）"
+    source = ""
+    candidates: list[tuple[str, Any]] = []
     if isinstance(unit.get("checks"), dict):
-        raw = unit["checks"]
-    elif isinstance(measure.get("checks"), dict):
-        raw = measure["checks"]
-        source = "measure.checks（结构化字段）"
-    elif isinstance(unit.get("trace"), dict) and isinstance(unit["trace"].get("checks"), dict):
-        raw = unit["trace"]["checks"]
-        source = "unit.trace.checks（结构化字段）"
-    elif root is not None:
+        candidates.append(("unit.checks（结构化字段）", unit["checks"]))
+    if isinstance(measure.get("checks"), dict):
+        candidates.append(("measure.checks（结构化字段）", measure["checks"]))
+    if isinstance(unit.get("trace"), dict) and isinstance(unit["trace"].get("checks"), dict):
+        candidates.append(("unit.trace.checks（结构化字段）", unit["trace"]["checks"]))
+    for label, candidate in candidates:
+        # 只有带结构化 attempts/hits 的才是 checks 统计；unit.checks 通常混有 purify 页门字段。
+        if _as_int(candidate.get("attempts")) is not None \
+                and _as_int(candidate.get("hits")) is not None:
+            raw = candidate
+            source = label
+            break
+    if raw is None and root is not None:
         # B6：B6 trace 生产者（decision_trace.json）兜底；旧 dump 无 trace → N/A。
         derived = measure_trace.check_stats_for_unit(unit, root)
         if isinstance(derived, dict) and derived.get("status") == "available":
             raw = derived
             source = str(derived.get("source") or "decision_trace")
     if not isinstance(raw, dict):
-        return _na("report 无 checks 统计（B6 decision_trace 未接入或旧 dump；不从 warning 文本猜）")
+        return _na("report 无结构化 checks 统计（unit/measure checks 无 attempts/hits，"
+                   "B6 decision_trace 未接入或旧 dump；不从 warning 文本猜）")
     attempts = _as_int(raw.get("attempts"))
     hits = _as_int(raw.get("hits"))
     if attempts is None or hits is None:
         return _na("checks 缺 attempts/hits")
+    if attempts == 0:
+        return _na("checks attempts=0（无可评 check 条目，0/0 无样本；不按通过计）",
+                   attempts=0, hits=hits, source=source)
     budget_per_page = _as_float(raw.get("budget_per_page"))
     pages = _as_int(raw.get("pages"))
     if pages is None:
@@ -1720,7 +1730,9 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
         structure = entry.get("structure") or {}
         rests = structure.get("rests") or {}
         durations = structure.get("durations") or {}
-        if rests.get("status") == "N/A" or not rests:
+        # 无评分样本（rest_glyph_f1=N/A）时仍保留 dump/计数/fabrication 的可读性；
+        # 只有整段缺失才整行 N/A，避免把 0/0、actual=0、fabrication=0 一并抹成 N/A。
+        if not rests:
             rests_cells = ["N/A"] * 8
         else:
             rests_cells = [

@@ -18,6 +18,9 @@ STATUS_FAIL = "fail"
 STATUS_PENDING = "pending"
 
 
+STATUS_NA = "N/A"   # 0/0 无样本：不写 1.0、不计 pass/fail
+
+
 FALSE_CELL_DEG_RATIO = 3.0
 
 

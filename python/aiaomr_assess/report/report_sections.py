@@ -11,6 +11,22 @@ from .report_cells import (
 )
 
 
+def _rest_cell(metrics: dict[str, Any], name: str, *, with_observed: bool = False) -> str:
+    """休止比率单元格：状态 N/A（0/0 无样本）直接显示 N/A，不显示 0/0 与 pass。"""
+    metric = metrics.get(name) or {}
+    if metric.get("status") == "N/A":
+        return "N/A"
+    value = _rest_metric_value(metrics, name, "value")
+    if with_observed:
+        return f"{value} {_rest_metric_value(metrics, name)}"
+    return value
+
+
+def _unit_lines(report: dict[str, Any], field: str) -> list[tuple[dict[str, Any], str]]:
+    return [(unit, line) for unit in report.get("units", [])
+            for line in unit.get(field) or []]
+
+
 def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
     """md 报告余下各节（原地 append，纯搬移）。"""
     staff_units = [unit for unit in report.get("units", [])
@@ -40,6 +56,11 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
             shift = metrics.get("shift_slide_to") or {}
             single = metrics.get("single_slides") or {}
             crop_heads = metrics.get("crop_head_coverage") or {}
+            head_cell = ("N/A" if head.get("status") == "N/A" else
+                         f"{_fmt(head.get('actual'))}/{_fmt(head.get('expected'))}")
+            crop_cell = ("N/A" if crop_heads.get("status") == "N/A" else
+                         f"{_fmt(crop_heads.get('actual'))}/{_fmt(crop_heads.get('expected'))} "
+                         f"{crop_heads.get('status')}")
             tie_suffix = "pending" if tie_arcs.get("observed") == "pending" else "record"
             slur_suffix = "pending" if slur_arcs.get("observed") == "pending" else "record"
             legato_suffix = ("pending" if legato.get("observed") == "pending"
@@ -49,7 +70,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
             single_suffix = ("pending" if single.get("observed") == "pending" else "record")
             lines.append(
                 f"| {unit.get('class')}/{unit.get('id')} | {unit.get('status')} | "
-                f"{_fmt(head.get('actual'))}/{_fmt(head.get('expected'))} | "
+                f"{head_cell} | "
                 f"{_fmt((metrics.get('head_precision_extra') or {}).get('actual'))} | "
                 f"{_fmt(hollow.get('actual'))}/{_fmt(hollow.get('expected'))} | "
                 f"{_fmt(totals_actual.get('stems'))}/{_fmt(totals_expected.get('stems'))} | "
@@ -66,8 +87,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 f"{shift_suffix} | "
                 f"{_fmt(single.get('actual'))}/{_fmt(single.get('expected'))} "
                 f"{single_suffix} | "
-                f"{_fmt(crop_heads.get('actual'))}/{_fmt(crop_heads.get('expected'))} "
-                f"{crop_heads.get('status')} | "
+                f"{crop_cell} | "
                 f"{counts.get('status')}（{_fmt(counts.get('value'))} bars） | "
                 f"{_fmt(accidentals.get('bars'))} bars / "
                 f"{_fmt(accidentals.get('failed'))} fail（{accidentals.get('status')}） | "
@@ -129,26 +149,50 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 lines.append(f"- {marks_note}")
             lines.append("")
 
-        failures = [(unit, line) for unit in report.get("units", [])
-                    for line in unit.get("failures") or []]
+        failures = _unit_lines(report, "failures")
+        errors = [(unit, unit.get("error")) for unit in report.get("units", [])
+                  if unit.get("status") == "error" and unit.get("error")]
+        pending = _unit_lines(report, "pending")
+        informational = _unit_lines(report, "informational_pending")
+        fail_without_lines = [unit for unit in report.get("units", [])
+                              if unit.get("status") == "fail"
+                              and not (unit.get("failures") or [])]
         lines.append("## 失败项（unit + metric + actual/expected）")
         lines.append("")
         if failures:
             for unit, line in failures:
                 lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        elif pending:
+            lines.append("- 无硬门失败；但存在 gate pending（见下），pending 不算通过")
+        elif errors:
+            lines.append("- 无硬门失败（error 单元见下）")
+        elif fail_without_lines:
+            lines.append("- 无逐条硬门失败记录，但有 status=fail 单元（页语义门/formal 交付"
+                         "条件等；原因见顶部与备注）")
         else:
             lines.append("- 无（当前全部硬门通过）")
         lines.append("")
-
-        pending = [(unit, line) for unit in report.get("units", [])
-                   for line in unit.get("pending") or []]
-        lines.append("## pending（硬门待接线/待冻结，不算通过）")
+        if errors:
+            lines.append("## 错误（工具/数据，退出码 2）")
+            lines.append("")
+            for unit, error in errors:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {error}")
+            lines.append("")
+        lines.append("## gate pending（硬门待接线/待冻结，不算通过）")
         lines.append("")
         if pending:
             for unit, line in pending:
                 lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
         else:
             lines.append("- 无（硬门所需字段都已接线）")
+        lines.append("")
+        lines.append("## informational pending（记录项/备注，不影响退出码）")
+        lines.append("")
+        if informational:
+            for unit, line in informational:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
         lines.append("")
 
         expected_notes = [(unit, line) for unit in report.get("units", [])
@@ -280,10 +324,14 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                     f"{_fmt(smoke.get('schema'))} | {smoke.get('problems') or '—'} |")
             lines.append("")
 
-        failures = [(unit, line) for unit in report.get("units", [])
-                    for line in unit.get("failures") or []]
+        failures = _unit_lines(report, "failures")
         errors = [(unit, unit.get("error")) for unit in report.get("units", [])
                   if unit.get("status") == "error" and unit.get("error")]
+        pending = _unit_lines(report, "pending")
+        informational = _unit_lines(report, "informational_pending")
+        fail_without_lines = [unit for unit in report.get("units", [])
+                              if unit.get("status") == "fail"
+                              and not (unit.get("failures") or [])]
         lines.append("## 失败项（unit + metric + actual/expected）")
         lines.append("")
         if failures:
@@ -292,10 +340,15 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 diff_cells = (unit.get("measure") or {}).get("diff_cells") or []
                 if diff_cells:
                     lines.append(f"  - 前 5 个差异显示格：{diff_cells}")
-        elif not errors:
-            lines.append("- 无（当前全部硬门通过）")
-        else:
+        elif pending:
+            lines.append("- 无硬门失败；但存在 gate pending（见下），pending 不算通过")
+        elif errors:
             lines.append("- 无硬门失败（error 单元见下）")
+        elif fail_without_lines:
+            lines.append("- 无逐条硬门失败记录，但有 status=fail 单元（页语义门/formal 交付"
+                         "条件等；原因见顶部与备注）")
+        else:
+            lines.append("- 无（当前全部硬门通过）")
         lines.append("")
         if errors:
             lines.append("## 错误（工具/数据，退出码 2）")
@@ -304,15 +357,21 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {error}")
             lines.append("")
 
-        pending = [(unit, line) for unit in report.get("units", [])
-                   for line in unit.get("pending") or []]
-        lines.append("## pending（硬门待接线/待冻结，不算通过）")
+        lines.append("## gate pending（硬门待接线/待冻结，不算通过）")
         lines.append("")
         if pending:
             for unit, line in pending:
                 lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
         else:
             lines.append("- 无（硬门所需字段都已接线）")
+        lines.append("")
+        lines.append("## informational pending（记录项/备注，不影响退出码）")
+        lines.append("")
+        if informational:
+            for unit, line in informational:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
         lines.append("")
 
         expected_notes = [(unit, line) for unit in report.get("units", [])
@@ -363,6 +422,12 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 rest_info = (unit.get("measure") or {}).get("rests") or {}
                 metrics = (unit.get("measure") or {}).get("metrics") or {}
                 tab_clear = rest_info.get("tab_clear") or {}
+                cell_exact_metric = metrics.get("rest_cell_exact") or {}
+                tab_clear_cell = ("N/A" if (metrics.get("rest_tab_clear") or {}).get(
+                    "status") == "N/A" else (
+                    f"{_fmt(rest_info.get('tab_clear_violations'))} "
+                    f"（列检查 {_fmt(tab_clear.get('columns_checked'))}/"
+                    f"未验证 {_fmt(tab_clear.get('unverified_columns'))}）"))
 
                 lines.append(
                     f"| {unit.get('class')}/{unit.get('id')} | "
@@ -371,17 +436,15 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                     f"{_fmt(rest_info.get('expected_rest_cells'))}/"
                     f"{_fmt(rest_info.get('expected_rest_glyphs'))} | "
                     f"{_fmt(rest_info.get('actual_rest_glyphs'))} | "
-                    f"{_rest_metric_value(metrics, 'rest_glyph_f1', 'value')} "
-                    f"{_rest_metric_value(metrics, 'rest_glyph_f1')} | "
-                    f"{_fmt(rest_info.get('cell_exact_ok'))}/"
-                    f"{_fmt(rest_info.get('cell_exact_total'))} | "
+                    f"{_rest_cell(metrics, 'rest_glyph_f1', with_observed=True)} | "
+                    + ("N/A" if cell_exact_metric.get("status") == "N/A" else
+                       f"{_fmt(rest_info.get('cell_exact_ok'))}/"
+                       f"{_fmt(rest_info.get('cell_exact_total'))}") + " | "
                     f"{_fmt(rest_info.get('fabrication'))} | "
                     f"{_fmt(rest_info.get('whole_half_confusion'))} | "
-                    f"{_fmt(rest_info.get('tab_clear_violations'))} "
-                    f"（列检查 {_fmt(tab_clear.get('columns_checked'))}/"
-                    f"未验证 {_fmt(tab_clear.get('unverified_columns'))}） | "
-                    f"{_rest_metric_value(metrics, 'rest_coverage', 'value')} | "
-                    f"{_rest_metric_value(metrics, 'rest_abstain_rate', 'value')} |")
+                    f"{tab_clear_cell} | "
+                    f"{_rest_cell(metrics, 'rest_coverage')} | "
+                    f"{_rest_cell(metrics, 'rest_abstain_rate')} |")
             lines.append("")
             for unit in rest_units:
                 rest_info = (unit.get("measure") or {}).get("rests") or {}
@@ -416,6 +479,51 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("")
         lines.append("- 当前为 purify smoke 模式（默认 `--until purify`）；"
                      "skeleton 硬门需要 `--until skeleton`。")
+        lines.append("")
+        failures = _unit_lines(report, "failures")
+        errors = [(unit, unit.get("error")) for unit in report.get("units", [])
+                  if unit.get("status") == "error" and unit.get("error")]
+        pending = _unit_lines(report, "pending")
+        informational = _unit_lines(report, "informational_pending")
+        fail_without_lines = [unit for unit in report.get("units", [])
+                              if unit.get("status") == "fail"
+                              and not (unit.get("failures") or [])]
+        lines.append("## 失败项（unit + check/失败原因）")
+        lines.append("")
+        if failures:
+            for unit, line in failures:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        elif pending:
+            lines.append("- 无硬门失败；但存在 gate pending（见下），pending 不算通过")
+        elif errors:
+            lines.append("- 无硬门失败（error 单元见下）")
+        elif fail_without_lines:
+            lines.append("- 无逐条硬门失败记录，但有 status=fail 单元（页语义门/formal 交付"
+                         "条件等；原因见顶部）")
+        else:
+            lines.append("- 无（当前 purify 模式硬门通过）")
+        lines.append("")
+        if errors:
+            lines.append("## 错误（工具/数据，退出码 2）")
+            lines.append("")
+            for unit, error in errors:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {error}")
+            lines.append("")
+        lines.append("## gate pending（硬门待接线/待冻结，不算通过）")
+        lines.append("")
+        if pending:
+            for unit, line in pending:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
+        lines.append("")
+        lines.append("## informational pending（记录项/备注，不影响退出码）")
+        lines.append("")
+        if informational:
+            for unit, line in informational:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
         lines.append("")
 
     if report.get("notes_detail"):

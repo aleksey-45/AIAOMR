@@ -3,12 +3,18 @@ from __future__ import annotations
 
 from .cli_units import Unit, manifest_stitch_domain
 
+NOTES_PURIFY = (
+    "purify 模式（M1 smoke，默认）：只核对页数/尺寸/mask、页语义、frame_order、"
+    "class_match 与 review 资产；不评 skeleton/measure/writers。pending 仅指硬门"
+    "未接线/被跳过（不算通过）；informational pending 只记录、不影响退出码。"
+)
 NOTES_SKELETON = (
 "skeleton 模式硬门：measure_count（truth_scope 内 sum(multi_rest_count)）、"
             "structure_f1（expected 里人工确认过的 P0 marks）、clef_key_time_ok（P；V 记录）、"
             "multirest_exact、crop_ok、deterministic（两跑 hash）、fatal_free；"
             "system_count/system_cells/printed_coverage/整页 sum 为记录项；"
-            "pending = C++ 字段未接线或图面布局未冻结（pending 不算通过）。"
+            "gate pending = C++ 字段未接线或图面布局未冻结（不算通过）；"
+            "informational pending = 记录项/备注（不影响退出码）。0/0 无样本指标记 N/A。"
 )
 NOTES_MEASURE = (
 "measure 模式（M3-TAB，只评 TAB 读谱、不含节奏）：P 硬门 tab_note_f1>=0.95、"
@@ -27,7 +33,9 @@ NOTES_MEASURE = (
             "staff truth 单元若同时有 expected/measure.json（kletka/night_dancer/"
             "old_man_and_sea/hanabi），复用同一次 CLI dump 再跑 measure 门（含 tab_slide_notes），"
             "unit status 需 staff 与 measure 都 pass；deterministic 默认跑第二遍，"
-            "--no-deterministic 时 measure deterministic 门 pending（pending 不算通过）。"
+            "--no-deterministic 时 measure deterministic 门 pending（gate pending 不算通过；"
+            "informational pending 只记录、不影响退出码）。0/0 无样本比率指标记 N/A，"
+            "零误报门（fabrication/tab_slide_notes）语义不变。"
             "recognition 默认以 --class 提示模式运行；设置 AIAOMR_ASSESS_STUB_DIR 时改走 "
             "--class auto + stub 回放（均无 DEEPSEEK_API_KEY，AI 路径未执行）；"
             "purify 只做结构 smoke（页数/内容框/掩码尺寸/审核图），没有像素或音符级 truth 门。"

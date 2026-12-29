@@ -10,6 +10,7 @@ from .rests_dump import (
     _LIMITATIONS,
     REST_ABLATION,
     STATUS_FAIL,
+    STATUS_NA,
     STATUS_PASS,
     STATUS_PENDING,
     STATUS_RECORD,
@@ -149,8 +150,12 @@ def evaluate_rests(expected: dict[str, Any], *,
 
     tab_clear = _tab_clear_check(expected_indexes, actual_by_index, measure_dump, skeleton_dump)
     tab_clear_violations = len(tab_clear["violations"])
-    if tab_clear["rests_total"] and not tab_clear["columns_checked"] \
-            and not tab_clear["evidence_checked"]:
+    if tab_clear["rests_total"] == 0:
+        tab_clear_observed = STATUS_NA
+    elif not tab_clear["columns_checked"] and not tab_clear["evidence_checked"]:
+        tab_clear_observed = STATUS_PENDING
+    elif tab_clear["unverified_columns"] and not tab_clear["violations"]:
+        # 有列未验证时 limitation 明说“不算 tab_clear 通过”：不得给 pass。
         tab_clear_observed = STATUS_PENDING
     else:
         tab_clear_observed = STATUS_PASS if tab_clear_violations == 0 else STATUS_FAIL
@@ -170,17 +175,49 @@ def evaluate_rests(expected: dict[str, Any], *,
         "abstained": abstained,
     })
 
-    glyph_detail = (f"rest_glyph_f1={f1:.3f} tp={tp} fp={fp} fn={fn}"
-                    f"（(cell, 基类型) 多重集；actual 评分={scored_actual_glyphs} "
-                    f"expected={scored_expected_glyphs}；附点归基类型）")
-    cell_detail = (f"休止基类型多重集完全一致的格 {exact_ok}/{exact_total}"
-                   "（分母=有 expected 休止且非 truth_conflicts 的格）")
+    glyph_no_data = scored_expected_glyphs == 0 and scored_actual_glyphs == 0
+    exact_no_data = exact_total == 0
+    coverage_no_data = len(expected_rest_indexes) == 0
+    abstain_no_data = total_cells == 0
+    tab_clear_no_data = tab_clear_observed == STATUS_NA
+    glyph_observed = (STATUS_NA if glyph_no_data else
+                      _ratio_observed(f1, thresholds["rest_glyph_f1"]))
+    exact_observed = (STATUS_NA if exact_no_data else
+                      _ratio_observed(exact_value, thresholds["rest_cell_exact"]))
+    coverage_observed = (STATUS_NA if coverage_no_data else
+                         _ratio_observed(coverage, thresholds["rest_coverage"]))
+    abstain_observed = (STATUS_NA if abstain_no_data else
+                        _ratio_observed(abstain_rate, thresholds["rest_abstain_rate"],
+                                        at_least=False))
+
+    def _ratio_status(observed: str, no_data: bool) -> str:
+        if no_data:
+            return STATUS_NA
+        return observed if gated else STATUS_RECORD
+
+    glyph_detail = (
+        "无评分休止样本（scored actual=0 expected=0）：rest_glyph_f1=N/A"
+        "（不按 1.0/pass 计）" if glyph_no_data else
+        (f"rest_glyph_f1={f1:.3f} tp={tp} fp={fp} fn={fn}"
+         f"（(cell, 基类型) 多重集；actual 评分={scored_actual_glyphs} "
+         f"expected={scored_expected_glyphs}；附点归基类型）"))
+    cell_detail = (
+        "无 expected 休止评分格（0/0）：rest_cell_exact=N/A（不按 1.0/pass 计）"
+        if exact_no_data else
+        (f"休止基类型多重集完全一致的格 {exact_ok}/{exact_total}"
+         "（分母=有 expected 休止且非 truth_conflicts 的格）"))
     fabrication_detail = (f"actual 有而 expected 无的休止数={fabrication}"
                           "（含 truth 无休止格上的输出；不含 truth_conflicts 格）")
     confusion_detail = (f"全/二互换数={confusion}"
                         "（同格 expected whole↔actual half / expected half↔actual whole）")
-    coverage_detail = (f"有 expected 休止且非 abstain 的格 {covered}/{len(expected_rest_indexes)}")
-    abstain_detail = (f"rest abstain={abstained}/{total_cells}（{abstain_rate:.1%}）")
+    coverage_detail = (
+        "无 expected 休止格（0/0）：rest_coverage=N/A（不按 1.0/pass 计）"
+        if coverage_no_data else
+        f"有 expected 休止且非 abstain 的格 {covered}/{len(expected_rest_indexes)}")
+    abstain_detail = (
+        "无可评 expected 格（0/0）：rest_abstain_rate=N/A"
+        if abstain_no_data else
+        f"rest abstain={abstained}/{total_cells}（{abstain_rate:.1%}）")
     tab_clear_detail = (f"输出休止压 TAB 列/evidence 的个数={tab_clear_violations}"
                         f"（共 {tab_clear['rests_total']} 个输出休止；列检查 "
                         f"{tab_clear['columns_checked']}、evidence 检查 "
@@ -188,19 +225,21 @@ def evaluate_rests(expected: dict[str, Any], *,
                         f"{tab_clear['unverified_columns']}）")
     if tab_clear["limitation"]:
         tab_clear_detail += f"；限制：{tab_clear['limitation']}"
+    if tab_clear_no_data:
+        tab_clear_detail += "；无输出休止可检查（0/0）→ N/A，不按 pass 计"
 
     metrics: dict[str, dict[str, Any]] = {
         "rest_glyph_f1": _metric(
-            _ratio_observed(f1, thresholds["rest_glyph_f1"]) if gated else STATUS_RECORD,
-            gate=gated, value=round(f1, 4),
+            _ratio_status(glyph_observed, glyph_no_data),
+            gate=gated, value=None if glyph_no_data else round(f1, 4),
             actual=scored_actual_glyphs, expected=scored_expected_glyphs,
-            observed=_ratio_observed(f1, thresholds["rest_glyph_f1"]),
+            observed=glyph_observed,
             detail=glyph_detail),
         "rest_cell_exact": _metric(
-            _ratio_observed(exact_value, thresholds["rest_cell_exact"]) if gated else STATUS_RECORD,
-            gate=gated, value=round(exact_value, 4),
+            _ratio_status(exact_observed, exact_no_data),
+            gate=gated, value=None if exact_no_data else round(exact_value, 4),
             actual=exact_ok, expected=exact_total,
-            observed=_ratio_observed(exact_value, thresholds["rest_cell_exact"]),
+            observed=exact_observed,
             detail=cell_detail),
         "rest_fabrication": _metric(
             (STATUS_PASS if fabrication <= int(thresholds["rest_fabrication"])
@@ -219,23 +258,22 @@ def evaluate_rests(expected: dict[str, Any], *,
                       else STATUS_FAIL),
             detail=confusion_detail),
         "rest_tab_clear": _metric(
-            tab_clear_observed if gated else STATUS_RECORD,
+            STATUS_NA if tab_clear_no_data else (
+                tab_clear_observed if gated else STATUS_RECORD),
             gate=gated, actual=tab_clear_violations,
             expected=int(thresholds["rest_tab_clear"]), observed=tab_clear_observed,
             detail=tab_clear_detail),
         "rest_coverage": _metric(
-            _ratio_observed(coverage, thresholds["rest_coverage"]) if gated else STATUS_RECORD,
-            gate=gated, value=round(coverage, 4),
+            _ratio_status(coverage_observed, coverage_no_data),
+            gate=gated, value=None if coverage_no_data else round(coverage, 4),
             actual=covered, expected=len(expected_rest_indexes),
-            observed=_ratio_observed(coverage, thresholds["rest_coverage"]),
+            observed=coverage_observed,
             detail=coverage_detail),
         "rest_abstain_rate": _metric(
-            _ratio_observed(abstain_rate, thresholds["rest_abstain_rate"],
-                            at_least=False) if gated else STATUS_RECORD,
-            gate=gated, value=round(abstain_rate, 4),
+            _ratio_status(abstain_observed, abstain_no_data),
+            gate=gated, value=None if abstain_no_data else round(abstain_rate, 4),
             actual=abstained, expected=total_cells,
-            observed=_ratio_observed(abstain_rate, thresholds["rest_abstain_rate"],
-                                     at_least=False),
+            observed=abstain_observed,
             detail=abstain_detail),
         "rests": _metric(
             STATUS_RECORD, gate=False, actual=all_actual_rests,

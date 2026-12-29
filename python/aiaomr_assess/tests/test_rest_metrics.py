@@ -9,6 +9,8 @@ from aiaomr_assess.skeleton import skeleton as skeleton_mod
 from aiaomr_assess.staff import rests as rests_mod
 from conftest import (
     PNG_1X1,
+    expected_cells,
+    note_beat,
     rest,
     rest_cell,
     synthetic_expected,
@@ -174,3 +176,40 @@ def test_abstain_coverage_and_rate(tmp_path: Path) -> None:
     assert result["metrics"]["rest_coverage"]["actual"] == 1  # cell2 仍覆盖
     assert result["metrics"]["rest_coverage"]["expected"] == 2
     assert result["metrics"]["rest_abstain_rate"]["value"] == round(1 / 3, 4)
+
+
+def test_zero_expected_rests_is_na_and_zero_false_rests_still_passes(tmp_path: Path) -> None:
+    """expected 无休止（old_man 口径）：比率 0/0 记 N/A，不写 1.0/pass；零误报仍有效。"""
+    expected = expected_cells([{
+        "index": 1, "printed": 1, "multi_rest_count": 1,
+        "source_measures": [1, 1], "bar_ticks": 1920,
+        "beats": [note_beat(0, 1920)],
+    }])
+    measure_dir = write_measure_dump(tmp_path, [measure_cell(1, [])])
+    write_rests(measure_dir, [rest_cell(1, [])])
+    rest_dump = rests_mod.load_rest_dump(measure_dir)
+    assert rest_dump is not None
+    result = rests_mod.evaluate_rests(
+        expected, rest_dump=rest_dump,
+        measure_dump=measure_mod.load_measure_dump(measure_dir),
+        skeleton_dump=skeleton_mod.load_dump(write_rest_skeleton_dump(tmp_path, 1)))
+    metrics = result["metrics"]
+    for name in ("rest_glyph_f1", "rest_cell_exact", "rest_coverage", "rest_tab_clear"):
+        metric = metrics[name]
+        assert metric["status"] == "N/A", name
+        assert metric.get("value") is None, name
+        assert metric["observed"] == "N/A", name
+    assert result["expected_rest_cells"] == 0 and result["expected_rest_glyphs"] == 0
+    # 零误报语义不变：没有输出休止 = rest_fabrication 仍 pass。
+    assert metrics["rest_fabrication"]["status"] == "pass"
+    assert metrics["rest_fabrication"]["observed"] == "pass"
+
+
+def test_rest_tab_clear_unverified_columns_is_pending_not_pass(tmp_path: Path) -> None:
+    """有输出休止但缺 crop 宽/裁片：limitation 说不算通过，状态不得仍 pass。"""
+    result = evaluate_synthetic(tmp_path, skeleton=False)
+    metric = result["metrics"]["rest_tab_clear"]
+    assert metric["status"] == "pending"
+    assert metric["observed"] == "pending"
+    assert "不算 tab_clear 通过" in metric["detail"]
+    assert result["tab_clear"]["unverified_columns"] > 0

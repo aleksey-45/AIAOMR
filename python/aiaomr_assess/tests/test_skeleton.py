@@ -1,6 +1,7 @@
 """skeleton dump 解析 / plan §6.3 指标测试。"""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from aiaomr_assess.core import expected as expected_loader
@@ -72,3 +73,44 @@ def test_multirest_metric_pending_and_wired() -> None:
     broken[0]["multi_rest_count"] = 1
     assert skeleton_mod._multirest_metric(
         dump, expected, broken, truth)["status"] == "fail"
+
+
+def test_structure_f1_no_mark_samples_is_na_not_one() -> None:
+    """p0_marks 全空/未确认（多数新 P 的 layout_pending 口径）：0/0 不得 1.0/pass。"""
+    expected = expected_for("night_dancer")
+    expected = {**expected, "p0_marks": {
+        "barlines": None, "repeat_counts": None, "endings": None,
+        "multi_rests": [], "navigations": None}}
+    dump = skeleton_mod.SkeletonDump(
+        dump_dir=Path("."), raw={}, systems=[], measures=[],
+        meta={"barlines": [], "repeat_counts": [], "endings": [],
+              "multi_rests": [], "navigations": []},
+        warnings=[], wired={"marks": True}, pending=[])
+    metric = skeleton_mod._structure_f1(dump, expected)
+    assert metric["status"] == "N/A"
+    assert metric.get("value") is None
+    assert metric["gate"] is True
+
+
+def test_informational_pending_separated_from_gate_pending(tmp_path: Path) -> None:
+    expected = expected_for("night_dancer")
+    truth = truth_for("night_dancer")
+    dump_dir = tmp_path / "dump"
+    dump_dir.mkdir()
+    (dump_dir / "skeleton.json").write_text(json.dumps({
+        "schema_version": 1, "layer": "skeleton",
+        "systems": [], "measures": [], "meta": {}, "warnings": [],
+    }), encoding="utf-8")
+    dump = skeleton_mod.load_dump(dump_dir)
+    assert dump is not None
+    evaluation = skeleton_mod.evaluate_skeleton(
+        expected, truth_source=truth, dump=dump, second_dump_dir=None,
+        deterministic_enabled=False, exit_code=0, events=[], pages=[])
+    pending = evaluation["pending"]
+    informational = evaluation["informational_pending"]
+    # 记录项未接线只作 informational 备注；gate 未接线才进 pending。
+    assert any("printed_coverage" in line for line in informational)
+    assert any("crop_ok.header_clipped" in line for line in informational)
+    assert not any("printed_coverage" in line for line in pending)
+    assert any(line.startswith("structure_f1:") for line in pending)
+    assert any(line.startswith("deterministic:") for line in pending)

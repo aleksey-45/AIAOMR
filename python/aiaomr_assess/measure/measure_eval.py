@@ -12,6 +12,7 @@ from . import measure_trace
 from .measure_audit import _audit_metrics, load_audit_dump
 from .measure_common import (
     STATUS_FAIL,
+    STATUS_NA,
     STATUS_PASS,
     STATUS_PENDING,
     STATUS_RECORD,
@@ -153,14 +154,23 @@ def evaluate_measure(expected: dict[str, Any], *,
                 detail=dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
     else:
         f1, tp, fp, fn = _prf_multiset(expected_new, actual_new)
-        note_status = STATUS_PASS if f1 >= float(thresholds["tab_note_f1"]) else STATUS_FAIL
-        metrics["tab_note_f1"] = _metric(
-            note_status, gate=not record_only, value=round(f1, 4),
-            actual=sum(actual_new.values()), expected=sum(expected_new.values()),
-            detail=(f"tab_note_f1={f1:.3f} tp={tp} fp={fp} fn={fn}"
-                    f"（新弹响 (cell,string,fret) 多重集；actual={sum(actual_new.values())} "
-                    f"expected={sum(expected_new.values())}）"
-                    f"{'（非 gated，仅记录）' if record_only else ''}"))
+        expected_new_total = sum(expected_new.values())
+        actual_new_total = sum(actual_new.values())
+        if expected_new_total == 0 and actual_new_total == 0:
+            metrics["tab_note_f1"] = _metric(
+                STATUS_NA, gate=not record_only, actual=0, expected=0,
+                detail="无评分新弹响样本（actual=expected=0）→ tab_note_f1=N/A"
+                       "（不按 1.0/pass 计）")
+        else:
+            note_status = (STATUS_PASS if f1 >= float(thresholds["tab_note_f1"])
+                           else STATUS_FAIL)
+            metrics["tab_note_f1"] = _metric(
+                note_status, gate=not record_only, value=round(f1, 4),
+                actual=actual_new_total, expected=expected_new_total,
+                detail=(f"tab_note_f1={f1:.3f} tp={tp} fp={fp} fn={fn}"
+                        f"（新弹响 (cell,string,fret) 多重集；actual={actual_new_total} "
+                        f"expected={expected_new_total}）"
+                        f"{'（非 gated，仅记录）' if record_only else ''}"))
         slide_f1, slide_tp, slide_fp, slide_fn = _prf_multiset(
             expected_slides, actual_slides)
         expected_slides_total = sum(expected_slides.values())
@@ -214,14 +224,19 @@ def evaluate_measure(expected: dict[str, Any], *,
             cell = actual_cells.get(cell_index)
             if cell is not None and not cell.get("abstain"):
                 covered += 1
-        coverage = (covered / total_cells) if total_cells else 0.0
-        coverage_status = STATUS_PASS if coverage >= float(thresholds["measure_coverage"]) \
-            else STATUS_FAIL
-        metrics["measure_coverage"] = _metric(
-            coverage_status, gate=not record_only, value=round(coverage, 4),
-            actual=covered, expected=total_cells,
-            detail=(f"非 abstain 显示格 {covered}/{total_cells}（空列/休止/多小节格也算 covered）"
-                    f"{'（非 gated，仅记录）' if record_only else ''}"))
+        if total_cells == 0:
+            metrics["measure_coverage"] = _metric(
+                STATUS_NA, gate=not record_only, actual=0, expected=0,
+                detail="无 expected 显示格（0/0）→ measure_coverage=N/A（不按 0.0/fail 计）")
+        else:
+            coverage = covered / total_cells
+            coverage_status = (STATUS_PASS if coverage >= float(thresholds["measure_coverage"])
+                               else STATUS_FAIL)
+            metrics["measure_coverage"] = _metric(
+                coverage_status, gate=not record_only, value=round(coverage, 4),
+                actual=covered, expected=total_cells,
+                detail=(f"非 abstain 显示格 {covered}/{total_cells}（空列/休止/多小节格也算 covered）"
+                        f"{'（非 gated，仅记录）' if record_only else ''}"))
 
     # scope 外多检（C5）：无论是否计入 fabrication，都显式给计数，避免“范围外不看”的假通过。
     metrics["out_of_scope_notes"] = _metric(
@@ -276,16 +291,21 @@ def evaluate_measure(expected: dict[str, Any], *,
                 order_ok += 1
             else:
                 order_bad.append(cell_index)
-        value = (order_ok / order_compared) if order_compared else 0.0
-        metrics["tab_column_order_ok"] = _metric(
-            STATUS_RECORD, gate=False,
-            observed=STATUS_FAIL if order_bad else STATUS_PASS,
-            value=round(value, 4), actual=f"{order_ok}/{order_compared}",
-            expected="1.0",
-            detail=(f"列顺序一致 {order_ok}/{order_compared} 格（expected 按 tick 分组、actual 按 "
-                    f"x_ratio 升序；组内按弦号排序）"
-                    + (f"；不一致格 {order_bad[:8]}" if order_bad else "")
-                    + "（记录项）"))
+        if order_compared == 0:
+            metrics["tab_column_order_ok"] = _metric(
+                STATUS_NA, gate=False, observed=STATUS_NA, actual="0/0", expected="1.0",
+                detail="无可评显示格（0/0）→ tab_column_order_ok=N/A（记录项）")
+        else:
+            value = order_ok / order_compared
+            metrics["tab_column_order_ok"] = _metric(
+                STATUS_RECORD, gate=False,
+                observed=STATUS_FAIL if order_bad else STATUS_PASS,
+                value=round(value, 4), actual=f"{order_ok}/{order_compared}",
+                expected="1.0",
+                detail=(f"列顺序一致 {order_ok}/{order_compared} 格（expected 按 tick 分组、actual 按 "
+                        f"x_ratio 升序；组内按弦号排序）"
+                        + (f"；不一致格 {order_bad[:8]}" if order_bad else "")
+                        + "（记录项）"))
 
     # abstain（记录）
     abstained = sum(1 for cell_index in expected_indexes
@@ -295,17 +315,22 @@ def evaluate_measure(expected: dict[str, Any], *,
         cell = actual_cells.get(cell_index) or {}
         if cell.get("abstain"):
             reasons[str(cell["abstain"])] += 1
-    abstain_rate = (abstained / total_cells) if total_cells else 0.0
-    abstain_observed = (
-        STATUS_PENDING if reasons.get("not_implemented") and abstained == total_cells
-        else (STATUS_PASS if abstain_rate <= 0.05 else STATUS_FAIL))
-    metrics["abstain_rate"] = _metric(
-        STATUS_RECORD, gate=False, observed=abstain_observed,
-        value=round(abstain_rate, 4), actual=abstained,
-        expected=total_cells,
-        detail=(f"abstain={abstained}/{total_cells}（{abstain_rate:.1%}）"
-                + (f"；原因 {dict(sorted(reasons.items()))}" if reasons else "")
-                + "；计划 >5% 视为退化（记录项）"))
+    if total_cells == 0:
+        metrics["abstain_rate"] = _metric(
+            STATUS_NA, gate=False, observed=STATUS_NA, actual=0, expected=0,
+            detail="无可评 expected 格（0/0）→ abstain_rate=N/A（记录项）")
+    else:
+        abstain_rate = abstained / total_cells
+        abstain_observed = (
+            STATUS_PENDING if reasons.get("not_implemented") and abstained == total_cells
+            else (STATUS_PASS if abstain_rate <= 0.05 else STATUS_FAIL))
+        metrics["abstain_rate"] = _metric(
+            STATUS_RECORD, gate=False, observed=abstain_observed,
+            value=round(abstain_rate, 4), actual=abstained,
+            expected=total_cells,
+            detail=(f"abstain={abstained}/{total_cells}（{abstain_rate:.1%}）"
+                    + (f"；原因 {dict(sorted(reasons.items()))}" if reasons else "")
+                    + "；计划 >5% 视为退化（记录项）"))
 
     # crop / deterministic / fatal（门保留）
     metrics["crop_ok"] = _check_crops(skeleton_dump, expected)
@@ -401,16 +426,24 @@ def evaluate_measure(expected: dict[str, Any], *,
     for item in dump.pending:
         if item not in pending_all:
             pending_all.append(item)
+    informational_pending: list[str] = []
     if slides_record_only and actual_slides_total > 0:
-        pending_all.append(
+        informational_pending.append(
             "tab_slide_notes: V truth 无 slide 记录（GP 转写缺），画面存在真实斜线；"
             f"检测到 {actual_slides_total} 条只记录、不参与 fail，等 truth 补齐再开硬门"
             "（记录项，不影响 verdict）")
+    # 非门指标自身的 pending/observed=pending 只作 informational 备注，不进 gate pending。
+    for name, metric in metrics.items():
+        if metric.get("gate"):
+            continue
+        if metric.get("status") == STATUS_PENDING or metric.get("observed") == STATUS_PENDING:
+            informational_pending.append(f"{name}: {metric.get('detail', '')}")
     return {
         "status": status,
         "metrics": metrics,
         "failures": failures,
         "pending": pending_all,
+        "informational_pending": informational_pending,
         "record_only": record_only,
         "schema": dump.schema,
         "expected_cells": total_cells,

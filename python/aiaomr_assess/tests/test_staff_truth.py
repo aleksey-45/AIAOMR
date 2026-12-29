@@ -183,3 +183,26 @@ def test_slur_arcs_pending_when_truth_has_no_slur_ranges() -> None:
     truth, skeleton, staff_dump = _dump_fixture()
     result = staff.evaluate(truth, staff_dump, skeleton)
     assert result["metrics"]["slur_arcs"]["observed"] == "pending"
+
+
+def test_zero_truth_heads_is_na_not_pass_or_one() -> None:
+    """truth 小节无符头（如整小节休止）：head_recall/crop_head_coverage 0/0 记 N/A。"""
+    bar = _bar(1, [_beat("quarter", 960, rest=True, notes=0)])
+    truth = {"bars": [bar]}
+    skeleton = {
+        "systems": [{"index": 1, "page": 0, "deg": 20.0,
+                     "rows": [{"kind": "staff", "lines": [100.0, 120.0, 140.0, 160.0,
+                                                          180.0]}]}],
+        "measures": [{"index": 1, "printed": 1, "system": 1,
+                      "box": [0, 50, 400, 300]}],
+    }
+    staff_dump = {"cells": [{
+        "index": 1, "box": [0, 50, 400, 300], "noteheads": [], "stems": [],
+        "beams": [], "flags": [], "accidentals": [],
+    }]}
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    for name in ("head_recall", "crop_head_coverage"):
+        metric = result["metrics"][name]
+        assert metric["status"] == "N/A", name
+        assert metric.get("value") is None, name
+    assert result["metrics"]["crop_head_coverage"]["expected"] == 0

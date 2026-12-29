@@ -20,6 +20,9 @@ STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
 
 
+STATUS_NA = "N/A"   # 0/0 无样本：不写 1.0、不计 pass/fail
+
+
 REST_ABLATION = "unavailable (template matcher is no-op)"
 
 

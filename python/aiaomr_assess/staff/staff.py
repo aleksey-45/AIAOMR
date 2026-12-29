@@ -345,6 +345,12 @@ def _crop_head_coverage(truth: dict, systems: dict[int, dict], measures: dict[in
                                 "crop_top": crop_top, "crop_bottom": crop_bottom,
                                 "row_top": row_top, "row_bottom": row_bottom})
     value = covered / expected if expected else 1.0
+    if expected == 0:
+        return {"actual": covered, "expected": expected, "value": None,
+                "status": "N/A",
+                "detail": "无 truth 符头映射到 skeleton 裁片（0/0 无样本）；不按 1.0/pass 计",
+                "missing": missing}
+    value = covered / expected
     return {"actual": covered, "expected": expected, "value": value,
             "status": "pass" if covered == expected else "record",
             "missing": missing}
@@ -471,8 +477,12 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
     head_metrics = {
         "head_recall": {"actual": head_recall_matched,
                         "expected": head_recall_expected,
-                        "value": head_recall_matched / max(1, head_recall_expected),
-                        "status": "pass" if missing == 0 else "fail"},
+                        "value": (head_recall_matched / head_recall_expected
+                                  if head_recall_expected else None),
+                        "status": ("N/A" if head_recall_expected == 0 else
+                                   "pass" if missing == 0 else "fail"),
+                        "detail": ("无 truth 符头样本（0/0）；不按 pass 计"
+                                   if head_recall_expected == 0 else "")},
         "head_precision_extra": {"actual": head_extra, "status":
                                  "pass" if head_extra == 0 else "fail"},
         "hollow": {"actual": hollow_matched, "expected": hollow_expected,
@@ -523,6 +533,12 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
         status = "pending"
     else:
         status = "pass"
+    informational_pending = [
+        f"{name}: {metric.get('detail', '')}"
+        for name, metric in relation_metrics.items()
+        if not metric.get("gate")
+        and (metric.get("status") == "pending" or metric.get("observed") == "pending")
+    ]
     return {
         "status": status,
         "gated_counts": gated_counts,
@@ -534,6 +550,7 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
         },
         "failures": failures,
         "pending": pending,
+        "informational_pending": informational_pending,
         "count_mismatch": count_mismatch[:100],
         "accidental_checks": accidental_checks,
     }

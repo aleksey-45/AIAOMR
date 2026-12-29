@@ -9,6 +9,7 @@ from conftest import (
     column,
     evaluate,
     expected_slide_cells,
+    expected_two_cells,
     note,
 )
 
@@ -84,3 +85,19 @@ def test_tab_slide_notes_in_and_out_same_note_counted(tmp_path: Path) -> None:
     slide = evaluation["metrics"]["tab_slide_notes"]
     assert slide["actual"] == 2 and slide["expected"] == 2
     assert slide["value"] == 1.0
+
+
+def test_v_slide_note_is_informational_pending_not_gate_pending(tmp_path: Path) -> None:
+    """V 无 truth slide 的记录备注：只进 informational_pending，不影响 status/退出码。"""
+    expected = expected_two_cells()
+    expected["class"] = "V"
+    measures = actual_measures()
+    measures[0]["columns"][0]["notes"][0]["slide_in"] = "intoFromBelow"
+    evaluation = evaluate(tmp_path, measures, expected)
+    assert evaluation["status"] == "pass", evaluation["failures"]
+    assert evaluation["pending"] == []
+    assert any("tab_slide_notes" in line and "记录" in line
+               for line in evaluation["informational_pending"])
+    slide = evaluation["metrics"]["tab_slide_notes"]
+    assert slide["status"] == "record" and slide["gate"] is False
+    assert slide["observed"] == "fail"

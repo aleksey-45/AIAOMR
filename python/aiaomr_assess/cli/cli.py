@@ -45,6 +45,7 @@ from .cli_measure_review import (
 )
 from .cli_notes import (
     NOTES_MEASURE,
+    NOTES_PURIFY,
     NOTES_SKELETON,
     build_formal_notes,
     build_notes_detail,
@@ -289,6 +290,7 @@ def _exception_result(unit: Any, exc: Exception) -> dict[str, Any]:
         "review_dir": None,
         "out_dir": None,
         "duration_ms": 0,
+        "informational_pending": [],
     }
 
 
@@ -450,12 +452,25 @@ def main(argv: list[str] | None = None) -> int:
         gate_summary = _gate_summary(results)
         degraded_entries = _degraded_entries(results)
         exit_code = _exit_code(results)
-        notes = (NOTES_SKELETON if args.until == "skeleton"
-                 else NOTES_MEASURE)
+        notes = {"purify": NOTES_PURIFY, "skeleton": NOTES_SKELETON,
+                 "measure": NOTES_MEASURE}[args.until]
         notes_detail = build_notes_detail(args.until, units, prepared_ids)
         notes_detail.extend(build_write_notes(results))
         if args.formal:
             notes_detail.extend(build_formal_notes(summary, gate_summary, degraded_entries))
+        informational_pending = [
+            {"unit": f"{result.get('class')}/{result.get('id')}",
+             "lines": list(result.get("informational_pending") or [])}
+            for result in results
+            if result.get("informational_pending")
+        ]
+        pending_reasons = [
+            {"unit": f"{result.get('class')}/{result.get('id')}",
+             "lines": list(result.get("pending") or [])}
+            for result in results
+            if result.get("pending")
+        ]
+        informal_units = len(informational_pending)
         report = {
             "schema_version": 1,
             "generated_at": datetime.now().isoformat(timespec="seconds"),
@@ -470,9 +485,13 @@ def main(argv: list[str] | None = None) -> int:
             "notes": notes,
             "notes_detail": notes_detail,
             "units": results,
-            "summary": {**summary, "dev_only": len(dev_units)},
-            "gate_summary": {**gate_summary, "dev_only": len(dev_units)},
+            "summary": {**summary, "dev_only": len(dev_units),
+                        "informational_pending_units": informal_units},
+            "gate_summary": {**gate_summary, "dev_only": len(dev_units),
+                              "informational_pending_units": informal_units},
             "degraded": degraded_entries,
+            "pending_reasons": pending_reasons,
+            "informational_pending": informational_pending,
             "dev_only_units": sorted(dev_units),
             "exit_code": exit_code,
         }

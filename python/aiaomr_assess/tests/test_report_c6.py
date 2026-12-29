@@ -411,3 +411,94 @@ def test_report_io_write_report_adds_contract_without_changing_verdict(tmp_path:
     assert saved["metric_contract"]["verdict"]["formal"] is False
     # 写盘后原 report 被原地迁移（CLI --json stdout 与报告一致）
     assert report["schema_version"] == 2 and "metric_contract" in report
+
+
+def test_check_ignores_non_trace_unit_checks_and_falls_back(tmp_path: Path) -> None:
+    """unit.checks 常是 purify 页门字段；无 attempts/hits 时应落到 measure.checks / trace。"""
+    unit = {
+        "id": "demo", "class": "P",
+        "checks": {"page_gate_ok": True, "recognition_auto_checked": False},
+        "measure": {"checks": {"attempts": 4, "hits": 3, "pages": 1}},
+    }
+    entry = report_c6._check(unit, 1)
+    assert entry["status"] == "available"
+    assert entry["attempts"] == 4 and entry["hits"] == 3
+    assert "measure.checks" in entry["source"]
+
+    trace_dir = tmp_path / "review" / "P" / "demo" / "json"
+    write_json(trace_dir / "head_decision_trace.json", {
+        "schema_version": 2,
+        "rule_budgets": [{"rule_id": "r1", "budget_per_page": 4,
+                           "budget_source": "test", "enforced": False}],
+        "cells": [{"index": 1, "decision_trace": [
+            {"rule_id": "r1", "check_kind": "check", "target": "t",
+             "passed": True, "accepted": True, "scope": "head",
+             "page": -1, "cell": 1},
+            {"rule_id": "r1", "check_kind": "check", "target": "t",
+             "passed": False, "accepted": False, "scope": "head",
+             "page": -1, "cell": 1},
+        ]}],
+    })
+    unit_trace = {"id": "demo", "class": "P",
+                  "checks": {"page_gate_ok": True},
+                  "review_dir": "review/P/demo", "measure": {"metrics": {}}}
+    derived = report_c6._check(unit_trace, 1, tmp_path)
+    assert derived["status"] == "available"
+    assert derived["attempts"] == 2 and derived["hits"] == 1
+    assert "decision_trace" in derived["source"]
+
+
+def test_check_zero_attempts_is_na_not_available() -> None:
+    unit = {"id": "zero", "class": "P",
+            "checks": {"attempts": 0, "hits": 0, "pages": 1}}
+    entry = report_c6._check(unit, 1)
+    assert entry["status"] == "N/A"
+    assert "attempts=0" in entry["reason"]
+
+
+def test_rest_na_rendering_consistent_between_report_and_c6(tmp_path: Path) -> None:
+    unit = {
+        "id": "old_man", "class": "P", "status": "pass", "mode": "measure",
+        "dev_only": False, "exit_code": 0, "final_gp": "x.gp",
+        "review_dir": "review/P/old_man", "pages": 1,
+        "measure": {
+            "metrics": {
+                "tab_note_f1": {"status": "pass", "gate": True, "value": 1.0,
+                                "actual": 2, "expected": 2},
+                "abstain_rate": {"status": "record", "gate": False, "value": 0.0,
+                                 "actual": 0, "expected": 17},
+                "rest_glyph_f1": {"status": "N/A", "gate": True, "actual": 0,
+                                  "expected": 0, "observed": "N/A"},
+                "rest_cell_exact": {"status": "N/A", "gate": True, "actual": 0,
+                                    "expected": 0, "observed": "N/A"},
+                "rest_coverage": {"status": "N/A", "gate": True, "actual": 0,
+                                  "expected": 0, "observed": "N/A"},
+                "rest_tab_clear": {"status": "N/A", "gate": True, "actual": 0,
+                                   "expected": 1, "observed": "N/A"},
+                "rest_fabrication": {"status": "pass", "gate": True, "actual": 0,
+                                     "expected": 0, "observed": "pass"},
+            },
+            "rests": {
+                "dump_present": True, "gated": True, "variant": "structure_only",
+                "expected_rest_cells": 0, "expected_rest_glyphs": 0,
+                "actual_rest_glyphs": 0, "cell_exact_ok": 0, "cell_exact_total": 0,
+                "fabrication": 0, "whole_half_confusion": 0,
+                "tab_clear_violations": 0,
+                "tab_clear": {"columns_checked": 0, "unverified_columns": 0},
+            },
+        },
+        "events": [{"event": "write.done", "data": {"warnings": []}}],
+    }
+    report = report_envelope([unit])
+    text = report_mod.render_markdown(report)
+    rest_row = next(line for line in text.splitlines()
+                    if line.startswith("| P/old_man | present |"))
+    assert "N/A" in rest_row
+    assert "1.000 pass" not in rest_row
+    contract = report_c6.derive_c6(report, root=tmp_path)
+    rests = contract["units"]["P/old_man"]["structure"]["rests"]
+    assert rests["status"] == "N/A"
+    assert rests["rest_glyph_f1"] is None
+    c6_row = next(line for line in text.splitlines()
+                  if line.startswith("| `P/old_man` | present | 0/0 | 0 |"))
+    assert "0/0 | 0 |" in c6_row and "N/A" in c6_row

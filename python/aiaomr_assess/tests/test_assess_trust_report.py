@@ -127,6 +127,157 @@ def test_formal_does_not_demote_without_final_gp(tmp_path: Path,
     assert report["summary"]["fail"] == 1
     assert report["gate_summary"]["fail"] == 1
     assert report["degraded"] == []
+    assert "missing_final_gp" in unit["formal_failure"]
+
+
+def test_formal_purify_gate_pass_without_final_gp_is_not_formal_pass(
+        tmp_path: Path, monkeypatch) -> None:
+    """无 .gp 的 purify-only 单元：gate pass 也不能算 formal pass；保留 gate_status。"""
+    result = {
+        "id": "kletka", "class": "P", "display_name": "kletka", "mode": "purify",
+        "dev_only": False, "status": "pass", "exit_code": 0, "checks": {},
+        "purify": {"pages": [], "warnings": []},
+        "review_dir": "r", "out_dir": "o",
+    }
+
+    def fake_runner(*args, **kwargs):
+        return dict(result)
+
+    code, report, report_path = _run_main(
+        tmp_path, monkeypatch, fake_runner, formal=True, until="purify")
+    assert code == cli.EXIT_FAILED
+    unit = report["units"][0]
+    assert unit["status"] == "fail"  # 不计 formal pass
+    assert unit["gate_status"] == "pass"  # 原 gate 状态保留
+    assert unit["degraded"] == []
+    assert "missing_final_gp" in unit["formal_failure"]
+    assert report["summary"]["pass"] == 0 and report["summary"]["fail"] == 1
+    assert report["gate_summary"]["pass"] == 1 and report["gate_summary"]["fail"] == 0
+    assert report["degraded"] == []
+    text = report_path.with_suffix(".md").read_text(encoding="utf-8")
+    assert "missing_final_gp" in text
+    assert "formal 失败原因" in text
+    assert "purify 模式" in report["notes"]
+    assert "measure 模式" not in report["notes"]
+    assert "## 说明" in text
+
+
+def test_formal_gate_pass_requires_cli_exit_zero(tmp_path: Path, monkeypatch) -> None:
+    result = _failing_measure_result()
+    result["status"] = "pass"
+    result["measure"]["status"] = "pass"
+    result["failures"] = []
+    result["checks"] = {"page_gate_ok": True}
+    result["exit_code"] = 2
+
+    def fake_runner(*args, **kwargs):
+        return dict(result)
+
+    code, report, _ = _run_main(tmp_path, monkeypatch, fake_runner, formal=True)
+    assert code == cli.EXIT_FAILED
+    unit = report["units"][0]
+    assert unit["status"] == "fail"
+    assert unit["gate_status"] == "pass"
+    assert unit["degraded"] == []
+    assert "exit_code!=0" in unit["formal_failure"]
+
+
+def test_formal_gate_pass_with_final_gp_and_exit_zero_stays_pass(
+        tmp_path: Path, monkeypatch) -> None:
+    result = _failing_measure_result()
+    result["status"] = "pass"
+    result["measure"]["status"] = "pass"
+    result["failures"] = []
+    result["checks"] = {"page_gate_ok": True}
+    result["exit_code"] = 0
+    result["final_gp"] = "x.gp"
+
+    def fake_runner(*args, **kwargs):
+        return dict(result)
+
+    code, report, _ = _run_main(tmp_path, monkeypatch, fake_runner, formal=True)
+    assert code == 0
+    unit = report["units"][0]
+    assert unit["status"] == "pass"
+    assert unit["gate_status"] == "pass"
+    assert unit["degraded"] == []
+    assert "formal_failure" not in unit
+
+
+def _passing_measure_result(**overrides: Any) -> dict[str, Any]:
+    result = _failing_measure_result()
+    result["status"] = "pass"
+    result["measure"]["status"] = "pass"
+    result["measure"]["failures"] = []
+    result["failures"] = []
+    result["checks"] = {"page_gate_ok": True}
+    result.update(overrides)
+    return result
+
+
+def test_informational_pending_does_not_affect_exit_or_summary(
+        tmp_path: Path, monkeypatch) -> None:
+    result = _passing_measure_result(
+        pending=[],
+        informational_pending=[
+            "measure: tab_slide_notes: V truth 无 slide 记录（记录项，不影响 verdict）"],
+    )
+
+    def fake_runner(*args, **kwargs):
+        return dict(result)
+
+    code, report, report_path = _run_main(tmp_path, monkeypatch, fake_runner)
+    assert code == cli.EXIT_OK
+    assert report["summary"]["pending"] == 0
+    assert report["summary"]["informational_pending_units"] == 1
+    assert report["gate_summary"]["pending"] == 0
+    assert report["pending_reasons"] == []
+    assert report["informational_pending"] == [{
+        "unit": "P/kletka",
+        "lines": ["measure: tab_slide_notes: V truth 无 slide 记录（记录项，不影响 verdict）"],
+    }]
+    unit = report["units"][0]
+    assert unit["status"] == "pass"
+    assert unit["pending"] == []
+    assert len(unit["informational_pending"]) == 1
+    text = report_path.with_suffix(".md").read_text(encoding="utf-8")
+    assert "informational_pending=1" in text
+    assert "informational pending：1 个单元" in text
+    assert "## informational pending（记录项/备注，不影响退出码）" in text
+    assert "tab_slide_notes" in text
+    assert "pending 原因" not in text
+    assert "- 无（硬门所需字段都已接线）" in text
+    assert "- 无（当前全部硬门通过）" in text
+
+
+def test_gate_pending_reason_in_top_and_failure_wording_consistent(
+        tmp_path: Path, monkeypatch) -> None:
+    reason = "deterministic: --no-deterministic：跳过第二跑 hash 对比"
+    result = _failing_measure_result()
+    result.update({
+        "status": "pending", "failures": [], "pending": [reason],
+        "informational_pending": [], "checks": {"page_gate_ok": True},
+    })
+    result["measure"].update({
+        "status": "pending", "failures": [], "pending": [reason],
+        "informational_pending": [],
+        "metrics": {"deterministic": {"status": "pending", "gate": True}},
+    })
+
+    def fake_runner(*args, **kwargs):
+        return dict(result)
+
+    code, report, report_path = _run_main(tmp_path, monkeypatch, fake_runner)
+    assert code == cli.EXIT_FAILED
+    assert report["summary"]["pending"] == 1
+    assert report["pending_reasons"] == [{"unit": "P/kletka", "lines": [reason]}]
+    text = report_path.with_suffix(".md").read_text(encoding="utf-8")
+    assert "pending 原因（gate pending，会阻止通过）" in text
+    assert reason in text
+    assert "## gate pending（硬门待接线/待冻结，不算通过）" in text
+    assert "无硬门失败；但存在 gate pending" in text
+    assert "全部硬门通过" not in text
+    assert "## informational pending（记录项/备注，不影响退出码）" in text
 
 
 def test_runner_exception_produces_error_report_entry(tmp_path: Path,

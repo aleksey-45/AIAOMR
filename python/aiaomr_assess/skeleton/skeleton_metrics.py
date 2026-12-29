@@ -8,6 +8,7 @@ from ..core import expected as expected_loader
 from ..core import signature_meta
 from .skeleton_dump import (
     STATUS_FAIL,
+    STATUS_NA,
     STATUS_PASS,
     STATUS_PENDING,
     SkeletonDump,
@@ -170,7 +171,12 @@ def _structure_f1(dump: SkeletonDump, expected: dict[str, Any]) -> dict[str, Any
         accumulate("navigations", expected_set, actual_set)
 
     denominator = 2 * tp + fp + fn
-    f1 = (2.0 * tp / denominator) if denominator else 1.0
+    if denominator == 0:
+        return _metric(
+            STATUS_NA, gate=True,
+            detail="无 expected/actual P0 mark 样本（tp=fp=fn=0）→ structure_f1=N/A"
+                   "（不按 1.0/pass 计）")
+    f1 = 2.0 * tp / denominator
     status = STATUS_PASS if (fp == 0 and fn == 0) else STATUS_FAIL
     detail = (f"tp={tp} fp={fp} fn={fn} f1={f1:.3f}" +
               ("; " + "; ".join(details[:4]) if details else ""))

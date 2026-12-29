@@ -18,6 +18,9 @@ STATUS_PENDING = "pending"
 STATUS_RECORD = "record"   # 非门指标（gate=false）：只记录，不进 pass/fail 汇总
 
 
+STATUS_NA = "N/A"   # 无样本/0-0 分母：不写 1.0、不计 pass/fail
+
+
 DEFAULT_THRESHOLDS: dict[str, Any] = {
     "tab_note_f1": 0.95,
     "fabrication": 0,

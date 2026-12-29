@@ -241,3 +241,8 @@ def test_main_auto_stub_unit_reports_real_class_match(tmp_path: Path,
     assert report["formal"] is False
     assert report["gate_summary"]["pass"] == report["summary"]["pass"] == 1
     assert report["degraded"] == []
+    # purify 模式只贴 purify notes，不贴 measure 文案。
+    assert "purify 模式" in report["notes"]
+    assert "measure 模式" not in report["notes"]
+    assert "staff truth" not in report["notes"]
+    assert report["informational_pending"] == []

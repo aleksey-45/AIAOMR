@@ -34,7 +34,31 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append(f"- 模式：`--until {report.get('until', report.get('mode'))}`")
     lines.append(f"- 结论：pass={summary.get('pass', 0)} pending={summary.get('pending', 0)} "
                  f"fail={summary.get('fail', 0)} error={summary.get('error', 0)}；"
-                 f"退出码={report.get('exit_code')}")
+                 f"退出码={report.get('exit_code')}；"
+                 f"informational_pending={summary.get('informational_pending_units', 0)}")
+    pending_units = [unit for unit in report.get("units", [])
+                     if (unit.get("gate_status") or unit.get("status")) == "pending"
+                     and isinstance(unit, dict)]
+    if pending_units:
+        lines.append("- pending 原因（gate pending，会阻止通过）：")
+        for unit in pending_units:
+            lines_for_unit = [str(item) for item in (unit.get("pending") or [])] \
+                or ["（无 pending 明细）"]
+            for item in lines_for_unit:
+                lines.append(f"  - `{unit.get('class')}/{unit.get('id')}` {item}")
+    formal_failures = [(unit, str(unit.get("formal_failure")))
+                        for unit in report.get("units", [])
+                        if isinstance(unit, dict) and unit.get("formal_failure")]
+    if formal_failures:
+        lines.append("- formal 失败原因（正式交付条件未满足）：")
+        for unit, reason in formal_failures:
+            lines.append(f"  - `{unit.get('class')}/{unit.get('id')}` {reason}")
+    informational_pending_count = summary.get("informational_pending_units")
+    if informational_pending_count is None:
+        informational_pending_count = len(report.get("informational_pending") or [])
+    if informational_pending_count:
+        lines.append(f"- informational pending：{informational_pending_count} 个单元"
+                     "（记录项/备注，不影响退出码；明细见 informational pending 节）")
     if exe:
         lines.append(f"- CLI：`{exe.get('path', '')}` sha256={str(exe.get('sha256', ''))[:12]}… "
                      f"mtime={exe.get('mtime', '')}")

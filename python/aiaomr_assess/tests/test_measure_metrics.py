@@ -77,6 +77,47 @@ def test_multirest_empty_columns_covered(tmp_path: Path) -> None:
     assert evaluation["status"] == "pass", evaluation["failures"]
 
 
+def test_zero_new_note_samples_is_na_but_zero_false_notes_still_gated(
+        tmp_path: Path) -> None:
+    """expected 全为休止（无新弹响样本）：tab_note_f1=N/A；fabrication/slide 零误报仍 pass。"""
+    expected = expected_two_cells()
+    for cell in expected["cells"]:
+        cell["beats"] = [{"tick": 0, "duration_ticks": 1920, "rest": True, "notes": []}]
+    expected["truth"]["notes_total"] = 0
+    expected["truth_scope"]["note_count"] = 0
+    measures = [{"index": 1, "abstain": None, "evidence": [], "warnings": [],
+                 "columns": []},
+                {"index": 2, "abstain": None, "evidence": [], "warnings": [],
+                 "columns": []}]
+    evaluation = evaluate(tmp_path, measures, expected)
+    metrics = evaluation["metrics"]
+    assert metrics["tab_note_f1"]["status"] == "N/A"
+    assert metrics["tab_note_f1"].get("value") is None
+    # 0/0 零误报语义保留（test_tab_all_pass 同口径）。
+    assert metrics["tab_slide_notes"]["status"] == "pass"
+    assert metrics["fabrication"]["status"] == "pass"
+    assert evaluation["status"] == "pass", evaluation["failures"]
+
+
+def test_zero_expected_cells_ratios_are_na(tmp_path: Path) -> None:
+    expected = expected_two_cells()
+    expected["cells"] = []
+    expected["truth"]["notes_total"] = 0
+    expected["truth_scope"]["display_cells"] = 0
+    expected["truth_scope"]["sum_multi_rest"] = 0
+    empty_measures = [{"index": 1, "abstain": None, "evidence": [], "warnings": [],
+                       "columns": []},
+                      {"index": 2, "abstain": None, "evidence": [], "warnings": [],
+                       "columns": []}]
+    evaluation = evaluate(tmp_path, empty_measures, expected)
+    metrics = evaluation["metrics"]
+    for name in ("tab_note_f1", "measure_coverage", "tab_column_order_ok",
+                 "abstain_rate"):
+        assert metrics[name]["status"] == "N/A", name
+        assert metrics[name].get("value") is None, name
+    assert evaluation["status"] == "pass", evaluation["failures"]
+
+
 def test_deterministic_mismatch_fails(tmp_path: Path) -> None:
     dump_dir = write_tab_dump(tmp_path, actual_measures())
     second = write_tab_dump(tmp_path / "run2", actual_measures())

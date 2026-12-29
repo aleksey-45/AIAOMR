@@ -170,10 +170,14 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
 
     failures = list(evaluation["failures"])
     pending: list[str] = [f"staff: {line}" for line in evaluation.get("pending") or []]
+    informational_pending: list[str] = [
+        f"staff: {line}" for line in evaluation.get("informational_pending") or []]
     if measure_result is not None:
         failures += [f"measure: {line}" for line in measure_result.get("failures") or []]
         if measure_result.get("status") == "pending":
             pending += [f"measure: {line}" for line in measure_result.get("pending") or []]
+        informational_pending += [
+            f"measure: {line}" for line in measure_result.get("informational_pending") or []]
     result = {
         **base,
         "status": status,
@@ -195,6 +199,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "metrics": evaluation["metrics"],
         "failures": failures,
         "pending": pending,
+        "informational_pending": informational_pending,
     }
     if measure_result is not None:
         result["measure"] = measure_result

@@ -149,6 +149,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
         "metrics": evaluation["metrics"],
         "failures": evaluation["failures"],
         "pending": evaluation["pending"],
+        "informational_pending": evaluation.get("informational_pending") or [],
         "expected_path": display_path(measure_expected_loader.expected_measure_path(unit.path)),
         "expected_pending": list(expected.get("pending") or []),
         "truth": truth_info,
@@ -236,6 +237,7 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
         "metrics": {},
         "failures": problems,
         "pending": [],
+        "informational_pending": [],
     }
 
 
@@ -259,6 +261,11 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         status = "error"
     auto_checked = bool(checks.get("recognition_auto_checked"))
     review_errors = events_review_errors(events)
+    failed_checks = [
+        key for key, value in checks.items()
+        if not isinstance(value, list) and key not in INFORMATIONAL_CHECKS
+        and not bool(value)
+    ]
     result = {
         "id": unit.unit_id,
         "class": unit.cls,
@@ -278,6 +285,9 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         },
         "purify": details["report"],
         "checks": checks,
+        "failures": [f"check:{name}=false" for name in failed_checks],
+        "pending": [],
+        "informational_pending": [],
         "review_dir": display_path(review_dir),
         "out_dir": display_path(out_dir),
     }

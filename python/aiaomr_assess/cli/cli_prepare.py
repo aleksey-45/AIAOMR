@@ -96,6 +96,8 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
         "dev_only": bool(unit.get("dev_only")),
         "mode": unit.get("mode"),
         "review_dir": unit.get("review_dir"),
+        "pending": list(unit.get("pending") or []),
+        "informational_pending": list(unit.get("informational_pending") or []),
     }
     unit_checks = unit.get("checks") or {}
     if "page_gate_ok" in unit_checks:
@@ -265,16 +267,37 @@ def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
     每个 unit 始终带 `formal` / `gate_status` / `degraded[]`：`gate_status` 是降级前
     的内部 gate 状态，`degraded[]` 是原失败/ pending 的 checks/metrics 清单；
     formal 只把最终 `status` 记 pass，summary 与 gate_summary 在报告中分列。
+    正式交付通过必须同时满足 final_gp 存在且 CLI exit=0：gate 本已 pass 但缺 .gp/
+    非 0 退出（如 purify-only）不得计 formal pass，status 记为 fail 并保留 gate_status。
     """
     result["formal"] = True
     gate_status = result.get("status")
     result["gate_status"] = gate_status
-    if gate_status in ("pass", "error"):
+    if gate_status == "error":
         result["degraded"] = []
         return result
-    if not result.get("final_gp") or result.get("exit_code") != 0:
+    missing: list[str] = []
+    if not result.get("final_gp"):
+        missing.append("missing_final_gp")
+    if result.get("exit_code") != 0:
+        missing.append("exit_code!=0")
+    if gate_status == "pass":
+        result["degraded"] = []
+        if missing:
+            result["status"] = "fail"
+            reason = ("formal: gate_status=pass 但未满足正式交付条件（"
+                      + ", ".join(missing) + "）；不计 formal pass")
+            result["formal_failure"] = reason
+            warnings = list(result.get("warnings") or [])
+            warnings.append(reason)
+            result["warnings"] = warnings
+        return result
+    if missing:
         # 未产出最终 .gp 或 CLI 非 0：不能降级，gate 失败仍以原 status 暴露。
         result["degraded"] = []
+        result["formal_failure"] = (
+            "formal: 未满足正式交付条件（" + ", ".join(missing) +
+            "）；gate_status=" + str(gate_status) + " 不降级")
         return result
     failed = _formal_degraded_items(result)
     warnings = list(result.get("warnings") or [])
