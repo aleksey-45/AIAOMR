@@ -5,11 +5,14 @@
 // 都直接 include 本头拿图像底层工具，不再经 internal.hpp 总头。
 // 坐标均为 purified page 虚拟坐标；不跨层暴露。
 // T2 系统直供：Gray 可以是虚拟页上的“窗口”——width/height 仍是虚拟页宽高（坐标系），
-// pixels 只存本系统条（或整页）的像素，origin_y 是存储首行在虚拟页中的 y。窗口外 at()
-// 按纸底 255 处理；raw 访问（row()/pixels）必须只读写 holds_row() 为真的行。
+// 窗口行范围 [origin_y, origin_y+stored_height()) 是本系统条（或整页）；整页缓冲可按窗口
+// 共享（shared_page，pixels 留空，shared_rows 为窗口行数），避免每个系统复制整页灰度；
+// 未共享时 pixels 自持窗口行。窗口外 at() 按纸底 255 处理；raw 访问（row()/data()）必须
+// 只读写 holds_row() 为真的行。
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -20,8 +23,15 @@ struct Gray {
     int width{0};
     int height{0};
     std::vector<uint8_t> pixels;
+    // 非空时行数据在 shared_page 的 [origin_y, origin_y + shared_rows)，pixels 为空；
+    // 空时 pixels 自持 [origin_y, origin_y + stored_height()) 行。
+    std::shared_ptr<std::vector<uint8_t>> shared_page;
+    int shared_rows{0};
     int origin_y{0}; // 存储首行的虚拟页 y；整页=0，系统条=page_rect.y
     int stored_height() const {
+        if (shared_page) {
+            return shared_rows;
+        }
         return width > 0 && pixels.size() % static_cast<std::size_t>(width) == 0
                    ? static_cast<int>(pixels.size() / static_cast<std::size_t>(width))
                    : 0;
@@ -33,25 +43,48 @@ struct Gray {
         return y >= origin_y && y < storage_bottom();
     }
     bool empty() const {
-        if (width <= 0 || height <= 0 || pixels.empty()) {
+        if (width <= 0 || height <= 0) {
             return true;
         }
-        if (pixels.size() % static_cast<std::size_t>(width) != 0) {
+        if (shared_page) {
+            if (shared_rows <= 0 || shared_page->size() % static_cast<std::size_t>(width) != 0) {
+                return true;
+            }
+            return origin_y < 0 || storage_bottom() > height ||
+                   shared_page->size() <
+                       static_cast<std::size_t>(storage_bottom()) * static_cast<std::size_t>(width);
+        }
+        if (pixels.empty() || pixels.size() % static_cast<std::size_t>(width) != 0) {
             return true;
         }
         return origin_y < 0 || stored_height() <= 0 || storage_bottom() > height;
+    }
+    const uint8_t* data() const {
+        if (shared_page) {
+            return shared_page->data() +
+                   static_cast<std::size_t>(origin_y) * static_cast<std::size_t>(width);
+        }
+        return pixels.data();
+    }
+    uint8_t* mutable_data() {
+        if (shared_page) {
+            return shared_page->data() +
+                   static_cast<std::size_t>(origin_y) * static_cast<std::size_t>(width);
+        }
+        return pixels.data();
     }
     uint8_t at(int x, int y) const {
         if (x < 0 || x >= width || !holds_row(y)) {
             return 255;
         }
-        return pixels[static_cast<std::size_t>(y - origin_y) * width + static_cast<std::size_t>(x)];
+        return data()[index(x, y)];
     }
     const uint8_t* row(int y) const {
-        return pixels.data() + static_cast<std::size_t>(y - origin_y) * width;
+        return data() + static_cast<std::size_t>(y - origin_y) * static_cast<std::size_t>(width);
     }
     std::size_t index(int x, int y) const {
-        return static_cast<std::size_t>(y - origin_y) * width + static_cast<std::size_t>(x);
+        return static_cast<std::size_t>(y - origin_y) * static_cast<std::size_t>(width) +
+               static_cast<std::size_t>(x);
     }
 };
 

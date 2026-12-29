@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -13,7 +14,7 @@
 
 // skeleton 编排：逐系统出裁片，最后收口 meta。
 // 输入（T4，系统直供）：PurifiedSystem.frame 系统条按完整虚拟页分组 → 由同页全部条带重建
-// 临时页级灰度（页级 flatten/cut 与旧页路径一致）→ 每个 SystemRuntime 页坐标窗口；
+// 页级灰度缓冲（页级 flatten/cut 与旧页路径一致）→ 各 SystemRuntime 共享页缓冲的页坐标窗口；
 // 裁片 RGB/UI mask 仍只来自系统条；不做页级 recover_uncovered_rows，也不再消费 PurifiedPage
 // 像素。系统收集在 page.cpp，单行处理在 system_plan.cpp，UI 伪小节清理在 ui_barline.cpp，
 // 收口 meta 在 finalize.cpp；序列化在 json.cpp，结构记号落表与拍号传播在 marks.cpp。
@@ -105,9 +106,10 @@ group_complete_pages(std::span<const purify::PurifiedSystem> systems) {
 }
 
 // 页级灰度窗口重建（T2 follow-up）：只重建灰度（不保留页 RGB/mask）。T1 系统条覆盖整页且
-// 重叠区一致，把同页全部系统条灰度拼回临时整页 Gray，再做页级 flatten_and_adaptive_cut，
-// 然后按 page_rect 裁出每个系统的页坐标灰度窗口。这样系统路径的 tile/纸底/cut 与旧页路径
-// 逐字节一致，且不依赖窗口大小；裁片 RGB/UI mask 仍只用系统条自己的 frame。
+// 重叠区一致，把同页全部系统条灰度拼回临时整页 Gray，再做页级 flatten_and_adaptive_cut；
+// flatten 后页缓冲转成共享存储，各 SystemRuntime.gray 只保存 page_rect 的页坐标窗口视图，
+// 不再逐系统复制灰度。页面级 tile/纸底/cut 仍按整页像素计算，保证与旧页路径逐字节一致，
+// 且不依赖窗口大小；裁片 RGB/UI mask 仍只用系统条自己的 frame。
 common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem> group,
                                          int page_width, int page_height,
                                          std::vector<detail::SystemRuntime>& runtimes) {
@@ -117,7 +119,8 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
     page_gray.height = page_height;
     page_gray.origin_y = 0;
     page_gray.pixels.assign(static_cast<std::size_t>(page_width) * page_height, 255);
-    std::vector<uint8_t> covered(static_cast<std::size_t>(page_height), 0);
+    std::vector<std::pair<int, int>> spans;
+    spans.reserve(group.size());
     for (const purify::PurifiedSystem& item : group) {
         const common::Rect& rect = item.frame.page_rect;
         if (item.frame.image.empty() || item.frame.image.width != page_width ||
@@ -131,17 +134,29 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
         // 免去每条临时 strip Gray 与一次逐行拷贝。重叠行后写覆盖，与逐条拷贝结果相同。
         common::gray_pixels(item.frame.image, page_gray.pixels.data() +
                                                   static_cast<std::size_t>(rect.y) * page_width);
-        std::fill(covered.begin() + rect.y, covered.begin() + rect.y + rect.height, uint8_t{1});
+        spans.emplace_back(rect.y, rect.y + rect.height);
     }
-    for (int y = 0; y < page_height; ++y) {
-        if (covered[static_cast<std::size_t>(y)] == 0) {
-            return common::make_error(
-                common::ErrorCode::kSkeletonFailed,
-                "skeleton: system frames for page " + std::to_string(page_index) +
-                    " do not cover the virtual page; pass complete systems of the page");
+    // 覆盖检查：所有条带均为全宽行段且直写页缓冲；按 y 合并区间，有缺口则整页不完整。
+    std::sort(spans.begin(), spans.end());
+    int covered_until = 0;
+    for (const auto& [top, bottom] : spans) {
+        if (top > covered_until) {
+            break;
+        }
+        covered_until = std::max(covered_until, bottom);
+        if (covered_until >= page_height) {
+            break;
         }
     }
+    if (covered_until < page_height) {
+        return common::make_error(
+            common::ErrorCode::kSkeletonFailed,
+            "skeleton: system frames for page " + std::to_string(page_index) +
+                " do not cover the virtual page; pass complete systems of the page");
+    }
     const double page_cut = detail::flatten_and_adaptive_cut(page_gray);
+    // 页级缓冲移交后由各 runtime 共享；窗口只变 origin_y/shared_rows 视图边界。
+    auto shared_page = std::make_shared<std::vector<uint8_t>>(std::move(page_gray.pixels));
     runtimes.resize(group.size());
     for (std::size_t i = 0; i < group.size(); ++i) {
         const purify::PurifiedSystem& item = group[i];
@@ -151,12 +166,8 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
         runtime.gray.width = page_width;
         runtime.gray.height = page_height;
         runtime.gray.origin_y = rect.y;
-        runtime.gray.pixels.resize(static_cast<std::size_t>(page_width) * rect.height);
-        // 全宽系统条在页灰度与 runtime 窗口里都是连续整块：一次拷贝即可（原逐行拷贝）。
-        const auto page_begin =
-            page_gray.pixels.begin() + static_cast<std::ptrdiff_t>(rect.y) * page_width;
-        std::copy(page_begin, page_begin + static_cast<std::ptrdiff_t>(page_width) * rect.height,
-                  runtime.gray.pixels.begin());
+        runtime.gray.shared_page = shared_page;
+        runtime.gray.shared_rows = rect.height;
         runtime.content = common::Rect{0, 0, page_width, page_height};
         runtime.cut = page_cut;
         runtime.image = detail::RgbView{&item.frame.image, rect.x, rect.y};

@@ -602,8 +602,8 @@ void close_binary_3x3_inplace(Gray& gray, double cut, int x0, int x1, int y0, in
                 continue;
             }
             const std::size_t index = gray.index(x0 + rx, y0 + ry);
-            saved.emplace_back(index, gray.pixels[index]);
-            gray.pixels[index] = 0;
+            saved.emplace_back(index, gray.data()[index]);
+            gray.mutable_data()[index] = 0;
         }
     }
 }
@@ -619,7 +619,7 @@ struct ClosedPixelGuard {
     std::vector<std::pair<std::size_t, uint8_t>> saved;
     ~ClosedPixelGuard() {
         for (const auto& [index, value] : saved) {
-            gray.pixels[index] = value;
+            gray.mutable_data()[index] = value;
         }
     }
 };
