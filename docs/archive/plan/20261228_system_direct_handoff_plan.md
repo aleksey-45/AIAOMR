@@ -1,6 +1,6 @@
 # 系统直供 skeleton：删除 page 中间层计划（2026-12-28）
 
-状态：**已实施 T0–T4（2026-12-28）**；实现/验证详见 [系统直供 skeleton 报告](../reports/20261228_system_direct_handoff.md)。前置：当前工作区 Round 4 性能 WIP 冻结后，以干净 HEAD/新 exe 做基线。
+状态：**已实施 T0–T4（2026-12-28）**；实现/验证详见 [系统直供 skeleton 报告](../../reports/20261228_system_direct_handoff.md)。前置：当前工作区 Round 4 性能 WIP 冻结后，以干净 HEAD/新 exe 做基线。
 本计划只做 4 项接口/数据流重构：**purify 直接交付系统、skeleton 直接消费系统、page 只作可选展示投影、删除页面作为识别中间层**。
 不修改系统拼接算法（4/5/6 的 partial/去重/合并/融合研究另开），不改阈值、config、C4、调色/UI mask 语义、measure/assemble/writers 输出。最终含义是“识别不依赖 page”，不是“删掉 review/dump 的 page 图”。
 

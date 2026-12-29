@@ -6,7 +6,8 @@
 // common 内核实现，本头不预设阈值。
 // 物理尺寸：width_deg/height_deg 是 tight 字形的源 bbox 均值；渲染到目标 deg 时**等比缩放**
 // （宽高共用同一 scale = deg * 0.5 * (width_deg/src.width + height_deg/src.height)，无边框），
-// 不是逐轴拉伸。配方与全量 review 证据见 docs/reports/20261225_uniform_template_scaling.md。
+// 不是逐轴拉伸。配方与全量 review 证据见
+// docs/archive/reports/20261225_uniform_template_scaling.md。
 // 二值画布：解码 alpha >= 0.5（等价于 nibble >= 8）。
 
 #include <array>

@@ -1,6 +1,6 @@
 # 时间性能 Round 4 计划：被否决/搁置方案复审（2026-12-28）
 
-状态：已完成（结果见 [Round 4 报告](../reports/20261228_perf_time_round4.md)）。前置：`8eae34ed`
+状态：已完成（结果见 [Round 4 报告](../../reports/20261228_perf_time_round4.md)）。前置：`8eae34ed`
 （round 3 干净窗口 follow-up；最终 exe `5EE083CB`）。用户要求「再看看过去有没有被否决的方案，
 分析，换个角度再做一遍看看」。不改阈值/判定/truth/输出格式；无新 config/spec 键；输出逐字节等价。
 

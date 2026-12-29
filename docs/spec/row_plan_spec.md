@@ -1,7 +1,7 @@
 # 行计划与乐器元数据规范（row plan / instrument spec）
 
 > 状态：v0.1（2026-12-23，T10/T11）。对应 plan
-> [20261222_multistaff_clef_acc_plan.md](../plan/20261222_multistaff_clef_acc_plan.md) §3.1–3.2。
+> [20261222_multistaff_clef_acc_plan.md](../archive/plan/20261222_multistaff_clef_acc_plan.md) §3.1–3.2。
 > 公共类型在 `include/aiaomr/common/instrument.hpp` 与 `include/aiaomr/common/row_spec.hpp`；
 > recognition profile JSON 契约见 [recognition_spec.md](recognition_spec.md) 与
 > [profile.schema.json](../../schemas/recognition/profile.schema.json)。

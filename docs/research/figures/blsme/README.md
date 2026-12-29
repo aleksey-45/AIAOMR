@@ -25,6 +25,6 @@
 - [BLSME 模板生成报告（head/rest）](../../../archive/reports/20261222_blsme_template_generation.md)
 - [BLSME B1 实现结果](../../../archive/reports/20261222_blsme_b1_result.md)
 - [T01 clef/acc 资产报告](../../../archive/reports/20261223_t01_blsme_assets.md)
-- [2026-12-26 拍号数字原型报告](../../../reports/20261226_blsme_timesig_digits.md)
+- [2026-12-26 拍号数字原型报告](../../../archive/reports/20261226_blsme_timesig_digits.md)
 
 所有结果都是 glyph-level、clean、闭集 BLSME 的统计材料；不是整页准确率或未见字体泛化证明。

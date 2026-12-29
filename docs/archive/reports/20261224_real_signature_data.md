@@ -6,7 +6,7 @@
 
 ## 1. 产物与复算
 
-- 工具：[`tools/real_signature_measure.py`](../../tools/real_signature_measure.py)（dev-only；Pillow/numpy/cv2；只是测量/汇总，不 import 产品链）。
+- 工具：[`tools/real_signature_measure.py`](../../../tools/real_signature_measure.py)（dev-only；Pillow/numpy/cv2；只是测量/汇总，不 import 产品链）。
 - 输出：`build/tmp/real_sig_study/real_signature_measure.json`（完整记录，含每候选右缘组件、模板分、true cluster、header runs）、`build/tmp/real_sig_study/key_candidates.csv`（60 行候选表）、`build/tmp/real_sig_study/preview/*.png`（目视裁片）。
 - 运行：`$env:PYTHONPATH="python"; .venv\Scripts\python.exe tools\real_signature_measure.py`
 - 实跑输出：`units=9 candidates=60 true_sources=2 header_scans=5`；写出 JSON 与 CSV。

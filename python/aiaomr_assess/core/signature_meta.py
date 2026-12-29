@@ -1,6 +1,6 @@
 """谱号/调号/拍号 meta 归一化与比较（T03；旧全局 meta fallback + 逐 staff/track）。
 
-口径（docs/plan/20261222_multistaff_clef_acc_plan.md §3.8）：
+口径（docs/archive/plan/20261222_multistaff_clef_acc_plan.md §3.8）：
 
 - clef：逐 staff/track 有效谱号 + 全部 clef_changes；
 - key：写谱 key 的 fifths（不评 major 准确率；生产端 major 恒 true 是已知 limitation）

@@ -1,17 +1,33 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-22（最新口径见下方补记；旧条目保留当时快照）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划已归档，不再作为进度依据。旧条目保留 2026-12-22 当时快照；**最新口径见下方 2026-12-29 块**。
 
-> **2026-12-22 最新口径（覆盖下文旧数字）**
+> **2026-12-29 最新口径（代码基线 `819a5362`；覆盖下文旧数字）**
+> - 测试：C++ 8 套件 **480 cases / 115,214 assertions**（common 7/73、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、writers 32/458、cli 62/4,432）；pytest **131 passed / 1 skipped**；health **7/7**；`check_units.py --strict` ready=19 / dev-only=15；`make_expected.py --check` skeleton=16 / measure=16 / failed=0。
+> - 语料：P 27（17 ready / 10 dev-only）= `P/bass` 19（16 ready + 3 dev-only）+ `P/piano` 3 + `P/guitar/plan_b` + `P/clarinet` 4；V 7 本地（2 ready / 5 dev-only）= `V/bass` 6 + `V/piano/cut_your_rings`；S 暂无。
+> - C4：registry **492 条**（skeleton 136 + measure 138 + constexpr 218）；status calibrated 2 / comment_evidence 37 / uncalibrated 453；准入 measured 2 / derived 113 / legacy 377、new_or_changed 3（与基线差异项，不另加总）；decision 430 / pipeline_support 62；px 规则 0、px 豁免 17；`check_calibration_registry --strict-evidence` PASS（violations=0；预算 uncalibrated 360/361、comment_only 17/17、owner 376/377、selection 376/377、px_rules 0/0）。px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；`check_px_thresholds --strict` PASS。
+> - 其他门禁：`check_spec_counts`（thresholds=136/8 组、config keys=24/24）、`check_format`、`git diff --check` 通过。新增“通用训练规范与首个任务”与“归档计划残余（2026-12-29 迁出）”两节；12 份旧计划、18 份 ≤2026-12-27 时点报告及 2 个证据目录已归档，活跃 `docs/plan/` 仅保留本文件；当前证据为 `docs/reports/20261228*`、`20261229_code_simplify.md`。
+>
+> **历史口径（2026-12-22 当时最新；保留原样，已过时）**
 > - C4：**449** 条（skeleton 114 + measure 136 + constexpr 199；decision 387 / pipeline_support 62）；证据分层 measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416；admission 预算（`--freeze` 后）uncalibrated 363、comment_only 17、unmeasured 380、owner 379、selection 379；px 规则 0 + 豁免 18、px legacy 58。B1 的 16 条 new/changed 全为 derivation、非 measured；详见 assessment §6.1。
 > - 测试：**C++ 252 cases / 14,131 assertions、pytest 82 passed**（HEAD 实测；8 个套件全过：measure 85/11,879、assemble 44/442、writers 21/212；health 7/7）。
 > - C3：旧 exe `6e0b32b5…`（12-17）109/109、core 66/66、full 154/156 仅作历史基线；B1 测量 core **65/66**（仅既有 old_man rot0 slide fail）、full 合并覆盖 **135/156**（3 个 fail 均既有；余 21 个 da_shi 条件未重跑，full 未全量重跑），详见 assessment §6.2。
 > - C1：`bass谱.zip` 新增 11 个 ready P + 3 个 PDF-only dev-only；B0 基线 11 ready 全 FAIL，P0 nominal-duration expected 修复后 **1 PASS（`moujiki_natsu`）/ 10 FAIL**（旧 P 5 truth 仍 pass，dev-only 3/3）；S 仍缺。
 > - P2-1 线程：S2 已评估 **NO-GO**（外层 8 + OpenCV 默认保持；见 `20261221_staff_perf_plan.md`）；staff 性能 S1/S3 已落地（BLSME 前快照：verified 23,534→7,249 = 1.33×、staff 墙钟 −22.0%、cross_measure −28.4%、11/11 SHA 一致）。**新基线（HEAD 02e4661）**：11 单元 total 42,972 ms；measure 28.9% / purify 26.0% / staff 21.4%；staff verified/noteheads 8,023/5,404 = 1.48×；下一热点是 measure/rest 读取，见 `docs/archive/reports/20261222_perf_baseline_02e4661.md`。下文 C4/C1/C3/测试/P2-1 旧数字均为 12-21 及更早快照。
 
+## 通用训练规范与首个任务（印刷数字统一识别/训练）— 2026-12-29 新增
+
+- **规范（设计稿，未实现）**：所有离线训练统一按 [docs/spec/training_spec.md](../spec/training_spec.md) 执行（设计稿，2026-12-29 立项；未改产品代码）。当前无训练代码/清单/权重/报告入库；`tools/training/` 尚未创建，首个任务 README 与 `split.json` 未建前不训练。
+- **首个任务**：印刷数字统一识别/训练（除拍号外的印刷数字）；任务输入/类别/排除项/迁移由 `tools/training/printed_digits/README.md` 与报告定义。范围外符号（拍号、X 等）保持既有路径，不混入类别/指标；印刷数字只是首个任务示例，不是唯一训练对象。
+- **现状与迁移（TAB + skeleton printed/count）**：现有 TAB 数字/闷音模板与 skeleton 印刷数字/拍号/计数模板分散在 measure/skeleton 与 `common` 字形内核；按规范统一到 `tools/training/` 训练/导出（是否同任务或分任务由任务 README 定，拍号按首个任务口径排除），保留旧路径做 A/B，通过后删除旧模型/模板副本与死路径。运行时公共模型（≥2 层消费）放 `common/glyph_match`，单层模型留该层；权重嵌入源码并附 `<model>_weights.inc`，只提交脚本、标签/切分/清单、生成权重与报告，书页裁片、字体、V 帧、二进制模型不入库；旧 `tools/font_*` 保留原位按需迁移。
+- **数据切分 / holdout 风险**：按 unit/page 分组并永久保留 holdout；assessment 语料参与训练必须显式 train/val/test，不能既训练又在全量上宣称泛化；V 本地语料不入库（若用须在 manifest 注明）；标签来自 truth/人工复核，禁止用旧模型预测当标签；对齐歧义/破损样本不进训练；负样本只用真实候选分布中形状可分的样本（上下文可拒的不交给分类器，难正样本不标负）；增强仅训练折、禁翻转/大角度旋转；候选分割不得由 Python 重写，训练/运行时特征逐位一致并版本化。风险：当前 truth 覆盖小（16/32 薄、字体/退化单一）、dev/C3/full 回归不是泛化证据；holdout 与合成/辅助数据须按来源/字体分组单独报告。
+- **模型、拒认与阈值**：先用简单可解释模型（线性 SVM/模板统计等），重模型须单独论证体积/推理成本；保留 abstain，校准 score/margin，阈值按验证集 measured 分布与目标精度定并登记 calibration registry（不得沿用旧阈值或凭经验改、不伪造分布）；不自动训练/在线更新；若上下文不能区分的负样本先修候选几何或归 abstain，不硬训。
+- **验收**：grouped holdout 上 accepted precision 不降、abstain 不明显增、目标指标改善/不回归；端到端对应层/评估门 + 同窗性能不回归；C++ 推理/归一化/拒认单测 + `export.py --check` + 8 套件 + pytest + health 7/7 + `git diff --check`；新 C++ 文件登记 `tools/file_size_tiers.py`；模型 manifest 记输入规格、类别顺序、超参/校准、split/数据/truth 哈希、各来源 accepted precision/abstain/混淆、权重 SHA256 与未验证项。
+- **文档与归档清理**：任务 README/报告、calibration registry、架构/模块契约、本待办与 `docs/archive/README.md` 同步；完成后按归档规则归档旧计划/过时报告，历史正文不改；不得把设计稿写成已实现。
+
 ## 已完成（2026-12-17 起，含后续清理）
 
-- 过时文档归档（已经完成）：旧计划、旧审计/评审、旧 Python v0 调研、旧 manual_review 计划、旧 C1 holdout 计划移入 `docs/archive/`；当前权威架构/规范/评估证据保留；`20261214` 主计划按约定原处保留。归档说明见 `docs/archive/README.md`。
+- 过时文档归档（已经完成）：旧计划、旧审计/评审、旧 Python v0 调研、旧 manual_review 计划、旧 C1 holdout 计划移入 `docs/archive/`；当前权威架构/规范/评估证据保留；`20261214` 主计划已归档至 `docs/archive/plan/`（仅作历史主计划）。归档说明见 `docs/archive/README.md`。
 - A6 config 单源（已经完成）：`recognition_spec.md` 补 `recognition.toml` 默认值表，`string_count` optional-hint 语义有 spec 覆盖，`spec_covered 53/53`；行为由 recognition config_test（0/4..12/1..3）覆盖。
 - 多尺度 core 6 格（已经完成）：核心 66/66 全过、0 gate。
   - hanabi `m2×0.70` rest 2 门、`m2×1.00` 1 FN：rest 模板按 confidence 降序合并；6/8 字形用既有判别性覆盖率口径消歧；rest 残条加 1 行光栅底。
@@ -82,7 +98,7 @@
   `min(hw, 8)`；显式 `AIAOMR_THREADS=n` 时 n≤1 → 1、否则 `min(hw, 8, 2n)`（评估 jobs=4 → n=2 → cv4）。
   34 单元 sweep（jobs=4）29 组对比：wall 110.4→99.7 s、CPU 1202→637 s；单进程墙钟不回归、CPU −41%。
   measure/staff 单元格并行原语改为调用线程参与（少建一个 worker）。旧 S2「OpenCV 默认保持」的结论
-  仅指外层 8 + 当时未限 OpenCV 池；详见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)。
+  仅指外层 8 + 当时未限 OpenCV 池；详见 [时间性能 round 3 报告](../archive/reports/20261227_perf_time_round3.md)。
 - 2026-12-27 22:16–22:50 干净窗口复测（用户放行；游戏退出后）：base clean 3 reps 125.16 s / CPU 1300.26 s；
   new T=2 83.70 s/636（wall −33.1%、CPU −51.1%）；new T=3 **72.63 s/713（wall −42.0%、CPU −45.2%）**；
   new T=4 72.84 s/813（wall 与 T=3 持平、CPU +14.0%）；相邻 clean 对 baseF→newF −30.8% wall/−48.8% CPU。
@@ -127,7 +143,7 @@
   全帧 CC，改整数 S/V 公式 + seed flood fill + 融合 residual pass（audit 桶 −37~−49%）；rest_dots 复用共享
   dot 候选；`read_measure_rows` 首循环按 cell 并行；row_cells 跨 measure 拷贝缩减。仍未做：rest 模板
   `scan_line`（common/glyph_match）、TAB slide Hough/Hough2 优化、`rows.symbols` 重复 staff 读（需 API 改动）、
-  V `match_vertical`/row assembly 等；详见 [时间性能 round 3 报告](../reports/20261227_perf_time_round3.md)。
+   V `match_vertical`/row assembly 等；详见 [时间性能 round 3 报告](../archive/reports/20261227_perf_time_round3.md)。
 
 ### P2-5 — 测试拓扑（未做）
 - 跨层 golden / env-gated fixture / CLI 参数/退出码表驱动 / 多行、窄尾 6/8、窄首格、TAB-only、单 TAB 线、休止后/dead tie、跨小节 tie 金丝雀；非 env-gated 小静态 fixture。
@@ -193,3 +209,16 @@
 - **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff **已经完成**；内联几何谓词无 AST 硬门。
 - **测试**：2026-12-19 按“删除而非压缩”完成三轮并收尾：C++ 594→221 cases、pytest 488→64 collected；`tools/tests`/协议自测/tooling 自测与大量内部 helper/常量表/重复 CASE 已删除，收尾补回 writer 坏头部、staff 音高、阈值 fail-loud 3 项最小回归。剩余 `test_staff_fixture`、`test_report_c6`、`test_cli` 等为当前评估主链回归；清单见 `assessment.md` §2。
 - **组级删除/参数迁移**：尚未执行（参数事实见 `docs/spec/{purify,skeleton,measure}_parameters.md`；原清理分组计划已撤回）。
+
+## 归档计划残余（2026-12-29 从 docs/plan 迁出；不得丢）
+
+> 12 份已完成/被取代/暂缓的旧计划已移入 `docs/archive/plan/`（正文保留当时表述，不作当前指令）；以下只登记仍未被现行待办覆盖的剩余项，细节见各归档计划与 `docs/archive/README.md`。已由现行条目覆盖的残余不重复：性能/内存残余见 P2-1/P2-3/P2-8，C3/C4 见 §C3/§C4 与 `assessment.md` §2/§6。
+
+- **slide/slur/tie**（[20261221_slide_slur_tie_plan.md](../archive/plan/20261221_slide_slur_tie_plan.md)）：10–20° 浅斜线的多尺度/DPI/JPEG/旋转分布未测；v4 bar23（♯漏检 → legato 77/80、shift 2、bar23 slur 1）与 bar48（skeleton 缺格）；tenshi 结构门（heads 791/829、hollow 7/9、counts 5 bars、tie bar49）为既有检出缺口；`sl.`/H/P 文本识别、跨小节 SlideTo 未做（`from_head=-1` 不融合、不计 0）；TAB 只产出单侧 in/out，pair SlideTo 由 staff 驱动；da_shi 新 2 条 shift 待 truth 判真伪。
+- **BLSME B1**（[20261222_blsme_template_b1_plan.md](../archive/plan/20261222_blsme_template_b1_plan.md)）：C3 full 余 21 个 da_shi 条件未重跑；hard negatives 未按 B1 版补；16/32 truth 薄（5 truth 无 16/32）；真实新字体/新退化未验证；论文口径的 C1–C4 acquisition/多尺度后续未做（若重启需按当前语料与 C4/px 口径重排）。
+- **多谱表 / 谱号 / 调号 / 临时记号**（[20261222_multistaff_clef_acc_plan.md](../archive/plan/20261222_multistaff_clef_acc_plan.md)）：p7/p8 整页来源未定位；p12/parade 多 staff ownership 无 C++ 真实页像素级实测，`detect_structure_marks` 未消费 shared_barlines；非目标轨无 truth（真实准确率未验证）；guitar treble-8 仍判 bass；`go_go_maniac` `key_changes` 残留 27 条；plan_b 因 `target=bass` 报 `target_unknown`（若支持非 bass 目标需另评规则）；多轨性能无 measured 预算；真实客户端大谱表渲染/归属、跨 staff 读取未验证。
+- **GP7 迁移**（[20261224_guitarpro_gp7_migration.md](../archive/plan/20261224_guitarpro_gp7_migration.md)）：Guitar Pro 本体未测；真实 GP7/8 pitched-only 未见（oracle 级通过）；Hebrides 因源超满小节在 MuseScore 崩溃；GP7 写层 repeat/ending/barline/navigation/ghost/slide/dead 仍 lossy（MusicXML 已覆盖结构）；完整 MusicXML XSD 校验未做（当时按内容模型核对）。
+- **模块审计修复**（[20261225_module_audit_fix_plan.md](../archive/plan/20261225_module_audit_fix_plan.md)）：T18（S11 thin 门颜色判据）实测否定 color-only，建议改 deg 相对宽度守卫，待用户决策；覆盖缺口待补：T15 偏移 staff 专用回归、T17 trace 身份断言（M74 紧邻和弦 fixture）、T22 更便宜非 tie 读法合成回归 + 真实语料 connector 计数前后对比、T23「合并碎片后 bbox 大于模板」用例；T10/T11 只改批量入口 `purify_pages`，CLI 流式 `purify_append` 限页未做（如需要）。
+- **purify 算法优化**（[20261223_purify_algorithm_plan.md](../archive/plan/20261223_purify_algorithm_plan.md)；未执行，原基线已过时）：P0 V 共享帧分析（UI mask / 内容框 / ink_bounds / tint 候选带复用缩略图与投影）、P1 V stitch 行匹配（重复 pair 缓存、粗到细搜索、帧级预对齐）、P2 系统带几何/内容框/共享灰度复用、P3 P 页多阈值与去斜搜索；重启时按 GP7/系统直供后的实现重新测量基线，验收改为现行单元集（当前 34 单元）purify dump 等价 + 现行性能口径（原计划写的是 GP5 哈希/页窗口）。
+- **视频采集与样本扩充 / GUI**（[20261221_video_ingest_and_sample_expansion.md](../archive/plan/20261221_video_ingest_and_sample_expansion.md)；暂缓）：启动条件为需要补 S/V 真值单元、桌面端入口或自动采集成瓶颈；范围含 WebView2 桌面 GUI 基线 + 视频 ingest、自动 V/S 采集与 S 单元；启动前按当时规范重审（原稿写于 GP7 迁移/系统直供之前，含 GP5 与旧 WebUI 口径）。
+- **性能 / 系统直供收尾**：`20261227_perf_time_round3_plan` 的 `rows.symbols` 复用、TAB slide Hough/Hough2、V `match_vertical`/row assembly 等残余已见 P2-1/P2-3；`20261228_perf_time_round4_plan`/`20261228_perf_system_direct_round5_plan` 的残余已见 P2-1/P2-8；`20261228_system_direct_handoff_plan` 之后 4/5/6 系统拼接 partial/去重/合并/融合与两版融合研究另开，S 仍无真实单元；`20261227_page_window_streaming_plan` 已被系统直供取代，无新增残余。

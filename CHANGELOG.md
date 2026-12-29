@@ -32,7 +32,7 @@
   修复全页局部纸底起伏导致 `safe_header_cut` 找不到空白列、首格把 clef 当 hollow 符头
   的 4 个回归（`staff_gallery`/`night_dancer`/`kletka`/`gallery_without_tab`）。
 - **glyph 模板等比缩放**：clef/accidental/rest 模板按 `deg` 锁定尺寸并缓存，不再自由拉伸到
-  候选框；rest 假阳性与窄竖条误识别下降（见 `docs/reports/20261225_uniform_template_scaling.md`）。
+  候选框；rest 假阳性与窄竖条误识别下降（见 `docs/archive/reports/20261225_uniform_template_scaling.md`）。
 - **和弦/符头/rest/评审 WIP**：chord 分组与附点规则（`docs/spec/chord_rules.md`）、紧贴和弦
   恢复、hollow/head trace、rest 候选/模板、row ownership/ledger、全行 review、首音 header
   切线、treble key cluster、多 staff 目标校验等测试与实现落地。
@@ -40,8 +40,9 @@
   `P/piano/parade` + `P/guitar/plan_b`；V 6 全在 `V/bass`，本地不入库）；harness 支持
   `--set assessment/P[/<instrument>]` 与 `--instrument`，report 每 unit 带 `instrument`、
   `summary/gate_summary.by_instrument`，review index key 含 instrument；out/review 仍为 `<class>/<unit>`。
-- **审计与文档**：`20261225_module_audit.md`（52 条发现）、`module_audit_fix_plan.md`、
-  `uniform_template_scaling.md`、`chord_rules.md`；新增 CLI/measure/skeleton/purify 回归测试。
+- **审计与文档**：`docs/archive/reports/20261225_module_audit.md`（52 条发现）、
+  `docs/archive/plan/20261225_module_audit_fix_plan.md`、`docs/archive/reports/20261225_uniform_template_scaling.md`、
+  `docs/spec/chord_rules.md`；新增 CLI/measure/skeleton/purify 回归测试。
 
 ### 变更
 

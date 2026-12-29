@@ -4,7 +4,7 @@
 > `PurifiedSet.systems` 系统条（按整页系统组原子窗口），CLI 窗口为 `--window-systems`
 > （默认 8、1–16）；页图仅 review/dump 时由 `compose_pages` 投影。下文页窗口/purify 页图
 > 生命周期/`keep_page_mask` 等描述是历史实现，见
-> [系统直供计划](20261228_system_direct_handoff_plan.md) 与 [报告](../reports/20261228_system_direct_handoff.md)。
+> [系统直供计划](20261228_system_direct_handoff_plan.md) 与 [报告](../../reports/20261228_system_direct_handoff.md)。
 
 日期：2026-12-27。状态：已实现（2026-12-27，见 [报告](../reports/20261227_page_window_streaming.md)）。前置：`81832a58`（perf round 2：staff 快照/灰度拼接/临时区）。本计划只动内存生命周期与相应 API，不改阈值/判定/输出格式。
 

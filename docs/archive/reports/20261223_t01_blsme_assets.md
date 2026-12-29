@@ -3,7 +3,7 @@
 - 状态：**完成**；task-4（T01 / CP1）
 - 范围：BLSME 谱号/临时记号 9 个统计原型、C++ 可解码 `.inc`、合成验证集与闭集/LOO 证据；
   **只用 BLSME 合成资产**，无真实裁片/真实页面裁图进入模板或验证集。
-- 相关：[多谱表与谱号/调号/临时记号计划](../../plan/20261222_multistaff_clef_acc_plan.md)、
+- 相关：[多谱表与谱号/调号/临时记号计划](../plan/20261222_multistaff_clef_acc_plan.md)、
   [BLSME 模板生成](20261222_blsme_template_generation.md)、
   [B1 结果](20261222_blsme_b1_result.md)、
   [BLSME 重构范围](20261222_blsme_template_refactor_scope.md)

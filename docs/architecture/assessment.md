@@ -1,6 +1,6 @@
 # assessment — 测试单元与评分设计
 
-> 现行口径（2026-12-25；类先行搬迁：语料为 `assessment/<class>/<instrument>/<unit>/`，harness 支持 `--set assessment/P[/<instrument>]` 与 `--instrument`，报告逐单元 `instrument` + `summary.by_instrument`；GP7 迁移口径不变：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
+> 现行口径（2026-12-29 更新当前计数；类先行搬迁：语料为 `assessment/<class>/<instrument>/<unit>/`，harness 支持 `--set assessment/P[/<instrument>]` 与 `--instrument`，报告逐单元 `instrument` + `summary.by_instrument`；GP7 迁移口径不变：truth 为 `.gp`、最终产物为 `.gp`、GP7 reader）。旧 task 逐条日志、已废止 harness 与旧阶段说明（V 审核/cut-plan/preserve/旧 C4/PX/RESCUE/DE-RESCUE 等）已删除；需要追溯时见 git 历史。相关：[outline.md](outline.md)、[B1 结果](../archive/reports/20261222_blsme_b1_result.md)、[rest truth 冲突审计](../archive/reports/20261222_rest_truth_conflicts.md)、[P eval report](../../build/tmp/bass_import/eval_report.md)、[P truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。
 
 ## 0. 目标与边界
 
@@ -22,7 +22,7 @@ assessment/<P|V|S>/<instrument>/<song_ascii>/
 ```
 
 `instrument ∈ {bass,piano,guitar,clarinet}`，必须与 `manifest.instrument` 一致；`class` 同理与第一层目录一致。
-当前语料：P 24 个（`P/bass` 19、`P/piano` 3：`parade`/`tempruyuan`/`dancing_line`、`P/guitar/plan_b`、`P/clarinet/viii_get_together`）、V 6 个全在 `V/bass`（本地）、S 暂无。
+当前语料（2026-12-29）：P 27 个（`P/bass` 19 = 16 ready + 3 dev-only、`P/piano` 3 dev-only：`parade`/`tempruyuan`/`dancing_line`、`P/guitar/plan_b` 1 ready、`P/clarinet` 4 dev-only：`viii_get_together` + 3 个 PDF smoke `swan_lake_waltz`/`rosen_aus_dem_sueden`/`schubert_symphony_no3`）、V 7 个（`V/bass` 6 + `V/piano/cut_your_rings`，均本地）、S 暂无；ready/dev-only 与逐单元结果见 §2 当前计数。
 unit id 全局唯一（`--case`、out/review 的 `<class>/<unit>` 布局依赖）；不再接受把 unit 直接放在 class 目录下的遗留扁平布局。
 
 | 项 | 必需 | 说明 |
@@ -75,8 +75,9 @@ schemas/assessment/manifest.schema.json   assessment/thresholds.toml
 
 - `harness/` 是遗留 V/P audit+stitch 聚合（历史用法见 git；不参与当前 gate）；`aiaomr assess` 未实现，入口是 `run_assessment.py`。
 - 默认不写 expected；只有 `make_expected.py --freeze-measure` 写。schema 无自动 jsonschema 依赖，`manifest.schema.json` 作编辑/评审规范。
-- **当前计数（2026-12-25，v0.5.1 + 补录三单元；2026-12-26 追加 3 个 clarinet dev-only）**：语料 P 27（`P/bass` 19 + `P/piano` 3（`parade`/`tempruyuan`/`dancing_line`）+ `P/guitar/plan_b` + `P/clarinet` 4（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7（`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）；C++ 8 套件 **17,332 assertions / 397 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12533/120、assemble 1212/68、writers 399/25、cli 799/41）；pytest **115 passed**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **490 条**（2026-12-25 合并后重建；measured 2 / derived 109 / legacy 379 / new_or_changed 0，px 规则 0，px legacy 58）。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
-- T31 运行 `make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当前 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
+- **当前计数（2026-12-29，代码基线 `819a5362`）**：语料 P 27（17 ready / 10 dev-only；`P/bass` 19 = 16 ready + 3 dev-only、`P/piano` 3 dev-only（`parade`/`tempruyuan`/`dancing_line`）、`P/guitar/plan_b` 1 ready、`P/clarinet` 4 dev-only（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7 本地（2 ready / 5 dev-only；`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）。C++ 8 套件 **480 cases / 115,214 assertions**（common 7/73、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、writers 32/458、cli 62/4,432）；pytest **131 passed / 1 skipped**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **492 条**（skeleton 136 + measure 138 + constexpr 218；status calibrated 2 / comment_evidence 37 / uncalibrated 453；准入 measured 2 / derived 113 / legacy 377、new_or_changed 3；decision 430 / pipeline_support 62；px 规则 0，px 豁免 17）；px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；`check_calibration_registry --strict-evidence`、`check_px_thresholds --strict`、`check_spec_counts`、`check_format` 通过。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
+- **历史计数（2026-12-25 v0.5.1 + 补录三单元；2026-12-26 追加 3 个 clarinet dev-only；以下为当时快照，已过时）**：语料 P 27（`P/bass` 19 + `P/piano` 3（`parade`/`tempruyuan`/`dancing_line`）+ `P/guitar/plan_b` + `P/clarinet` 4（`viii_get_together` + 3 个外部 PDF 600dpi 渲染的 dev-only smoke：`swan_lake_waltz` 4 页 / `rosen_aus_dem_sueden` 9 页 / `schubert_symphony_no3` 12 页，均 `truth:null`、`instruments=clarinet:staff*`））、V 7（`V/bass` 6 + `V/piano/cut_your_rings`：视频截图 6 张 dev-only，无 truth）；C++ 8 套件 **17,332 assertions / 397 cases**（common 20/3、purify 1112/50、recognition 356/28、skeleton 901/62、measure 12533/120、assemble 1212/68、writers 399/25、cli 799/41）；pytest **115 passed**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；health **7/7**；C4 registry **490 条**（2026-12-25 合并后重建；measured 2 / derived 109 / legacy 379 / new_or_changed 0，px 规则 0，px legacy 58）。新增三单元为外部 PDF 600dpi 渲染的 dev-only smoke（piano `tempruyuan` 5 页、piano `dancing_line` 2 页、clarinet `viii_get_together` 2 页），各有 GP/MusicXML 复跑验证；完整 27+3 单元 E2E 结果以最新 report 为准。
+- 历史（T31，2026-12-23）：`make_expected.py --check`：skeleton=16 / measure=16 / failed=0；`pytest` 104 passed（T30 后）；T21/T23 改动后 pytest 仍 104 passed。truth 当时 **5/5**（lead T21 最终：kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi）；T21 `go_go_maniac` residual 27 条 `key_changes`（见 §3.5.1/plan §6）为已知噪声，不当作通过。
 - `--help` 为运行器参数准绳；`AIAOMR_ASSESS_TMPDIR` 可覆盖临时根；旧一次性迁移/清理脚本已删除，迁移记录见 [assessment_migration.md](../archive/plan/assessment_migration.md)。
 
 ## 3. 评分流程
@@ -217,7 +218,9 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 6. 当前状态摘要（C4 / C3 / B1 / P0）
 
-### 6.1 C4（registry 449，2026-12-22 最终；2026-12-24 重建后 494 条、2026-12-25 按当前工作树重建后 493 条；健康门现状见 §2）
+> 本节是 2026-12-22～25 的阶段快照（C4/C3/B1/P0 的当时数字），保留作历史；**当前计数（C4 492 条、C++ 480/115,214、pytest 131/1、语料 P 27/V 7 等）以 §2 为准**。
+
+### 6.1 C4（registry 449，2026-12-22 最终；2026-12-24 重建后 494 条、2026-12-25 按当前工作树重建后 493 条；2026-12-29 当前 492 条见 §2）
 
 - registry **449 条**（skeleton 114 + measure 136 + constexpr 199）；证据分层 measured 2 / derived 67 / legacy 380；raw calibrated 2 / comment_only 31 / uncalibrated 416。admission 预算（`--freeze` 后）：uncalibrated 363 / comment_only 17 / unmeasured 380 / owner 379 / selection 379 / px_rules 0 / px_exemptions 18 / px_manifest_legacy 58 / rules_total 449。
 - 当前 B1 共 **16 条 new/changed**（3 个 head proposal `kProposal*` + 9 个 rest 门：长休止 quarter/eighth 共享 verify `.85/.775/.873`（无 eighth 专属）+ 16/32 short `.90/.66/.80` + 4 个 head 改值），全为 derivation、**非 measured**；`kSolidNccMin=.72`/`kHollowNccMin=.55` 仍 legacy。2026-12-22 快照：C4 `--strict-evidence` PASS、`check_px_thresholds --strict` PASS（73/73、legacy 58/58）；2026-12-24 迁移后健康门现状见 §2 与 AGENTS §1。
@@ -249,7 +252,7 @@ staff truth 门（manifest `staff_truth.truth` 相对单元目录；`--until mea
 
 ## 7. P 语料摘要（2026-12-21 bass谱.zip 归档；历史）
 
-> 以下为 2026-12-21 当时状态（当时 P 单元平铺）；当前 P 21 个（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`）与现行计数见 §2/§3。
+> 以下为 2026-12-21 当时状态（当时 P 单元平铺）；当时 P 21 个（`P/bass` 19 + `P/piano/parade` + `P/guitar/plan_b`），现行计数见 §2。
 
 - 来源：`bass谱.zip`（13 GP + 10 PDF，sha256 `F468DDFDB640B27FECDFBD2D55B51CBC5FF33E325A351A2113292E9203A1AA16`）；归档 `assessment/P/`（现按 `P/bass` 等 instrument 分层）与 `assessment/_unpaired_gp/`，未改 truth/门/阈值。新增 **14 个 P**（11 ready + 3 dev-only）+ 2 unpaired。
 - truth：`truth/<id>.json` 为 alphaTab bass 轨（plan_b 为 track0 guitar）；`truth/<id>.gp` 为仅结构 GP7 stub（小节/拍号/调号/tempo/tuning、空小节；2026-12-24 由旧二进制 stub 经 alphaTab 导出，供 skeleton/GP7 loader；`manifest.truth.type` 为 `json` 或 `gp`）；`display_model` 用 `explicit_runs` 表示 multi-rest（black_shout、yuushinron 为 explicit；其余逐小节；3 个 dev-only 仅记录）。GP-only synthetic 4 个（go_go_maniac/aitsura/yuushinron/plan_b）由 alphaTab 渲染，与 truth 同源、非独立泛化证据。moujiki_natsu bars 132–135 按 PDF 修正 truth；详见 [truth 报告](../../build/tmp/bass_import/staged/gp_truth_report.md)。

@@ -34,7 +34,7 @@
 
 - 共 11 单元、6 个 GP5 真值；全部在 dev。`parade` 还是钢琴 smoke；V 只有 2 个真值。
 - `C3 109/109`、多尺度网格 154/156 是同一批单元的回归/扰动，不是独立样本；按
-  [threshold_policy.md](../architecture/threshold_policy.md) 不能作为泛化证据。
+  [threshold_policy.md](../../architecture/threshold_policy.md) 不能作为泛化证据。
 - S 的 `purify_scroll` 实现路径存在，但**没有评估单元、没有真实长图回归**；`--class S` 的页面
   语义（`ordered_scroll`、`source_frames`、manifest 字段）没有先例，首个真实 S 单元很可能暴露问题。
 - 当前 V 单元是“一页一张图”（`ordered_sequence` + `preserve_input_pages: true`）；
@@ -224,10 +224,10 @@ cli/（编排）→ recognition → purify → skeleton → measure → assemble
 
 ## 9. 启动时先看
 
-- [assessment.md](../architecture/assessment.md)：单元/manifest/页面语义/评分口径。
-- [purify_spec.md](../spec/purify_spec.md) 与 [purify_system_contract_spec.md](../spec/purify_system_contract_spec.md)：
+- [assessment.md](../../architecture/assessment.md)：单元/manifest/页面语义/评分口径。
+- [purify_spec.md](../../spec/purify_spec.md) 与 [purify_system_contract_spec.md](../../spec/purify_system_contract_spec.md)：
   V/S 流程、`stitch_domain`、系统行契约。
-- [threshold_policy.md](../architecture/threshold_policy.md)：阈值/px/证据纪律（采集阈值同样适用）。
-- [tools/webui/README.md](../../tools/webui/README.md) 与 [event_schema_spec.md](../spec/event_schema_spec.md)：
+- [threshold_policy.md](../../architecture/threshold_policy.md)：阈值/px/证据纪律（采集阈值同样适用）。
+- [tools/webui/README.md](../../../tools/webui/README.md) 与 [event_schema_spec.md](../../spec/event_schema_spec.md)：
   GUI 基线功能清单、CLI `--json` 事件契约。
 - `assessment/{P,V}/*/*/manifest.json`：V 单元现状；`python/aiaomr_assess/cli/cli_pages.py`：页面语义 gate。

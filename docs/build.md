@@ -64,6 +64,12 @@ $env:PYTHONPATH = "python"
 会缺 `psutil`/`tomli` 等依赖（错误信息提示 `.venv` 未安装，但实际通常是解释器选错）。
 `.venv/` 在 `.gitignore` 中，不提交。
 
+**离线模型训练（设计稿，未实现）**：所有离线训练统一规范见 [docs/spec/training_spec.md](spec/training_spec.md)。
+训练是 dev-only，不进入产品运行链；权重嵌入源码，运行时纯 C++、无 Python/sklearn 依赖。规划口径：
+训练代码/清单集中 `tools/training/`，原始数据/实验产物只写 `build/tmp/training/`；运行时公共模型
+（≥2 层消费）放 `common/glyph_match`，单层模型留该层；任务范围（如印刷数字排除拍号与 X）由
+`tools/training/<task>/README.md` 定义。当前未实现训练任务，`tools/training/` 尚未创建。
+
 ## 2. 日常构建（推荐）
 
 ```powershell
@@ -240,14 +246,22 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-25，v0.5.1 发布）：`ctest --test-dir build/ninja` **15/15** 通过（含 health 7/7：
-> layers / format / config_defaults / spec_counts / units / calibration_registry / px_thresholds）。
-> C4 registry 490 条（2026-12-25 merge 后 `--build` 重建：measured 2 / derived 109 / legacy 379 /
-> new_or_changed 0；px 规则 0，px legacy 58；证据准入预算只减不增）。C++ 397 cases / 17,332 assertions；
-> pytest 115 passed；`check_units --strict` ready=19/dev-only=11；`make_expected --check`
-> skeleton=16 / measure=16 / failed=0；`git diff --check` 仅 LF/CRLF 提示。评估语料为
-> `assessment/<class>/<instrument>/<unit>/`（P 24 = 19 bass + `P/piano` 3 + `P/guitar/plan_b` + `P/clarinet/viii_get_together`；
-> V 6 全在 `V/bass`，本地），详细计数见 [assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。
+> 当前状态（2026-12-29，代码基线 `819a5362`）：health **7/7** 通过（layers / format / config_defaults /
+> spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **480 cases / 115,214 assertions**
+> （common 7/73、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
+> writers 32/458、cli 62/4,432）；pytest **131 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
+> `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **492 条**（skeleton 136 + measure 138 +
+> constexpr 218；status calibrated 2 / comment_evidence 37 / uncalibrated 453；准入 measured 2 / derived 113 /
+> legacy 377、new_or_changed 3（与基线的差异项，不另加总）；decision 430 / pipeline_support 62；px 规则 0，
+> px 豁免 17）。px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；
+> `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_spec_counts`、
+> `check_format`、`git diff --check` 通过。评估语料为 `assessment/<class>/<instrument>/<unit>/`：
+> P 27（17 ready / 10 dev-only；`P/bass` 19 + `P/piano` 3 + `P/guitar/plan_b` + `P/clarinet` 4）、
+> V 7 本地（2 ready / 5 dev-only；`V/bass` 6 + `V/piano/cut_your_rings`）、S 暂无；详细计数见
+> [assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。
+> 历史快照（2026-12-25，v0.5.1 发布，仅作历史）：`ctest` **15/15**、C++ 397 cases / 17,332 assertions、
+> pytest 115 passed、ready=19/dev-only=11、`make_expected` skeleton=16/measure=16/failed=0、C4 registry 490 条
+> （measured 2 / derived 109 / legacy 379 / new_or_changed 0；px 规则 0，px legacy 58）、P 24 / V 6。
 > 若后续改动阈值/源码行号，先 `python tools/calibration_registry.py --build` 重建 registry 与 md，
 > 否则 `health_calibration_registry` 会报漂移。
 ### 9.2 提交前最小检查

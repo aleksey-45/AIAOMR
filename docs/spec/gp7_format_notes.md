@@ -144,7 +144,7 @@ navigation、tempo direction、逐 staff key/clef，以及 tie/slur；GP7 writer
   `.gp` 并输出轨/staff/小节/音高/tie/legato 链摘要；`legacy_binary_to_gp7.mjs` 仅用于
   Phase 3 truth 迁移（旧二进制 truth 转 `.gp`）。
   MuseScore Studio 4.7.8 可 CLI 导入 `.gp`/`.musicxml` 交叉验证。
-- 已验收证据（2026-12-24，详见 [迁移计划](../plan/20261224_guitarpro_gp7_migration.md) §0 与
+- 已验收证据（2026-12-24，详见 [迁移计划](../archive/plan/20261224_guitarpro_gp7_migration.md) §0 与
   `build/tmp/migration_phase0/`）：
   - 最小单谱表、双谱表、pitched-only 钢琴（MIDI 0..127）、tie 链（中间 both）与 Beat 级 Legato
     slur 链均可被 alphaTab 1.9.0 / MuseScore 4.7.8 读回；真实 GP8 fixture 28 条 slur =

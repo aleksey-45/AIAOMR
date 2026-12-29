@@ -4,7 +4,7 @@
 - 基线：B0 = HEAD `6357acc`（未改动、未保留运行时回退路径）
 - **B1 测量 exe**：`build/ninja/src/cli/aiaomr.exe` sha256 `DB753B88D406F8BD77F81F5EE02C2B9DC20FEA38F1FE8A2A6BC99CA362A8DDB2`（21:31 shared-gate + eval dump-level）；`aiaomr_measure_tests.exe` sha256 `9918CB7F53F2133EA09025CEB7C81A25A2C73FD63279852E8B37C96F385657BA`（21:03 shared-gate）。其后 `7c9ebf1`/`7806734`/`02e4661` 三个 purify/skeleton 提交未重跑 B1/C3/truth。
 - 历史 exe：B0 6357acc `DFA8F351…`（`build/tmp/b0_tree/...`，task-28 归因）；B1 初版 `68F21919…`；task-29 fixed `91A79BE0…`（18:03）；task-36 `175E6F58…`（20:16）；task-39 验证副本 `BF3F8E55…`。
-- 相关：[计划](../../plan/20261222_blsme_template_b1_plan.md)、[模板生成报告](20261222_blsme_template_generation.md)、[task-30 验证记录](../../../build/tmp/b1_final_verify/README_t30.md)、[task-39 shared-gate 验证](../../../build/tmp/rest_design/shared_gate/README.md)、[task-36 eighth 修复](../../../build/tmp/rest_design/dpi_fix/README.md)
+- 相关：[计划](../plan/20261222_blsme_template_b1_plan.md)、[模板生成报告](20261222_blsme_template_generation.md)、[task-30 验证记录](../../../build/tmp/b1_final_verify/README_t30.md)、[task-39 shared-gate 验证](../../../build/tmp/rest_design/shared_gate/README.md)、[task-36 eighth 修复](../../../build/tmp/rest_design/dpi_fix/README.md)
 
 ## 1. 实际实现
 

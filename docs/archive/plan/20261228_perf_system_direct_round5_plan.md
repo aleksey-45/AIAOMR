@@ -1,6 +1,6 @@
 # 系统直供路径的性能/空间复审计划（Round 5，2026-12-28）
 
-状态：已完成（结果见 [Round 5 报告](../reports/20261228_perf_system_direct_round5.md)）。
+状态：已完成（结果见 [Round 5 报告](../../reports/20261228_perf_system_direct_round5.md)）。
 前置：T4 交接 `9794b1cf`（`docs/reports/20261228_system_direct_handoff.md` 自述默认路径无收益、略慢）。
 用户要求：找最近提交里的性能/空间愚蠢实现，分析并优化；不改阈值/判定/truth/输出格式，输出尽量逐字节等价。
 

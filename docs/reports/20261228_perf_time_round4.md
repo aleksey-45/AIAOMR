@@ -1,6 +1,6 @@
 # 时间性能 Round 4：被否决/搁置方案复审——phase-aware OpenCV 线程预算（2026-12-28）
 
-前置：`docs/reports/20261227_perf_time_round3.md`（round 3，提交 `bc50cf71` + `8eae34ed`；最终 exe
+前置：`docs/archive/reports/20261227_perf_time_round3.md`（round 3，提交 `bc50cf71` + `8eae34ed`；最终 exe
 `5EE083CB`）。本轮用户要求「再看看过去有没有被否决的方案，分析，换个角度再做一遍看看」。
 环境：Windows 20 逻辑 CPU / 31.7 GiB；不改变阈值/判定/truth/输出格式；无新 config/spec 键；输出逐字节等价。
 代码起点 `8eae34ed`（工作树干净）。
@@ -275,6 +275,6 @@
 - 本轮性能提交：`perf: single-thread OpenCV inside outer-parallel phases`（4 个 C++ 文件 + tier +
   本报告 + plan/文档同步）；C++ 生产改动 **4 文件 +98/−1（净 +97 行）**；staff_common.cpp 301 行 S→M；
   无新文件、无新 API/env/config。
-- 文档同步：新建本报告与 `docs/plan/20261228_perf_time_round4_plan.md`；`docs/plan/20261217_remaining_items.md`
+- 文档同步：新建本报告与 `docs/archive/plan/20261228_perf_time_round4_plan.md`；`docs/plan/20261217_remaining_items.md`
   P2-1 追加 E2/T4 条件/harness 修复；`docs/architecture/module_contracts.md` 线程预算段更新
   phase-aware cv1。未入库：`build/tmp/perf_r4/**`。

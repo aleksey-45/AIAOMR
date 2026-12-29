@@ -1086,7 +1086,7 @@ measure 136 + constexpr 199）；measured 2 / derived 67 / legacy 380；相对 B
 
 ## staff slide / tie / slur / slide_pairs（2026-12-21）
 
-按 `docs/plan/20261221_slide_slur_tie_plan.md` 执行（assemble/writers 端见 assessment 文档与 `docs/spec/gp7_format_notes.md`）：
+按 `docs/archive/plan/20261221_slide_slur_tie_plan.md` 执行（assemble/writers 端见 assessment 文档与 `docs/spec/gp7_format_notes.md`）：
 
 - **TAB slide 角度 10–75°**：`MeasureThresholds.tab_slides.min_angle_deg` 20→10（staff `Slides`
   同步）。night bar11/bar51 的 `3—6` 连音滑线实测 ~11°，Hough 只报靠近一端的一小段；

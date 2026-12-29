@@ -304,7 +304,7 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
   或字形 mask；`crop.cpp`/`measure_cell.cpp`/`measure_cell_rows.cpp` 使用该并集。
 - `rest_candidates.cpp` 的 `actual_line_rows` 仍按二进制行实际总量/触边/80% 带宽整行擦；
   skeleton 侧逐像素纯线擦除由 `src/skeleton/system/line_ink.cpp` 承载。阈值/证据见
-  `docs/reports/20261225_line_ink_erasure.md`。
+  `docs/archive/reports/20261225_line_ink_erasure.md`。
 
 ### 3.3 消费 purify systems[]（唯一系统来源）
 

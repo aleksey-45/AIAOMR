@@ -17,9 +17,9 @@
   证明这是闭集覆盖材料，不是未见字体泛化证明。
 
 逐数字的簇、NCC、K=1/2/3 对比、LOO、margin 见
-[`timesig_digits/README.md`](../research/figures/blsme/timesig_digits/README.md)；完整
+[`timesig_digits/README.md`](../../research/figures/blsme/timesig_digits/README.md)；完整
 manifest（含字体版本/SHA-256、逐原型来源、pairwise NCC、源 bbox）在
-[`manifest.json`](../research/figures/blsme/timesig_digits/manifest.json)。
+[`manifest.json`](../../research/figures/blsme/timesig_digits/manifest.json)。
 
 ## 2. 方法
 

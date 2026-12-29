@@ -9,7 +9,7 @@
 - **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
 - **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
 - **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
-- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 px 规则 0 条 + px 豁免 18 条；PX-1 清单 73 条中 58 条 legacy、机械/运营 15 条）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
+- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 px 规则 0 条 + px 豁免 17 条；PX-1 清单 69 条中 legacy 55 条、机械/运营 13 条、格式不变量 1 条）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
 - 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
 
 ## 2. 具名检查 / placement / 模板规则
@@ -44,7 +44,7 @@
 
 ## 5. 当前待办（任务板）
 
-- **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；当前 73 条中 legacy 58 条只减不增，机械/运营 15 条带 `why_not_decision`；C4 px 规则 0 + 豁免 18）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`、`kMaxLineShiftPx=8`→`4deg×max(2deg)`（与原式等价）；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 测试集扩充进行中（现有真谱面 GP truth 单元 P4/V1，S 暂缺；不阻塞其它事项）。
+- **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；当前 69 条中 legacy 55 条只减不增，机械/运营 13 条 + 格式不变量 1 条带 `why_not_decision`；C4 px 规则 0 + 豁免 17）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`、`kMaxLineShiftPx=8`→`4deg×max(2deg)`（与原式等价）；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 测试集扩充进行中（现有真谱面 GP truth 单元 P4/V1，S 暂缺；不阻塞其它事项）。
 - **RESCUE-1（2026-12-16 已落地；历史）**：内部 env `AIAOMR_RESCUE_ABLATION`（默认关；非 CLI/配置）
   + `tools/assessment/protocols/rescue_ablation.py` 跑 baseline5 + C3 12 代表 + holdout3
   （da_shi/stay_with_me/yuai）disable-all 与逐条消融。证据：disable-all 20 runs 下
@@ -85,3 +85,4 @@
   当时 76/76、legacy 61/61；2026-12-18 去重后为 75/75、legacy 60/60；单位/px 清理后为 74/74、legacy 59/59。
 - **2026-12-24 Guitar Pro 7 迁移后 C4 / 健康门**：registry 由 `tools/calibration_registry.py --build` 重建为 **494 条**（skeleton 136 + measure 136 + constexpr 222；calibrated 2 / comment_only 36 / uncalibrated 456），删除已删 writer 的旧 constexpr 豁免/文案；`check_format`、`check_layers --strict-submodules`、`check_config_defaults`、`check_spec_counts` 通过。上列 2026-12-22 及更早数字为当时快照。
 - **2026-12-25 发布前健康门 7/7**：`tools/px_threshold_manifest.json` 增 1 条 `format_invariant`（`src/skeleton/system/marks/marks.cpp:40` tempo BPM 数值域 40–400，非图像阈值；74 条：legacy 58/58、mechanical 2、operational 13、invariant 1）；`MEASURE_DERIVED_SEEDS` 为 `kRestAltVerifyMinScore`/`kRestAltVerifyMinPrecision`（+ ratio 单位）与 `kBarlineStrokeMinWidthDeg`/`kBarlineStrokeMaxWidthDeg` 补 owner/selection_method/derivation，`--build` 重建后 `check_calibration_registry --strict-evidence` 通过（494 条；预算不再超出）。完整命令见 AGENTS §4。
+- **2026-12-29 当前 C4 / px 快照（代码基线 `819a5362`）**：registry **492 条**（skeleton 136 + measure 138 + constexpr 218；status calibrated 2 / comment_evidence 37 / uncalibrated 453；准入 measured 2 / derived 113 / legacy 377、new_or_changed 3；decision 430 / pipeline_support 62）；`check_calibration_registry --strict-evidence` PASS（violations=0；证据预算 uncalibrated 360/361、comment_only 17/17、owner_unassigned 376/377、selection_unrecorded 376/377、px_rules 0/0、px_manifest_legacy 55/58）。`tools/px_threshold_manifest.json` **69 entries**（legacy 55/55、mechanical 1、operational 12、invariant 1；calibrated 0/uncalibrated 55），`check_px_thresholds --strict` PASS；C4 px 规则 0 + 豁免 17。上列 2026-12-24/25 及更早数字保留为历史快照；当前计数另见 [assessment.md](assessment.md) §2 与 `AGENTS.md` §1。

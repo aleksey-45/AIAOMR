@@ -108,7 +108,7 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     # read_staff_rows（多 staff/多轨目标行读取）；805 非空行，+约 4% 余量取整到 10。
     "include/aiaomr/measure/api.hpp": 840,
     # 2026-12-28 T1 系统直供：SystemImage/PurifiedSystem/PurifiedSet.systems/compose_pages，
-    # 256 非空行，+约 5% 余量取整到 270（计划 docs/plan/20261228_system_direct_handoff_plan.md）。
+    # 256 非空行，+约 5% 余量取整到 270（计划 docs/archive/plan/20261228_system_direct_handoff_plan.md）。
     "include/aiaomr/purify/api.hpp": 270,
     "include/aiaomr/recognition/api.hpp": 70,
     # T15/T16 (2026-12-23): per-row track/staff/instrument/transpose/clef/key for multi-staff.

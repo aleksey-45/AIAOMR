@@ -5,7 +5,7 @@
 // GPIF GPVersion=8.1.3. This was validated for the Phase 3 truth migration (2026-12-24):
 // 18/18 target files convert; alphaTab-level note/tie/hammer/slide/legato signatures and
 // the pure-Python truth readers match the old PyGuitarPro truth (Phase 3 migration evidence;
-// see docs/plan/20261224_guitarpro_gp7_migration.md). Guitar Pro itself is unverified.
+// see docs/archive/plan/20261224_guitarpro_gp7_migration.md). Guitar Pro itself is unverified.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as alphaTab from '@coderline/alphatab';

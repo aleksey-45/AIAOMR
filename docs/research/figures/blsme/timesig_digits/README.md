@@ -49,7 +49,7 @@
 > `INTER_AREA`→Gaussian σ=0.8 的候选画布，与此处 128×128 alpha 口径不同。按产品空间
 > 重算后 K=2 全数字最差 NCC 为 .970–.994（2/4/7 的 128 口径弱值不适用于产品库），且每数字
 > 2 候选中候选 0 为 proposal、候选 1 为 verifier-only；实际产品库与阈值证据见
-> [2026-12-26 拍号数字重构报告](../../../../reports/20261226_timesig_blsme_refactor.md)。
+> [2026-12-26 拍号数字重构报告](../../../../archive/reports/20261226_timesig_blsme_refactor.md)。
 
 ## 复现与范围
 
@@ -64,4 +64,4 @@
   glyph-level clean 的 BLSME 闭集原型，不能直接当产品阈值或泛化证据。
 - 来源与许可：Bravura、Leland、Sebastian、Finale Maestro、Finale Engraver 均为 SIL OFL 1.1；
   本目录只含派生字形图与统计量。完整报告见
-  [2026-12-26 拍号数字原型报告](../../../../reports/20261226_blsme_timesig_digits.md)。
+  [2026-12-26 拍号数字原型报告](../../../../archive/reports/20261226_blsme_timesig_digits.md)。

@@ -438,7 +438,7 @@ struct SkeletonThresholds {
         double key_match_min_width_deg{0.45};
         // CP5-B（T21 follow-up）：调号判定改用「标准调号线位 + 紧贴同 y 符头」两道实测门，
         // 取代旧 4deg 宽窗 accidental_has_following_notehead（真调号→首符头实测 2.37–6.27deg，
-        // 4deg 窗误伤真调号）。真实页测量见 docs/reports/20261224_key_signature_data.md（CP5-C）：
+        // 4deg 窗误伤真调号）。测量见 docs/archive/reports/20261224_real_signature_data.md：
         // - 线位：真调号 bbox 中心 vs 标准音位偏差 ≤0.13deg；bass ♯中心=音位（F 首位1.0deg），
         //   ♭中心=音位−0.52deg（B♭首位2.48deg），♮中心=音位；假 key 多为非首位（2.0/2.5/3.43）。
         double key_slot_tolerance_deg{0.35};

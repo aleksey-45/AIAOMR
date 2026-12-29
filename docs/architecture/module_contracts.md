@@ -10,7 +10,7 @@
 > [20261221_assemble_layer_extraction.md](../archive/plan/20261221_assemble_layer_extraction.md)。
 > 2026-12-24：Guitar Pro 输出迁移为 GP7 `.gp`（`write_gp7`），并新增 MusicXML 4.0 并列输出
 > （`write_musicxml`）；旧二进制 writer/API 已删除，见
-> [20261224_guitarpro_gp7_migration.md](../plan/20261224_guitarpro_gp7_migration.md)。
+> [20261224_guitarpro_gp7_migration.md](../archive/plan/20261224_guitarpro_gp7_migration.md)。
 
 ## 1. 总则
 
@@ -33,6 +33,10 @@
 - **坐标帧/单位/证据归属写进契约**：谁产生、属于哪一帧、谁换算、谁只读，见 §3.4/§3.5。
 - **非职责显式**：不属于本模块的判断不在这里做；`audit`/`evidence` 只读（不重新判定、不改阈值、
   不改输出）；`Abstain`/`Error` 语义按 outline §1.9，不猜。
+- **离线训练（设计稿，未实现）**：所有离线训练统一规范见 [training_spec.md](../spec/training_spec.md)（设计稿，未实现）。
+  运行时公共模型（≥2 层消费）放 `common/glyph_match`，单层模型留该层；训练代码/清单集中 `tools/training/`，
+  原始数据/实验产物只写 `build/tmp/training/`；权重嵌入源码、纯 C++ 运行时、无 Python/sklearn 运行依赖；
+  任务范围（如印刷数字排除拍号与 X）由 `tools/training/<task>/README.md` 定义。当前尚无已实现训练任务。
 - **强制**：层间 include、measure 子模块 include 白名单、evidence/audit 只读方向由
   `tools/check_layers.py` 静态检查；A12 只对 measure 强制子模块白名单（试点），其它层先落契约。
 
@@ -209,7 +213,7 @@ measure 单元格/相邻对与 staff 相邻对
 在 jobs>1 时放大 CPU 而无 wall 收益）。`dump_layer_both` 对 layer JSON 只序列化一次再逐字节复制到
 review/json；annotations 发布走 canonical 文本 splice 快路径（非 canonical/坏 JSON 回退旧解析合并）。
 输出字节、事件字段/顺序与失败语义不变；22:16–22:50 干净窗口复测（T=3 72.63 s/712.78 s CPU vs base 125.16 s/
-1300.26 s）与 `jobs=4` 线程默认决策见 `docs/reports/20261227_perf_time_round3.md` §3.7；round 4 的
+1300.26 s）与 `jobs=4` 线程默认决策见 `docs/archive/reports/20261227_perf_time_round3.md` §3.7；round 4 的
 phase-aware 并行区/串行段预算（CPU −12.6~−17.4%、wall 中性）见 `docs/reports/20261228_perf_time_round4.md` §3。
 
 ## 3. measure 详细契约（A12 试点）

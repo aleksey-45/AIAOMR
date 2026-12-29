@@ -1,6 +1,6 @@
 # 系统直供 skeleton：移除 page 识别中间层报告（2026-12-28）
 
-状态：**已完成**（T0–T4；T5 文档同步已完成）。计划：[20261228_system_direct_handoff_plan.md](../plan/20261228_system_direct_handoff_plan.md)。
+状态：**已完成**（T0–T4；T5 文档同步已完成）。计划：[20261228_system_direct_handoff_plan.md](../archive/plan/20261228_system_direct_handoff_plan.md)。
 
 ## 0. 结果摘要
 
@@ -80,7 +80,7 @@
 
 ## 7. 复核入口
 
-- 计划：`docs/plan/20261228_system_direct_handoff_plan.md`。
+- 计划：`docs/archive/plan/20261228_system_direct_handoff_plan.md`。
 - T0 基线：`build/tmp/system_direct_baseline/README.md`、`recover_summary.md`、`perf/README.md`。
 - T2 设计：`build/tmp/system_direct_skeleton_design/skeleton_design.md`；T3 设计：`build/tmp/system_direct_cli_design/cli_design.md`；T4 设计：`build/tmp/system_direct_t4_design/t4_design.md`。
 - 实现验证：`build/tmp/t3_compare/report.md`、`build/tmp/t4_compare/report.md`。
