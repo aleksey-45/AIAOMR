@@ -31,6 +31,7 @@ test_tmp/
 
 # 参赛 / 答辩 / 宣传材料：只放本地，不进代码仓库
 docs/submission/
+docs/materials/
 AIAOMR_materials/
 
 # 旧 Python 版（v0）：只保留在本地作 oracle，不入库（仅根目录；docs/archive/ 是入库的过期文档）

@@ -64,11 +64,12 @@ $env:PYTHONPATH = "python"
 会缺 `psutil`/`tomli` 等依赖（错误信息提示 `.venv` 未安装，但实际通常是解释器选错）。
 `.venv/` 在 `.gitignore` 中，不提交。
 
-**离线模型训练（设计稿，未实现）**：所有离线训练统一规范见 [docs/spec/training_spec.md](spec/training_spec.md)。
-训练是 dev-only，不进入产品运行链；权重嵌入源码，运行时纯 C++、无 Python/sklearn 依赖。规划口径：
-训练代码/清单集中 `tools/training/`，原始数据/实验产物只写 `build/tmp/training/`；运行时公共模型
-（≥2 层消费）放 `common/glyph_match`，单层模型留该层；任务范围（如印刷数字排除拍号与 X）由
-`tools/training/<task>/README.md` 定义。当前未实现训练任务，`tools/training/` 尚未创建。
+**离线模型训练/研究（设计稿，未实现）**：研究与训练已迁至同级仓库 `AIAOMR-research`；
+本仓 `docs/spec/training_spec.md` 仅保留迁移指针，产品 ↔ 研究最小契约见该仓
+`docs/contracts/product-research.md`。训练是 dev-only，不进入产品运行链；训练代码/清单/数据/产物
+都在研究仓（代码 `tools/training/`，原始产物 `build/tmp/training/`），研究仓另有内部语料/truth 私有目录。
+产品仓保留 C++ 运行链、显式 glyph/evidence 导出契约（待实现）、最终模型推理/嵌入权重；运行时纯 C++、
+无 Python/sklearn 依赖。任务范围（如印刷数字排除拍号、X 为正类）由研究仓任务 README 定义。
 
 ## 2. 日常构建（推荐）
 
@@ -246,13 +247,13 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-29，代码基线 `819a5362`）：health **7/7** 通过（layers / format / config_defaults /
-> spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **480 cases / 115,214 assertions**
-> （common 7/73、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
-> writers 32/458、cli 62/4,432）；pytest **131 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
-> `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **492 条**（skeleton 136 + measure 138 +
-> constexpr 218；status calibrated 2 / comment_evidence 37 / uncalibrated 453；准入 measured 2 / derived 113 /
-> legacy 377、new_or_changed 3（与基线的差异项，不另加总）；decision 430 / pipeline_support 62；px 规则 0，
+> 当前状态（2026-12-29，v0.5.2，代码基线 `82c049cb`）：health **7/7** 通过（layers / format / config_defaults /
+> spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **491 cases / 115,381 assertions**
+> （common 13/163、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
+> writers 32/458、cli 67/4,509）；pytest **155 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
+> `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **493 条**（skeleton 136 + measure 138 +
+> constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 /
+> legacy 377、new_or_changed 4（与基线的差异项，不另加总）；decision 430 / pipeline_support 63；px 规则 0，
 > px 豁免 17）。px manifest **69 entries / legacy 55/55**，evidence `px_manifest_legacy=55/58`；
 > `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_spec_counts`、
 > `check_format`、`git diff --check` 通过。评估语料为 `assessment/<class>/<instrument>/<unit>/`：

@@ -4,41 +4,41 @@
 `v0.1.0`–`v0.4.3` 为 2026-12-25 根据历史里程碑回填的版本标记；日期为对应提交的日期。
 `v0.1.0` 指向 v0.2.0 之前最后一次推送（HUST 托管库 2026-11-30 23:20:30）时的最新提交。
 
-## [Unreleased]
+## [0.5.2] - 2026-12-29
+
+对应 `v0.5.1`（2026-12-25）之后到 v0.5.2 发布提交：系统直供 skeleton、页窗口流式与并行/线程预算、review/assessment 可信度修复、模块审计修复与写出/装配补强。
+
+- 关键提交：`59a30996`（页窗口流式）、`073e2aa5`/`38e04fee`（系统条直供）、`f11e679e`/`2ea71759`（skeleton 系统直供/删旧入口）、`bc50cf71`（线程预算/并行）、`a586b9c2`（页灰度共享）、`db1e5407`/`17b0a61a`（assessment/review 修复）。
 
 ### 新增
 
-- **评估语料补录**：`P/piano/tempruyuan`（5 页）、`P/piano/dancing_line`（2 页）、
-  `P/clarinet/viii_get_together`（2 页）纳入 dev-only smoke 单元；源 PDF 600dpi 渲染 PNG，
-  无 truth/expected。三者均以当前 CLI 复跑写出 `.gp` + `.musicxml` 并过 harness measure smoke。
-- **manifest `instruments`**：无 TAB 的钢琴/单簧管单元显式声明 `--instruments` 行计划
-  （如 `piano:staff,staff*`、`clarinet:staff*`），与 `rows` 互斥；harness 原样传 CLI。
-  `parade` 由 `rows: staff,staff` 改为 `instruments`，修复其 harness `target_ambiguous` fail。
-- schema `instrument.enum` 补 `clarinet`（保留 `unknown`），与 `check_units`/harness 的
-  `{bass,piano,guitar,clarinet}` 口径一致；`check_units --strict` ready=19 / dev-only=11，
-  pytest 115 passed。
+- **review 图片规范 v1.2**：新增 `docs/spec/review_image_spec.md`，定义分阶段内容、坐标、视觉语法、颜色、标签（`r1/r2/r4`、`M4 p25`、`slide up/down`）、字体/标签底、JSON v1（含可选完整几何）与已知差距；`manual_review_spec` 同步拆出图片语法。
+- **评估语料补录**：`P/piano/tempruyuan`（5 页）、`P/piano/dancing_line`（2 页）、`P/clarinet/viii_get_together`（2 页）及 3 个 clarinet dev-only 单元；`manifest.instruments` 支持无 TAB 钢琴/单簧管的 `--instruments` 行计划；`schema.instrument.enum` 补 `clarinet`。
+- **研究与训练迁移**：离线训练规范、研究计划/论文 outline、`llm_omr/` 文献与 staff/printed digits 研究迁至同级仓库 `AIAOMR-research`；本仓 `docs/spec/training_spec.md` 仅保留迁移指针，`docs/research/README.md` 说明保留的产品侧研究证据，产品侧训练/推理契约仍在研究仓。
 
-### 修复
+### 变更
 
-- **assessment 信任语义**：0/0 无样本指标（rest F1/exact/coverage、structure_f1、
-  crop_head_coverage、tab_note_f1 等）改记 `N/A`，不再给 1.0/pass；`pending` 拆为 gate
-  `pending` 与 `informational_pending`，退出码只由前者决定；`--formal` 必须同时有最终 `.gp`
-  且 CLI exit 0，无 `.gp` 的 purify-only 不计 formal pass；报告顶部给 gate pending 原因并分列
-  pending 节，`purify` notes 不再贴 measure 文案，`_check` 增加 decision_trace 兜底。
-- **review 数据正确性**：V 零系统页预检失败回退单窗口批处理；annotations JSON `bbox` 裁剪到
-  画布；abstain/failure 写结构化 `reason`；`flag` 空 ink 时走 centerline；几何脚本 half-up
-  舍入与 C++ `std::lround` 对齐。
-- **review 图片可读性**：标签白字 + 65% 黑底 + 2px 对象色下划线，字号下限提高；标签全部几何
-  之后绘制，增加占用矩形避让（12 候选）与超长 `...` 截断；休止标签简化为 `r1/r2/r4...`，
-  小节标签补 `p<printed>`/`x<N>`，TAB 滑音改 `slide up/down`，小节框红/蓝交替。
+- **系统直供 skeleton**：purify 以 `PurifiedSet.systems` 系统条为一等交付物；skeleton 只消费系统条，不再读取 page 像素；`compose_pages` 按需重建展示页，restack 改为系统条/虚拟页投影；删除 legacy page-pixel 入口与 `recover_uncovered_rows`；`page_max_side_px` 不再缩放/切识别页。
+- **页窗口流式**：P/V/S/auto 全路径 skeleton→measure 按页窗口消费；CLI 使用 `--window-systems`（默认 8、1–16，整页系统组原子收窗）；V 行重排 review 使用增量 writer；dump/review 按需投影页。
+- **review 可读性/数据**：标签白字 + 65% 黑底 + 2px 对象色下划线，字号下限提高；标签全部几何之后绘制，增加占用矩形避让（12 候选）与超长 `...` 截断；小节框红/蓝交替；休止/小节/TAB 滑音标签简化；JSON bbox 裁剪、abstain/failure 写 `reason`、可选 `quad/polyline/points/ellipse_axes/angle_deg` 完整几何；低置信（<0.60）黄色虚线框；V seam 按 y 归行；purify/skeleton review 补 system/crop/rows overlay。
+- **assessment 语义**：0/0 无样本指标改 `N/A`；`pending` 拆 gate `pending` 与 `informational_pending`；`--formal` 要求最终 `.gp` 且 CLI exit 0；报告顶部列 gate pending 原因并分列 pending 节；`_check` 增加 trace 兜底；`purify` notes 不再贴 measure 文案；`summary` 拆 `truth_pass`/`dev_smoke_pass` 与单元数，C6 groups 增 `dev_only`；strict 推断列写 `pass*/fail*`；`expected/measure.json` 记录真实 `frozen_at`/`expected_version`/`truth_sha256`/`change_reason`，`make_expected --freeze-measure --reason` 与 `--backfill-trace`。
 
 ### 性能
 
-- **skeleton 页级灰度共享**：`build_page_runtimes` 在页级 flatten/cut 后把页缓冲移入共享存储，
-  各 `SystemRuntime.gray` 只保存窗口视图，删除逐系统整页灰度复制；隔离 A/B（5 次交替）
-  skeleton 耗时 kletka -9.6%、hanabi -8.9%、plan_b -9.7%，端到端 wall 约 -2.5%～-3.5%；
-  端到端 peak WS 无实质下降。输出对拍 212/228/733 文件一致（仅 `purify/report.json`
-  `duration_ms` 不同）。
+- **页窗口/并行/线程预算**：skeleton→measure 页窗口流式、OpenCV 线程预算与并行 dump/review、staff 快照/跨小节灰度拼接、行/数字/谱线扫描复用；V/S/auto 全路径覆盖。
+- **skeleton 页级灰度共享**：`build_page_runtimes` 在页级 flatten/cut 后把页缓冲移入共享存储，各 `SystemRuntime.gray` 只保存窗口视图，删除逐系统整页灰度复制；隔离 A/B（5 次交替）skeleton 耗时 kletka -9.6%、hanabi -8.9%、plan_b -9.7%，端到端 wall 约 -2.5%～-3.5%；输出对拍 212/228/733 文件一致（仅 `purify/report.json` 的 `duration_ms` 不同）。
+- **峰值内存**：head-scan 去掉整帧 CV_64F 积分图与 coarse 路径未用缓冲（改局部积分/按需分配）；purify 页图提前释放；窗口内逐页释放已消费系统条帧。`--until measure` 峰值 kletka 251→203 MB（-19%）、plan_b 495→373 MB（-25%）、hanabi 133 MB 持平；skeleton 阶段 kletka 223→203 MB、plan_b 358 MB 持平。
+
+### 修复
+
+- **模块审计修复**：ghost strokes/2px 细宽门、UI 反锯齿边缘擦除、纯线擦除与 header 切线、TAB 全弦校验、MusicXML ghost/slide/dead/tie_unmatched/原子写、assemble 第二声部 tie/voices/octave 校验、purify 无效帧/`max_pages`、measure target row/accidental/tie/灰阶、CLI review index/行级 abstain/单小节偏移、JSON 整数/路径/退出码等。
+- **评估/review 修复**：缺失 dev-only 图不再 pass；truth/expected/manifest 损坏按数据错误；Windows 扩展路径清理；`review_inspect` truth path；V 零系统页预检回退单窗口批处理；`flag` 空 ink 走 centerline；几何脚本 half-up 与 C++ `std::lround` 对齐。
+- **清理**：删除 system-direct 遗留死代码；简化重复校验/解析/绘制；review relayout 行矩形/页高抽共享 helper；C4 registry/px 同步（493 条规则；px manifest 69 entries / legacy 55/55）。
+
+### 验证
+
+- C++ 8 套件 **491 cases / 115,381 assertions**；pytest **155 passed / 1 skipped**；health **7/7**；`check_units.py --strict` ready=19/dev-only=15；`make_expected.py --check` skeleton=16/measure=16/failed=0；`check_calibration_registry --strict-evidence`、`check_px_thresholds --strict`、`check_spec_counts`、`check_format`、`git diff --check` 通过。
+- 版本号改为 `0.5.2`，2026-12-29 发布。
 
 ## [0.5.1] - 2026-12-25
 
@@ -367,6 +367,7 @@ Guitar Pro 7/8 `.gp`（见 `[0.5.0]`）。
 
 - 旧版 Python v0 与本地参赛材料移出版本库（历史 oracle 仅本地保留）。
 
+[0.5.2]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.2
 [0.5.1]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.1
 [0.5.0]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.5.0
 [0.4.3]: https://github.com/aleksey-45/AIAOMR/releases/tag/v0.4.3

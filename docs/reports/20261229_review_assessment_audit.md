@@ -4,18 +4,18 @@
 
 图片标注规范见 [review_image_spec.md](../spec/review_image_spec.md)。
 
-## 0.1 同日修复结果（2026-12-29 后续）
+## 0.1 同日修复结果（2026-12-29 后续，含 v0.5.2 前收尾）
 
-- **assessment**：0/0 指标改 `N/A`（不写 1.0/pass，也不进 fail/pending）；`pending` 拆为 gate `pending` 与 `informational_pending`，退出码只由前者决定；`--formal` 要求 `final_gp` 且 CLI exit 0，purify-only 不再计 formal pass；`purify` notes 按 `--until` 选择；`_check` 增加 trace 兜底；报告顶部给 gate pending 原因并分列 pending 节；pytest 增至 147 passed / 1 skipped。
-- **review**：V 零系统页预检改为回退单窗口批处理；JSON `bbox` 裁剪到画布；abstain/failure 写结构化 `reason`；`flag` 空 ink 时走 centerline polyline；几何脚本 half-up 舍入；标签新增占用矩形避让（12 候选）与超长 `...` 截断。
-- **性能**：skeleton 页级灰度改为共享页缓冲，各 `SystemRuntime.gray` 只保存窗口视图，删除逐系统整页灰度复制。隔离 A/B（5 次交替）skeleton 耗时 kletka 368.0→332.8 ms（-9.6%）、hanabi 216.7→197.5 ms（-8.9%）、plan_b 2744.1→2476.9 ms（-9.7%）；端到端 wall 约 -2.5%～-3.5%；**端到端 peak WS 无实质下降**（kletka 250.3→251.0 MB、hanabi 133.4→133.2 MB、plan_b 487.1→488.5 MB）。输出对拍 212/228/733 文件全同（仅 `purify/report.json` 的 `duration_ms` 不同）。最终共享 build exe 3 次中位数：kletka wall 912.3 ms / skeleton 338.6 ms / peak 250.2 MB（基线 967.1/387.4/250.2）；hanabi 926.4/204.5/133.2（968.3/223.8/133.2）；plan_b 7374.3/2642.7/487.4（7522.1/2865.4/483.4）。
-- **验证**：干净重建 399 targets；C++ 8 套件 486 cases / 115,303 assertions；pytest 147 passed / 1 skipped；health 7/7；`check_layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds` 通过。
-- **仍待处理**：`strict` 仍是反事实推断；`summary.pass` 仍含 dev-only smoke；低置信视觉表达未做；V seam 归行、purify/skeleton review overlay、JSON 完整几何（quad/polyline/points/ellipse_axes）未做；峰值内存未下降。
+- **assessment**：0/0 指标改 `N/A`；`pending` 拆 gate `pending` 与 `informational_pending`，退出码只由前者决定；`--formal` 要求 `final_gp` 且 CLI exit 0；`purify` notes 按 `--until`；`_check` 增加 trace 兜底。v0.5.2 再补：`summary`/`gate_summary` 保留 `pass` 总数，新增 `truth_units/truth_pass/dev_smoke_units/dev_smoke_pass`；report 顶部给“口径拆分”，C6 groups 增 `dev_only`；strict 反事实推断列改写 `pass*`/`fail*`，顶部 `inferred=N/M`，不冒充实际 `--strict`；`expected/measure.json` 记真实 `frozen_at`、递增 `expected_version`、`truth_sha256`、`change_reason`，`--freeze-measure` 必须带 `--reason`，新增 metadata-only `--backfill-trace --reason`（16/16 份已回填，11 份 notes 同步），`validate_measure_expected` 校验 hash。
+- **review**：V 零系统页预检回退单窗口批处理；JSON `bbox` 裁剪到画布；abstain/failure 写结构化 `reason`；`flag` 空 ink 走 centerline polyline；几何脚本 half-up 舍入；标签占用矩形避让（12 候选）与超长 `...` 截断。v0.5.2 再补（规范 v1.2）：JSON 可选完整几何 `quad/polyline/points/ellipse_axes/angle_deg`，点/置信 4 位小数；`<0.60` 黄色 2 px 虚线框（`kReviewLowConfidenceThreshold`，C4 pipeline_support）；V `seam` 按 `seam_y` 归到覆盖/最近行并夹到行矩形（整批与增量 writer）；purify 画 `system` band/`crop` core/`staff_box` rows，skeleton 画 `system`/`crop`/`staff_box` rows（measure 框后画，crop 1 px 边界被覆盖）；新增 `src/cli/tests/api/review_overlay_test.cpp`。
+- **性能**：skeleton 页级灰度改为共享页缓冲（A/B skeleton 耗时 kletka 368.0→332.8 ms、hanabi 216.7→197.5 ms、plan_b 2744.1→2476.9 ms；端到端 wall -2.5%～-3.5%）。v0.5.2 峰值内存优化（`head/scan.cpp` 去粗筛整帧积分图与未用 response/mask；窗口处理前释放页图、逐页 append 后释放系统条帧）：同窗 A/B `--until measure` **plan_b 490.7→371.8 MB（-24.2%）**、**kletka 251.0→203.6 MB（-18.9%）**、hanabi 持平；`--until skeleton` kletka 223.4→203.6 MB、plan_b 持平；wall plan_b 7281.5→7256.5 ms、kletka 984.4→941.9 ms。输出对拍 measure 212/228/733、write 216/232/737 文件全同（仅 timing）。详见 `build/tmp/perf_review/optimization_report.md` 与 `mem_optimization_report.md`（回退 patch `mem_opt.patch`）。
+- **验证**：v0.5.2 干净重建后 C++ 8 套件 **491 cases / 115,381 assertions**（common 13/163、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、writers 32/458、cli 67/4,509）；pytest **155 passed / 1 skipped**；health 7/7；`check_units --strict` ready=19/dev-only=15；`make_expected --check` skeleton=16/measure=16/failed=0；C4 registry **493 条**（constexpr 219、comment_evidence 38、derived 114、new_or_changed 4、pipeline_support 63）；`check_calibration_registry --strict-evidence`、`check_px_thresholds --strict`、`check_spec_counts`、`check_format`、`git diff --check` 通过。
+- **仍存在边界**：标签无逐 item 层级排序（按 items 顺序占位）；staff 图只画符号（含低置信虚线），不含小节框/签名/TAB/休止/阶段 overlay；skeleton crop 1 px 边界被后画的 measure 框覆盖；purify review 仍不画 UI mask；V 源页行外/多 seam 夹到最近行、不另出诊断页；review/dump 的 peak WS 未测；C3/C4/holdout 未在本轮全量重跑；`expected/manifest.json` 仍是旧 sha（无消费方）。
 
 
 ## 0. 结论摘要
 
-> 以下为审计时（修复前）的发现；已在同日修复的项见 §0.1，未修复项见 §0.1“仍待处理”。
+> 以下为审计时（修复前）的发现；已在同日及 v0.5.2 前修复的项见 §0.1，仍存在的边界见 §0.1“仍存在边界”。
 
 - 当前 `assessment` 的 `pass` 只表示“当前 `--until` 模式下已实现的门通过”，不是六层全过；dev-only smoke 也计 pass。
 - `pending` 会使退出码为 1，但它既可能是硬门证据缺失，也可能只是 informational 备注；报告可能同时出现“全部硬门通过”和“pending 不算通过”。

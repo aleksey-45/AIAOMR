@@ -10,7 +10,7 @@
 namespace aiaomr::cli {
 namespace {
 
-constexpr const char* kVersion = "0.5.1";
+constexpr const char* kVersion = "0.5.2";
 
 } // namespace
 
