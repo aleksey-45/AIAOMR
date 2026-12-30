@@ -30,6 +30,7 @@
 //   tab/tab_glyph_templates.cpp，不再保留旧二值模板或膨胀变体。
 
 #include <array>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <optional>
@@ -825,6 +826,8 @@ struct MeasureCellsOptions {
     RestOptions rests;
     AuditOptions audit;
     bool run_audit{false};
+    std::filesystem::path
+        training_dump_dir; // --dump-training-glyphs：训练候选导出目录（默认空=关闭）
 };
 
 // A2 阶段编排：读本窗口全部显示格（TAB→休止→审计）。多小节休止/无 TAB（string_count<=0

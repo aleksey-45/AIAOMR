@@ -56,7 +56,7 @@ struct Candidate {
     int label{-1}; // 连通域编号（同一块内不会重复）
     bool paren{false};
     std::vector<uint8_t> mask;
-    bool x_like{false}; // 宽高超出数字带但可能是闷音 X（X 比数字更宽更高）
+    bool x_like{false}; // 不满足数字尺寸带、但落在闷音 X 候选包络内（尺寸随字体而变）
 };
 
 uint8_t gray_of(const common::Image& image, int x, int y);
@@ -80,6 +80,12 @@ double tab_spacing(const std::vector<float>& tab_lines);
 // （tab_band_too_small / blank_crop）。
 const char* build_tab_band(const common::Image& image, const std::vector<float>& tab_lines,
                            double band_pad, TabBand& band);
+
+// 共享候选管线准备（生产 scan_tab_digits 与训练导出同源）：弦距→弦带→候选初筛→滑音剔除。
+// 成功返回 nullptr，否则整格原因码（tab_spacing_invalid / tab_band_too_small / blank_crop）。
+const char* prepare_tab_candidates(const common::Image& image, const std::vector<float>& tab_lines,
+                                   const ReadOptions& options, TabBand& band, double& spacing,
+                                   std::vector<Candidate>& candidates);
 
 // 字形候选：尺寸/面积/括号/X 形状初筛 + 落弦 + 墨迹掩码。
 std::vector<Candidate> build_tab_candidates(const TabBand& band,

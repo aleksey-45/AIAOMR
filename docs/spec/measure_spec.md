@@ -201,11 +201,16 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   每个候选都同时用数字假设（0–9）与 X 假设（0–9+X）各分类一次；只有**单候选、非括号**、X 假设
   accepted 且明显优于最佳数字（X−最佳数字分差 ≥ `kMuteOverDigitMarginMin=0.10`，或数字假设本身
   不 accepted）时才判 mute，否则回落到数字假设——不再用“X 单独候选带/x_like 候选才允许 mute”
-  作为分类门（`x_like` 只用于候选生成与不并块）。X 比数字更宽更高（约 0.85–1.0 × 0.9–1.2 弦距），
-  其几何包络（0.55–1.45 / 0.65–1.55 弦距、宽高比 ≤1.8）只作候选入口与不并块（波浪线/连音线
-  也不进）；判为 X 时块 `mute=true`、`value=0`（不猜品位，JSON `mute:true`，evidence
+  作为分类门（`x_like` 只用于候选生成与不并块）。X 尺寸随刻印字体变化：细体 `x` 比数字矮
+  （alphaTab 实测约 `0.49×0.56` 弦距），粗体 `x` 更宽（GP PDF 约 `0.77–0.80×0.86–0.89` 弦距，
+  V 视频 `tenshi` 约 `0.64×0.79` 弦距）。候选入口包络（`digits/candidates.cpp`）取宽 `0.42–1.05`、
+  高 `0.48–1.05` 弦距、双向宽高比 ≤`1.35`、面积 ≥`0.06` 弦距²，且 `x_like` 不走滑弦斜线剔除、
+  不并数字块；该包络只作候选入口与过滤边界，判为 X 时块 `mute=true`、`value=0`（不猜品位，JSON `mute:true`，evidence
   kind=`tab_mute`、label=`X`）。多字形块或括号内出现 X accepted → 不猜（glyph_unreadable）。
-  实测（P/V 当前语料）：V 的 16 个真实 X 全部判 mute；4215 个数字分量中 X 从未领先，无误判 mute。
+  历史分类级实测（P/V 语料）：V 的 16 个真实 X 全部判 mute；4215 个数字分量中 X 从未领先，无误判 mute。
+  2026-12-30 候选级补充实测（修复 `x_like` 尺寸带与滑音误删前，`x` 在 `plan_b`/`yuushinron`/
+  `go_go_maniac` 全量 `tab_mute` 检出为 0；修复后对照 `kletka`/`night_dancer` 等无 X 单元仍为 0 误报，
+  逐单元效果以当前 A/B 报告为准）。
 - **5/6、6/8 防混淆（负向证据）**：V 视频里 5 与 6、6 与 8 的模板分常只差 0.001–0.03，普通双闸会拒。
   只在 top1/top2 恰为该对且分差 <0.05、调用方 margin 闸 ≤0.05 时启用：
   1) 5/6：从 5/6 模板统计"5 有墨且 6 无墨"和"6 有墨且 5 无墨"像素集，字形在两集合的覆盖率差
@@ -747,6 +752,20 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   TAB 整格失败数；有失败时另带同源 `cell_failures` 数组；stderr 逐条
   `aiaomr: <stage>: cell <index>: <code>: <message>`（`stage`=`measure`|`rests`|`audit`）。
 - `rests.json` + `annotations.rests.json`：休止字形（kind/bbox/hook_bboxes/color `#00FFFF`）。
+- 训练候选只读导出 `--dump-training-glyphs <dir>`（默认关闭、CLI 运行期路径，不进 TOML config）：
+  由 `measure::export_training_tab_candidates` 在与 `read_measure` 同一候选管线（弦带→尺寸/括号/X
+  初筛→滑音剔除，共享 `prepare_tab_candidates`）产出的候选里，**导出全部非括号单字候选**（不受
+  产品分类是否接受或 `blocks.cpp` 是否丢弃未读出 `x_like` 的影响），供研究仓后续贴标签（0–9 + X）。
+  写到独立目录，**不改 `measure.json`/`skeleton.json` 字节与 schema，不含 truth/标签，也不含产品预测
+  `value`/`label`**（避免标签泄漏）：
+  - `<dir>/glyphs/c<cell_index>_g<glyph_index>.png`：1 通道二值 mask PNG（像素 255=墨、0=背景，
+    与 `GlyphClassifier` 输入的 `Candidate.mask` 逐像素一致）；
+  - `<dir>/cells/cell_<cell_index>.json`：`{schema_version:1, kind:"tab_glyph_training_export",
+    cell_index, coord_space:"tab_input", bbox_format:"[x, y, x1, y1]", mask_ink_value:255,
+    scan_reason, spacing, candidate_count, candidates:[{candidate_id, glyph_index, bbox, width,
+    height, tab_line_index, string, mask_path}]}`；候选按 `(line, x, y)` 排序后编号，重跑字节一致；
+  - 多小节休止格（`multi_rest_count > 1`）与无 TAB 行格不导出；导出目录/写盘失败返回 `E_TOOL`
+    （`kToolError`）并中止本次运行，不静默跳过。
 - `staff.json`：`{schema_version:6, layer:"staff",
   summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors,slides,slide_pairs,
   legato_slide_to,shift_slide_to},

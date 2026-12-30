@@ -37,16 +37,23 @@ bool is_paren_shaped(int width, int height, int max_column_ink, double spacing,
     return in_envelope && no_vertical_stem;
 }
 
-// 闷音 X 比品数更宽更高（实测约 0.85x0.90 弦距；P/V 通用固定带）。
+// 闷音 X 候选包络（弦距相对量，P/V 通用）：按字体族实测真 X（2026-12-30，owner=训练契约，
+// selection_method=measured_envelope_with_margin）——alphaTab 细体 x 约 0.49x0.56 弦距
+// （plan_b/go_go/yuushinron 实测 w/sp 0.488–0.512、h/sp 0.558–0.581、area/sp^2≈0.115），
+// V/tenshi 视频 x 约 0.64x0.79，GP 导出 PDF 粗体 x 约 0.77–0.80x0.86–0.89（area/sp^2≈0.22）。
+// 旧下限 0.55x0.65 漏掉细体 x；取宽 0.42–1.05、高 0.48–1.05、面积 >=0.06 弦距^2（真值最小约 0.114
+// 的一半，挡线屑），双向宽高比 <=1.35（实测 w/h 0.82–0.92），只作候选入口，是否判 mute
+// 仍由分类门定。
 bool is_mute_candidate(int width, int height, int area, double spacing, double min_area) {
     if (spacing <= 0.0 || width <= 0 || height <= 0) {
         return false;
     }
     const double width_deg = static_cast<double>(width) / spacing;
     const double height_deg = static_cast<double>(height) / spacing;
-    return width_deg >= 0.55 && width_deg <= 1.45 && height_deg >= 0.65 && height_deg <= 1.55 &&
-           static_cast<double>(width) <= 1.8 * height &&
-           static_cast<double>(height) <= 1.8 * width && static_cast<double>(area) >= min_area;
+    const double min_x_area = std::max(min_area, 0.06 * spacing * spacing);
+    return width_deg >= 0.42 && width_deg <= 1.05 && height_deg >= 0.48 && height_deg <= 1.05 &&
+           static_cast<double>(width) <= 1.35 * height &&
+           static_cast<double>(height) <= 1.35 * width && static_cast<double>(area) >= min_x_area;
 }
 
 } // namespace
@@ -94,8 +101,8 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
         }
         const bool paren =
             is_paren_shaped(component.width, component.height, max_column_ink, spacing, thresholds);
-        // 闷音 X 比数字更宽更高（实测约 1.0x1.1 弦距），单独给一条候选带；
-        // 宽扁的波浪线/连音线仍被宽高比与上限挡掉。
+        // 闷音 X 在断开的弦线间隙内单独成连通域（字体不同尺寸差异大），单独给一条候选带；
+        // 扁长波浪线/弦线残段仍被双向宽高比与面积下限挡掉。
         const bool x_shaped =
             !glyph_shaped && !paren &&
             is_mute_candidate(component.width, component.height, component.area, spacing, min_area);
@@ -150,7 +157,8 @@ void filter_slide_candidates(std::vector<Candidate>& candidates,
     std::vector<Candidate> kept;
     kept.reserve(candidates.size());
     for (Candidate& candidate : candidates) {
-        if (candidate.line >= 0 && !candidate.paren) {
+        // x_like 已有独立尺寸包络，宽高接近 1 的 x 不按滑弦斜线剔除。
+        if (candidate.line >= 0 && !candidate.paren && !candidate.x_like) {
             const double median = medians[static_cast<std::size_t>(candidate.line)];
             const bool slash_aspect =
                 static_cast<double>(candidate.width) >=

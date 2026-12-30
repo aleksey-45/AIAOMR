@@ -106,7 +106,10 @@ PUBLIC_HEADER_BUDGETS: dict[str, int] = {
     "include/aiaomr/common/api.hpp": 270,
     # T16 (2026-12-23): per-row StaffRowSymbols + StaffReadResult.rows/row_failures +
     # read_staff_rows（多 staff/多轨目标行读取）；805 非空行，+约 4% 余量取整到 10。
-    "include/aiaomr/measure/api.hpp": 840,
+    # 训练候选只读导出（2026-12-30）：MeasureCellsOptions 增 1 个运行期路径字段 +
+    # <filesystem> 头（导出 API 独立放 training_export.hpp，不占用本头类型预算）；841 非空行。
+    "include/aiaomr/measure/api.hpp": 845,
+    "include/aiaomr/measure/training_export.hpp": 40,
     # 2026-12-28 T1 系统直供：SystemImage/PurifiedSystem/PurifiedSet.systems/compose_pages，
     # 256 非空行，+约 5% 余量取整到 270（计划 docs/archive/plan/20261228_system_direct_handoff_plan.md）。
     "include/aiaomr/purify/api.hpp": 270,

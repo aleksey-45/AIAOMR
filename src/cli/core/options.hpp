@@ -39,6 +39,8 @@ struct RunOptions {
     std::vector<std::string> input; // 目录（按文件名自然序）或多个文件（按给定顺序）
     std::filesystem::path out;
     std::filesystem::path dump_dir;
+    std::filesystem::path
+        training_glyph_dump; // --dump-training-glyphs：训练候选只读导出目录（空=关闭）
     std::filesystem::path review_root;
     // --config 可重复；按给出顺序深合并覆盖默认 configs/*.toml（后给的优先）。
     std::vector<std::filesystem::path> configs;

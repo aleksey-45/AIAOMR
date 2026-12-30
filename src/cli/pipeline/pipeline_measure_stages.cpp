@@ -555,6 +555,7 @@ class WindowPipeline {
         // 残差墨迹覆盖审计（运行时自检）：只报告，不参与识别；供 dump/review/assessment 观测。
         cells_options.audit = measure::AuditOptions{};
         cells_options.run_audit = context_.run.dump || context_.run.review;
+        cells_options.training_dump_dir = context_.run.training_glyph_dump;
         cells_options_ = std::move(cells_options);
         return true;
     }

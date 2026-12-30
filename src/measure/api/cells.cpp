@@ -1,4 +1,5 @@
 #include "aiaomr/measure/api.hpp"
+#include "aiaomr/measure/training_export.hpp"
 
 #include "aiaomr/common/api.hpp"
 
@@ -256,6 +257,7 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
         staff_by_index[item.index] = &item;
     }
     const int string_count = meta.string_count;
+    std::vector<common::Error> export_errors(count);
     detail::parallel_for_cells(count, [&](std::size_t index) {
         const skeleton::MeasureInput crop =
             measure_read_input(window.measures[index], window.images[index]);
@@ -278,6 +280,13 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
             measure_context.strings = string_count;
             measure_context.time_beats = cell_input.time_beats;
             measure_context.time_beat_type = cell_input.time_beat_type;
+            if (!options.training_dump_dir.empty()) {
+                auto exported = export_training_tab_candidates(
+                    crop, measure_context, options.read, crop.index, options.training_dump_dir);
+                if (!exported) {
+                    export_errors[index] = exported.error();
+                }
+            }
             const auto started = std::chrono::steady_clock::now();
             auto measure_data = [&]() {
                 return read_measure(crop, measure_context, options.read);
@@ -370,6 +379,11 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
             cell.audit = std::move(audit);
         }
     });
+    for (const common::Error& error : export_errors) {
+        if (error.code != common::ErrorCode::kNone) {
+            return error;
+        }
+    }
     return result;
 }
 

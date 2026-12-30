@@ -18,32 +18,40 @@
 
 namespace aiaomr::measure::detail {
 
+const char* prepare_tab_candidates(const common::Image& image, const std::vector<float>& tab_lines,
+                                   const ReadOptions& options, TabBand& band, double& spacing,
+                                   std::vector<Candidate>& candidates) {
+    if (image.empty() || tab_lines.size() < 2) {
+        return tab_lines.size() < 2 ? kReasonMissingLines : kReasonBandTooSmall;
+    }
+    spacing = tab_spacing(tab_lines);
+    if (spacing <= 0.0) {
+        return kReasonSpacingInvalid;
+    }
+    const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
+    const char* band_reason = build_tab_band(image, tab_lines, digits.band_pad_deg * spacing, band);
+    if (band_reason != nullptr) {
+        return band_reason;
+    }
+    candidates = build_tab_candidates(band, tab_lines, spacing, options.thresholds);
+    filter_slide_candidates(candidates, tab_lines, digits);
+    return nullptr;
+}
+
 TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& tab_lines,
                         const MeasureContext& context, const ReadOptions& options) {
     TabScan scan;
-    if (image.empty() || tab_lines.size() < 2) {
-        scan.reason = tab_lines.size() < 2 ? kReasonMissingLines : kReasonBandTooSmall;
-        return scan;
-    }
-
-    const double spacing = tab_spacing(tab_lines);
-    if (spacing <= 0.0) {
-        scan.reason = kReasonSpacingInvalid;
+    double spacing = 0.0;
+    TabBand band;
+    std::vector<Candidate> candidates;
+    if (const char* reason =
+            prepare_tab_candidates(image, tab_lines, options, band, spacing, candidates);
+        reason != nullptr) {
+        scan.reason = reason;
         return scan;
     }
     scan.spacing = spacing;
-
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
-    TabBand band;
-    const char* band_reason = build_tab_band(image, tab_lines, digits.band_pad_deg * spacing, band);
-    if (band_reason != nullptr) {
-        scan.reason = band_reason;
-        return scan;
-    }
-
-    std::vector<Candidate> candidates =
-        build_tab_candidates(band, tab_lines, spacing, options.thresholds);
-    filter_slide_candidates(candidates, tab_lines, digits);
     std::vector<std::vector<Candidate*>> groups = group_tab_candidates(candidates, spacing, digits);
     build_tab_blocks(groups, context, options, scan.blocks);
     sort_tab_blocks(scan.blocks);
