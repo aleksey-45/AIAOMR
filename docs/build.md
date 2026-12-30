@@ -247,10 +247,10 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-29，v0.5.2，代码基线 `82c049cb`）：health **7/7** 通过（layers / format / config_defaults /
+> 当前状态（2026-12-30，v0.5.2 后；C++/pytest 为 v0.5.2 快照）：health **7/7** 通过（layers / format / config_defaults /
 > spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **491 cases / 115,381 assertions**
 > （common 13/163、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
-> writers 32/458、cli 67/4,509）；pytest **152 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=15；
+> writers 32/458、cli 67/4,509）；pytest **152 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=16；
 > `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **493 条**（skeleton 136 + measure 138 +
 > constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 /
 > legacy 377、new_or_changed 4（与基线的差异项，不另加总）；decision 430 / pipeline_support 63；px 规则 0，
@@ -258,7 +258,7 @@ ctest --test-dir build/ninja -L health --output-on-failure
 > `check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_spec_counts`、
 > `check_format`、`git diff --check` 通过。评估语料为 `assessment/<class>/<instrument>/<unit>/`：
 > P 27（17 ready / 10 dev-only；`P/bass` 19 + `P/piano` 3 + `P/guitar/plan_b` + `P/clarinet` 4）、
-> V 7 本地（2 ready / 5 dev-only；`V/bass` 6 + `V/piano/cut_your_rings`）、S 暂无；详细计数见
+> V 8 本地（2 ready / 6 dev-only；`V/bass` 7 + `V/piano/cut_your_rings`）、S 暂无；详细计数见
 > [assessment.md §2](architecture/assessment.md) 与 `AGENTS.md` §1。
 > 历史快照（2026-12-25，v0.5.1 发布，仅作历史）：`ctest` **15/15**、C++ 397 cases / 17,332 assertions、
 > pytest 115 passed、ready=19/dev-only=11、`make_expected` skeleton=16/measure=16/failed=0、C4 registry 490 条
