@@ -99,6 +99,42 @@ bool overlaps_kept(const common::Rect& r, const std::vector<common::Rect>& kept)
     return false;
 }
 
+// 五线谱五线带（页面 y 区间；多谱表系统多个带）。小节号、反复次数、三连音数字都印在五条线之外，
+// 五线内只会采到谱线/符干/符梁/符头碎片（研究侧曾把 23,760 条这类 tuplet 采样归入
+// excluded_nondigit/inside_staff_five_lines）。候选导出直接不产出：bbox 中心落在带内或与带
+// 重叠达到自身高度一半即剔除；判断口径与研究侧几何排除一致。
+std::vector<std::pair<int, int>> staff_five_line_bands(const SystemCore& system) {
+    std::vector<std::pair<int, int>> bands;
+    for (const SystemRow& row : system.rows) {
+        if (row.kind != RowKind::kStaff || row.lines.empty()) {
+            continue;
+        }
+        const auto [lo, hi] = std::minmax_element(row.lines.begin(), row.lines.end());
+        bands.emplace_back(static_cast<int>(std::lround(*lo)), static_cast<int>(std::lround(*hi)));
+    }
+    if (bands.empty() && system.staff_lines.size() >= 2) {
+        const auto [lo, hi] =
+            std::minmax_element(system.staff_lines.begin(), system.staff_lines.end());
+        bands.emplace_back(static_cast<int>(std::lround(*lo)), static_cast<int>(std::lround(*hi)));
+    }
+    return bands;
+}
+
+bool inside_staff_five_lines(const common::Rect& box,
+                             const std::vector<std::pair<int, int>>& bands) {
+    const int center_y = box.y + box.height / 2;
+    for (const auto& [lo, hi] : bands) {
+        if (center_y >= lo && center_y <= hi) {
+            return true;
+        }
+        const int overlap = std::min(box.y + box.height, hi) - std::max(box.y, lo);
+        if (overlap > 0 && overlap * 2 >= box.height) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 common::Result<int> export_system_nontab_candidates(
@@ -128,7 +164,8 @@ common::Result<int> export_system_nontab_candidates(
 
     std::vector<NontabItem> kept;
     std::vector<common::Rect> kept_boxes;
-    auto add_group = [&kept, &kept_boxes](std::vector<NontabItem>& group) {
+    const std::vector<std::pair<int, int>> staff_bands = staff_five_line_bands(system);
+    auto add_group = [&kept, &kept_boxes, &staff_bands](std::vector<NontabItem>& group) {
         std::sort(group.begin(), group.end(), [](const NontabItem& a, const NontabItem& b) {
             if (a.box.y != b.box.y) {
                 return a.box.y < b.box.y;
@@ -136,7 +173,9 @@ common::Result<int> export_system_nontab_candidates(
             return a.box.x < b.box.x;
         });
         for (NontabItem& item : group) {
-            if (overlaps_kept(item.box, kept_boxes)) {
+            // 五线内墨迹不是数字候选（连三连音/小节号都在五线之外）：不产出、也不占去重框。
+            if (inside_staff_five_lines(item.box, staff_bands) ||
+                overlaps_kept(item.box, kept_boxes)) {
                 continue;
             }
             kept_boxes.push_back(item.box);
@@ -214,35 +253,32 @@ common::Result<int> export_system_nontab_candidates(
             add_group(group);
         }
 
-        // 5. tuplet 宽邻域候选：谱表上方上内腔与谱表内腔（前 4 源已导出的重叠框自动去重）
+        // 5. tuplet 宽邻域候选：只取谱表上方带（三连音数字与小节号一样印在五线之外）。
+        // 旧实现还扫「谱表内腔」（staff_top+0.15..+2.2deg）：那里只会采到五线内墨迹，
+        // 23,981/25,252 条 tuplet 候选都来自该带；现在由 add_group 的五线内 guard 统一剔除，
+        // 不再扫描，避免把整条谱表带的碎片灌进候选池。
         {
             const double staff_top = system.staff_lines.front();
+            const int tuplet_y0 = static_cast<int>(std::lround(staff_top - 2.6 * deg));
+            const int tuplet_y1 = static_cast<int>(std::lround(staff_top - 0.35 * deg));
             std::vector<NontabItem> group;
             for (std::size_t i = 0; i < boxes.size(); ++i) {
-                const int bands[2][2] = {
-                    {static_cast<int>(std::lround(staff_top - 2.6 * deg)),
-                     static_cast<int>(std::lround(staff_top - 0.35 * deg))},
-                    {static_cast<int>(std::lround(staff_top + 0.15 * deg)),
-                     static_cast<int>(std::lround(staff_top + 2.2 * deg))},
-                };
-                for (const auto& span : bands) {
-                    const InkBand band = ink_band(gray, cut, boxes[i].x, span[0], boxes[i].x1(),
-                                                  span[1], system.staff_lines);
-                    for (const GlyphComponent& g : glyph_components(band)) {
-                        const double h_deg = g.height / deg;
-                        const double w_deg = g.width / deg;
-                        const double aspect = static_cast<double>(g.width) / std::max(1, g.height);
-                        if (h_deg < 0.4 || h_deg > 1.4 || w_deg < 0.18 || w_deg > 1.4 ||
-                            aspect < 0.2 || aspect > 2.4) {
-                            continue;
-                        }
-                        if (g.area < 0.015 * deg * deg) {
-                            continue;
-                        }
-                        const common::Rect r = band_rect(band, g);
-                        group.push_back(
-                            NontabItem{"tuplet", "tu", r, static_cast<int>(i), band_mask(band, g)});
+                const InkBand band = ink_band(gray, cut, boxes[i].x, tuplet_y0, boxes[i].x1(),
+                                              tuplet_y1, system.staff_lines);
+                for (const GlyphComponent& g : glyph_components(band)) {
+                    const double h_deg = g.height / deg;
+                    const double w_deg = g.width / deg;
+                    const double aspect = static_cast<double>(g.width) / std::max(1, g.height);
+                    if (h_deg < 0.4 || h_deg > 1.4 || w_deg < 0.18 || w_deg > 1.4 || aspect < 0.2 ||
+                        aspect > 2.4) {
+                        continue;
                     }
+                    if (g.area < 0.015 * deg * deg) {
+                        continue;
+                    }
+                    const common::Rect r = band_rect(band, g);
+                    group.push_back(
+                        NontabItem{"tuplet", "tu", r, static_cast<int>(i), band_mask(band, g)});
                 }
             }
             add_group(group);

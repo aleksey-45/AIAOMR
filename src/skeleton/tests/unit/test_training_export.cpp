@@ -84,7 +84,15 @@ Fixture make_fixture() {
     //    （boxes.back().x1()=270；number band x1=271，text band x1=270+45=315）
     draw_scaled_digit(f.gray, 4, 285, 108, 14, 8, kInk);
 
-    // 5. tuplet 候选：box0 谱线内上腔（y 158..169，在谱线 155 与 170 之间，ink_band 擦线后独立）
+    // 5. tuplet 候选：谱线上方带（y 118..128，在谱线顶 140 之上）。画成宽形 18x10（aspect 1.8），
+    //    才不会被 number/text 带的 aspect 上限先收走，能留在 tuplet 源里。
+    draw_scaled_digit(f.gray, 3, 96, 118, 10, 10, kInk);
+    draw_scaled_digit(f.gray, 3, 104, 118, 10, 10, kInk);
+    for (int x = 98; x <= 112; ++x) {
+        skeleton::test_support::plot(f.gray, x, 123, kInk);
+    }
+
+    // 6. 旧 tuplet「谱表内腔」样本（y 158..169，在谱线 155 与 170 之间）：五线内不再产出候选。
     draw_scaled_digit(f.gray, 3, 118, 158, 11, 8, kInk);
     return f;
 }
@@ -155,6 +163,16 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
         const int by1 = bbox.at(3).get<int>();
         CHECK(j.at("width") == bx1 - bx0);
         CHECK(j.at("height") == by1 - by0);
+        // 五线内样本（中心落在五线带内或与带重叠 >= 一半高度）不得进入候选。
+        {
+            constexpr int staff_top = 140;
+            constexpr int staff_bottom = 200;
+            const int center_y = (by0 + by1) / 2;
+            CHECK((center_y < staff_top || center_y > staff_bottom));
+            const int staff_overlap =
+                std::max(0, std::min(by1, staff_bottom) - std::max(by0, staff_top));
+            CHECK(staff_overlap * 2 < (by1 - by0));
+        }
         rects.push_back(common::Rect{bx0, by0, bx1 - bx0, by1 - by0});
         const auto decoded = common::decode_image(exp1 / j.at("mask_path").get<std::string>());
         REQUIRE(decoded);
