@@ -254,7 +254,7 @@ common::Result<int> export_system_nontab_candidates(
             {"bbox", common::rect_to_json(r)},
             {"width", r.width},
             {"height", r.height},
-            {"page", page_index + 1},
+            {"page", page_index}, // 与 skeleton.json 的 measures[].page/systems[].page 同为 0 起
             {"system_index", system_index},
             {"cell_index", cell_index},
             {"mask_path", rel_mask.generic_string()},

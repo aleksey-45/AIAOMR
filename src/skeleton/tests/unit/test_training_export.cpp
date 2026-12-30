@@ -133,7 +133,7 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
         CHECK(j.at("source_group") == "non_tab");
         CHECK(j.at("coord_space") == "skeleton_virtual_page");
         CHECK(j.at("bbox_format") == "[x, y, x1, y1]");
-        CHECK(j.at("page") == 1);
+        CHECK(j.at("page") == 0);
         CHECK(j.at("system_index") == 1);
         CHECK(j.at("mask_ink_value") == 255);
         CHECK_FALSE(j.contains("label"));
