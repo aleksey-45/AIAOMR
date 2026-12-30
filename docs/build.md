@@ -247,10 +247,10 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
   `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
 
-> 当前状态（2026-12-30，v0.5.2 后；C++/pytest 为 v0.5.2 快照）：health **7/7** 通过（layers / format / config_defaults /
-> spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **491 cases / 115,381 assertions**
-> （common 13/163、purify 65/1,389、recognition 29/360、skeleton 82/91,996、measure 130/15,255、assemble 73/1,251、
-> writers 32/458、cli 67/4,509）；pytest **152 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=17；
+> 当前状态（2026-12-30，v0.5.2 后）：health **7/7** 通过（layers / format / config_defaults /
+> spec_counts / units / calibration_registry / px_thresholds）。C++ 8 套件 **494 cases / 116,192 assertions**
+> （common 13/163、purify 65/1,389、recognition 29/360、skeleton 83/92,240、measure 132/15,822、assemble 73/1,251、
+> writers 32/458、cli 67/4,509）；pytest **150 passed / 1 skipped**；`check_units --strict` ready=19 / dev-only=17；
 > `make_expected --check` skeleton=16 / measure=16 / failed=0。C4 registry **493 条**（skeleton 136 + measure 138 +
 > constexpr 219；status calibrated 2 / comment_evidence 38 / uncalibrated 453；准入 measured 2 / derived 114 /
 > legacy 377、new_or_changed 4（与基线的差异项，不另加总）；decision 430 / pipeline_support 63；px 规则 0，
