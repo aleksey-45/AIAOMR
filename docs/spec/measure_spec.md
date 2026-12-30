@@ -757,13 +757,19 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   初筛→滑音剔除，共享 `prepare_tab_candidates`）产出的候选里，**导出全部非括号单字候选**（不受
   产品分类是否接受或 `blocks.cpp` 是否丢弃未读出 `x_like` 的影响），供研究仓后续贴标签（0–9 + X）。
   写到独立目录，**不改 `measure.json`/`skeleton.json` 字节与 schema，不含 truth/标签，也不含产品预测
-  `value`/`label`**（避免标签泄漏）：
+  `value`/`label`**（避免标签泄漏；同一开关也驱动 skeleton 的非 TAB 导出，见研究仓
+  `docs/contracts/product-research.md`）：
   - `<dir>/glyphs/c<cell_index>_g<glyph_index>.png`：1 通道二值 mask PNG（像素 255=墨、0=背景，
     与 `GlyphClassifier` 输入的 `Candidate.mask` 逐像素一致）；
-  - `<dir>/cells/cell_<cell_index>.json`：`{schema_version:1, kind:"tab_glyph_training_export",
+  - `<dir>/contexts/c<cell_index>_g<glyph_index>.png`：1 通道灰度上下文裁剪 PNG（来自同一
+    `tab_input` 帧，给人工复核/truth 对齐看邻字与谱线；**不是**分类器输入）；
+  - `<dir>/cells/cell_<cell_index>.json`：`{schema_version:2, kind:"tab_glyph_training_export",
     cell_index, coord_space:"tab_input", bbox_format:"[x, y, x1, y1]", mask_ink_value:255,
     scan_reason, spacing, candidate_count, candidates:[{candidate_id, glyph_index, bbox, width,
-    height, tab_line_index, string, mask_path}]}`；候选按 `(line, x, y)` 排序后编号，重跑字节一致；
+    height, tab_line_index, string, mask_path, context_path, context_bbox, context_width,
+    context_height}]}`；`context_bbox` 与 `bbox` 同为 `tab_input` 坐标（与 `[x, y, x1, y1]`
+    格式一致、包含候选框并在帧边界内裁剪），`context_width/height` 与上下文 PNG 尺寸相同；
+    候选按 `(line, x, y)` 排序后编号，重跑字节一致；
   - 多小节休止格（`multi_rest_count > 1`）与无 TAB 行格不导出；导出目录/写盘失败返回 `E_TOOL`
     （`kToolError`）并中止本次运行，不静默跳过。
 - `staff.json`：`{schema_version:6, layer:"staff",

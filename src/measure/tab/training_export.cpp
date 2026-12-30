@@ -1,6 +1,7 @@
 #include "aiaomr/measure/training_export.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -25,6 +26,31 @@ common::Image mask_to_image(const std::vector<uint8_t>& mask, int width, int hei
     return image;
 }
 
+common::Image context_crop(const common::Image& image, const common::Rect& context_rect) {
+    common::Image crop = common::crop_region(image, context_rect);
+    if (crop.channels == 1 || crop.empty()) {
+        return crop;
+    }
+    common::Image gray;
+    gray.width = crop.width;
+    gray.height = crop.height;
+    gray.channels = 1;
+    gray.pixels.resize(static_cast<std::size_t>(crop.width) *
+                       static_cast<std::size_t>(crop.height));
+    common::gray_pixels(crop, gray.pixels.data());
+    return gray;
+}
+
+common::Rect context_rect_for(const common::Image& image, const common::Rect& box, double spacing) {
+    const int pad_x = std::max(2 * box.width, static_cast<int>(std::lround(2.2 * spacing)));
+    const int pad_y = std::max(2 * box.height, static_cast<int>(std::lround(1.2 * spacing)));
+    const int x0 = std::max(0, box.x - pad_x);
+    const int y0 = std::max(0, box.y - pad_y);
+    const int x1 = std::min(image.width, box.x + box.width + pad_x);
+    const int y1 = std::min(image.height, box.y + box.height + pad_y);
+    return common::Rect{x0, y0, std::max(1, x1 - x0), std::max(1, y1 - y0)};
+}
+
 } // namespace
 
 Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
@@ -47,6 +73,12 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
         return common::make_error(common::ErrorCode::kToolError,
                                   "cannot create training export cells dir: " +
                                       (dir / "cells").string() + " (" + ec.message() + ")");
+    }
+    fs::create_directories(dir / "contexts", ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create training export contexts dir: " +
+                                      (dir / "contexts").string() + " (" + ec.message() + ")");
     }
 
     common::Image scratch;
@@ -89,6 +121,15 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
                     written.error().message + ")");
         }
         const common::Rect box{candidate.x, candidate.y, candidate.width, candidate.height};
+        const common::Rect context_rect = context_rect_for(image, box, spacing);
+        const fs::path rel_context = fs::path("contexts") / file_name;
+        const common::Image context_image = context_crop(image, context_rect);
+        if (auto written = common::encode_png(context_image, dir / rel_context); !written) {
+            return common::make_error(
+                common::ErrorCode::kToolError,
+                "training context PNG write failed: " + (dir / rel_context).string() + " (" +
+                    written.error().message + ")");
+        }
         items.push_back(common::Json{
             {"candidate_id", "c" + std::to_string(cell_index) + "_g" + std::to_string(k)},
             {"source", "tab"},
@@ -100,11 +141,15 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
             {"tab_line_index", candidate.line},
             {"string", candidate.line >= 0 ? context.strings - candidate.line : 0},
             {"mask_path", rel_mask.generic_string()},
+            {"context_path", rel_context.generic_string()},
+            {"context_bbox", common::rect_to_json(context_rect)},
+            {"context_width", context_rect.width},
+            {"context_height", context_rect.height},
         });
     }
 
     common::Json cell_json{
-        {"schema_version", 1},
+        {"schema_version", 2},
         {"kind", "tab_glyph_training_export"},
         {"cell_index", cell_index},
         {"coord_space", "tab_input"},

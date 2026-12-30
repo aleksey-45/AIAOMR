@@ -190,7 +190,7 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
         const auto parsed = common::parse_json_file(json1);
         REQUIRE(parsed);
         const common::Json j = parsed.value();
-        CHECK(j.at("schema_version") == 1);
+        CHECK(j.at("schema_version") == 2);
         CHECK(j.at("cell_index") == 7);
         CHECK(j.at("coord_space") == "tab_input");
         CHECK(j.at("bbox_format") == "[x, y, x1, y1]");
@@ -226,6 +226,46 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
             }
         }
 
+        // 上下文裁剪：坐标包含候选 bbox、尺寸自洽、来自 tab_input 灰度图且包含墨迹
+        const auto cbox = x_item->at("context_bbox");
+        const int cx0 = cbox.at(0).get<int>();
+        const int cy0 = cbox.at(1).get<int>();
+        const int cx1 = cbox.at(2).get<int>();
+        const int cy1 = cbox.at(3).get<int>();
+        CHECK(cx0 >= 0);
+        CHECK(cy0 >= 0);
+        CHECK(cx1 <= 320);
+        CHECK(cy1 <= 190);
+        CHECK(cx0 <= 160);
+        CHECK(cy0 <= 94);
+        CHECK(cx1 >= 181);
+        CHECK(cy1 >= 118);
+        CHECK(x_item->at("context_width") == cx1 - cx0);
+        CHECK(x_item->at("context_height") == cy1 - cy0);
+        const fs::path context_rel = x_item->at("context_path").get<std::string>();
+        const auto context_decoded = common::decode_image(options.training_dump_dir / context_rel);
+        REQUIRE(context_decoded);
+        const common::Image ci = context_decoded.value();
+        CHECK(ci.width == cx1 - cx0);
+        CHECK(ci.height == cy1 - cy0);
+        bool context_ink = false;
+        bool context_paper = false;
+        for (int y = 0; y < ci.height; ++y) {
+            for (int x = 0; x < ci.width; ++x) {
+                const int page_x = cx0 + x;
+                const int page_y = cy0 + y;
+                const uint8_t value = ci.pixel(x, y)[0];
+                if (page_x >= 160 && page_x < 181 && page_y >= 94 && page_y < 118 && value < 128) {
+                    context_ink = true;
+                }
+                if (value > 200) {
+                    context_paper = true;
+                }
+            }
+        }
+        CHECK(context_ink);
+        CHECK(context_paper);
+
         measure::MeasureCellsOptions options2 = options;
         options2.training_dump_dir = root / "exp2";
         REQUIRE(measure::read_measure_cells(meta, window, inputs, options2));
@@ -233,6 +273,8 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
               read_file_bytes(options2.training_dump_dir / "cells/cell_7.json"));
         CHECK(read_file_bytes(options.training_dump_dir / mask_rel) ==
               read_file_bytes(options2.training_dump_dir / mask_rel));
+        CHECK(read_file_bytes(options.training_dump_dir / context_rel) ==
+              read_file_bytes(options2.training_dump_dir / context_rel));
     }
 
     SECTION("multi-rest cells do not export TAB candidates") {

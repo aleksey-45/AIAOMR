@@ -128,7 +128,7 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
         const auto parsed = common::parse_json_file(entry.path());
         REQUIRE(parsed);
         const common::Json& j = parsed.value();
-        CHECK(j.at("schema_version") == 1);
+        CHECK(j.at("schema_version") == 2);
         CHECK(j.at("kind") == "nontab_glyph_training_item");
         CHECK(j.at("source_group") == "non_tab");
         CHECK(j.at("coord_space") == "skeleton_virtual_page");
@@ -169,6 +169,38 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
             }
         }
         CHECK(any_ink);
+
+        // 上下文裁剪：包含候选 bbox、尺寸与页面边界自洽、保留候选区墨迹（灰度页而非二值 mask）
+        const auto cbox = j.at("context_bbox");
+        const int cx0 = cbox.at(0).get<int>();
+        const int cy0 = cbox.at(1).get<int>();
+        const int cx1 = cbox.at(2).get<int>();
+        const int cy1 = cbox.at(3).get<int>();
+        CHECK(cx0 >= 0);
+        CHECK(cy0 >= 0);
+        CHECK(cx1 <= 420);
+        CHECK(cy1 <= 320);
+        CHECK(cx0 <= bx0);
+        CHECK(cy0 <= by0);
+        CHECK(cx1 >= bx1);
+        CHECK(cy1 >= by1);
+        CHECK(j.at("context_width") == cx1 - cx0);
+        CHECK(j.at("context_height") == cy1 - cy0);
+        const auto context_decoded =
+            common::decode_image(exp1 / j.at("context_path").get<std::string>());
+        REQUIRE(context_decoded);
+        const common::Image context_image = context_decoded.value();
+        CHECK(context_image.width == cx1 - cx0);
+        CHECK(context_image.height == cy1 - cy0);
+        bool context_candidate_ink = false;
+        for (int y = by0; y < by1; ++y) {
+            for (int x = bx0; x < bx1; ++x) {
+                if (context_image.pixel(x - cx0, y - cy0)[0] < 128) {
+                    context_candidate_ink = true;
+                }
+            }
+        }
+        CHECK(context_candidate_ink);
     }
 
     CHECK(source_counts["printed_measure"] >= 1);

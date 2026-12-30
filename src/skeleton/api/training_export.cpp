@@ -47,6 +47,32 @@ common::Rect band_rect(const InkBand& band, const GlyphComponent& g) {
     return common::Rect{band.origin_x + g.x, band.origin_y + g.y, g.width, g.height};
 }
 
+common::Rect context_rect_for(const Gray& gray, const common::Rect& box, double deg) {
+    const int pad_x = std::max(box.width, static_cast<int>(std::lround(2.0 * deg)));
+    const int pad_y = std::max(box.height, static_cast<int>(std::lround(1.5 * deg)));
+    const int x0 = std::max(0, box.x - pad_x);
+    const int y0 = std::max(0, box.y - pad_y);
+    const int x1 = std::min(gray.width, box.x + box.width + pad_x);
+    const int y1 = std::min(gray.height, box.y + box.height + pad_y);
+    return common::Rect{x0, y0, std::max(1, x1 - x0), std::max(1, y1 - y0)};
+}
+
+common::Image context_crop(const Gray& gray, const common::Rect& rect) {
+    common::Image image;
+    image.width = rect.width;
+    image.height = rect.height;
+    image.channels = 1;
+    image.pixels.resize(static_cast<std::size_t>(rect.width) *
+                        static_cast<std::size_t>(rect.height));
+    for (int y = 0; y < rect.height; ++y) {
+        for (int x = 0; x < rect.width; ++x) {
+            image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(rect.width) +
+                         static_cast<std::size_t>(x)] = gray.at(rect.x + x, rect.y + y);
+        }
+    }
+    return image;
+}
+
 int find_box_index(const std::vector<common::Rect>& boxes, const common::Rect& r) {
     const double cx = r.x + r.width / 2.0;
     const double cy = r.y + r.height / 2.0;
@@ -93,6 +119,11 @@ common::Result<int> export_system_nontab_candidates(
     if (ec) {
         return common::make_error(common::ErrorCode::kToolError,
                                   "cannot create nontab_masks dir: " + ec.message());
+    }
+    fs::create_directories(dir / "contexts", ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create contexts dir: " + ec.message());
     }
 
     std::vector<NontabItem> kept;
@@ -239,12 +270,20 @@ common::Result<int> export_system_nontab_candidates(
             return common::make_error(common::ErrorCode::kToolError,
                                       "nontab mask PNG write failed: " + written.error().message);
         }
+        const common::Rect context_rect = context_rect_for(gray, r, deg);
+        const fs::path rel_context = fs::path("contexts") / (export_id + ".png");
+        if (auto written = common::encode_png(context_crop(gray, context_rect), dir / rel_context);
+            !written) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "nontab context PNG write failed: " +
+                                          written.error().message);
+        }
         const int cell_index =
             (item.box_index >= 0 && item.box_index < static_cast<int>(box_global.size()))
                 ? box_global[item.box_index]
                 : 0;
         const common::Json j{
-            {"schema_version", 1},
+            {"schema_version", 2},
             {"kind", "nontab_glyph_training_item"},
             {"export_id", export_id},
             {"source", item.source},
@@ -258,6 +297,10 @@ common::Result<int> export_system_nontab_candidates(
             {"system_index", system_index},
             {"cell_index", cell_index},
             {"mask_path", rel_mask.generic_string()},
+            {"context_path", rel_context.generic_string()},
+            {"context_bbox", common::rect_to_json(context_rect)},
+            {"context_width", context_rect.width},
+            {"context_height", context_rect.height},
             {"mask_ink_value", 255},
         };
         if (auto written =
