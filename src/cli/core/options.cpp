@@ -131,7 +131,7 @@ int run_cli(int argc, char** argv) {
     run->add_option("--dump", options.dump_dir, "dump directory (default: <out>/dump)")
         ->expected(0, 1);
     run->add_option("--dump-training-glyphs", options.training_glyph_dump,
-                    "TAB single-glyph training candidate export directory (default off)");
+                    "TAB and non-TAB training candidate export directory (default off)");
     run->add_flag("--review", options.review, "write manual review images");
     run->add_option("--dump-level", options.dump_level_arg,
                     "dump granularity: json|eval|core|crops|full (default full)");

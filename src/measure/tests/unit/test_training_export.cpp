@@ -202,6 +202,8 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
             CHECK_FALSE(item.contains("label"));
             CHECK_FALSE(item.contains("fret"));
             CHECK_FALSE(item.contains("value"));
+            CHECK(item.at("source") == "tab");
+            CHECK(item.at("source_group") == "tab");
             if (item.at("height").get<int>() == 24)
                 x_item = &item;
         }

@@ -338,6 +338,20 @@ common::Result<void> process_system_plan(
         window_images.push_back(std::move(images));
     }
     detail::map_system_marks(result, marks, box_global);
+    if (!options.training_dump_dir.empty()) {
+        int export_content_left = 0;
+        for (const detail::RowHeader& row : header.rows) {
+            if (row.clef_key_right > export_content_left) {
+                export_content_left = row.clef_key_right;
+            }
+        }
+        if (auto exported = detail::export_system_nontab_candidates(
+                gray, system, plan.boxes, box_global, marks, page.cut, thresholds, page_index,
+                system_index, export_content_left, options.training_dump_dir);
+            !exported) {
+            return exported.error();
+        }
+    }
     int first_measure = 0;
     for (const int value : box_global) {
         if (value > 0) {

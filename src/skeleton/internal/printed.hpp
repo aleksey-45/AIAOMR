@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,32 @@ struct PrintedChain {
     std::vector<BoxPrinted> boxes;
     std::vector<SkeletonWarning> warnings;
 };
+
+// 训练候选只读导出（不进入生产判定）：页面坐标单字框 + 1 通道二值 mask（255=墨、0=纸）。
+struct TrainingGlyphSample {
+    common::Rect box;
+    common::Image mask;
+};
+
+std::vector<TrainingGlyphSample>
+collect_number_training_glyphs(const Gray& gray, const SystemCore& system,
+                               const std::vector<common::Rect>& boxes, double cut,
+                               const SkeletonThresholds& thresholds);
+
+std::vector<TrainingGlyphSample> collect_count_training_glyphs(const Gray& gray, double cut,
+                                                               const SystemCore& system,
+                                                               const common::Rect& box,
+                                                               const SkeletonThresholds& thresholds,
+                                                               int content_left = 0);
+
+// 非 TAB（non_tab）宽口径训练候选只读导出（仅显式训练导出开关调用）：写独立
+// nontab_items/ 与 nontab_masks/，不含标签/预测值；返回导出单字数，失败返回 kToolError。
+struct StructureMarks;
+common::Result<int> export_system_nontab_candidates(
+    const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
+    const std::vector<int>& box_global, const StructureMarks& marks, double cut,
+    const SkeletonThresholds& thresholds, int page_index, int system_index,
+    int first_box_content_left, const std::filesystem::path& dir);
 
 // 只读单系统局部证据；跨系统号链与 multi_rest_count 拼装在 api 层。
 PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,

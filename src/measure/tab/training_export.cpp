@@ -91,6 +91,8 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
         const common::Rect box{candidate.x, candidate.y, candidate.width, candidate.height};
         items.push_back(common::Json{
             {"candidate_id", "c" + std::to_string(cell_index) + "_g" + std::to_string(k)},
+            {"source", "tab"},
+            {"source_group", "tab"},
             {"glyph_index", static_cast<int>(k)},
             {"bbox", common::rect_to_json(box)},
             {"width", candidate.width},

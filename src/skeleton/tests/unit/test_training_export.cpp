@@ -1,0 +1,193 @@
+// 非 TAB（non_tab）宽口径训练候选导出测试：覆盖小节号、多小节计数、tempo、
+// repeat/ending 文字带、tuplet 邻域五源，验证 schema、无预测标签、mask 尺寸与确定性。
+#include "catch_amalgamated.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+#include "../support.hpp"
+#include "../../internal/printed.hpp"
+#include "../../internal/structure_marks.hpp"
+#include "../../internal/system_detect.hpp"
+
+namespace skeleton = aiaomr::skeleton;
+namespace detail = aiaomr::skeleton::detail;
+namespace common = aiaomr::common;
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr uint8_t kPaper = 250;
+constexpr uint8_t kStaffInk = 60;
+constexpr uint8_t kInk = 100;
+constexpr double kCut = 195.0;
+constexpr double kDeg = 15.0;
+
+void draw_scaled_digit(detail::Gray& gray, int digit, int x, int y, int height, int width,
+                       uint8_t ink) {
+    const auto& bits = detail::printed::digit_bitmap(digit);
+    for (int py = 0; py < height; ++py) {
+        for (int px = 0; px < width; ++px) {
+            const int sy = (py * 24) / height;
+            const int sx = (px * 16) / width;
+            if (bits[static_cast<std::size_t>(sy) * 16 + static_cast<std::size_t>(sx)] != 0) {
+                skeleton::test_support::plot(gray, x + px, y + py, ink);
+            }
+        }
+    }
+}
+
+struct Fixture {
+    detail::Gray gray;
+    detail::SystemCore system;
+    std::vector<common::Rect> boxes;
+    std::vector<int> box_global{101, 202};
+    detail::StructureMarks marks;
+};
+
+Fixture make_fixture() {
+    Fixture f;
+    f.gray = skeleton::test_support::blank_page(420, 320, kPaper);
+    f.system.deg = kDeg;
+    f.system.staff_lines = {140.0f, 155.0f, 170.0f, 185.0f, 200.0f};
+    for (const float line : f.system.staff_lines) {
+        skeleton::test_support::plot_row(f.gray, static_cast<int>(line), 1, kStaffInk);
+    }
+    f.boxes = {common::Rect{40, 130, 110, 80}, common::Rect{150, 130, 120, 80}};
+
+    // 1. 印刷小节号候选：box0 上方小数字 5（高 12 = 0.8deg，宽 8）
+    draw_scaled_digit(f.gray, 5, 60, 122, 12, 8, kInk);
+
+    // 2. 多小节计数：box1 内粗条（y 143..151 连续）+ 上方宽体计数数字（宽 32、高 33，
+    //    宽高比 0.97 超出 number_tokens 的 0.90 上限，因此不会被 pm 源先抢走）
+    for (int y = 143; y <= 151; ++y) {
+        for (int x = 153; x <= 267; ++x) {
+            skeleton::test_support::plot(f.gray, x, y, kStaffInk);
+        }
+    }
+    draw_scaled_digit(f.gray, 3, 190, 98, 33, 32, kInk);
+
+    // 3. tempo 候选：TempoText.area 放在谱线上方远处（y 38..62，避开号带与文字带）
+    f.marks.tempo_text.push_back(detail::TempoText{0, 120, common::Rect{60, 38, 60, 24}});
+    draw_scaled_digit(f.gray, 1, 66, 44, 14, 8, kInk);
+    draw_scaled_digit(f.gray, 2, 88, 44, 14, 8, kInk);
+
+    // 4. repeat_ending 候选：放在末格右侧、number_tokens x 带之外、text_band 之内
+    //    （boxes.back().x1()=270；number band x1=271，text band x1=270+45=315）
+    draw_scaled_digit(f.gray, 4, 285, 108, 14, 8, kInk);
+
+    // 5. tuplet 候选：box0 谱线内上腔（y 158..169，在谱线 155 与 170 之间，ink_band 擦线后独立）
+    draw_scaled_digit(f.gray, 3, 118, 158, 11, 8, kInk);
+    return f;
+}
+
+std::map<std::string, std::string> snapshot_files(const fs::path& dir) {
+    std::map<std::string, std::string> out;
+    for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        std::ifstream in(entry.path(), std::ios::binary);
+        out[fs::relative(entry.path(), dir).generic_string()] =
+            std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    return out;
+}
+
+int export_fixture(const Fixture& f, const fs::path& dir) {
+    auto res =
+        detail::export_system_nontab_candidates(f.gray, f.system, f.boxes, f.box_global, f.marks,
+                                                kCut, skeleton::SkeletonThresholds{}, 0, 1, 0, dir);
+    REQUIRE(res);
+    return res.value();
+}
+
+} // namespace
+
+TEST_CASE("skeleton training export: exports five non_tab sources without labels, deterministic",
+          "[skeleton][dataset][non_tab]") {
+    const fs::path root = fs::temp_directory_path() / "aiaomr_skeleton_training_export_unit_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const Fixture f = make_fixture();
+    const fs::path exp1 = root / "exp1";
+    const int count1 = export_fixture(f, exp1);
+    REQUIRE(count1 >= 6);
+
+    std::map<std::string, int> source_counts;
+    std::vector<common::Rect> rects;
+    for (const auto& entry : fs::directory_iterator(exp1 / "nontab_items")) {
+        const auto parsed = common::parse_json_file(entry.path());
+        REQUIRE(parsed);
+        const common::Json& j = parsed.value();
+        CHECK(j.at("schema_version") == 1);
+        CHECK(j.at("kind") == "nontab_glyph_training_item");
+        CHECK(j.at("source_group") == "non_tab");
+        CHECK(j.at("coord_space") == "skeleton_virtual_page");
+        CHECK(j.at("bbox_format") == "[x, y, x1, y1]");
+        CHECK(j.at("page") == 1);
+        CHECK(j.at("system_index") == 1);
+        CHECK(j.at("mask_ink_value") == 255);
+        CHECK_FALSE(j.contains("label"));
+        CHECK_FALSE(j.contains("value"));
+        CHECK_FALSE(j.contains("digits"));
+        CHECK_FALSE(j.contains("bpm"));
+        CHECK_FALSE(j.contains("count"));
+        CHECK_FALSE(j.contains("pass"));
+        const int cell_index = j.at("cell_index").get<int>();
+        CHECK((cell_index == 101 || cell_index == 202 || cell_index == 0));
+
+        const std::string source = j.at("source").get<std::string>();
+        source_counts[source] += 1;
+
+        const auto bbox = j.at("bbox");
+        const int bx0 = bbox.at(0).get<int>();
+        const int by0 = bbox.at(1).get<int>();
+        const int bx1 = bbox.at(2).get<int>();
+        const int by1 = bbox.at(3).get<int>();
+        CHECK(j.at("width") == bx1 - bx0);
+        CHECK(j.at("height") == by1 - by0);
+        rects.push_back(common::Rect{bx0, by0, bx1 - bx0, by1 - by0});
+        const auto decoded = common::decode_image(exp1 / j.at("mask_path").get<std::string>());
+        REQUIRE(decoded);
+        CHECK(decoded.value().width == bx1 - bx0);
+        CHECK(decoded.value().height == by1 - by0);
+        bool any_ink = false;
+        for (int y = 0; y < decoded.value().height; ++y) {
+            for (int x = 0; x < decoded.value().width; ++x) {
+                if (decoded.value().pixel(x, y)[0] == 255) {
+                    any_ink = true;
+                }
+            }
+        }
+        CHECK(any_ink);
+    }
+
+    CHECK(source_counts["printed_measure"] >= 1);
+    CHECK(source_counts["multi_rest_count"] >= 1);
+    CHECK(source_counts["tempo"] >= 1);
+    CHECK(source_counts["repeat_ending"] >= 1);
+    CHECK(source_counts["tuplet"] >= 1);
+
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        for (std::size_t k = i + 1; k < rects.size(); ++k) {
+            const common::Rect inter = common::intersect(rects[i], rects[k]);
+            CHECK(inter.area() * 2 < std::min(rects[i].area(), rects[k].area()));
+        }
+    }
+
+    SECTION("second run produces byte-identical file set") {
+        const fs::path exp2 = root / "exp2";
+        export_fixture(f, exp2);
+        CHECK(snapshot_files(exp1) == snapshot_files(exp2));
+    }
+    fs::remove_all(root, ec);
+}

@@ -600,6 +600,7 @@ struct SkeletonOptions {
     // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
     // 省掉每格一份子图拷贝。
     bool keep_crop_sub_images{true};
+    std::filesystem::path training_dump_dir; // 非 TAB 训练候选导出目录（默认空=关闭，不入 TOML）
     // 系统批入口的页窗口大小（运行期选项，不对应 config 键）：1..4；0=整批。
     // CLI 系统窗口用 --window-systems（按整页系统组收窗）；system_sort_printed 整批路径忽略本值。
     int window_pages{2};
