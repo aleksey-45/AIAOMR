@@ -26,10 +26,15 @@ std::optional<int> parse_decimal(std::string_view digits);
 DigitMatch match_digit(const Canvas& normalized, const std::array<bool, 10>& allowed, double accept,
                        double margin);
 
+// 粘连两位数字的候选拆分（列墨谷/模板得分）；只做候选生成，不拆返回空。
+std::vector<Glyph> split_touching_digits(const Glyph& glyph, double deg, double min_height_deg,
+                                         double max_height_deg);
+
 // 号行 token：搜索带内候选字形过滤/合并 + 逐字模板读数。
+// split_wide 仅训练候选导出打开（把大号粘连数字拆成单字候选）；生产读数路径传 false。
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
                                  const std::vector<common::Rect>& boxes,
-                                 const SkeletonThresholds& thresholds);
+                                 const SkeletonThresholds& thresholds, bool split_wide = false);
 
 // 浅灰号兜底：整行用页级阈值一个号都读不出时调用。号带内几乎全是纸，用带内背景
 // p90-16 作局部阈值（只允许比页级 cut 抬高，上限 240），几何/模板门槛不变。

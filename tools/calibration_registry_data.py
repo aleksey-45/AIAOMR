@@ -1336,4 +1336,78 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "separation."
         ),
     },
+    # 2026-12-30 印刷号候选修复（band 边缘连通域恢复 + 大号粘连两位号候选拆分；只影响
+    # --dump-training-glyphs 候选，不改读数路径）。实测见研究仓 recovery/ab_full_fix_report.txt、
+    # eval_split97.txt / eval_split_margin.txt / eval_child_margins.txt。
+    "cal.ce.skeleton.system.printed.glyph_window.kRecoverAreaRatio": {
+        "owner": "skeleton.printed",
+        "selection_method": "band_edge_recovery_area_guard",
+        "derivation": (
+            "Band-edge CC recovery cap 16x: a seed touching the number-band left/right edge is "
+            "expanded to the page connected component only when recovered area <= 16x seed "
+            "area and width/height <= 8x span; larger merges fall back to the seed (guard against "
+            "swallowing lyrics/notes/slurs). 36-unit HEAD-vs-fix A/B: accepted recoveries are "
+            "the clipped system-start/count digits only (plan_b '4' 8x27 -> 19x27, "
+            "black_shout/tenkyuu 11x33 -> 18x33, ishizue count 9x29 -> 16x29); no reading "
+            "changed anywhere in the 36 units, so the cap is a protection guard, not a tuned "
+            "decision threshold."
+        ),
+    },
+    "cal.ce.skeleton.system.printed.glyph_split.kSplitMinScore": {
+        "owner": "skeleton.printed",
+        "selection_method": "measured_wide_twohole_split_score_floor",
+        "derivation": (
+            "Per-half digit template score floor 0.60 for candidate-only split of big touching "
+            "glyphs (height > glyph_max_height_deg+0.01). Measured on the 97 wide (>=2 holes) "
+            "system-start candidates (deg 29-30): 74 true two-digit pairs (148 halves) have "
+            "per-half score 0.87-0.95; 18 non-digit wide glyphs and 43 wide in-gate text/"
+            "noteheads score 0.70-0.92. Score alone does not separate (notehead halves reach "
+            "0.92), so 0.60 is kept as a permissive floor below the true minimum 0.87; the "
+            "margin gate below does the rejection."
+        ),
+    },
+    "cal.ce.skeleton.system.printed.glyph_split.kSplitMinMargin": {
+        "owner": "skeleton.printed",
+        "selection_method": "measured_wide_twohole_split_margin_separation",
+        "derivation": (
+            "Per-half top1-vs-runner-up template margin floor 0.10. Measured on the 97 wide "
+            "system-start candidates: 74 true two-digit pairs (148 halves) have min margin "
+            "0.11-0.19; 18 non-digit wide parents max 0.09 and 43 extra in-gate text/noteheads "
+            "0.00-0.16 (only two >=0.10: the real tenkyuu '64' and a rosen letter). 0.10 lies "
+            "in the 0.09..0.11 gap; on the final binary 4-unit check split children dropped "
+            "from 1901 to 312 with H-like slivers 27 -> 0 and all 9 seiza targets kept; 2-unit "
+            "final extraction adds only the target 9 pairs (+18 pm, -9 re) and 3 recovered "
+            "glyphs; readings identical to HEAD."
+        ),
+    },
+    "cal.ce.skeleton.system.printed.glyph_split.kSplitMinHeightRatio": {
+        "owner": "skeleton.printed",
+        "selection_method": "geometric_digit_half_height_ratio",
+        "derivation": (
+            "Each split half must keep >= 0.70 of the full glyph height: digits of a touching "
+            "two-digit number share one font height/baseline; measured true pair halves are "
+            "0.94-1.00 of parent height (e.g. 32/33 vs 32, 20/21 vs 32). 0.70 rejects thin "
+            "fragments (letter stems, notehead arms); geometry guard, not tuned on samples."
+        ),
+    },
+    "cal.ce.skeleton.system.printed.glyph_split.kSplitMinAspect": {
+        "owner": "skeleton.printed",
+        "selection_method": "geometric_digit_half_aspect_bounds",
+        "derivation": (
+            "Each split half must have width/height >= 0.12: 16x24 digit templates span "
+            "aspect 0.33 ('1') to 0.67 (0/4/6/8/9); measured true halves 0.45-0.72. Lower "
+            "bound only rejects vertical slivers/stems."
+        ),
+    },
+    "cal.ce.skeleton.system.printed.glyph_split.kSplitMaxAspect": {
+        "owner": "skeleton.printed",
+        "selection_method": "geometric_digit_half_aspect_bounds",
+        "derivation": (
+            "Each split half must have width/height <= 1.0 (no wider than tall): a digit half "
+            "is narrow (0.45-0.72 measured); wider pieces mean the cut left two digits merged "
+            "or cut a wide graphic, so the split is rejected. Whole-glyph aspect gate 1.15-2.1 "
+            "came from the same 97-candidate measurements: true two-digit pairs 1.24-1.50, "
+            "H/B/8-slur wide letters 1.00-1.10."
+        ),
+    },
 }

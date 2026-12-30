@@ -50,8 +50,9 @@ collect_number_training_glyphs(const Gray& gray, const SystemCore& system,
     }
     // 与 read_printed_numbers 主路同源：number_tokens 内部已按字高/长宽比/面积筛出候选，
     // 且保留未读出 token 的 glyphs（不只看 token.value）。
+    // 只有候选导出打开 split_wide（大号粘连数字拆成单字候选）；读数路径不拆，行为不变。
     const std::vector<printed::Token> tokens =
-        printed::number_tokens(gray, cut, system, boxes, thresholds);
+        printed::number_tokens(gray, cut, system, boxes, thresholds, true);
     std::set<std::array<int, 4>> seen;
     for (const printed::Token& token : tokens) {
         for (const printed::Glyph& glyph : token.glyphs) {

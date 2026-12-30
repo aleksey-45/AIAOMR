@@ -154,6 +154,28 @@ std::vector<Glyph> component_glyphs_in_band(const Gray& gray, double cut, const 
     return component_glyphs(gray, cut, band.y0, band.y1, band.x0, band.x1, system.staff_lines);
 }
 
+// 粘连两位数字在 aspect 过滤前拆成两个子字形；不拆的保持原样（随后按原规则过滤）。
+// 仅在候选导出时启用（split_wide=true）：拆出的半字可能落进浅灰/文字高度带而被读数路径读到
+// （实测把标题文字拆成 1111、把大号数字拆进 light 路径改读数），故生产读数路径不拆。
+// 只拆高于正常印号字高带的大字形（排练号/大号数字），正常高度字形保持原样。
+std::vector<Glyph> split_wide_digits(std::vector<Glyph> glyphs, double deg,
+                                     const SkeletonThresholds::Printed& printed) {
+    const double min_height_deg = printed.glyph_max_height_deg + 0.01;
+    std::vector<Glyph> out;
+    out.reserve(glyphs.size());
+    for (Glyph& glyph : glyphs) {
+        std::vector<Glyph> parts =
+            split_touching_digits(glyph, deg, min_height_deg, printed.glyph_search_max_height_deg);
+        if (parts.size() == 2) {
+            out.push_back(std::move(parts[0]));
+            out.push_back(std::move(parts[1]));
+        } else {
+            out.push_back(std::move(glyph));
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 std::vector<Token> number_tokens_light(const Gray& gray, double cut, const SystemCore& system,
@@ -215,7 +237,7 @@ std::vector<Token> number_tokens_light(const Gray& gray, double cut, const Syste
 
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
                                  const std::vector<common::Rect>& boxes,
-                                 const SkeletonThresholds& thresholds) {
+                                 const SkeletonThresholds& thresholds, bool split_wide) {
     std::vector<Token> tokens;
     if (boxes.empty() || system.staff_lines.empty()) {
         return tokens;
@@ -227,8 +249,12 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
     const NumberBand band = number_band(system, boxes, p);
 
     // 页级 cut 的 token 就是现有行为：所有已读出的号走这一路，保证读数不被替换。
-    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, cut, band, system), deg, staff_top,
-                                scale, p);
+    // split_wide 只由训练候选导出打开；读数路径（含 light 兜底）不拆，避免改变识别结果。
+    std::vector<Glyph> glyphs = component_glyphs_in_band(gray, cut, band, system);
+    if (split_wide) {
+        glyphs = split_wide_digits(std::move(glyphs), deg, p);
+    }
+    tokens = tokens_from_glyphs(std::move(glyphs), deg, staff_top, scale, p);
     std::sort(tokens.begin(), tokens.end(), [](const Token& first, const Token& second) {
         return first.center_x < second.center_x;
     });

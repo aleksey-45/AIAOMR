@@ -15,6 +15,6 @@ if(BUILD_TESTING)
             SOURCES ${AIAOMR_SKELETON_TEST_SOURCES}
             LABELS skeleton
         )
-        target_link_libraries(aiaomr_skeleton_tests PRIVATE aiaomr_skeleton)
+        target_link_libraries(aiaomr_skeleton_tests PRIVATE aiaomr_skeleton aiaomr_opencv)
     endif()
 endif()
