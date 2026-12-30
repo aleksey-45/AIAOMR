@@ -30,8 +30,91 @@ bool better_score(double score, double coverage, double precision, double best_s
     return precision > best_precision;
 }
 
-} // namespace
+struct ClusterStem {
+    double center_x{0.0};
+    double center_y{0.0};
+    double width{0.0};
+};
 
+// 粘连调号簇内按竖向墨程提取竖笔；sharp 每枚两笔、flat 每枚一笔，共用同一提取口径。
+std::vector<ClusterStem> cluster_stems(const InkBand& band, const HeaderItem& item, double deg,
+                                       const SkeletonThresholds& thresholds) {
+    std::vector<ClusterStem> stems;
+    if (band.empty() || deg <= 0.0) {
+        return stems;
+    }
+    const int x0 = item.run.x0;
+    const int x1 = item.run.x1 + 1;
+    const int y0 = item.run.top;
+    const int y1 = item.run.bottom + 1;
+    if (x0 < 0 || y0 < 0 || x1 > band.width || y1 > band.height || x1 <= x0 || y1 <= y0) {
+        return stems;
+    }
+    const double min_span = thresholds.header.key_cluster_stem_min_span_deg * deg;
+    std::vector<int> cols;
+    std::vector<int> tops;
+    std::vector<int> bottoms;
+    for (int col = x0; col < x1; ++col) {
+        int top = -1;
+        int bottom = -1;
+        for (int row = y0; row < y1; ++row) {
+            if (band.at_without_line_rows(col, row) != 0) {
+                if (top < 0) {
+                    top = row;
+                }
+                bottom = row;
+            }
+        }
+        if (top >= 0 && static_cast<double>(bottom - top + 1) >= min_span) {
+            cols.push_back(col);
+            tops.push_back(top);
+            bottoms.push_back(bottom);
+        }
+    }
+    std::size_t index = 0;
+    while (index < cols.size()) {
+        std::size_t end = index;
+        int group_top = tops[index];
+        int group_bottom = bottoms[index];
+        while (end + 1 < cols.size() && cols[end + 1] == cols[end] + 1) {
+            ++end;
+            group_top = std::min(group_top, tops[end]);
+            group_bottom = std::max(group_bottom, bottoms[end]);
+        }
+        const double width = static_cast<double>(end - index + 1) / deg;
+        if (width >= thresholds.header.key_cluster_stem_min_width_deg &&
+            width <= thresholds.marks.stroke_max_width_deg) {
+            ClusterStem stem;
+            stem.center_x = (static_cast<double>(cols[index]) + cols[end]) / 2.0;
+            stem.center_y = (static_cast<double>(group_top) + group_bottom) / 2.0;
+            stem.width = width;
+            stems.push_back(stem);
+        }
+        index = end + 1;
+    }
+    // 实际擦线去掉浅灰线 halo 后，个别列会露出 2px（.12deg）碎片；真 sharp 竖笔同簇内
+    // 粗细相近（hanabi .18 vs 碎片 .12）。按簇内中位笔宽相对过滤 <0.75× 中位的碎片，
+    // 不提高绝对 min width（go_go/parade 的真 2px 笔在各自簇内仍是中位粗细）。
+    if (stems.size() >= 4) {
+        std::vector<double> widths;
+        widths.reserve(stems.size());
+        for (const ClusterStem& stem : stems) {
+            widths.push_back(stem.width);
+        }
+        const std::size_t mid = widths.size() / 2;
+        std::nth_element(widths.begin(), widths.begin() + static_cast<std::ptrdiff_t>(mid),
+                         widths.end());
+        const double median_width = widths[mid];
+        stems.erase(std::remove_if(stems.begin(), stems.end(),
+                                   [median_width](const ClusterStem& stem) {
+                                       return stem.width < median_width * 0.75;
+                                   }),
+                    stems.end());
+    }
+    return stems;
+}
+
+} // namespace
 KeyGlyphMatch classify_key_glyph(const InkBand& band, const std::vector<float>& /*lines*/,
                                  const HeaderItem& item, double deg,
                                  const SkeletonThresholds& thresholds) {
@@ -229,7 +312,7 @@ double key_bbox_slot_deg(Clef clef, KeyGlyphKind kind, int ordinal) {
         return std::numeric_limits<double>::quiet_NaN();
     }
     static const double kBassSharp[7] = {1.0, 2.5, 0.5, 2.0, 3.5, 1.5, 3.0};
-    static const double kBassFlat[7] = {2.48, 0.98, 2.98, 1.48, -0.02, 1.98, 0.48};
+    static const double kBassFlat[7] = {2.48, 0.98, 2.98, 1.48, 3.48, 1.98, 0.48};
     static const double kTrebleSharp[7] = {0.0, 1.5, -0.5, 1.0, 2.5, 0.5, 2.0};
     static const double kTrebleFlat[7] = {1.48, -0.02, 1.98, 0.48, 2.48, 0.98, 2.98};
     if (kind == KeyGlyphKind::kSharp) {
@@ -468,90 +551,15 @@ decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
     if (band.empty() || deg <= 0.0 || lines.size() < 2 || clef == Clef::kUnknown) {
         return std::nullopt;
     }
-    const int x0 = item.run.x0;
-    const int x1 = item.run.x1 + 1;
-    const int y0 = item.run.top;
-    const int y1 = item.run.bottom + 1;
-    if (x0 < 0 || y0 < 0 || x1 > band.width || y1 > band.height || x1 <= x0 || y1 <= y0) {
-        return std::nullopt;
-    }
-    const double min_span = thresholds.header.key_cluster_stem_min_span_deg * deg;
-    struct Stem {
-        double center_x{0.0};
-        double center_y{0.0};
-        double width{0.0};
-    };
-    std::vector<Stem> stems;
-    // 两遍：先按列收集竖向墨程≥stem_min_span 的列 (x, top, bottom)，再按相邻列分组为竖笔。
-    std::vector<int> cols;
-    std::vector<int> tops;
-    std::vector<int> bottoms;
-    for (int col = x0; col < x1; ++col) {
-        int top = -1;
-        int bottom = -1;
-        for (int row = y0; row < y1; ++row) {
-            if (band.at_without_line_rows(col, row) != 0) {
-                if (top < 0) {
-                    top = row;
-                }
-                bottom = row;
-            }
-        }
-        if (top >= 0 && static_cast<double>(bottom - top + 1) >= min_span) {
-            cols.push_back(col);
-            tops.push_back(top);
-            bottoms.push_back(bottom);
-        }
-    }
-    std::size_t index = 0;
-    while (index < cols.size()) {
-        std::size_t end = index;
-        int group_top = tops[index];
-        int group_bottom = bottoms[index];
-        while (end + 1 < cols.size() && cols[end + 1] == cols[end] + 1) {
-            ++end;
-            group_top = std::min(group_top, tops[end]);
-            group_bottom = std::max(group_bottom, bottoms[end]);
-        }
-        const double width = static_cast<double>(end - index + 1) / deg;
-        if (width >= thresholds.header.key_cluster_stem_min_width_deg &&
-            width <= thresholds.marks.stroke_max_width_deg) {
-            Stem stem;
-            stem.center_x = (static_cast<double>(cols[index]) + cols[end]) / 2.0;
-            stem.center_y = static_cast<double>(group_top + group_bottom) / 2.0;
-            stem.width = width;
-            stems.push_back(stem);
-        }
-        index = end + 1;
-    }
-
-    // 实际擦线去掉浅灰线 halo 后，个别列会露出 2px（.12deg）碎片；真 sharp 竖笔同簇内
-    // 粗细相近（hanabi .18 vs 碎片 .12）。按簇内中位笔宽相对过滤 <0.75× 中位的碎片，
-    // 不提高绝对 min width（go_go/parade 的真 2px 笔在各自簇内仍是中位粗细）。
-    if (stems.size() >= 4) {
-        std::vector<double> widths;
-        widths.reserve(stems.size());
-        for (const Stem& stem : stems) {
-            widths.push_back(stem.width);
-        }
-        const std::size_t mid = widths.size() / 2;
-        std::nth_element(widths.begin(), widths.begin() + static_cast<std::ptrdiff_t>(mid),
-                         widths.end());
-        const double median_width = widths[mid];
-        stems.erase(std::remove_if(stems.begin(), stems.end(),
-                                   [median_width](const Stem& stem) {
-                                       return stem.width < median_width * 0.75;
-                                   }),
-                    stems.end());
-    }
+    const std::vector<ClusterStem> stems = cluster_stems(band, item, deg, thresholds);
     const int pairs = static_cast<int>(stems.size()) / 2;
     if (stems.size() < 4 || stems.size() % 2 != 0 || first_ordinal < 0 ||
         first_ordinal + pairs > 7) {
         return std::nullopt;
     }
     for (int pair = 0; pair < pairs; ++pair) {
-        const Stem& left = stems[static_cast<std::size_t>(2 * pair)];
-        const Stem& right = stems[static_cast<std::size_t>(2 * pair + 1)];
+        const ClusterStem& left = stems[static_cast<std::size_t>(2 * pair)];
+        const ClusterStem& right = stems[static_cast<std::size_t>(2 * pair + 1)];
         const double dx = (right.center_x - left.center_x) / deg;
         if (dx < 0.25 || dx > 0.80) {
             return std::nullopt;
@@ -566,7 +574,36 @@ decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
             return std::nullopt;
         }
     }
-    result.pairs = pairs;
+    result.count = pairs;
+    result.box = common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
+                              item.run.bottom - item.run.top + 1};
+    return result;
+}
+
+std::optional<KeyClusterMatch> decompose_flat_cluster(const InkBand& band,
+                                                      const std::vector<float>& lines,
+                                                      const HeaderItem& item, Clef clef, double deg,
+                                                      const SkeletonThresholds& thresholds,
+                                                      int first_ordinal) {
+    KeyClusterMatch result;
+    if (band.empty() || deg <= 0.0 || lines.size() < 2 || clef == Clef::kUnknown) {
+        return std::nullopt;
+    }
+    const std::vector<ClusterStem> stems = cluster_stems(band, item, deg, thresholds);
+    if (stems.empty() || stems.size() > 7 || first_ordinal < 0 ||
+        first_ordinal + static_cast<int>(stems.size()) > 7) {
+        return std::nullopt;
+    }
+    for (std::size_t index = 0; index < stems.size(); ++index) {
+        const double mid_y = static_cast<double>(band.origin_y) + stems[index].center_y;
+        const double rel = (mid_y - lines.front()) / deg;
+        const double slot =
+            key_bbox_slot_deg(clef, KeyGlyphKind::kFlat, first_ordinal + static_cast<int>(index));
+        if (std::isnan(slot) || std::abs(rel - slot) > thresholds.header.key_slot_tolerance_deg) {
+            return std::nullopt;
+        }
+    }
+    result.count = static_cast<int>(stems.size());
     result.box = common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
                               item.run.bottom - item.run.top + 1};
     return result;

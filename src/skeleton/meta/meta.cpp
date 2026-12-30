@@ -100,10 +100,24 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
         if (!cluster.has_value()) {
             return false;
         }
-        for (int pair = 0; pair < cluster->pairs; ++pair) {
+        for (int index = 0; index < cluster->count; ++index) {
             chain.kinds.push_back(KeyGlyphKind::kSharp);
         }
-        sharp_count += cluster->pairs;
+        sharp_count += cluster->count;
+        chain.key_right = item.abs_x1;
+        union_key_box(cluster->box);
+        return true;
+    };
+    const auto append_flat_cluster = [&](const HeaderItem& item, int first_ordinal) {
+        const auto cluster =
+            decompose_flat_cluster(band, lines, item, result.clef, deg, thresholds, first_ordinal);
+        if (!cluster.has_value()) {
+            return false;
+        }
+        for (int index = 0; index < cluster->count; ++index) {
+            chain.kinds.push_back(KeyGlyphKind::kFlat);
+        }
+        flat_count += cluster->count;
         chain.key_right = item.abs_x1;
         union_key_box(cluster->box);
         return true;
@@ -129,10 +143,21 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
             if (flat_count == 0 && natural_count == 0 && append_sharp_cluster(item, sharp_count)) {
                 continue;
             }
+            // 已确认若干 ♭ 后，后续宽块若分解成标准 ♭ 槽位/间距则仍是调号续接；
+            // 此时不能先按拍号几何截断（首系统 4–5 枚 ♭ 的宽块可落进拍号几何带）。
+            if (flat_count > 0 && sharp_count == 0 && natural_count == 0 &&
+                append_flat_cluster(item, flat_count)) {
+                continue;
+            }
             // 3) 读不出的拍号候选（几何像拍号）→ 按拍号结束链（旧行为：time_uncertain）。
             if (is_timesig_geometry(item, deg, thresholds)) {
                 chain.timesig_index = static_cast<int>(index);
                 break;
+            }
+            // 多枚 ♭ 紧邻也会粘成宽块（5♭ 簇高约 4.4deg，不能按单字形高度带截断）；
+            // 先排除拍号几何，再按标准 ♭ 槽位/间距分解，避免把上下叠的拍号数字误当 ♭ 簇。
+            if (sharp_count == 0 && natural_count == 0 && append_flat_cluster(item, flat_count)) {
+                continue;
             }
             // 分解失败的宽块：仅紧接 clef 的首个宽块保留旧的 uncertain 兜底；更远的
             // 宽块是正文（gallery bar6 带符尾音符 / seiza m98），不能拉 key_right/裁片。

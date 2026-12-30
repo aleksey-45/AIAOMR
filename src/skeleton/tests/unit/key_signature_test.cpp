@@ -92,9 +92,9 @@ struct DrawnKey {
 DrawnKey draw_key(detail::Gray& gray, KeyDraw kind, int x0, int ordinal) {
     const std::vector<float> lines = bass_lines();
     const double deg = 19.0;
-    static const double kFlatSlots[4] = {2.48, 0.98, 2.98, 1.48};
-    static const double kSharpSlots[4] = {1.0, 2.5, 0.5, 2.0};
-    static const double kNaturalSlots[4] = {3.0, 1.5, 3.5, 2.0};
+    static const double kFlatSlots[7] = {2.48, 0.98, 2.98, 1.48, 3.48, 1.98, 0.48};
+    static const double kSharpSlots[7] = {1.0, 2.5, 0.5, 2.0, 3.5, 1.5, 3.0};
+    static const double kNaturalSlots[7] = {3.0, 1.5, 3.5, 2.0, 4.0, 2.5, 1.0};
     const double slot = kind == KeyDraw::kFlat    ? kFlatSlots[ordinal]
                         : kind == KeyDraw::kSharp ? kSharpSlots[ordinal]
                                                   : kNaturalSlots[ordinal];
@@ -227,6 +227,22 @@ TEST_CASE("T21: header 调号读 ♭/♯/♮（模板门）与已知 fifths=0", 
         CHECK(row.key_box.x1() >= drawn.back().x1 - 3);
         CHECK(row.key_box.x1() <= drawn.back().x1 + 2);
         CHECK_FALSE(has_warning(header, "key_uncertain"));
+        CHECK_FALSE(has_warning(header, "key_region_uncertain"));
+    }
+    SECTION("5 降号 → fifths -5（第五枚在低音谱表底线 G♭ 槽位）") {
+        detail::Gray gray =
+            aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+        draw_staff(gray, bass_lines());
+        draw_bass(gray, 68);
+        std::vector<DrawnKey> drawn;
+        draw_keys(gray, drawn, 2, KeyDraw::kFlat, KeyDraw::kFlat, KeyDraw::kFlat, KeyDraw::kFlat,
+                  KeyDraw::kFlat);
+        const detail::SystemHeader header =
+            detail::detect_system_header(gray, make_core(), kCut, skeleton::SkeletonThresholds{});
+        REQUIRE(header.rows.size() == 1);
+        const detail::RowHeader& row = header.rows.front();
+        CHECK(row.key_explicit);
+        CHECK(row.key_fifths == -5);
         CHECK_FALSE(has_warning(header, "key_region_uncertain"));
     }
     SECTION("2 升号 → fifths +2") {

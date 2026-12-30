@@ -106,13 +106,20 @@ bool accidental_has_tight_head(const Gray& gray, double cut, const std::vector<f
 // CP5-B：粘连 ♯ 簇（宽≥key_cluster_min_width_deg 的宽块）按竖向墨程≥stem_min_span 的列
 // 找双竖笔，成对中心匹配标准 ♯ 音位；成功返回 pairs（= +fifths）与簇框，否则 nullopt。
 struct KeyClusterMatch {
-    int pairs{0};
+    int count{0};
     common::Rect box;
 };
 std::optional<KeyClusterMatch>
 decompose_sharp_cluster(const InkBand& band, const std::vector<float>& lines,
                         const HeaderItem& item, Clef clef, double deg,
                         const SkeletonThresholds& thresholds, int first_ordinal = 0);
+// 粘连 ♭ 簇：每枚一条竖笔，按标准 ♭ 音位（含低音谱表第五枚 G♭ 底线槽位）校验；
+// 成功返回 count（= -fifths）与簇框，否则 nullopt。
+std::optional<KeyClusterMatch> decompose_flat_cluster(const InkBand& band,
+                                                      const std::vector<float>& lines,
+                                                      const HeaderItem& item, Clef clef, double deg,
+                                                      const SkeletonThresholds& thresholds,
+                                                      int first_ordinal = 0);
 
 // 系统 header 检测的分阶段 helper（meta_shared.cpp / meta.cpp）。
 int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, double deg,
