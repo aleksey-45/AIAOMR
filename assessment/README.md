@@ -33,12 +33,13 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）；V �
 | V | bass | `hanabi` | 5 页 | `truth/hanabi.gp` | ready（本地） |
 | V | bass | `tenshi_ni_fureta_yo` | 17 页 | `truth/tenshi_ni_fureta_yo.gp` | ready（本地） |
 | V | bass | `tokyo_flash` | 6 页 | — | dev-only（Vaundy - 東京フラッシュ；视频截图、无 truth） |
+| V | bass | `nan_hai` | 4 页 | — | dev-only（梁博《男孩》；视频截图、无 truth） |
 
 当前 P 共 27 个（`P/bass` 19 + `P/piano` 3：`parade`/`tempruyuan`/`dancing_line` +
-`P/guitar/plan_b` + `P/clarinet` 4：`viii_get_together` + 3 个 PDF dev-only）；V 共 8 个（`V/bass` 7 +
-`V/piano/cut_your_rings`，2 个有 truth + 6 个 dev-only），**只在本机评估、不入库**：视频截图可能涉及著作权，
+`P/guitar/plan_b` + `P/clarinet` 4：`viii_get_together` + 3 个 PDF dev-only）；V 共 9 个（`V/bass` 8 +
+`V/piano/cut_your_rings`，2 个有 truth + 7 个 dev-only），**只在本机评估、不入库**：视频截图可能涉及著作权，
 `assessment/V/` 已被 `.gitignore` 排除，单元清单以本地目录为准。
-`check_units --strict`：ready=19 / dev-only=16。
+`check_units --strict`：ready=19 / dev-only=17。
 P 类与 V 类的判定口径见 [docs/architecture/assessment.md](../docs/architecture/assessment.md)。
 
 按 instrument 选择单元：`run_assessment.py --set assessment/P/bass`（或
