@@ -82,7 +82,6 @@ from .cli_run import (
     UnsafeCleanError,
     _attach_final_gp,
     _clean,
-    _clean_review_root,
     _copy_if_absent,
     _exe_run_help,
     _exe_supports,
@@ -147,7 +146,6 @@ __all__ = [
     "_DataError",
     "_attach_final_gp",
     "_clean",
-    "_clean_review_root",
     "_copy_if_absent",
     "_degraded_entries",
     "_exe_run_help",
@@ -337,14 +335,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # --run-name 只作报告里的标签（默认取 case 名/set 目录名），不再参与目录命名。
     run_name = args.run_name or default_run_name(args.case, args.set)
-    # 每次 review 直接覆盖上一次：review 目录是纯生成物（.gitignore），跑之前整体清空，
-    # 保证目录里只有本次 run 的单元与报告（不会残留上次的 P/V 单元或累积 index）。
-    # P0-1：只删已知产物子项（P/V/S/single、report/index），保留其它内容（如 other/keep）。
-    try:
-        _clean_review_root(review_root)
-    except UnsafeCleanError as exc:
-        print(f"review 清理被拒绝: {exc}", file=sys.stderr)
-        return EXIT_BAD_ARGS
+    # review 根只增量替换本次选中的单元：单元目录由各 runner 的 _clean(review_dir) 单独清理，
+    # 其它单元与 group index 保留；根 index.json 合并历史单元与本次 report。
     review_root.mkdir(parents=True, exist_ok=True)
     out_is_temp = args.out is None
     if out_is_temp:

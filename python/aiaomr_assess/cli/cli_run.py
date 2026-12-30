@@ -29,7 +29,6 @@ STUB_PROVIDER = "stub"
 # review 安全清理（P0-1）：只允许受控生成目录。
 # 受控根（相对 ROOT）：assessment/review 与 build/tmp；--out 输出根由 main 显式登记。
 REVIEW_GROUP_NAMES = ("single", "P", "V", "S")
-REVIEW_GENERATED_ENTRIES = ("P", "V", "S", "single", "report.json", "report.md", "index.json")
 _REVIEW_ROOTS: set[Path] = set()
 _OUT_ROOTS: set[Path] = set()
 
@@ -274,20 +273,6 @@ def _clean(path: Path, *, allowed_root: Path | None = None) -> None:
     if raw.exists():
         shutil.rmtree(raw, ignore_errors=True)
 
-
-def _clean_review_root(review_root: Path, root: Path | None = None) -> None:
-    """清空 review 根：只删已知产物子项（P/V/S/single 与 report/index），其它内容保留（如 other/keep）。"""
-    raw = Path(review_root).resolve()
-    target = _strip_win_extended_prefix(raw)
-    _reject_protected_path(target)
-    if not review_root_allowed(target, root):
-        raise UnsafeCleanError(f"refuse to clean non-controlled review root: {target}")
-    for name in REVIEW_GENERATED_ENTRIES:
-        entry = raw / name
-        if entry.is_symlink() or entry.is_file():
-            entry.unlink(missing_ok=True)
-        elif entry.is_dir():
-            shutil.rmtree(entry, ignore_errors=True)
 
 
 def _copy_if_absent(source: Path, target: Path, copied: list[str]) -> None:

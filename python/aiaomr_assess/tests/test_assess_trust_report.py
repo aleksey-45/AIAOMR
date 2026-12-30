@@ -306,14 +306,16 @@ def test_runner_exception_produces_error_report_entry(tmp_path: Path,
     assert index["units"][0]["status"] == "error"
 
 
-def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -> None:
+def test_update_review_index_summary_merges_and_keeps_other_units(tmp_path: Path) -> None:
     review_root = tmp_path / "review"
     review_root.mkdir(parents=True)
     (review_root / "index.json").write_text(json.dumps({
         "schema_version": 1, "mode": "assessment", "run": "old",
         "cpp_only_top_level": {"keep": True},
         "units": [
-            {"class": "V", "id": "stale_unit", "stages": ["recognition", "purify"]},
+            {"class": "V", "instrument": "bass", "id": "stale_unit", "status": "pass",
+             "dev_only": True, "pending": [], "informational_pending": [],
+             "stages": ["recognition", "purify"]},
             {"class": "P", "instrument": "bass", "id": "kletka", "cpp_extra": 7,
              "stages": ["recognition", "purify", "skeleton", "measure", "write"]},
         ],
@@ -333,10 +335,10 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
     }
     path = cli._update_review_index_summary(review_root, report)
     index = json.loads(path.read_text(encoding="utf-8"))
-    # 旧单元不残留；单位顺序 = 本次 report；匹配到的旧条目保留 C++ 字段
+    # 本次未跑的旧单元保留；匹配到的旧条目原位更新并保留 C++ 字段；新单元追加。
     assert [(unit["class"], unit["instrument"], unit["id"]) for unit in index["units"]] == [
-        ("P", "bass", "night_dancer"), ("P", "bass", "kletka")]
-    assert all(unit["id"] != "stale_unit" for unit in index["units"])
+        ("V", "bass", "stale_unit"), ("P", "bass", "kletka"),
+        ("P", "bass", "night_dancer")]
     kletka = next(unit for unit in index["units"] if unit["id"] == "kletka")
     assert kletka["cpp_extra"] == 7
     assert kletka["instrument"] == "bass"
@@ -347,7 +349,11 @@ def test_update_review_index_summary_uses_current_report_units(tmp_path: Path) -
     # 非 units 顶层字段/索引保留
     assert index["cpp_only_top_level"] == {"keep": True}
     assert index["run"] == "new-run"
-    # formal/gate 与 report 一致
+    # summary/gate_summary/exit_code 按合并后的 3 个单元重算（非本次 report 的 1 个）
     assert index["formal"] is True
-    assert index["gate_summary"] == report["gate_summary"]
+    assert index["summary"]["units"] == 3 and index["summary"]["pass"] == 3
+    assert index["summary"]["truth_units"] == 2
+    assert index["summary"]["dev_smoke_units"] == 1
+    assert index["gate_summary"]["pass"] == 3
+    assert index["exit_code"] == 0
     assert index["degraded"] == []

@@ -67,30 +67,6 @@ def test_clean_accepts_windows_extended_prefix(tmp_path: Path) -> None:
     assert corpus_keep.is_file()
 
 
-def test_clean_review_root_only_removes_known_artifacts(tmp_path: Path) -> None:
-    review_root, _unit_file, other_keep, corpus_keep = _make_safety_fixture(tmp_path)
-    (review_root / "report.json").write_text("{}", encoding="utf-8")
-    (review_root / "report.md").write_text("md", encoding="utf-8")
-    (review_root / "index.json").write_text("{}", encoding="utf-8")
-    cli._clean_review_root(review_root)
-    assert not (review_root / "P").exists()
-    assert not (review_root / "report.json").exists()
-    assert not (review_root / "report.md").exists()
-    assert not (review_root / "index.json").exists()
-    # 非已知产物（other/keep）与语料目录保持不变。
-    assert other_keep.is_file()
-    assert corpus_keep.is_file()
-
-
-def test_clean_review_root_rejects_uncontrolled(tmp_path: Path) -> None:
-    bad_root = tmp_path
-    keep = bad_root / "keep.txt"
-    keep.parent.mkdir(parents=True, exist_ok=True)
-    keep.write_text("keep", encoding="utf-8")
-    with pytest.raises(cli.UnsafeCleanError):
-        cli._clean_review_root(bad_root, root=bad_root)
-    assert keep.is_file()
-
 
 # --------------------------- task-69：页语义硬门 / frame_order 语义 ---------------------------
 

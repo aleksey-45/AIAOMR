@@ -149,12 +149,12 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
 
 
 def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> Path:
-    """以本次 report.units 为准重写 review_root/index.json（保留 C++ 写的 stages 等字段）。
+    """增量合并 review_root/index.json：保留历史单元，更新/追加本次 report 单元。
 
-    - `index["units"]` 严格按本次 report 的 unit 顺序重建；旧 index 中本次不再出现的
-      unit 不再残留（避免旧 unit 与本跑 report 不一致）；
-    - 仍在本次 report 的 unit 复用旧条目，保留 C++ 写的 `stages` 等 per-unit 字段；
-    - 所有非 `units` 顶层字段与索引字段保留。
+    - 本次 report 的 unit 按 (class, id) 替换旧条目并保留 C++ 写的 stages 等字段；
+      本次未出现的旧单元保留（review 根只增量替换目标单元，不整体清空）；
+    - summary/gate_summary/exit_code 按合并后的全部单元重算；report.json/md 仍是本次 run；
+    - 所有非 units 顶层字段与索引字段保留。
     """
     path = Path(review_root) / "index.json"
     index: dict[str, Any] = {}
@@ -170,26 +170,23 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     # 目录不再带 run 名（平铺固定 assessment/review），标签只放这里。
     index["run"] = report.get("run_name") or Path(review_root).name
     index["generated_at"] = report.get("generated_at")
-    index["summary"] = dict(report.get("summary") or {})
-    index["exit_code"] = report.get("exit_code")
     index["report"] = {"json": "report.json", "md": "report.md"}
-    # formal/gate 与 report 一致（非 formal 报告也有 summary==gate_summary）。
     if "formal" in report:
         index["formal"] = bool(report.get("formal"))
-    if "gate_summary" in report:
-        index["gate_summary"] = dict(report.get("gate_summary") or {})
-    if "degraded" in report:
-        index["degraded"] = list(report.get("degraded") or [])
     existing = index.get("units") if isinstance(index.get("units"), list) else []
     by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
-    by_class_id: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    units: list[dict[str, Any]] = []
+    positions: dict[tuple[str, str], int] = {}
 
     def _remember(item: Any) -> None:
         if not (isinstance(item, dict) and item.get("id")):
             return
         triple = (str(item.get("class")), str(item.get("instrument")), str(item.get("id")))
         by_key[triple] = item
-        by_class_id.setdefault((triple[0], triple[2]), []).append(item)
+        base = (triple[0], triple[2])
+        if base not in positions:
+            positions[base] = len(units)
+            units.append(item)
 
     for item in existing:
         _remember(item)
@@ -209,31 +206,58 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     stages = (["recognition", "purify", "skeleton", "measure"]
               if report.get("until") == "measure"
               else ["recognition", "purify", "skeleton"])
-    units: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
+    current_keys: set[str] = set()
     for unit in report.get("units") or []:
-        key = (str(unit.get("class")), str(unit.get("instrument")), str(unit.get("id")))
-        if key in seen:
-            continue
-        seen.add(key)
-        item = dict(by_key.get(key) or {})
-        if not item:
-            # C++ 侧 instrument 来自 recognition 观察，可能与语料 instrument 不同：三元键不中时
-            # 按唯一的 (class, id) 复用（同名不同 instrument 已被 check_units 判 invalid）。
-            candidates = by_class_id.get((key[0], key[2]), [])
-            if len(candidates) == 1:
-                item = dict(candidates[0])
-        item["class"] = unit.get("class")
+        cls = unit.get("class")
+        uid = unit.get("id")
+        base = (str(cls), str(uid))
+        current_keys.add(f"{cls}/{uid}")
+        key = (str(cls), str(unit.get("instrument")), str(uid))
+        if base in positions:
+            pos = positions[base]
+            item = dict(by_key.get(key) or units[pos])
+            units[pos] = item
+        else:
+            item = dict(by_key.get(key) or {})
+            positions[base] = len(units)
+            units.append(item)
+        item["class"] = cls
         item["instrument"] = unit.get("instrument")
-        item["id"] = unit.get("id")
+        item["id"] = uid
         item.setdefault("stages", stages)
         item.update(_unit_metrics_summary(unit))
-        item["status"] = unit.get("status")
-        units.append(item)
+        if unit.get("gate_status") is not None:
+            item["gate_status"] = unit.get("gate_status")
     index["units"] = units
+    merged_results = [
+        {
+            "class": item.get("class"),
+            "id": item.get("id"),
+            "instrument": item.get("instrument"),
+            "status": item.get("status"),
+            "dev_only": bool(item.get("dev_only")),
+            "pending": list(item.get("pending") or []),
+            "informational_pending": list(item.get("informational_pending") or []),
+            **(({"gate_status": item.get("gate_status")})
+               if item.get("gate_status") is not None else {}),
+        }
+        for item in units
+    ]
+    summary = _summarize(merged_results)
+    gate_summary = _gate_summary(merged_results)
+    summary["dev_only"] = sum(1 for item in merged_results if item["dev_only"])
+    summary["informational_pending_units"] = sum(
+        1 for item in merged_results if item["informational_pending"])
+    gate_summary["dev_only"] = summary["dev_only"]
+    gate_summary["informational_pending_units"] = summary["informational_pending_units"]
+    index["summary"] = summary
+    index["gate_summary"] = gate_summary
+    index["exit_code"] = _exit_code(merged_results)
+    existing_degraded = [entry for entry in (index.get("degraded") or [])
+                        if isinstance(entry, dict) and entry.get("unit") not in current_keys]
+    index["degraded"] = existing_degraded + list(report.get("degraded") or [])
     path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
-
 
 def _formal_degraded_items(result: dict[str, Any]) -> list[str]:
     """收集 formal 降级前的 gate 失败/pending 条目（degraded[] 的原始失败清单）。"""

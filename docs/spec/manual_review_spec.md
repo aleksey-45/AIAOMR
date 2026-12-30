@@ -70,9 +70,10 @@
   `annotations.json` 并写 `systems.json`/`stitch_assembly.json`（`json`/`crops` 等非 `full` 级别
   不走窗口页 PNG，收尾同样重建 annotations）。不进入 review 目录；review 目录只认
   `json/annotations.<stage>.review.json`。`index.json` 的 per-unit
-  `stages` 由 C++ 增量写，顶层摘要与 units 集合由 assessment 以 `report.units` 为准重建（旧
-  unit 不残留，index 与 report units 一致）；per-unit key 为 `(class, instrument, id)` 并写入
-  `instrument`（`report.units` 的每个 unit 都带 instrument）。
+  `stages` 由 C++ 增量写，顶层 `units` 由 assessment 增量合并：保留本次未跑的旧单元，更新/追加
+  本次 `report.units`；`summary/gate_summary/exit_code` 按合并后的全部单元重算（`report.json/md`
+  仍为本次 run）；per-unit key 为 `(class, instrument, id)` 并写入 `instrument`（`report.units`
+  的每个 unit 都带 instrument）。
 - review 清理（P0-1）：`--review` 时目标固定为 `<review-root>/<group>/<song>`；先校验 group 白名单、
   root 受控、song 为安全单段且目标是受控根严格子路径，任何一步失败按参数错误（退出码 3）且不删除
   任何内容；清理失败只 warning，不阻断主流程。song 的「安全单段」还要求**落盘后仍等于自身**：

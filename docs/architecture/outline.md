@@ -445,7 +445,7 @@ aiaomr --version
   `<root>/<group>/<song>` 且须为受控根严格子路径，非法即参数错误 3（不删任何内容）。
 - `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
   `run_assessment.py` 写 `assessment/review/<class>/<song>/`，`run --review` 写
-  `assessment/review/single/<song>/`（review 根目录平铺，每次 run 覆盖上一次，不建时间戳子目录）。
+  `assessment/review/single/<song>/`（review 根目录平铺；run 只增量替换目标单元，其它单元保留，不建时间戳子目录）。
   recognition 只写 `json/page_XXX.profile.json`（无图片），
   review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
   `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）；
