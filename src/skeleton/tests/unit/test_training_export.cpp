@@ -136,7 +136,7 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
         const auto parsed = common::parse_json_file(entry.path());
         REQUIRE(parsed);
         const common::Json& j = parsed.value();
-        CHECK(j.at("schema_version") == 2);
+        CHECK(j.at("schema_version") == 3);
         CHECK(j.at("kind") == "nontab_glyph_training_item");
         CHECK(j.at("source_group") == "non_tab");
         CHECK(j.at("coord_space") == "skeleton_virtual_page");
@@ -144,6 +144,7 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
         CHECK(j.at("page") == 0);
         CHECK(j.at("system_index") == 1);
         CHECK(j.at("mask_ink_value") == 255);
+        CHECK(j.at("gray_polarity") == "ink_dark");
         CHECK_FALSE(j.contains("label"));
         CHECK_FALSE(j.contains("value"));
         CHECK_FALSE(j.contains("digits"));
@@ -219,6 +220,32 @@ TEST_CASE("skeleton training export: exports five non_tab sources without labels
             }
         }
         CHECK(context_candidate_ink);
+
+        // 灰度字形：尺寸 = bbox，与上下文同源，像素逐点一致（ink 暗、纸亮）。
+        const auto gray_decoded =
+            common::decode_image(exp1 / j.at("gray_path").get<std::string>());
+        REQUIRE(gray_decoded);
+        const common::Image gray_image = gray_decoded.value();
+        REQUIRE(gray_image.width == bx1 - bx0);
+        REQUIRE(gray_image.height == by1 - by0);
+        bool gray_matches_context = true;
+        bool gray_ink = false;
+        bool gray_paper = false;
+        for (int y = 0; y < gray_image.height; ++y) {
+            for (int x = 0; x < gray_image.width; ++x) {
+                const uint8_t value = gray_image.pixel(x, y)[0];
+                if (value != context_image.pixel(bx0 - cx0 + x, by0 - cy0 + y)[0]) {
+                    gray_matches_context = false;
+                }
+                if (value < 128)
+                    gray_ink = true;
+                if (value > 200)
+                    gray_paper = true;
+            }
+        }
+        CHECK(gray_matches_context);
+        CHECK(gray_ink);
+        CHECK(gray_paper);
     }
 
     CHECK(source_counts["printed_measure"] >= 1);

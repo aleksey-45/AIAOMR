@@ -80,6 +80,12 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
                                   "cannot create training export contexts dir: " +
                                       (dir / "contexts").string() + " (" + ec.message() + ")");
     }
+    fs::create_directories(dir / "gray", ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create training export gray dir: " +
+                                      (dir / "gray").string() + " (" + ec.message() + ")");
+    }
 
     common::Image scratch;
     const common::Image& image = detail::tab_input(crop, scratch);
@@ -121,6 +127,14 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
                     written.error().message + ")");
         }
         const common::Rect box{candidate.x, candidate.y, candidate.width, candidate.height};
+        const fs::path rel_gray = fs::path("gray") / file_name;
+        const common::Image gray_image = context_crop(image, box);
+        if (auto written = common::encode_png(gray_image, dir / rel_gray); !written) {
+            return common::make_error(
+                common::ErrorCode::kToolError,
+                "training gray PNG write failed: " + (dir / rel_gray).string() + " (" +
+                    written.error().message + ")");
+        }
         const common::Rect context_rect = context_rect_for(image, box, spacing);
         const fs::path rel_context = fs::path("contexts") / file_name;
         const common::Image context_image = context_crop(image, context_rect);
@@ -141,6 +155,7 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
             {"tab_line_index", candidate.line},
             {"string", candidate.line >= 0 ? context.strings - candidate.line : 0},
             {"mask_path", rel_mask.generic_string()},
+            {"gray_path", rel_gray.generic_string()},
             {"context_path", rel_context.generic_string()},
             {"context_bbox", common::rect_to_json(context_rect)},
             {"context_width", context_rect.width},
@@ -149,12 +164,13 @@ Result<int> export_training_tab_candidates(const skeleton::MeasureInput& crop,
     }
 
     common::Json cell_json{
-        {"schema_version", 2},
+        {"schema_version", 3},
         {"kind", "tab_glyph_training_export"},
         {"cell_index", cell_index},
         {"coord_space", "tab_input"},
         {"bbox_format", "[x, y, x1, y1]"},
         {"mask_ink_value", 255},
+        {"gray_polarity", "ink_dark"},
         {"scan_reason", reason != nullptr ? std::string(reason) : std::string()},
         {"spacing", spacing},
         {"candidate_count", static_cast<int>(candidates.size())},

@@ -161,6 +161,11 @@ common::Result<int> export_system_nontab_candidates(
         return common::make_error(common::ErrorCode::kToolError,
                                   "cannot create contexts dir: " + ec.message());
     }
+    fs::create_directories(dir / "gray", ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create gray dir: " + ec.message());
+    }
 
     std::vector<NontabItem> kept;
     std::vector<common::Rect> kept_boxes;
@@ -306,6 +311,12 @@ common::Result<int> export_system_nontab_candidates(
             return common::make_error(common::ErrorCode::kToolError,
                                       "nontab mask PNG write failed: " + written.error().message);
         }
+        const fs::path rel_gray = fs::path("gray") / (export_id + ".png");
+        if (auto written = common::encode_png(context_crop(gray, r), dir / rel_gray); !written) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "nontab gray PNG write failed: " +
+                                          written.error().message);
+        }
         const common::Rect context_rect = context_rect_for(gray, r, deg);
         const fs::path rel_context = fs::path("contexts") / (export_id + ".png");
         if (auto written = common::encode_png(context_crop(gray, context_rect), dir / rel_context);
@@ -319,7 +330,7 @@ common::Result<int> export_system_nontab_candidates(
                 ? box_global[item.box_index]
                 : 0;
         const common::Json j{
-            {"schema_version", 2},
+            {"schema_version", 3},
             {"kind", "nontab_glyph_training_item"},
             {"export_id", export_id},
             {"source", item.source},
@@ -333,11 +344,13 @@ common::Result<int> export_system_nontab_candidates(
             {"system_index", system_index},
             {"cell_index", cell_index},
             {"mask_path", rel_mask.generic_string()},
+            {"gray_path", rel_gray.generic_string()},
             {"context_path", rel_context.generic_string()},
             {"context_bbox", common::rect_to_json(context_rect)},
             {"context_width", context_rect.width},
             {"context_height", context_rect.height},
             {"mask_ink_value", 255},
+            {"gray_polarity", "ink_dark"},
         };
         if (auto written =
                 common::write_json_file(dir / "nontab_items" / (export_id + ".json"), j, false);

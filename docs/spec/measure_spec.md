@@ -761,14 +761,19 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   `docs/contracts/product-research.md`）：
   - `<dir>/glyphs/c<cell_index>_g<glyph_index>.png`：1 通道二值 mask PNG（像素 255=墨、0=背景，
     与 `GlyphClassifier` 输入的 `Candidate.mask` 逐像素一致）；
+  - `<dir>/gray/c<cell_index>_g<glyph_index>.png`：1 通道灰度字形裁剪 PNG（来自同一 `tab_input`
+    灰度页，按候选 bbox 原尺寸裁出；ink 暗、纸亮；保留抗锯齿与页面灰度；数据层输入，不保证等于
+    当前二值分类器输入）；
   - `<dir>/contexts/c<cell_index>_g<glyph_index>.png`：1 通道灰度上下文裁剪 PNG（来自同一
     `tab_input` 帧，给人工复核/truth 对齐看邻字与谱线；**不是**分类器输入）；
-  - `<dir>/cells/cell_<cell_index>.json`：`{schema_version:2, kind:"tab_glyph_training_export",
+  - `<dir>/cells/cell_<cell_index>.json`：`{schema_version:3, kind:"tab_glyph_training_export",
     cell_index, coord_space:"tab_input", bbox_format:"[x, y, x1, y1]", mask_ink_value:255,
-    scan_reason, spacing, candidate_count, candidates:[{candidate_id, glyph_index, bbox, width,
-    height, tab_line_index, string, mask_path, context_path, context_bbox, context_width,
-    context_height}]}`；`context_bbox` 与 `bbox` 同为 `tab_input` 坐标（与 `[x, y, x1, y1]`
-    格式一致、包含候选框并在帧边界内裁剪），`context_width/height` 与上下文 PNG 尺寸相同；
+    gray_polarity:"ink_dark", scan_reason, spacing, candidate_count,
+    candidates:[{candidate_id, glyph_index, bbox, width, height, tab_line_index, string, mask_path,
+    gray_path, context_path, context_bbox, context_width, context_height}]}`；`gray_path` 指向
+    `gray/...`（尺寸等于 `width × height`）；`context_bbox` 与 `bbox` 同为 `tab_input` 坐标（与
+    `[x, y, x1, y1]` 格式一致、包含候选框并在帧边界内裁剪），`context_width/height` 与上下文
+    PNG 尺寸相同；
     候选按 `(line, x, y)` 排序后编号，重跑字节一致；
   - 多小节休止格（`multi_rest_count > 1`）与无 TAB 行格不导出；导出目录/写盘失败返回 `E_TOOL`
     （`kToolError`）并中止本次运行，不静默跳过。

@@ -190,7 +190,7 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
         const auto parsed = common::parse_json_file(json1);
         REQUIRE(parsed);
         const common::Json j = parsed.value();
-        CHECK(j.at("schema_version") == 2);
+        CHECK(j.at("schema_version") == 3);
         CHECK(j.at("cell_index") == 7);
         CHECK(j.at("coord_space") == "tab_input");
         CHECK(j.at("bbox_format") == "[x, y, x1, y1]");
@@ -266,6 +266,32 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
         CHECK(context_ink);
         CHECK(context_paper);
 
+        // 灰度字形：来自 tab_input 灰度图，尺寸 = bbox，像素与上下文内的候选区逐像素一致。
+        const fs::path gray_rel = x_item->at("gray_path").get<std::string>();
+        const auto gray_decoded = common::decode_image(options.training_dump_dir / gray_rel);
+        REQUIRE(gray_decoded);
+        const common::Image gi = gray_decoded.value();
+        REQUIRE(gi.width == 21);
+        REQUIRE(gi.height == 24);
+        bool gray_matches_context = true;
+        bool gray_ink = false;
+        bool gray_paper = false;
+        for (int y = 0; y < 24; ++y) {
+            for (int x = 0; x < 21; ++x) {
+                const uint8_t value = gi.pixel(x, y)[0];
+                if (value != ci.pixel(160 - cx0 + x, 94 - cy0 + y)[0]) {
+                    gray_matches_context = false;
+                }
+                if (value < 128)
+                    gray_ink = true;
+                if (value > 200)
+                    gray_paper = true;
+            }
+        }
+        CHECK(gray_matches_context);
+        CHECK(gray_ink);
+        CHECK(gray_paper);
+
         measure::MeasureCellsOptions options2 = options;
         options2.training_dump_dir = root / "exp2";
         REQUIRE(measure::read_measure_cells(meta, window, inputs, options2));
@@ -275,6 +301,8 @@ TEST_CASE("training export: exports non-paren digit and small-x candidates with 
               read_file_bytes(options2.training_dump_dir / mask_rel));
         CHECK(read_file_bytes(options.training_dump_dir / context_rel) ==
               read_file_bytes(options2.training_dump_dir / context_rel));
+        CHECK(read_file_bytes(options.training_dump_dir / gray_rel) ==
+              read_file_bytes(options2.training_dump_dir / gray_rel));
     }
 
     SECTION("multi-rest cells do not export TAB candidates") {
