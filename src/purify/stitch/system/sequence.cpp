@@ -92,9 +92,9 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             const SystemBand& lower_band_data = lower_frame.bands[pair];
             // 完整度按 (frame, band) 缓存，dedupe 阶段直接复用。
             const BandCompleteness& upper_completeness =
-                band_completeness_cached(upper_frame, upper_band, ctx.band_cache, frame_index - 1);
+                band_completeness_cached(upper_frame, upper_band);
             const BandCompleteness& lower_completeness =
-                band_completeness_cached(lower_frame, pair, ctx.band_cache, frame_index);
+                band_completeness_cached(lower_frame, pair);
             bool lower_preferred = band_more_complete(lower_completeness, upper_completeness);
             // 视频截图右下角 UI（100%/播放器角标/进度条）贴着该帧最后一条系统带；
             // 同内容下一帧的首/中带通常没有这层 UI。内容重复且上带是帧末带、下带不是时，
@@ -286,8 +286,7 @@ std::vector<BandRef> build_band_sequence(OrderedStitchContext& ctx) {
     append_frame_bands(&sequence, ctx.frames, 0, 0);
     for (std::size_t frame_index = 1; frame_index < ctx.frames.size(); ++frame_index) {
         const int overlap =
-            overlap_band_count_cached(ctx.frames[frame_index - 1], ctx.frames[frame_index],
-                                      ctx.band_cache, frame_index - 1, frame_index);
+            overlap_band_count(ctx.frames[frame_index - 1], ctx.frames[frame_index]);
         FrameMerge merge;
         if (overlap == 0) {
             merge = plan_frame_bridge(ctx, frame_index, &sequence);
@@ -310,8 +309,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
     const std::vector<FrameBands>& frames = ctx.frames;
     std::vector<BandRef> deduped_sequence;
     deduped_sequence.reserve(sequence.size());
-    const auto completeness = [&ctx, &frames](const BandRef& ref) -> const BandCompleteness& {
-        return band_completeness_cached(frames[ref.frame], ref.band, ctx.band_cache, ref.frame);
+    const auto completeness = [&frames](const BandRef& ref) -> const BandCompleteness& {
+        return band_completeness_cached(frames[ref.frame], ref.band);
     };
     const auto row_better = [&completeness](const BandRef& candidate, const BandRef& kept) {
         // 内容覆盖优先：完整小节/小节线数/左右端覆盖；同分保留先出现版本。
@@ -342,8 +341,7 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
             }
             const FrameBands& other_frame = frames[other.frame];
             const RowMatch other_match =
-                match_row_bands_cached(current_frame, current.band, other_frame, other.band, true,
-                                       ctx.band_cache, current.frame, other.frame);
+                match_row_bands(current_frame, current.band, other_frame, other.band, true);
             if (!other_match.matched || !other_match.staff_line_gap) {
                 continue;
             }
@@ -381,8 +379,7 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                         continue;
                     }
                     const RowMatch match =
-                        match_row_bands_cached(candidate_frame, ref.band, kept_frame, kept.band,
-                                               true, ctx.band_cache, ref.frame, kept.frame);
+                        match_row_bands(candidate_frame, ref.band, kept_frame, kept.band, true);
                     if (!match.matched) {
                         continue;
                     }

@@ -121,10 +121,7 @@ FrameBands extract_bands_structured(const common::Image& image, int declared_sta
     return result;
 }
 
-namespace {
-int overlap_band_count_impl(const FrameBands& upper, const FrameBands& lower,
-                            FrameBandsCache* cache, std::size_t upper_frame,
-                            std::size_t lower_frame) {
+int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
     const int limit = std::min({kMaxOverlapBands, static_cast<int>(upper.samples.size()),
                                 static_cast<int>(lower.samples.size())});
     // 从大重叠往小试：整带灰度 NCC 会被两行共同的谱线/横梁抬到 0.9，曾把
@@ -135,28 +132,13 @@ int overlap_band_count_impl(const FrameBands& upper, const FrameBands& lower,
         for (int t = 0; t < k && matched; ++t) {
             const std::size_t upper_index = upper.samples.size() - static_cast<std::size_t>(k - t);
             const std::size_t lower_index = static_cast<std::size_t>(t);
-            matched = cache != nullptr
-                          ? match_row_bands_cached(upper, upper_index, lower, lower_index, false,
-                                                   *cache, upper_frame, lower_frame)
-                                .matched
-                          : match_row_bands(upper, upper_index, lower, lower_index).matched;
+            matched = match_row_bands(upper, upper_index, lower, lower_index).matched;
         }
         if (matched) {
             return k;
         }
     }
     return 0;
-}
-} // namespace
-
-int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
-    return overlap_band_count_impl(upper, lower, nullptr, 0, 0);
-}
-
-int overlap_band_count_cached(const FrameBands& upper, const FrameBands& lower,
-                              FrameBandsCache& cache, std::size_t upper_frame,
-                              std::size_t lower_frame) {
-    return overlap_band_count_impl(upper, lower, &cache, upper_frame, lower_frame);
 }
 
 common::Image crop_band_image(const common::Image& image, const SystemBand& band, int page_width) {

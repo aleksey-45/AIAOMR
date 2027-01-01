@@ -99,15 +99,17 @@ BandRowSample make_row_raw_sample(const GrayImage& sample, int first_line) {
     return out;
 }
 
-// 取/建带的行匹配输入：system 路径的槽位由 FrameBandsCache 提供（同一带只算一次，
-// build/dedupe 共用），row 路径用调用方局部槽。
-const BandRowSample& row_match_input(const FrameBands& frame, std::size_t band,
-                                     FrameBandsCache::Band& slot) {
-    if (!slot.row_sample) {
-        const int first_line = frame.bands[band].first_line - frame.sample_offsets.at(band);
-        slot.row_sample = make_row_sample(frame.samples[band], first_line);
+// 按 (frame, band) 取/建行匹配输入：同一带只算一次，build/dedupe 共用。
+const BandRowSample& row_match_input(const FrameBands& frame, std::size_t band) {
+    if (frame.row_match_inputs.size() != frame.bands.size()) {
+        frame.row_match_inputs.resize(frame.bands.size());
     }
-    return *slot.row_sample;
+    std::optional<BandRowSample>& slot = frame.row_match_inputs[band];
+    if (!slot) {
+        slot = make_row_sample(frame.samples[band],
+                               frame.bands[band].first_line - frame.sample_offsets.at(band));
+    }
+    return *slot;
 }
 
 double median_line_spacing(const std::vector<int>& centers) {
@@ -293,9 +295,9 @@ RowStats build_row_stats(const GrayImage& line_source, const GrayImage& value, i
 
 // 取/建带的逐行统计缓存：内容 NCC 用 (raw 线行, smooth 取值)，号行 NCC 用 (raw, raw)；
 // 键为公共列窗 (edge_cols, cols)，同一带在 build/dedupe 的多次配对里复用同一份数组。
-const RowStats& row_stats_cached(const BandRowSample& sample, FrameBandsCache::Band& cache,
-                                 bool raw_value, int edge_cols, int cols) {
-    std::optional<RowStats>& slot = raw_value ? cache.number_stats : cache.content_stats;
+const RowStats& row_stats_cached(const BandRowSample& sample, bool raw_value, int edge_cols,
+                                 int cols) {
+    std::optional<RowStats>& slot = raw_value ? sample.number_stats : sample.content_stats;
     if (!slot || slot->edge_cols != edge_cols || slot->cols != cols) {
         slot = build_row_stats(sample.raw, raw_value ? sample.raw : sample.smooth, edge_cols, cols);
         slot->edge_cols = edge_cols;
@@ -320,8 +322,7 @@ double ncc_from_sums(int count, long long sum_a, long long sum_b, long long sq_a
     return (static_cast<double>(cross) * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
 }
 
-double row_content_ncc_impl(const BandRowSample& upper, FrameBandsCache::Band& upper_cache,
-                            const BandRowSample& lower, FrameBandsCache::Band& lower_cache,
+double row_content_ncc_impl(const BandRowSample& upper, const BandRowSample& lower,
                             int min_segments) {
     constexpr int kSegmentRows = 24;
     constexpr int kMaxRowShift = 6;
@@ -338,8 +339,8 @@ double row_content_ncc_impl(const BandRowSample& upper, FrameBandsCache::Band& u
     if (cols < 8) {
         return -1.0;
     }
-    const RowStats& stats_upper = row_stats_cached(upper, upper_cache, false, edge_cols, cols);
-    const RowStats& stats_lower = row_stats_cached(lower, lower_cache, false, edge_cols, cols);
+    const RowStats& stats_upper = row_stats_cached(upper, false, edge_cols, cols);
+    const RowStats& stats_lower = row_stats_cached(lower, false, edge_cols, cols);
     double best_score = -1.0;
     int best_abs_shift = kMaxRowShift + 1;
     for (int shift = -kMaxRowShift; shift <= kMaxRowShift; ++shift) {
@@ -409,17 +410,14 @@ double row_content_ncc_impl(const BandRowSample& upper, FrameBandsCache::Band& u
 
 double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
                        const GrayImage& lower_sample, const SystemBand& lower_band) {
-    FrameBandsCache::Band upper_cache;
-    FrameBandsCache::Band lower_cache;
     return row_content_ncc_impl(
-        make_row_sample(upper_sample, upper_band.first_line - upper_band.y0), upper_cache,
-        make_row_sample(lower_sample, lower_band.first_line - lower_band.y0), lower_cache, 3);
+        make_row_sample(upper_sample, upper_band.first_line - upper_band.y0),
+        make_row_sample(lower_sample, lower_band.first_line - lower_band.y0), 3);
 }
 
 namespace {
-double row_number_ncc_impl(const BandRowSample& upper, FrameBandsCache::Band& upper_cache,
-                           bool upper_has_number_row, const BandRowSample& lower,
-                           FrameBandsCache::Band& lower_cache, bool lower_has_number_row) {
+double row_number_ncc_impl(const BandRowSample& upper, bool upper_has_number_row,
+                           const BandRowSample& lower, bool lower_has_number_row) {
     constexpr int kNumberStripRows = 36;
     // 号行被帧顶切掉的一侧不能当“号行”比（由调用方标记；合并行的号行来自上帧，是完整的）。
     if (!upper_has_number_row || !lower_has_number_row) {
@@ -449,8 +447,8 @@ double row_number_ncc_impl(const BandRowSample& upper, FrameBandsCache::Band& up
     if (cols < 8) {
         return -2.0;
     }
-    const RowStats& stats_upper = row_stats_cached(upper, upper_cache, true, edge_cols, cols);
-    const RowStats& stats_lower = row_stats_cached(lower, lower_cache, true, edge_cols, cols);
+    const RowStats& stats_upper = row_stats_cached(upper, true, edge_cols, cols);
+    const RowStats& stats_lower = row_stats_cached(lower, true, edge_cols, cols);
     // 一侧号行墨量不到另一侧一半：该侧号行被遮挡/裁掉（旋转后帧顶/水印），NCC 没有比较
     // 意义，按“号行不可用”交给内容门（≥0.93）；否则半截号行会把同一行误判成号不同。
     int upper_ink = 0;
@@ -517,12 +515,10 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
     if (!upper_has_number_row || !lower_has_number_row) {
         return -2.0;
     }
-    FrameBandsCache::Band upper_cache;
-    FrameBandsCache::Band lower_cache;
     return row_number_ncc_impl(
-        make_row_raw_sample(upper_sample, upper_band.first_line - upper_band.y0), upper_cache,
+        make_row_raw_sample(upper_sample, upper_band.first_line - upper_band.y0),
         upper_has_number_row,
-        make_row_raw_sample(lower_sample, lower_band.first_line - lower_band.y0), lower_cache,
+        make_row_raw_sample(lower_sample, lower_band.first_line - lower_band.y0),
         lower_has_number_row);
 }
 
@@ -545,12 +541,8 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b) {
     return ratio >= kRowDupMinHeightRatio && ratio <= kRowDupMaxHeightRatio;
 }
 
-namespace {
-
-RowMatch match_row_bands_impl(const FrameBands& upper, std::size_t upper_band,
-                              const FrameBands& lower, std::size_t lower_band,
-                              bool allow_staff_line_gap, FrameBandsCache* cache,
-                              std::size_t upper_frame, std::size_t lower_frame) {
+RowMatch match_row_bands(const FrameBands& upper, std::size_t upper_band, const FrameBands& lower,
+                         std::size_t lower_band, bool allow_staff_line_gap) {
     RowMatch match;
     const SystemBand& a = upper.bands[upper_band];
     const SystemBand& b = lower.bands[lower_band];
@@ -577,23 +569,16 @@ RowMatch match_row_bands_impl(const FrameBands& upper, std::size_t upper_band,
     }
     match.structure = true;
     match.staff_line_gap = staff_line_gap;
-    // 160 列原始/平滑样本与样本内 first_line 每带只建一次，不再复制 band 造局部坐标视图；
-    // system 路径的样本/逐行统计写进显式缓存，row 路径用局部槽现算。
-    FrameBandsCache::Band upper_local;
-    FrameBandsCache::Band lower_local;
-    FrameBandsCache::Band& upper_slot =
-        cache != nullptr ? cache->slot(upper, upper_frame, upper_band) : upper_local;
-    FrameBandsCache::Band& lower_slot =
-        cache != nullptr ? cache->slot(lower, lower_frame, lower_band) : lower_local;
-    const BandRowSample& a_row = row_match_input(upper, upper_band, upper_slot);
-    const BandRowSample& b_row = row_match_input(lower, lower_band, lower_slot);
+    // 行匹配缓存：160 列原始/平滑样本与样本内 first_line 每带只建一次，不再复制 band 造
+    // 局部坐标视图。
+    const BandRowSample& a_row = row_match_input(upper, upper_band);
+    const BandRowSample& b_row = row_match_input(lower, lower_band);
     const int min_segments = (same_staff_clipped || staff_line_gap) ? 2 : 3;
-    match.content = row_content_ncc_impl(a_row, upper_slot, b_row, lower_slot, min_segments);
+    match.content = row_content_ncc_impl(a_row, b_row, min_segments);
     const auto has_number_row = [](const SystemBand& band) {
         return band.y0 > row_top_glue_px(band.y1 - band.y0);
     };
-    match.number = row_number_ncc_impl(a_row, upper_slot, has_number_row(a), b_row, lower_slot,
-                                       has_number_row(b));
+    match.number = row_number_ncc_impl(a_row, has_number_row(a), b_row, has_number_row(b));
     if (staff_line_gap) {
         match.matched =
             match.number >= kRowDupClippedNumberNcc && match.content >= kRowDupClippedContentNcc;
@@ -607,22 +592,6 @@ RowMatch match_row_bands_impl(const FrameBands& upper, std::size_t upper_band,
                                               match.number >= kRowDupNumberNcc);
     }
     return match;
-}
-
-} // namespace
-
-RowMatch match_row_bands(const FrameBands& upper, std::size_t upper_band, const FrameBands& lower,
-                         std::size_t lower_band, bool allow_staff_line_gap) {
-    return match_row_bands_impl(upper, upper_band, lower, lower_band, allow_staff_line_gap, nullptr,
-                                0, 0);
-}
-
-RowMatch match_row_bands_cached(const FrameBands& upper, std::size_t upper_band,
-                                const FrameBands& lower, std::size_t lower_band,
-                                bool allow_staff_line_gap, FrameBandsCache& cache,
-                                std::size_t upper_frame, std::size_t lower_frame) {
-    return match_row_bands_impl(upper, upper_band, lower, lower_band, allow_staff_line_gap, &cache,
-                                upper_frame, lower_frame);
 }
 
 } // namespace aiaomr::purify::detail

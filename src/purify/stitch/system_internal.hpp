@@ -85,13 +85,16 @@ struct RowStats {
     int cols{-1};
 };
 
-// 行匹配输入：一个带的 160 列原始样本（线行判定/号行 NCC）、160 列平滑样本（内容 NCC
-// 取值），以及样本坐标里的五线首线行（band.first_line - sample_top）。纯值数据，缓存见
-// FrameBandsCache。
+// 行匹配输入（P2 缓存）：一个带的 160 列原始样本（线行判定/号行 NCC）、160 列平滑样本
+// （内容 NCC 取值），以及样本坐标里的五线首线行（band.first_line - sample_top）。
 struct BandRowSample {
     GrayImage raw;
     GrayImage smooth;
     int first_line{0};
+    // 内容 NCC 用 (raw 线行, smooth 取值)；号行 NCC 用 (raw, raw)。按 (edge_cols, cols)
+    // 缓存，键不同（不同采样宽度/边裁）才重算。
+    mutable std::optional<RowStats> content_stats;
+    mutable std::optional<RowStats> number_stats;
 };
 
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
@@ -100,38 +103,14 @@ struct FrameBands {
     std::vector<GrayImage> samples;  // 每个 band 的灰度缩略（匹配用）
     std::vector<int> sample_offsets; // 样本首行在帧内的 y；band.first_line 不是样本坐标
     bool ok{false};
-};
-
-// system 路径的显式匹配缓存（OrderedStitchContext 持有）：按 [frame][band] 惰性缓存带
-// 完整度、160 列行样本与逐行统计，build/dedupe 共用；FrameBands/BandRowSample 保持纯值
-// 数据，拷贝不再携带缓存；行模式（RowAssembler）不建此缓存。
-struct FrameBandsCache {
-    struct Band {
-        std::optional<BandCompleteness> completeness;
-        std::optional<BandRowSample> row_sample;
-        // 内容 NCC 用 (raw 线行, smooth 取值)；号行 NCC 用 (raw, raw)。按 (edge_cols, cols)
-        // 缓存，键不同（不同采样宽度/边裁）才重算。
-        std::optional<RowStats> content_stats;
-        std::optional<RowStats> number_stats;
-    };
-    std::vector<std::vector<Band>> bands;
-
-    // 取/建 [frame][band] 槽位：按当前帧带数惰性扩展。
-    Band& slot(const FrameBands& frame, std::size_t frame_index, std::size_t band) {
-        if (bands.size() <= frame_index) {
-            bands.resize(frame_index + 1);
-        }
-        std::vector<Band>& slots = bands[frame_index];
-        if (slots.size() < frame.bands.size()) {
-            slots.resize(frame.bands.size());
-        }
-        return slots[band];
-    }
+    // P2 匹配缓存：按 band 惰性填充，build/dedupe 共用；mutable 让 const 匹配入口也能复用
+    // （纯派生数据，不参与任何判定/输出）。
+    mutable std::vector<std::optional<BandRowSample>> row_match_inputs;
+    mutable std::vector<std::optional<BandCompleteness>> completeness_cache;
 };
 
 // 按 (frame, band) 取/建 band 完整度缓存：build/dedupe 共用，同一带只扫描一次。
-const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band,
-                                                 FrameBandsCache& cache, std::size_t frame_index);
+const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band);
 
 // 检测一帧的系统带并裁出匹配缩略；不足 2 个可用带时 ok=false。
 FrameBands extract_bands(const common::Image& image);
@@ -184,7 +163,7 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b);
 
 // 两行是否同一系统行：结构一致 + 行内容 NCC + 印刷号行 NCC（号行不可用只用内容）。
 // 相邻帧重叠检测与全序列去重共用，避免整带灰度 NCC 被谱线/横梁抬成假重复。
-// 直接消费 FrameBands 的带样本，不复制 band。
+// 直接消费 FrameBands 的行匹配缓存（每带 160 列原始/平滑样本只算一次），不复制 band。
 struct RowMatch {
     bool structure{false};
     // 帧边残带缺一根 staff 线时走的宽松匹配；只有 clipped 侧带 clip_edge 时置位。
@@ -196,17 +175,9 @@ struct RowMatch {
 // allow_staff_line_gap：只给全序列去重用；相邻帧重叠检测保持严格，避免改帧拼接。
 RowMatch match_row_bands(const FrameBands& upper, std::size_t upper_band, const FrameBands& lower,
                          std::size_t lower_band, bool allow_staff_line_gap = false);
-// system 路径带显式匹配缓存（同一带的 160 列样本与逐行统计只算一次）；frame 下标对应 cache。
-RowMatch match_row_bands_cached(const FrameBands& upper, std::size_t upper_band,
-                                const FrameBands& lower, std::size_t lower_band,
-                                bool allow_staff_line_gap, FrameBandsCache& cache,
-                                std::size_t upper_frame, std::size_t lower_frame);
 
 // 取相邻帧的重叠系统带数：后帧前 k 个系统带与前帧最后 k 个一一对应。
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower);
-int overlap_band_count_cached(const FrameBands& upper, const FrameBands& lower,
-                              FrameBandsCache& cache, std::size_t upper_frame,
-                              std::size_t lower_frame);
 
 // 按系统带裁出整页宽的 RGB 图；带外未覆盖区域补白。
 common::Image crop_band_image(const common::Image& image, const SystemBand& band, int page_width);
