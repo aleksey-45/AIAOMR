@@ -861,10 +861,10 @@
 | `cal.ex.purify.stitch.row.row_pairing.kMaxVerifyCandidates` | `4` | src/purify/stitch/row/row_pairing.cpp:83 | 页序校验候选数上限（性能限制） |
 | `cal.ex.purify.stitch.row.row_residual.kMaxGraphDistance` | `2` | src/purify/stitch/row/row_residual.cpp:175 | overlap graph 搜索距离上限（搜索参数） |
 | `cal.ex.purify.stitch.system.seam_dedupe.kRowSampleCols` | `160` | src/purify/stitch/system/seam_dedupe.cpp:29 | 行去重采样列数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kSegmentRows` | `24` | src/purify/stitch/system/seam_dedupe.cpp:326 | 行去重分段行数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift` | `6` | src/purify/stitch/system/seam_dedupe.cpp:327 | 去重行移搜索上限（搜索范围） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kNumberStripRows` | `36` | src/purify/stitch/system/seam_dedupe.cpp:423 | 号条采样行数（采样/性能） |
-| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift.occ2` | `6` | src/purify/stitch/system/seam_dedupe.cpp:466 | 去重行移搜索上限（搜索范围） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kSegmentRows` | `24` | src/purify/stitch/system/seam_dedupe.cpp:327 | 行去重分段行数（采样/性能） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift` | `6` | src/purify/stitch/system/seam_dedupe.cpp:328 | 去重行移搜索上限（搜索范围） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kNumberStripRows` | `36` | src/purify/stitch/system/seam_dedupe.cpp:421 | 号条采样行数（采样/性能） |
+| `cal.ex.purify.stitch.system.seam_dedupe.kMaxRowShift.occ2` | `6` | src/purify/stitch/system/seam_dedupe.cpp:464 | 去重行移搜索上限（搜索范围） |
 | `cal.ex.purify.stitch.system_seam.kMaxOverlapBands` | `3` | src/purify/stitch/system_seam.cpp:17 | 拼接重叠带上限（性能限制） |
 | `cal.ex.purify.system.apply.kPageLabelWidth` | `3` | src/purify/system/apply.cpp:24 | 页标签编号宽度（输出布局） |
 | `cal.ex.purify.system.strip.kSystemFrameContextDeg` | `3.0` | src/purify/system/strip.cpp:18 | 系统条为 skeleton 读取 header/局部上下文保留的 3deg 余量（非判定阈值） |
@@ -1031,10 +1031,10 @@
 | sr-112 | src/purify/stitch/overlap.hpp:43 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-113 | src/purify/stitch/stitch.cpp:168 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-114 | src/purify/stitch/system.cpp:81 | yuai | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-115 | src/purify/stitch/system/band_metrics.cpp:128 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-115 | src/purify/stitch/system/band_metrics.cpp:130 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-116 | src/purify/stitch/system/pages.cpp:113 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-117 | src/purify/stitch/system/seam_dedupe.cpp:40 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-118 | src/purify/stitch/system/sequence.cpp:326 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-118 | src/purify/stitch/system/sequence.cpp:325 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-119 | src/purify/system/detect.cpp:184 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-120 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-121 | src/purify/system/detect/band_spacing.cpp:45 | kletka | sample_name | attached_comment: `cal.ce.purify.system.detect.band_spacing.kSpacingGapToleranceRatio` |
