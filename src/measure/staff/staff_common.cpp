@@ -16,34 +16,12 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 
+#include "aiaomr/common/opencv_threads.hpp"
+
 // measure/staff 内部共用工具：灰度/二值/中位数/暗像素/字形墨图/框重叠。
 // 这里只放多处复用的低层判定，不承载符头/符干的业务编排。
 
 namespace aiaomr::measure::detail::staff {
-namespace {
-
-// 相邻对并行期间把 OpenCV 池收到 1（外层已按对铺满 worker；join 后恢复预算）。与 measure
-// api/parallel_cells.hpp 的 Scoped 同口径；此处放本地避免 staff/shared → api 的越层 include。
-class ScopedOpenCvSingleThread {
-  public:
-    ScopedOpenCvSingleThread() : previous_(cv::getNumThreads()) {
-        if (previous_ != 1) {
-            cv::setNumThreads(1);
-        }
-    }
-    ~ScopedOpenCvSingleThread() {
-        if (previous_ != 1) {
-            cv::setNumThreads(previous_);
-        }
-    }
-    ScopedOpenCvSingleThread(const ScopedOpenCvSingleThread&) = delete;
-    ScopedOpenCvSingleThread& operator=(const ScopedOpenCvSingleThread&) = delete;
-
-  private:
-    int previous_{1};
-};
-
-} // namespace
 
 double median(std::vector<double> values) {
     if (values.empty()) {
@@ -278,7 +256,7 @@ void parallel_for_pairs(std::size_t pairs, const std::function<void(std::size_t)
         }
         return;
     }
-    const ScopedOpenCvSingleThread opencv_scope;
+    const aiaomr::common::ScopedOpenCvSingleThread opencv_scope;
     std::atomic<std::size_t> next{0};
     const auto worker = [&]() {
         for (std::size_t index = next.fetch_add(1, std::memory_order_relaxed); index < pairs;

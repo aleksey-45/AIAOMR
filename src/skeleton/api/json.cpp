@@ -13,6 +13,8 @@
 
 #include <opencv2/core/utility.hpp>
 
+#include "aiaomr/common/opencv_threads.hpp"
+
 // skeleton 结果序列化：只读 model 直出（不重算、不改字段名/顺序/数值）。
 // skeleton.json 的字段是对外契约（assessment/review 工具读它），改动先改
 // src/skeleton/tests/api/dump_schema_test.cpp 与 docs/spec/skeleton_spec.md §5。
@@ -20,26 +22,6 @@
 
 namespace aiaomr::skeleton {
 namespace {
-
-// 裁片 PNG 并行 encode 期间把 OpenCV 池收到 1（外层已按文件并行；join 后恢复预算）。
-class ScopedOpenCvSingleThread {
-  public:
-    ScopedOpenCvSingleThread() : previous_(cv::getNumThreads()) {
-        if (previous_ != 1) {
-            cv::setNumThreads(1);
-        }
-    }
-    ~ScopedOpenCvSingleThread() {
-        if (previous_ != 1) {
-            cv::setNumThreads(previous_);
-        }
-    }
-    ScopedOpenCvSingleThread(const ScopedOpenCvSingleThread&) = delete;
-    ScopedOpenCvSingleThread& operator=(const ScopedOpenCvSingleThread&) = delete;
-
-  private:
-    int previous_{1};
-};
 
 // 裁片 PNG 逐文件独立；渲染/编码的线程预算与工程其它并行口径一致：AIAOMR_THREADS 显式时
 // min(n, hw)，默认 min(hw, 8)，不超过任务数；调用线程参与取任务。
@@ -67,7 +49,7 @@ template <typename Body> void parallel_for_outputs(std::size_t tasks, Body&& bod
         }
         return;
     }
-    const ScopedOpenCvSingleThread opencv_scope;
+    const aiaomr::common::ScopedOpenCvSingleThread opencv_scope;
     std::atomic<std::size_t> next{0};
     const auto worker = [&]() {
         for (;;) {
