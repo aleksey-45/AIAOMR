@@ -244,4 +244,10 @@ ScoreValidation validate_score(const ScoreDocument& document,
     return validate_score(document);
 }
 
+std::vector<std::string> validate_system_breaks(const ScoreDocument& document) {
+    std::vector<std::string> errors;
+    detail::validate_system_breaks(document, errors);
+    return errors;
+}
+
 } // namespace aiaomr::assemble

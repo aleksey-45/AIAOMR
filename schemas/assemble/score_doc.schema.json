@@ -72,6 +72,11 @@
           "kind": {"enum": ["segno", "coda", "fine", "dc", "ds", "to_coda"]}
         }
       }
+    },
+    "system_break_after": {
+      "description": "system 断行：升序显示小节号，表示在该小节之后换行；不含末 system；空数组=无显式断行。",
+      "type": "array",
+      "items": {"type": "integer", "minimum": 1}
     }
   },
   "$defs": {

@@ -371,3 +371,53 @@ TEST_CASE("writers rhythm: crop.time 不再覆盖 data/meta 有效拍号", "[wri
         CHECK_FALSE(has_lossy_code(layout.value(), "time_signature_defaulted"));
     }
 }
+
+TEST_CASE("assemble: system 断行从 skeleton 派生、JSON 往返并校验", "[writers][assemble][layout]") {
+    skeleton::SkeletonResult skeleton =
+        skeleton_with({make_crop(1), make_crop(2, 3), make_crop(3), make_crop(4), make_crop(5)});
+    skeleton::SystemLayout first;
+    first.index = 1;
+    skeleton.meta.systems.push_back(first);
+    skeleton::SystemLayout second;
+    second.index = 2;
+    skeleton.meta.systems.push_back(second);
+    skeleton.measures[0].system = 1;
+    skeleton.measures[1].system = 1;
+    for (std::size_t index = 2; index < skeleton.measures.size(); ++index) {
+        skeleton.measures[index].system = 2;
+    }
+
+    const auto layout = assemble_for(skeleton, {1, 2, 3, 4, 5});
+    REQUIRE(layout.ok());
+    const assemble::ScoreDocument& document = layout.value().document;
+    REQUIRE(document.measures.size() == 7); // 显示格 2 展开为 3 个物理小节
+    CHECK(document.system_break_after == std::vector<int>{2});
+    CHECK(assemble::validate_score(document).errors.empty());
+
+    const auto parsed = assemble::from_json(assemble::to_json(document));
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().system_break_after == std::vector<int>{2});
+    CHECK(assemble::validate_score(parsed.value()).errors.empty());
+
+    // 没有可用 systems 时保持空，不猜断行。
+    skeleton::SkeletonResult no_systems = skeleton_with({make_crop(1), make_crop(2)});
+    const auto no_system_layout = assemble_for(no_systems, {1, 2});
+    REQUIRE(no_system_layout.ok());
+    CHECK(no_system_layout.value().document.system_break_after.empty());
+
+    auto has_break_error = [](const assemble::ScoreValidation& validation) {
+        for (const std::string& error : validation.errors) {
+            if (error.find("system_break_after") != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    };
+    assemble::ScoreDocument invalid = document;
+    invalid.system_break_after = {2, 2};
+    CHECK(has_break_error(assemble::validate_score(invalid)));
+    invalid.system_break_after = {99};
+    CHECK(has_break_error(assemble::validate_score(invalid)));
+    invalid.system_break_after = {5}; // 末 system 后不能再断行
+    CHECK(has_break_error(assemble::validate_score(invalid)));
+}

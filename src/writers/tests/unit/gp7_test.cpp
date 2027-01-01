@@ -465,3 +465,62 @@ TEST_CASE("writers gp7: 默认写出整条目标轨时，非目标 staff 的空�
     CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
     CHECK_FALSE(fs::exists(strict_path));
 }
+
+TEST_CASE("writers gp7: system_break_after 写为每 system 小节数布局（score/track 一致）",
+          "[writers][gp7][layout]") {
+    ScratchDir dir("writers_gp7_system_layout");
+    const assemble::KeySignature c_major{0, true};
+    const auto layout_document = [&c_major](std::vector<int> source_indices) {
+        assemble::ScoreDocument document;
+        document.header.title = "GP7 systems";
+        document.header.artist = "AIAOMR";
+        document.header.tempo = 120;
+        std::vector<assemble::TrackMeasure> measures;
+        for (std::size_t index = 0; index < source_indices.size(); ++index) {
+            assemble::Measure measure = shared_measure(static_cast<int>(index) + 1);
+            measure.source_index = source_indices[index];
+            document.measures.push_back(measure);
+            measures.push_back(
+                present_measure(static_cast<int>(index) + 1, c_major, four_quarters()));
+        }
+        document.tracks = {make_staff_track("lead", "Lead", common::Instrument::kVocal, 0, c_major,
+                                            std::move(measures))};
+        document.target = assemble::TargetRef{"lead", 0};
+        return document;
+    };
+
+    SECTION("5 小节 breaks={3}：每 system 小节数 3+2，score 与 track 级一致") {
+        assemble::ScoreDocument document = layout_document({1, 2, 3, 4, 5});
+        document.system_break_after = {3};
+        const fs::path path = dir / "systems.gp";
+        const auto result = writers::write_gp7(document, path);
+        REQUIRE(result.ok());
+        const std::string zip = read_text(path);
+        CHECK(zip.find("<ScoreSystemsLayout>3 2</ScoreSystemsLayout>") != std::string::npos);
+        CHECK(zip.find("<SystemsLayout>3 2</SystemsLayout>") != std::string::npos);
+        CHECK(zip.find("<ScoreSystemsDefaultLayout>4</ScoreSystemsDefaultLayout>") !=
+              std::string::npos);
+        CHECK(zip.find("<SystemsDefautLayout>4</SystemsDefautLayout>") != std::string::npos);
+    }
+
+    SECTION("多小节休止展开：断行落在显示格末物理小节之后（4+1）") {
+        assemble::ScoreDocument document = layout_document({1, 2, 2, 3, 4});
+        document.system_break_after = {3};
+        const fs::path path = dir / "multirest.gp";
+        const auto result = writers::write_gp7(document, path);
+        REQUIRE(result.ok());
+        const std::string zip = read_text(path);
+        CHECK(zip.find("<ScoreSystemsLayout>4 1</ScoreSystemsLayout>") != std::string::npos);
+        CHECK(zip.find("<SystemsLayout>4 1</SystemsLayout>") != std::string::npos);
+    }
+
+    SECTION("无显式边界：保留旧的固定布局 4") {
+        const assemble::ScoreDocument document = layout_document({1, 2, 3, 4, 5});
+        const fs::path path = dir / "default.gp";
+        const auto result = writers::write_gp7(document, path);
+        REQUIRE(result.ok());
+        const std::string zip = read_text(path);
+        CHECK(zip.find("<ScoreSystemsLayout>4</ScoreSystemsLayout>") != std::string::npos);
+        CHECK(zip.find("<SystemsLayout>4</SystemsLayout>") != std::string::npos);
+    }
+}

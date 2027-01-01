@@ -257,6 +257,9 @@ struct ScoreDocument {
     // 反复导航记号（segno/coda/fine/D.C./D.S./to-coda）：measure 沿用 skeleton 的显示格
     // index 语义（多小节展开不改写）；GP7 writer 记 navigation_dropped，MusicXML 写出。
     std::vector<skeleton::NavigationMark> navigations;
+    // system 断行（布局）：升序的显示小节号，表示在该小节之后换行；不含末 system；
+    // 空 = 无显式断行。多小节休止展开后指向显示格最后一个物理小节；多轨共享。
+    std::vector<int> system_break_after;
     // canonical track 容器（T18A）：tracks 为空 = 旧单轨内存文档（legacy validate 路径）；
     // 非空时 tracks 为权威，header/measures 的目标投影须与 target 轨一致（validate 校验）。
     std::vector<Track> tracks;
@@ -292,6 +295,10 @@ ScoreValidation validate_score(const ScoreDocument& document);
 // track 的全部 staff。空列表等价默认 target 选择；未知 TrackId 报错。
 ScoreValidation validate_score(const ScoreDocument& document,
                                std::span<const common::TrackId> write_tracks);
+
+// 校验 system_break_after：升序显示小节号、落在完整显示格末尾、不能断在末 system。
+// 返回错误列表（空=合法）；GP7 与 MusicXML 写出入口共用。
+std::vector<std::string> validate_system_breaks(const ScoreDocument& document);
 
 // 中间导出：schema_version=2 的 canonical score_doc.json（不含路径/时间，逐字节稳定）。
 // tracks 为空时按旧单轨投影现场合成 target-only canonical 再写出，不修改 document。

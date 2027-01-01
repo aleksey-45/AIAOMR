@@ -372,6 +372,22 @@ int voice_stride_for(const assemble::Track& track) {
     return stride;
 }
 
+// 每个新 system 的首物理小节下标：断行边界是显示小节号，落在该显示格最后一个物理小节之后
+// （多小节休止展开时也不会断在中间）；未匹配或其后无物理小节的边界（含末位）不写。
+std::vector<uint8_t> new_system_starts(const assemble::ScoreDocument& document) {
+    std::vector<uint8_t> starts(document.measures.size(), 0);
+    for (const int boundary : document.system_break_after) {
+        std::size_t last = document.measures.size();
+        for (std::size_t i = 0; i < document.measures.size(); ++i) {
+            if (measure_source_key(document.measures[i]) == boundary)
+                last = i;
+        }
+        if (last < document.measures.size() && last + 1 < document.measures.size())
+            starts[last + 1] = 1;
+    }
+    return starts;
+}
+
 } // namespace
 
 Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
@@ -380,6 +396,10 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
     if (document.tracks.empty())
         return common::make_error(common::ErrorCode::kWriteFailed,
                                   "MusicXML writer 需要 canonical tracks");
+    const std::vector<std::string> break_errors = assemble::validate_system_breaks(document);
+    if (!break_errors.empty()) {
+        return common::make_error(common::ErrorCode::kWriteFailed, join(break_errors));
+    }
     auto selected = detail::resolve_write_tracks(document, options.tracks);
     if (!selected)
         return selected.error();
@@ -394,6 +414,7 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
                                   "strict 写出被拒绝，文件有损: " +
                                       join_codes(diagnostics.lossy_reasons));
     }
+    const std::vector<uint8_t> system_starts = new_system_starts(document);
     std::ostringstream out;
     out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         << "<score-partwise version=\"4.0\">\n";
@@ -426,6 +447,10 @@ Result<WriteResult> write_musicxml(const assemble::ScoreDocument& document,
             const assemble::Measure& measure = document.measures[measure_index];
             const MeasureMarks& marks = plan.measures[measure_index];
             out << "<measure number=\"" << measure.index << "\">\n";
+            // 新 system 首小节：print 放 measure 之后、attributes 之前（music-data 允许任意
+            // 顺序，惯例置首）。
+            if (system_starts[measure_index])
+                out << "<print new-system=\"yes\"/>\n";
             const assemble::TrackMeasure& track_measure = track.measures[measure_index];
             std::vector<assemble::StaffMeasure> fallback(staff_count);
             std::vector<const assemble::StaffMeasure*> contents(staff_count, nullptr);

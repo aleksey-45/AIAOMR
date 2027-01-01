@@ -330,6 +330,11 @@ common::Json to_json_v2(const ScoreDocument& document, const std::vector<Track>&
             common::Json{{"measure", mark.measure}, {"kind", navigation_name(mark.kind)}});
     }
     json["navigations"] = std::move(navigations);
+    common::Json breaks = common::Json::array();
+    for (const int boundary : document.system_break_after) {
+        breaks.push_back(boundary);
+    }
+    json["system_break_after"] = std::move(breaks);
     return json;
 }
 
@@ -888,6 +893,20 @@ void parse_navigations(const common::Json& json, ScoreDocument& document) {
     }
 }
 
+void parse_system_break_after(const common::Json& json, ScoreDocument& document) {
+    if (!json.contains("system_break_after")) {
+        return;
+    }
+    const common::Json& breaks = required_array(json, "system_break_after");
+    document.system_break_after.reserve(breaks.size());
+    for (const common::Json& item : breaks) {
+        if (!item.is_number_integer()) {
+            bad_json("system_break_after 含非整数");
+        }
+        document.system_break_after.push_back(item.get<int>());
+    }
+}
+
 Measure parse_shared_measure(const common::Json& item, int position, bool v2) {
     if (v2 && !item.is_object()) {
         bad_json("measures 含非对象");
@@ -927,6 +946,7 @@ ScoreDocument parse_v2_document(const common::Json& json) {
         document.measures.push_back(parse_shared_measure(item, ++position, true));
     }
     parse_navigations(json, document);
+    parse_system_break_after(json, document);
     const common::Json& tracks = required_array(json, "tracks");
     if (tracks.empty()) {
         bad_json("tracks 为空");

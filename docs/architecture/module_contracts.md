@@ -149,7 +149,8 @@
   slur）；`ScoreDocument.navigations`（`skeleton::NavigationMark`，沿用显示格 index 语义）。
   `Note.slur` bool 已删除；JSON 为 `measure.slurs: [{from_beat,to_beat,kind:"slur"|"hammerOn"|
   "pullOff"}]`、`measure.clef: "bass"|"unknown"`、`navigations: [{measure,kind}]`（`kind` =
-  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）。旧 JSON 的 `note.slur` 被忽略；缺新键按
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after: [显示小节号]`（升序，
+  表示在该小节之后换行，不含末 system；空数组=无显式断行）。旧 JSON 的 `note.slur` 被忽略；缺新键按
   unknown/空/缺省读回。
 - **dump/JSON**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读 sink）；
   `--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；`layer:"writers"`

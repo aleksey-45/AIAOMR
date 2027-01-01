@@ -738,6 +738,44 @@ void validate_staff_measure(const ScoreDocument& document, Scope& scope, std::si
 
 } // namespace
 
+void validate_system_breaks(const ScoreDocument& document, std::vector<std::string>& errors) {
+    const std::vector<int>& breaks = document.system_break_after;
+    if (breaks.empty()) {
+        return;
+    }
+    if (document.measures.empty()) {
+        errors.push_back("system_break_after: measures 为空");
+        return;
+    }
+    // 显示格 -> 最后一个物理小节号；多小节休止展开后同一显示格会重复复用 source_index。
+    std::map<int, int> last_physical;
+    for (std::size_t index = 0; index < document.measures.size(); ++index) {
+        const Measure& measure = document.measures[index];
+        const int display =
+            measure.source_index > 0 ? measure.source_index : static_cast<int>(index) + 1;
+        last_physical[display] = static_cast<int>(index) + 1;
+    }
+    int previous = 0;
+    for (const int boundary : breaks) {
+        if (boundary <= previous) {
+            errors.push_back("system_break_after: 必须严格升序（" + std::to_string(previous) +
+                             " -> " + std::to_string(boundary) + "）");
+            continue;
+        }
+        previous = boundary;
+        const auto it = last_physical.find(boundary);
+        if (it == last_physical.end()) {
+            errors.push_back("system_break_after: 显示小节 " + std::to_string(boundary) +
+                             " 不存在");
+            continue;
+        }
+        if (it->second >= static_cast<int>(document.measures.size())) {
+            errors.push_back("system_break_after: 不能断在末 system 之后（显示小节 " +
+                             std::to_string(boundary) + "）");
+        }
+    }
+}
+
 void append_lossy_reasons(const ValidationLossyCounts& counts,
                           std::vector<LossyReason>& lossy_reasons) {
     if (counts.empty_measures > 0) {
@@ -800,6 +838,7 @@ ScoreValidation validate_track_document(const ScoreDocument& document,
     }
 
     validate_shared_measures(document, result.errors);
+    validate_system_breaks(document, result.errors);
     validate_track_structures(document, target_track_index, result.errors);
     validate_projection(document, result.errors);
 

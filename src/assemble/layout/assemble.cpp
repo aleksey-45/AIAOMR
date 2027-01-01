@@ -146,6 +146,32 @@ Result<std::set<int>> validate_display_order(const std::vector<skeleton::Measure
     return display_indices;
 }
 
+// 把 skeleton 的系统边界转成显示小节号断行；system 不可用/顺序异常时不猜，保持空。
+std::vector<int> derive_system_breaks(const skeleton::SkeletonResult& skeleton) {
+    if (skeleton.meta.systems.empty() || skeleton.measures.empty()) {
+        return {};
+    }
+    std::set<int> known_systems;
+    for (const skeleton::SystemLayout& system : skeleton.meta.systems) {
+        known_systems.insert(system.index);
+    }
+    std::vector<int> breaks;
+    int previous_system = 0;
+    int previous_display = 0;
+    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        if (crop.index <= 0 || crop.system <= 0 || known_systems.count(crop.system) == 0 ||
+            crop.system < previous_system) {
+            return {};
+        }
+        if (previous_system != 0 && crop.system != previous_system) {
+            breaks.push_back(previous_display);
+        }
+        previous_system = crop.system;
+        previous_display = crop.index;
+    }
+    return breaks;
+}
+
 std::map<int, const measure::MeasureCell*> index_cells(const measure::MeasureResult& measures,
                                                        LayoutResult& result) {
     std::map<int, const measure::MeasureCell*> cells_by_index;
@@ -505,6 +531,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         return order.error();
     }
     const std::set<int>& display_indices = order.value();
+    result.document.system_break_after = derive_system_breaks(skeleton);
 
     const std::map<int, const measure::MeasureCell*> cells_by_index = index_cells(measures, result);
     const std::map<int, const measure::MeasureData*> data_by_index =

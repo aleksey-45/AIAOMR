@@ -891,3 +891,89 @@ TEST_CASE("writers musicxml: 未知 key/clef 显式 warning/lossy", "[writers][m
     CHECK(xml.find("<key>") == std::string::npos);
     CHECK(xml.find("<clef>") == std::string::npos);
 }
+
+TEST_CASE("writers musicxml: system_break_after 只在每个新 system 首小节写 print",
+          "[writers][musicxml][system]") {
+    ScratchDir dir("writers_musicxml_system_break");
+    const assemble::KeySignature c_major{0, true};
+    const auto five_measure_document = [&c_major]() {
+        assemble::ScoreDocument document;
+        document.measures = {shared_measure(1), shared_measure(2), shared_measure(3),
+                             shared_measure(4), shared_measure(5)};
+        std::vector<assemble::TrackMeasure> measures;
+        for (int index = 1; index <= 5; ++index) {
+            measures.push_back(
+                present_measure(index, c_major, quarter_notes({60 + index, 62, 64, 65}, 0)));
+        }
+        assemble::Track lead = make_staff_track("lead", "Lead", common::Instrument::kVocal, 0,
+                                                c_major, std::move(measures));
+        document.tracks = {std::move(lead)};
+        document.target = assemble::TargetRef{"lead", 0};
+        return document;
+    };
+
+    SECTION("breaks=[3] 只在第 4 小节前写一个 new-system") {
+        assemble::ScoreDocument document = five_measure_document();
+        document.system_break_after = {3};
+        const fs::path path = dir / "system_break.musicxml";
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE(result.ok());
+        CHECK_FALSE(result.value().lossy);
+        const std::string xml = read_text(path);
+        CHECK(count_of(xml, "<print new-system=\"yes\"/>") == 1);
+        const std::string m4 = measure_xml(xml, 4);
+        CHECK(m4.find("<print new-system=\"yes\"/>") < m4.find("<attributes>"));
+        for (const int number : {1, 2, 3, 5}) {
+            CHECK(measure_xml(xml, number).find("<print") == std::string::npos);
+        }
+    }
+    SECTION("无 breaks 不写 print") {
+        const assemble::ScoreDocument document = five_measure_document();
+        const fs::path path = dir / "system_break_empty.musicxml";
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE(result.ok());
+        const std::string xml = read_text(path);
+        CHECK(xml.find("<print") == std::string::npos);
+    }
+    SECTION("末位/非法边界显式拒绝，不写出") {
+        assemble::ScoreDocument document = five_measure_document();
+        document.system_break_after = {3, 5};
+        const fs::path path = dir / "system_break_last.musicxml";
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().message.find("system_break_after") != std::string::npos);
+        CHECK_FALSE(fs::exists(path));
+    }
+    SECTION("多小节休止展开：断在显示格最后一个物理小节之后") {
+        assemble::ScoreDocument document = five_measure_document();
+        // 显示格 2 展开成物理小节 2/3/4；显示格 3 是第 5 小节。
+        document.measures[1].source_index = 2;
+        document.measures[2].source_index = 2;
+        document.measures[3].source_index = 2;
+        document.measures[4].source_index = 3;
+        document.system_break_after = {2};
+        const fs::path path = dir / "system_break_expanded.musicxml";
+        const auto result = writers::write_musicxml(document, path);
+        REQUIRE(result.ok());
+        const std::string xml = read_text(path);
+        CHECK(count_of(xml, "<print new-system=\"yes\"/>") == 1);
+        for (const int number : {1, 2, 3, 4}) {
+            CHECK(measure_xml(xml, number).find("<print") == std::string::npos);
+        }
+        CHECK(measure_xml(xml, 5).find("<print new-system=\"yes\"/>") != std::string::npos);
+    }
+    SECTION("多轨每个 part 都在新 system 首小节写") {
+        assemble::ScoreDocument document = five_measure_document();
+        assemble::Track other = make_staff_track("other", "Other", common::Instrument::kVocal, 0,
+                                                 c_major, document.tracks[0].measures);
+        document.tracks.push_back(std::move(other));
+        document.system_break_after = {3};
+        const fs::path path = dir / "system_break_multipart.musicxml";
+        const auto result = writers::write_musicxml(document, path, selecting({"lead", "other"}));
+        REQUIRE(result.ok());
+        CHECK(result.value().tracks == 2);
+        const std::string xml = read_text(path);
+        CHECK(count_of(xml, "<print new-system=\"yes\"/>") == 2);
+        CHECK(count_of(xml, "<measure number=\"4\">\n<print new-system=\"yes\"/>") == 2);
+    }
+}

@@ -221,7 +221,8 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
   （`tracks[]`/`target`/per-staff 模型；旧 v1 单轨 from_json 迁移 target-only）：
   `measure.clef`（`bass`/`treble`/`unknown`；T20 起 treble）、`measure.slurs`（`[{from_beat,to_beat,kind:"slur"|"hammerOn"|
   "pullOff"}]`）、`navigations`（`[{measure,kind}]`，`kind` =
-  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after`（显示小节号升序，
+  末 system 不写）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
   忽略、缺新键按 unknown/空/缺省读回；`layer:"writers"` 暂不改。
 - 导航 lossy 归 writer：`assemble` 保留导航、不再产 `navigation_dropped`；GP7 写层不写导航，
   在 `write_gp7` 产出等价 warning + `navigation_dropped` lossy（排在 validation lossy 前；

@@ -107,6 +107,36 @@ std::string join_ids(const std::vector<int>& ids) {
     return text;
 }
 
+int measure_display_number(const assemble::Measure& measure, std::size_t position) {
+    return measure.source_index > 0 ? measure.source_index : static_cast<int>(position) + 1;
+}
+
+// GPIF 的 SystemsLayout 是空格分隔的“每 system 小节数”列表（alphaTab GpifParser 按空格
+// 拆分；真实 GPIF 如 aitsura_zenin_dousoukai 的源文件即 `[4 4 ...]`）。系统边界是显示小节号，
+// 多小节休止展开后落在该显示格最后一个物理小节之后；无显式边界沿用旧的固定 4。
+std::string systems_layout_text(const assemble::ScoreDocument& document) {
+    if (document.system_break_after.empty()) {
+        return "4";
+    }
+    std::vector<int> counts;
+    std::size_t segment_start = 0;
+    std::size_t break_index = 0;
+    for (std::size_t index = 0; index < document.measures.size(); ++index) {
+        const int display = measure_display_number(document.measures[index], index);
+        const bool last_of_display =
+            index + 1 == document.measures.size() ||
+            measure_display_number(document.measures[index + 1], index + 1) != display;
+        if (last_of_display && break_index < document.system_break_after.size() &&
+            display == document.system_break_after[break_index]) {
+            counts.push_back(static_cast<int>(index + 1 - segment_start));
+            segment_start = index + 1;
+            ++break_index;
+        }
+    }
+    counts.push_back(static_cast<int>(document.measures.size() - segment_start));
+    return join_ids(counts);
+}
+
 // 与乐器无关的静态 InstrumentSet（原型验证：acousticPiano 类型对 pitched-only /
 // String+Fret 均被 alphaTab/MuseScore 接受；回放 program 由 Sounds/MIDI 决定）。
 constexpr const char* kInstrumentSet =
@@ -233,6 +263,7 @@ std::string build_gpif(const assemble::ScoreDocument& document, const Gp7Project
     }
 
     const assemble::ScoreHeader& header = document.header;
+    const std::string systems_layout = systems_layout_text(document);
     std::string xml;
     xml.reserve(64 * 1024 + notes.size() * 420);
     xml += "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n";
@@ -256,7 +287,7 @@ std::string build_gpif(const assemble::ScoreDocument& document, const Gp7Project
     append_cdata_element(xml, "PageHeader", "");
     append_cdata_element(xml, "PageFooter", "");
     xml += "<ScoreSystemsDefaultLayout>4</ScoreSystemsDefaultLayout>\n";
-    xml += "<ScoreSystemsLayout>4</ScoreSystemsLayout>\n";
+    xml += "<ScoreSystemsLayout>" + systems_layout + "</ScoreSystemsLayout>\n";
     xml += "<ScoreZoomPolicy>Value</ScoreZoomPolicy>\n<ScoreZoom>1</ScoreZoom>\n";
     xml += "<MultiVoice>1</MultiVoice>\n</Score>\n";
 
@@ -280,7 +311,7 @@ std::string build_gpif(const assemble::ScoreDocument& document, const Gp7Project
         xml += "<Name>" + cdata(track.name) + "</Name>\n";
         xml += "<ShortName><![CDATA[]]></ShortName>\n<Color>255 0 0</Color>\n";
         xml += "<SystemsDefautLayout>4</SystemsDefautLayout>\n";
-        xml += "<SystemsLayout>4</SystemsLayout>\n";
+        xml += "<SystemsLayout>" + systems_layout + "</SystemsLayout>\n";
         xml += "<PalmMute>0</PalmMute>\n<PlayingStyle>Default</PlayingStyle>\n";
         xml += "<IconId>10</IconId>\n";
         xml += kInstrumentSet;

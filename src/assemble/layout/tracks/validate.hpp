@@ -22,6 +22,9 @@ struct ValidationLossyCounts {
 void append_lossy_reasons(const ValidationLossyCounts& counts,
                           std::vector<LossyReason>& lossy_reasons);
 
+// 校验 system_break_after：升序显示小节号、落在完整显示格末尾、不能断在末 system。
+void validate_system_breaks(const ScoreDocument& document, std::vector<std::string>& errors);
+
 // errors 检查全部 track/staff 结构与内容不变量；warnings/lossy/incomplete_beats 汇总
 // write_tracks 选择的 track（空 = 默认 target 轨的 target staff）。
 ScoreValidation validate_track_document(const ScoreDocument& document,
