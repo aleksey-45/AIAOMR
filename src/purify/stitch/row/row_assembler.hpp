@@ -53,13 +53,15 @@ struct PairCandidate {
 };
 
 // 行模式组装器：完整行权威 → partial 覆盖/配对 → 去重排序 → 打包成页。
-struct RowAssembler {
+class RowAssembler {
+  public:
     RowAssembler(std::span<const common::Image> images_in, std::span<const Mask> masks_in,
                  const PurifyOptions& options_in, int* row_count_in)
         : images(images_in), masks(masks_in), options(options_in), row_count(row_count_in) {}
 
     StitchOutput run();
 
+  private:
     bool collect();
     void authority();
     FragmentInfo build_fragment(const RowRef& ref, FragmentInfo::Kind kind);
