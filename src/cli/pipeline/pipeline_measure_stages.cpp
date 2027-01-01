@@ -89,6 +89,23 @@ bool is_measure_fatal(FatalStage stage) {
     return stage == FatalStage::kMeasureOptions || stage == FatalStage::kMeasure;
 }
 
+// 首个（阶段顺序最早的）错误为准：baseline 顺序 purify dump -> skeleton -> staff -> measure。
+struct WindowFatal {
+    std::optional<common::Error> error;
+    FatalStage stage{FatalStage::kNone};
+
+    bool has_value() const {
+        return error.has_value();
+    }
+
+    void record(const common::Error& value, FatalStage at) {
+        if (!error.has_value() || fatal_rank(at) < fatal_rank(stage)) {
+            error = value;
+            stage = at;
+        }
+    }
+};
+
 // 系统窗口流水线（T3-a）：一个窗口 = 连续 N 个系统条；页可跨窗。review/dump 仍用 purify 保留
 // 的页图，按“页闭合”（该页全部系统已消费）分批写出，页号升序、每页一次；--until purify 按页
 // 流式处理（不消耗 skeleton 系统窗口）。T3-b 再把页图换成 compose_pages 投影。
@@ -118,9 +135,87 @@ bool needs_write_all_rows(const RunOptions& run) {
     return run.until == "write" && run.write_tracks.mode != WriteTracksMode::kTarget;
 }
 
+// 窗口 skeleton 阶段：跨窗口 SkeletonSession、本窗口裁片像素与 skeleton 计时。
+class SkeletonWindowStage {
+  public:
+    explicit SkeletonWindowStage(PipelineContext& context) : context_(context) {}
+
+    bool ensure_session(WindowFatal& fatal) {
+        if (session_) {
+            return true;
+        }
+        auto loaded = skeleton::load_options(context_.config);
+        if (!loaded) {
+            fatal.record(loaded.error(), FatalStage::kSkeleton);
+            return false;
+        }
+        skeleton::SkeletonOptions options = loaded.take();
+        const RunOptions& run = context_.run;
+        system_sort_printed_ = options.system_sort_printed;
+        // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
+        // 默认运行让 measure 按 box 现裁。
+        options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
+        options.training_dump_dir = run.training_glyph_dump;
+        options.string_count_hint = context_.profiles.front().string_count;
+        // 旧 layout_rows 仅作 legacy 冲突提示：有效 row_plan 恰一个 pattern 时给（kDrop 行已被
+        // T14 丢弃，只投影 kept 行）；多 pattern 由 T13 按 pattern 匹配，不产生伪 layout_conflict。
+        const recognition::ImageProfile& first_profile = context_.profiles.front();
+        if (first_profile.row_plan.patterns.size() == 1) {
+            for (const common::RowSpec& row : first_profile.row_plan.patterns.front().rows) {
+                if (row.disposition == common::RowDisposition::kKeep) {
+                    options.layout_rows.push_back(row.kind);
+                }
+            }
+        }
+        session_ = std::make_unique<skeleton::SkeletonSession>(options);
+        return true;
+    }
+
+    bool has_session() const {
+        return session_ != nullptr;
+    }
+    bool system_sort_printed() const {
+        return system_sort_printed_;
+    }
+
+    common::Result<void> append_window(std::span<const purify::PurifiedSystem> systems) {
+        return session_->append_window(systems);
+    }
+    common::Result<skeleton::MeasureCropWindow> take_window() {
+        return session_->take_window();
+    }
+    common::Result<void> finish() {
+        return session_->finish();
+    }
+    const skeleton::SkeletonResult& result() const {
+        return session_->result();
+    }
+    skeleton::SkeletonResult take_result() {
+        return session_->take_result();
+    }
+
+    skeleton::MeasureCropWindow& window() {
+        return window_;
+    }
+    void add_ms(double ms) {
+        skeleton_ms_ += ms;
+    }
+    double skeleton_ms() const {
+        return skeleton_ms_;
+    }
+
+  private:
+    PipelineContext& context_;
+    std::unique_ptr<skeleton::SkeletonSession> session_;
+    skeleton::MeasureCropWindow window_; // 当前窗口裁片（窗口结束释放）
+    bool system_sort_printed_{false};    // skeleton 整批排序需一次传入全部系统条
+    double skeleton_ms_{0.0};
+};
+
 class WindowPipeline {
   public:
-    explicit WindowPipeline(PipelineContext& context) : context_(context), review_(context) {}
+    explicit WindowPipeline(PipelineContext& context)
+        : context_(context), review_(context), skeleton_(context) {}
 
     // V full review：增量行重排 writer；调用方已做预检（所有页有图且有 systems）。
     void enable_row_relayout_writer(ReviewStage stage) {
@@ -150,7 +245,7 @@ class WindowPipeline {
             release_pixels(true);
             return;
         }
-        if (fatal_.has_value() && fatal_stage_ == FatalStage::kPurify) {
+        if (fatal_.has_value() && fatal_.stage == FatalStage::kPurify) {
             release_pixels(false);
             return;
         }
@@ -219,9 +314,9 @@ class WindowPipeline {
     std::optional<int> finish_skeleton_stage() {
         const RunOptions& run = context_.run;
         const std::string& until = run.until;
-        if (fatal_.has_value() && fatal_stage_ == FatalStage::kPurify) {
+        if (fatal_.has_value() && fatal_.stage == FatalStage::kPurify) {
             // 净化页 dump 失败：baseline 在 skeleton 之前失败（不 emit skeleton.started）。
-            return fail(*fatal_, run.json);
+            return fail(*fatal_.error, run.json);
         }
         if (run.dump || run.review) {
             context_.timings.add("dump", window_dump_ms_);
@@ -235,24 +330,24 @@ class WindowPipeline {
             }
         }
         emit_event(run.json, "skeleton.started", Json{{"pages", context_.purified.pages.size()}});
-        if (fatal_.has_value() && fatal_stage_ == FatalStage::kSkeleton) {
-            return fail(*fatal_, run.json);
+        if (fatal_.has_value() && fatal_.stage == FatalStage::kSkeleton) {
+            return fail(*fatal_.error, run.json);
         }
-        if (!session_) {
+        if (!skeleton_.has_session()) {
             return fail(common::make_error(ErrorCode::kSkeletonFailed,
                                            "skeleton: purified set has no pages"),
                         run.json);
         }
         {
             const auto started = std::chrono::steady_clock::now();
-            auto finished = session_->finish();
-            skeleton_ms_ += elapsed_ms(started);
+            auto finished = skeleton_.finish();
+            skeleton_.add_ms(elapsed_ms(started));
             if (!finished) {
                 return fail(finished.error(), run.json);
             }
-            context_.skeleton = session_->take_result();
+            context_.skeleton = skeleton_.take_result();
         }
-        context_.timings.add("skeleton", skeleton_ms_);
+        context_.timings.add("skeleton", skeleton_.skeleton_ms());
         const skeleton::SkeletonResult& skeleton = context_.skeleton.value();
         // 整曲 skeleton JSON（裁片 PNG 已在窗口内写；review 也已按页写出）。staff/measure 失败时
         // baseline 的 skeleton 阶段已完成，这里同样写出并在下面发出 skeleton.done 后再报错。
@@ -282,11 +377,11 @@ class WindowPipeline {
                         {"expanded_measures", expanded_measures},
                         {"printed_read", printed_read},
                         {"warnings", skeleton.warnings.size()}});
-        if (fatal_.has_value() && fatal_stage_ == FatalStage::kStaff) {
+        if (fatal_.has_value() && fatal_.stage == FatalStage::kStaff) {
             // baseline：skeleton 阶段完成后在 staff 阶段失败（无 staff.done）。
             review_.flush_failures("staff");
             review_.flush_failures("measure");
-            return fail(*fatal_, run.json);
+            return fail(*fatal_.error, run.json);
         }
         if (until == "skeleton") {
             const int exit_code =
@@ -359,10 +454,10 @@ class WindowPipeline {
             // measure 选项/读取失败：baseline 在 staff.done 之后失败；选项加载失败不发
             // measure.started（baseline 先 load_options 再 emit），读取失败已发 measure.started。
             review_.flush_failures("measure");
-            if (fatal_stage_ == FatalStage::kMeasure) {
+            if (fatal_.stage == FatalStage::kMeasure) {
                 emit_event(run.json, "measure.started", Json{{"cells", skeleton.measures.size()}});
             }
-            return fail(*fatal_, run.json);
+            return fail(*fatal_.error, run.json);
         }
         if (until == "staff") {
             const int exit_code =
@@ -502,7 +597,7 @@ class WindowPipeline {
         const RunOptions& run = context_.run;
         if (fatal_.has_value()) {
             // 净化页 dump 失败：purify.done 已发（baseline 在 purify dump 失败时同样如此）。
-            return fail(*fatal_, run.json);
+            return fail(*fatal_.error, run.json);
         }
         if (run.dump || run.review) {
             context_.timings.add("dump", window_dump_ms_);
@@ -542,37 +637,6 @@ class WindowPipeline {
         }
     }
 
-    bool ensure_session() {
-        if (session_) {
-            return true;
-        }
-        auto loaded = skeleton::load_options(context_.config);
-        if (!loaded) {
-            fail_window(loaded.error(), FatalStage::kSkeleton);
-            return false;
-        }
-        skeleton::SkeletonOptions options = loaded.take();
-        const RunOptions& run = context_.run;
-        system_sort_printed_ = options.system_sort_printed;
-        // staff/tab 子图只在 core/crops/full dump 或 review 需要；eval 仅写 measure crop；
-        // 默认运行让 measure 按 box 现裁。
-        options.keep_crop_sub_images = dump_staff_tab_images(run) || review_png_full(run);
-        options.training_dump_dir = run.training_glyph_dump;
-        options.string_count_hint = context_.profiles.front().string_count;
-        // 旧 layout_rows 仅作 legacy 冲突提示：有效 row_plan 恰一个 pattern 时给（kDrop 行已被
-        // T14 丢弃，只投影 kept 行）；多 pattern 由 T13 按 pattern 匹配，不产生伪 layout_conflict。
-        const recognition::ImageProfile& first_profile = context_.profiles.front();
-        if (first_profile.row_plan.patterns.size() == 1) {
-            for (const common::RowSpec& row : first_profile.row_plan.patterns.front().rows) {
-                if (row.disposition == common::RowDisposition::kKeep) {
-                    options.layout_rows.push_back(row.kind);
-                }
-            }
-        }
-        session_ = std::make_unique<skeleton::SkeletonSession>(options);
-        return true;
-    }
-
     bool ensure_measure_options() {
         if (cells_options_.has_value()) {
             return true;
@@ -601,10 +665,7 @@ class WindowPipeline {
 
     // 首个（阶段顺序最早的）错误为准：baseline 顺序 purify dump -> skeleton -> staff -> measure。
     void fail_window(const common::Error& error, FatalStage stage) {
-        if (!fatal_.has_value() || fatal_rank(stage) < fatal_rank(fatal_stage_)) {
-            fatal_ = error;
-            fatal_stage_ = stage;
-        }
+        fatal_.record(error, stage);
     }
 
     // 展示投影一页：整曲 PurifiedSet 的同页全部系统条 -> 整页（复用 purify::compose_pages）。
@@ -807,8 +868,8 @@ class WindowPipeline {
             }
         }
         std::set<int> measure_indices;
-        if (session_) {
-            for (const skeleton::MeasureCrop& crop : session_->result().measures) {
+        if (skeleton_.has_session()) {
+            for (const skeleton::MeasureCrop& crop : skeleton_.result().measures) {
                 if (crop.page >= 0 && static_cast<std::size_t>(crop.page) < selected.size() &&
                     selected[static_cast<std::size_t>(crop.page)] != 0) {
                     data.measures.push_back(crop);
@@ -879,7 +940,7 @@ class WindowPipeline {
                 ReviewWindow view;
                 view.pages = projected_pages;
                 view.report = &context_.purified.report;
-                view.meta = session_ ? &session_->result().meta : nullptr;
+                view.meta = skeleton_.has_session() ? &skeleton_.result().meta : nullptr;
                 view.measures = data.measures;
                 view.cells = data.cells;
                 view.symbols = data.symbols;
@@ -904,22 +965,22 @@ class WindowPipeline {
         if (systems.empty()) {
             return;
         }
-        WindowCropReset reset{window_};
+        WindowCropReset reset{skeleton_.window()};
         const RunOptions& run = context_.run;
         // 净化 dump 失败/skeleton 失败后不再处理后续窗口；staff 失败后后续窗口只补 skeleton
         // （保证收尾数据完整）；measure 失败后后续窗口补 skeleton+staff（baseline 在 measure
         // 之前已完成两者）。
-        if (fatal_.has_value() && fatal_stage_ != FatalStage::kStaff &&
-            !is_measure_fatal(fatal_stage_)) {
+        if (fatal_.has_value() && fatal_.stage != FatalStage::kStaff &&
+            !is_measure_fatal(fatal_.stage)) {
             return;
         }
-        if (!ensure_session()) {
+        if (!skeleton_.ensure_session(fatal_)) {
             return;
         }
         if (!process_skeleton_window(systems, systems_begin, allow_row_relayout)) {
             return;
         }
-        const skeleton::ScoreMeta& meta = session_->result().meta;
+        const skeleton::ScoreMeta& meta = skeleton_.result().meta;
         const bool staff_stage =
             run.until == "staff" || run.until == "measure" || run.until == "write";
         const bool measure_stage = run.until == "measure" || run.until == "write";
@@ -942,8 +1003,8 @@ class WindowPipeline {
         // 1) skeleton：按系统条追加（虚拟页号取 system.system.page），取本窗口裁片。
         {
             const auto started = std::chrono::steady_clock::now();
-            if (system_sort_printed_) {
-                auto appended = session_->append_window(systems);
+            if (skeleton_.system_sort_printed()) {
+                auto appended = skeleton_.append_window(systems);
                 if (!appended) {
                     fail_window(appended.error(), FatalStage::kSkeleton);
                     return false;
@@ -959,7 +1020,7 @@ class WindowPipeline {
                         ++next;
                     }
                     if (auto appended =
-                            session_->append_window(systems.subspan(local, next - local));
+                            skeleton_.append_window(systems.subspan(local, next - local));
                         !appended) {
                         fail_window(appended.error(), FatalStage::kSkeleton);
                         return false;
@@ -968,19 +1029,20 @@ class WindowPipeline {
                     local = next;
                 }
             }
-            auto taken = session_->take_window();
+            auto taken = skeleton_.take_window();
             if (!taken) {
                 fail_window(taken.error(), FatalStage::kSkeleton);
                 return false;
             }
-            window_ = taken.take();
-            skeleton_ms_ += elapsed_ms(started);
+            skeleton_.window() = taken.take();
+            skeleton_.add_ms(elapsed_ms(started));
         }
 
         // 2) 本窗口 skeleton 裁片 PNG（整曲 skeleton.json 收尾一次写）。
         if (run.dump && dump_crop_images(run)) {
             const auto started = std::chrono::steady_clock::now();
-            if (auto dumped = skeleton::dump_crops(window_, context_.dump_root / "skeleton");
+            if (auto dumped =
+                    skeleton::dump_crops(skeleton_.window(), context_.dump_root / "skeleton");
                 !dumped) {
                 fail_window(dumped.error(), FatalStage::kSkeleton);
                 return false;
@@ -994,7 +1056,7 @@ class WindowPipeline {
             flush_review(ReviewStage::kSkeleton, allow_row_relayout);
         }
         // skeleton 错误或 staff 失败（后续窗口只补 skeleton）：本窗口到此为止。
-        if (fatal_.has_value() && !is_measure_fatal(fatal_stage_)) {
+        if (fatal_.has_value() && !is_measure_fatal(fatal_.stage)) {
             return false;
         }
         return true;
@@ -1005,7 +1067,7 @@ class WindowPipeline {
                               bool allow_row_relayout) {
         const RunOptions& run = context_.run;
         const auto started = std::chrono::steady_clock::now();
-        StaffStageResult stage = read_staff_stage(meta, window_);
+        StaffStageResult stage = read_staff_stage(meta, skeleton_.window());
         staff_ms_ += elapsed_ms(started);
         if (stage.error.has_value()) {
             fail_window(*stage.error, FatalStage::kStaff);
@@ -1017,7 +1079,7 @@ class WindowPipeline {
         staff_cell_ms_.insert(staff_cell_ms_.end(), stage.cell_ms.begin(), stage.cell_ms.end());
         const auto window_symbols =
             std::span<const measure::StaffSymbols>(context_.staff_symbols).subspan(staff_begin);
-        const bool multi_row = has_multiple_staff_rows(window_.measures);
+        const bool multi_row = has_multiple_staff_rows(skeleton_.window().measures);
         // staff 阶段终审（--until staff）：行数据跨窗累加，页闭合时 flush。
         if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
             if (multi_row) {
@@ -1030,7 +1092,7 @@ class WindowPipeline {
         // --measure-index 单小节 staff review（窗口含该格时写一张；baseline 在 staff 阶段
         // 写，measure 失败时它也已落盘，故继续窗口同样补写）。
         if (review_png_full(run) && run.measure_index >= 0) {
-            review_.write_single(window_, window_symbols);
+            review_.write_single(skeleton_.window(), window_symbols);
         }
         return true;
     }
@@ -1045,7 +1107,7 @@ class WindowPipeline {
         }
         const auto started = std::chrono::steady_clock::now();
         auto cells_result =
-            read_measure_stage_cells(meta, window_, *cells_options_, window_symbols);
+            read_measure_stage_cells(meta, skeleton_.window(), *cells_options_, window_symbols);
         measure_ms_ += elapsed_ms(started);
         if (!cells_result) {
             fail_window(cells_result.error(), FatalStage::kMeasure);
@@ -1057,12 +1119,14 @@ class WindowPipeline {
                                      std::make_move_iterator(window_cells.cells.end()));
         // 逐 kept 行：--until write 全轨写出或 review 多行系统需要；旧口径只在这里读。
         const bool write_all_rows = needs_write_all_rows(run);
-        const bool review_all_rows = run.review && has_multiple_staff_rows(window_.measures);
+        const bool review_all_rows =
+            run.review && has_multiple_staff_rows(skeleton_.window().measures);
         if (write_all_rows || review_all_rows) {
             const std::vector<measure::MeasureCellInput> inputs =
-                measure_cell_inputs(window_.measures);
-            auto rows_stage = measure::read_measure_rows(
-                meta, window_, inputs, measure::StaffSymbolOptions{}, rest_options_.value());
+                measure_cell_inputs(skeleton_.window().measures);
+            auto rows_stage =
+                measure::read_measure_rows(meta, skeleton_.window(), inputs,
+                                           measure::StaffSymbolOptions{}, rest_options_.value());
             if (!rows_stage) {
                 fail_window(rows_stage.error(), FatalStage::kMeasure);
                 return false;
@@ -1087,8 +1151,7 @@ class WindowPipeline {
 
     PipelineContext& context_;
     WindowReviewCoordinator review_;
-    std::unique_ptr<skeleton::SkeletonSession> session_;
-    skeleton::MeasureCropWindow window_; // 当前窗口裁片（窗口结束释放）
+    SkeletonWindowStage skeleton_;
     std::optional<measure::MeasureCellsOptions> cells_options_;
     std::optional<measure::RestOptions> rest_options_;
     measure::MeasureResult measure_result_; // 整曲累加（按窗口序，全局 index）
@@ -1097,17 +1160,14 @@ class WindowPipeline {
     // --until measure 非 write-all 用 measure_review_rows_（write-all 用 context_.staff_rows）。
     std::vector<measure::StaffRowSymbols> staff_stage_rows_;
     std::vector<measure::StaffRowSymbols> measure_review_rows_;
-    std::optional<common::Error> fatal_;
-    FatalStage fatal_stage_{FatalStage::kNone};
+    WindowFatal fatal_;
     int consumed_systems_{0};
     std::size_t next_display_page_{0};
     int next_review_page_{0};
     std::vector<int> page_system_end_;          // 页最后系统下标 +1
     std::vector<uint8_t> page_review_flushed_;  // 页 review 已处理
     bool single_window_batch_{false};
-    bool system_sort_printed_{false}; // skeleton 整批排序需一次传入全部系统条
     bool wrote_any_purify_page_{false};
-    double skeleton_ms_{0.0};
     double staff_ms_{0.0};
     double measure_ms_{0.0};
     double window_dump_ms_{0.0}; // 仅窗口 dump 写盘（purify 页 PNG + skeleton 裁片 PNG）；
