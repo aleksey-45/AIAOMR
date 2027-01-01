@@ -84,17 +84,20 @@
 - 9 个 Conventional Commits（见 §0 表），每提交一事；P2 的 4 个提交信息见 §1，P3/Info 见 §2。
 - 本计划随实施更新状态与结果；旧的 P2 单文件计划（`docs/plan/20270102_window_pipeline_refactor.md`）由本计划取代并删除。
 
-## 6. 实施结果（2027-01-02）
+## 6. 实施结果（2027-01-02，含 P2/P3-2 回退）
 
-**提交**（`c46b266b` 之后）：P2 ×4 `d94d4f25` / `7bd8ba70` / `883491f0` / `46651129`；P3-1 `db118f03`；P3-2 `ac83e7d6`；P3-3 `56f6fbe5`；Info-1 `fc75169c`；P3-4 `e6ce8f1b`；另 `dd2e54c2` 刷新校准 registry 行号引用、本结果文档提交。Info-2 按计划不改。
+**最终保留**：P3-1 `db118f03`（RowAssembler 封装）、P3-3 `56f6fbe5`（共享 OpenCV guard）、Info-1 `fc75169c`（moved-from 守卫）、P3-4 `e6ce8f1b`（Result 契约）；校准 registry 行号刷新 `a4e08201`；本结果文档提交。Info-2 按计划不改。
 
-- **P2**：`pipeline_measure_stages.cpp` 1082→1316 行；`WindowPipeline` 960 行 / 24 字段 → 680 行 / 12 字段；4 个阶段对象（`SkeletonWindowStage`/`StaffWindowStage`/`MeasureWindowStage`/`PurifyPageStage`）与 `WindowFatal`、`WindowCropReset`、`needs_write_all_rows` 同文件。12 字段目标达到；driver 目标 450–550 行未达到（680 行，`flush_review`/`collect_page_data`/`finish_review_stage` 按计划留在 driver）。每提交后 `aiaomr_cli_tests` 70/4549 + 基线 ok（2a 另跑 skeleton 88/92,362）。
-- **P3-1**：`RowAssembler` struct→class；除公开构造与 `run()` 外，47 个数据成员 + 15 个成员函数私有；文件 134 行；purify 65/1,389 + 基线 ok。
-- **P3-2**：`FrameBands`/`BandRowSample` 去 `mutable`；`FrameBandsCache` 由 `OrderedStitchContext` 持有，改 7 个文件；`system_internal.hpp` 无 `mutable`；purify 65/1,389 + 基线 ok。已知取舍：row 模式经 `build_overlap_graph` 匹配时不再跨匹配复用 160 列样本（局部 slot 每次重算）；小样本基线与测试无差异，未做性能基准。
-- **P3-3**：新增 30 行 `include/aiaomr/common/opencv_threads.hpp`，4 处本地类清零（净 -46 行）；common/measure/skeleton/cli 构建 + 测试 + 基线 ok。
-- **P3-4**：`Result`/`Result<void>` 加 `[[nodiscard]]`；`value() const`/`value()`/`take()` 失败抛 `std::logic_error("Result: value() on error")`；`value_or`/`error()`/隐式构造语义不变（为守住公共头 270 行预算，`value_or` 改写为等价三元表达式）；`api.hpp` 269 非空行。全量构建新增 `C4834` 4 处全在测试，4 处 dump 调用（3 个测试文件）补 `REQUIRE(dump.ok())`，无 `(void)` 压制；新增 `result_test.cpp`（50 行，3 cases / +22 assertions）。
-- **Info-1**：`append_window`/`take_window`/`finish` moved-from 返回 `kSkeletonFailed`；`result()/take_result()` 文档为前置条件；`window_session_test.cpp` +1 case / +6 assertions，skeleton 88/92,362。
-- **最终验证**：8 套件 **509 cases / 116,460 assertions** 全过（common 20/240、recognition 29/361、purify 65/1,391、skeleton 88/92,362、measure 132/15,830、assemble 71/1,234、writers 34/493、cli 70/4,549）；基线 `after_result` 83 文件、8 用例、退出码与事件序列与 `before_a` 一致（`before_a`/`before_b` 自一致）；health 7/7；`check_layers`（默认+strict）、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_format`、`git diff --check` 通过。
-- **校准 registry**：P3-2/P3-3 搬移造成 6 处规则行号 + 2 处样本引用漂移，`health_calibration_registry` 因此变红；按工具向导执行 `tools/calibration_registry.py --build`（与计划“不重建 registry”不同）。语义 diff 仅 3 处 `line` + 5 处 `source`，阈值/证据/owner 等字段 0 变化；`dd2e54c2` 可单独回滚（回滚后该项 health 会红）。
-- **生产净行数**：`src+include` 非测试 **+856 / -615（净 +241）**；测试 +75 / -4（`result_test.cpp` +50、Info-1 +17、4 处 dump 断言 +8）。
-- **未验证项**：未跑全量 assessment/C3/C4 与 pytest（计划范围外）；row 模式缓存取舍未做性能基准；registry 人读 md 仅行号变化。
+**已实现后回退**：P2 的 4 个提交 `d94d4f25`/`7bd8ba70`/`883491f0`/`46651129` 由 `6b30687d revert(cli): drop window pipeline stage split` 回退；P3-2 `ac83e7d6` 由 `cb2339bf revert(purify): drop explicit frame cache` 回退。原因：复核生产净增 +241 的构成时，P2 占 +188、P3-2 占 +81；两者都不是缺陷修复或防御代码，但收益不匹配成本，用户选择方案 D（回退这两项、保留去重与契约项），历史提交保留在 log 中、未改写历史。
+
+- **P2（已回退）**：实现后 `pipeline_measure_stages.cpp` 1128→1316 行（+188）；`WindowPipeline` 960 行 / 24 字段 → 680 行 / 12 字段（driver -280）；4 个阶段类合计 +436（其中约 18 个 3 行式 getter/转发 ≈54 行），helper +32；driver 680 行未达 450–550 目标。回退后文件恢复 1128 行、`WindowPipeline` 960 行 / 24 字段，与 `c46b266b` 逐字节一致。
+- **P3-2（已回退）**：实现时新增显式 `FrameBandsCache` 并沿调用链传参（+81），且 row 模式每次匹配重算 160 列样本；`mutable` 缓存并非正确性缺陷。回退后 6 个 purify 文件与 `c46b266b` 逐字节一致，`system_internal.hpp` 恢复 `mutable`。
+- **P3-1（保留）**：`RowAssembler` struct→class；除公开构造与 `run()` 外，47 个数据成员 + 15 个成员函数私有；文件 134 行；净 +2。
+- **P3-3（保留）**：新增 30 行 `include/aiaomr/common/opencv_threads.hpp`，4 处本地类清零（净 -46）。
+- **P3-4（保留）**：`Result`/`Result<void>` 加 `[[nodiscard]]`；`value() const`/`value()`/`take()` 失败抛 `std::logic_error("Result: value() on error")`；`value_or`/`error()`/隐式构造语义不变（为守住公共头 270 行预算，`value_or` 改写为等价三元表达式）；`api.hpp` 269 非空行；新增 `result_test.cpp`（50 行，3 cases / +22 assertions）；4 处 dump 调用（3 个测试文件）补 `REQUIRE(dump.ok())`；净 +2。
+- **Info-1（保留）**：`append_window`/`take_window`/`finish` moved-from 返回 `kSkeletonFailed`；`result()/take_result()` 文档为前置条件；`window_session_test.cpp` +1 case / +6 assertions；净 +14。
+- **最终验证（回退后全套重跑）**：8 套件 **509 cases / 116,460 assertions** 全过（common 20/240、recognition 29/361、purify 65/1,391、skeleton 88/92,362、measure 132/15,830、assemble 71/1,234、writers 34/493、cli 70/4,549）；基线 `after_revert` 83 文件、8 用例、退出码与事件序列与 `before_a` 一致；health 7/7；`check_layers`（默认+strict）、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_format`、`git diff --check` 通过。
+- **校准 registry**：回退后相对原始基线仅剩 P3-3 引起的 2 处行号变化（`kReviewLowConfidenceThreshold` 的 source `internal.hpp:76→56`、样本引用 `line 74→54`），阈值/证据/owner 等字段 0 变化；`--strict-evidence` 通过。
+- **生产净行数**：`src+include` 非测试 **+77 / -105（净 -28）**（P3-1 +2、P3-3 -46、P3-4 +2、Info-1 +14）；测试 +75 / -4（`result_test.cpp` +50、Info-1 +17、4 处 dump 断言 +8）。
+- **格式备注**：回退提交恢复的旧代码行不是当前 clang-format 眼中的“干净行”，提交前 `check_format`（对比当时 HEAD）会报这些旧行；未对回退文件做批量格式化。工作区干净时默认 `check_format` 通过，`check_format --base c46b266b` 通过（相对基线的最终改动行全部干净）。
+- **未验证项**：未跑全量 assessment/C3/C4 与 pytest（计划范围外）；P2/P3-2 已不在最终树中。
