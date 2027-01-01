@@ -1,4 +1,4 @@
-// assemble T18A：canonical track/staff/pitch 模型、v2 JSON 往返、v1 迁移、缺席语义与校验。
+// assemble T18A：canonical track/staff/pitch 模型、schema 3 JSON 往返、缺席语义与校验。
 #include <algorithm>
 #include <optional>
 #include <span>
@@ -338,7 +338,7 @@ TEST_CASE("pitch: midi/拼写一致性与调号感知回推", "[assemble][pitch]
     CHECK_FALSE(common::pitch_from_midi(128, 0).has_value());
 }
 
-TEST_CASE("assemble canonical: v2 往返保留多轨/staff/写谱音高/缺席/调号变化",
+TEST_CASE("assemble canonical: schema 3 往返保留多轨/staff/写谱音高/缺席/调号变化",
           "[assemble][track][json]") {
     const assemble::ScoreDocument document = canonical_document();
     const assemble::ScoreValidation validation = assemble::validate_score(document);
@@ -347,11 +347,11 @@ TEST_CASE("assemble canonical: v2 往返保留多轨/staff/写谱音高/缺席/�
     CHECK(validation.lossy_reasons.empty());
 
     const common::Json json = assemble::to_json(document);
-    CHECK(json.at("schema_version") == 2);
+    CHECK(json.at("schema_version") == 3);
     REQUIRE(json.at("tracks").size() == 3);
     CHECK(json.at("target").at("track") == "bass");
     CHECK(json.at("target").at("staff") == 0);
-    // 顶层 measures 只存共享结构；target 投影不进 v2 JSON。
+    // 顶层 measures 只存共享结构；target 投影不进 schema 3 JSON。
     CHECK_FALSE(json.at("measures")[0].contains("beats"));
     CHECK_FALSE(json.at("measures")[0].contains("clef"));
     // bass 目标轨：写谱音高 + tab；piano 双 staff；vocal 第 2 小节 present=false。
@@ -388,63 +388,6 @@ TEST_CASE("assemble canonical: v2 往返保留多轨/staff/写谱音高/缺席/�
     CHECK(roundtrip.measures[0].slurs.size() == 1);
     // 再写一遍稳定。
     CHECK(assemble::to_json(roundtrip) == json);
-}
-
-TEST_CASE("assemble canonical: v1/缺失 schema_version 旧单轨 JSON 迁移到 target-only",
-          "[assemble][track][json][legacy]") {
-    common::Json v1 = common::Json::parse(R"({
-        "schema_version": 1,
-        "layer": "writers",
-        "header": {"title": "Old", "artist": "A", "tabber": "T", "string_count": 4,
-                   "tuning": [28, 33, 38, 43], "fret_count": 24, "clef_transpose": -12,
-                   "tempo": 120},
-        "measures": [
-            {"index": 1, "time": {"beats": 4, "beat_type": 4},
-             "key": {"fifths": -2, "major": true}, "clef": "bass",
-             "beats": [{"duration": "quarter", "dotted": false, "kind": "normal",
-                        "notes": [{"string": 1, "fret": 0, "type": "normal", "ghost": false}]},
-                       {"duration": "quarter", "kind": "rest", "notes": []},
-                       {"duration": "quarter", "kind": "rest", "notes": []},
-                       {"duration": "quarter", "kind": "rest", "notes": []}]}
-        ]
-    })");
-    const auto parsed = assemble::from_json(v1);
-    REQUIRE(parsed.ok());
-    const assemble::ScoreDocument& document = parsed.value();
-    const assemble::ScoreValidation validation = assemble::validate_score(document);
-    CHECK(validation.errors.empty());
-    CHECK(validation.warnings.empty());
-    REQUIRE(document.tracks.size() == 1);
-    REQUIRE(document.target.has_value());
-    CHECK(document.target->track == "bass");
-    CHECK(document.target->staff == 0);
-    CHECK(document.tracks[0].header.id == "bass");
-    CHECK(document.tracks[0].header.name == "Bass");
-    CHECK(document.tracks[0].header.instrument == common::Instrument::kBass);
-    CHECK(document.tracks[0].header.transpose_semitones == -12);
-    CHECK(document.tracks[0].header.clef_transpose == -12);
-    REQUIRE(document.tracks[0].staves.size() == 1);
-    CHECK(document.tracks[0].staves[0].key == (assemble::KeySignature{-2, true}));
-    CHECK(document.measures[0].clef == skeleton::Clef::kBass);
-    CHECK(document.measures[0].key_fifths == -2);
-    CHECK(document.measures[0].beats.size() == 4);
-    const assemble::Note& note = document.measures[0].beats[0].notes[0];
-    CHECK(note.staff == 0);
-    CHECK(note.tab == (common::TabPosition{1, 0}));
-    CHECK(note.string == 1);
-    CHECK(note.fret == 0);
-    CHECK(note.written_pitch == (common::Pitch{common::PitchStep::kE, 0, 2, 40}));
-    // v2 写出后再读一致。
-    const auto again = assemble::from_json(assemble::to_json(document));
-    REQUIRE(again.ok());
-    CHECK(assemble::to_json(again.value()) == assemble::to_json(document));
-
-    // 缺失 schema_version 按 v1 兼容读取。
-    v1.erase("schema_version");
-    const auto missing = assemble::from_json(v1);
-    REQUIRE(missing.ok());
-    REQUIRE(missing.value().tracks.size() == 1);
-    CHECK(missing.value().tracks[0].header.id == "bass");
 }
 
 TEST_CASE("assemble canonical: 缺席/目标/对齐/一致性校验", "[assemble][track][validate]") {
@@ -553,7 +496,7 @@ TEST_CASE("assemble canonical: 写谱音高/移调/TAB 交叉校验", "[assemble
     }
 }
 
-TEST_CASE("assemble canonical: 旧目标投影一致性校验（可选投影）", "[assemble][track][validate]") {
+TEST_CASE("assemble canonical: target 投影一致性校验（可选投影）", "[assemble][track][validate]") {
     SECTION("投影 beats/header 与 target 不一致报错") {
         assemble::ScoreDocument document = canonical_document();
         document.measures[0].beats[0].notes[0].fret = 2; // 只改旧投影
@@ -635,57 +578,7 @@ TEST_CASE("assemble canonical: 写入轨选择只统计所选轨（非目标占�
     CHECK(has_error_containing(unknown_result, "write_tracks: 未知 track 'nope'"));
 }
 
-TEST_CASE("assemble canonical: 目标-only 校验 warnings/lossy 与旧单轨路径一致",
-          "[assemble][track][validate][legacy]") {
-    // 旧单轨文档：m1 三拍（时值缺口）、m2 空小节、m3 空拍占位 + 三拍休止。
-    assemble::ScoreDocument legacy;
-    legacy.header.title = "Legacy";
-    legacy.header.string_count = 4;
-    legacy.header.tuning = {28, 33, 38, 43};
-    legacy.header.fret_count = 24;
-    legacy.header.clef_transpose = -12;
-    legacy.header.tempo = 120;
-    for (int index = 1; index <= 3; ++index) {
-        assemble::Measure measure;
-        measure.index = index;
-        measure.source_index = index;
-        measure.time_beats = 4;
-        measure.time_beat_type = 4;
-        measure.clef = skeleton::Clef::kBass;
-        legacy.measures.push_back(std::move(measure));
-    }
-    for (int fret = 0; fret < 3; ++fret) {
-        legacy.measures[0].beats.push_back(
-            note_beat(assemble::DurationValue::kQuarter, {assemble::Note{1, fret, {}, false, {}}}));
-    }
-    assemble::Beat empty;
-    empty.duration = assemble::DurationValue::kQuarter;
-    empty.kind = assemble::BeatKind::kEmpty;
-    empty.text = "?";
-    legacy.measures[2].beats.push_back(empty);
-    for (int count = 0; count < 3; ++count) {
-        legacy.measures[2].beats.push_back(rest_beat());
-    }
-    const assemble::ScoreValidation old_validation = assemble::validate_score(legacy);
-    CHECK(old_validation.errors.empty());
-    REQUIRE_FALSE(old_validation.warnings.empty());
-
-    const auto migrated = assemble::from_json(assemble::to_json(legacy));
-    REQUIRE(migrated.ok());
-    REQUIRE(migrated.value().tracks.size() == 1);
-    const assemble::ScoreValidation new_validation = assemble::validate_score(migrated.value());
-    CHECK(new_validation.errors == old_validation.errors);
-    CHECK(new_validation.warnings == old_validation.warnings);
-    CHECK(new_validation.incomplete_beats == old_validation.incomplete_beats);
-    REQUIRE(new_validation.lossy_reasons.size() == old_validation.lossy_reasons.size());
-    for (std::size_t index = 0; index < new_validation.lossy_reasons.size(); ++index) {
-        CHECK(new_validation.lossy_reasons[index].code == old_validation.lossy_reasons[index].code);
-        CHECK(new_validation.lossy_reasons[index].message ==
-              old_validation.lossy_reasons[index].message);
-    }
-}
-
-TEST_CASE("assemble canonical: v2 坏 JSON 返回 E_WRITE", "[assemble][track][json][error]") {
+TEST_CASE("assemble canonical: schema 3 坏 JSON 返回 E_WRITE", "[assemble][track][json][error]") {
     const assemble::ScoreDocument document = canonical_document();
     const common::Json good = assemble::to_json(document);
     auto rejected = [](const common::Json& json) {
@@ -693,17 +586,31 @@ TEST_CASE("assemble canonical: v2 坏 JSON 返回 E_WRITE", "[assemble][track][j
         REQUIRE_FALSE(parsed.ok());
         CHECK(parsed.error().code == common::ErrorCode::kWriteFailed);
     };
-    SECTION("schema_version 未知") {
+    SECTION("schema_version 仅接受 3（v1/v2/缺失/未知拒绝）") {
+        for (const int version : {1, 2, 4, 99}) {
+            common::Json bad = good;
+            bad["schema_version"] = version;
+            rejected(bad);
+        }
         common::Json bad = good;
-        bad["schema_version"] = 3;
+        bad.erase("schema_version");
         rejected(bad);
     }
-    SECTION("v2 缺 tracks/target") {
+    SECTION("schema 3 缺 tracks/target/system_break_after、空 tracks/target 拒绝") {
         common::Json bad = good;
         bad.erase("tracks");
         rejected(bad);
         bad = good;
         bad.erase("target");
+        rejected(bad);
+        bad = good;
+        bad.erase("system_break_after");
+        rejected(bad);
+        bad = good;
+        bad["tracks"] = common::Json::array();
+        rejected(bad);
+        bad = good;
+        bad["target"] = nullptr;
         rejected(bad);
     }
     SECTION("未知 pitch step / midi 不一致") {

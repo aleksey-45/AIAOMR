@@ -134,7 +134,6 @@
   `key_fifths` -7..7、beat/note 结构、时值枚举合法、tie 前驱链、同拍同弦唯一、`slide_pending`、slur span 范围、
   空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
   **GP7 格式范围**由 `src/writers/gp7/gpif.cpp::validate_gp7_format` 检查：`tempo` 30..320；
-  旧单轨头部的 `tuning` 长度=弦数/严格递增/MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24；
   canonical 轨的 `program` 0..127（缺省需有 GM program）。投影层对每 bar 最多 4 声部
   （`beat.voice` 0..3）、TAB 轨缺 `tab`/`tab.string` 越界/实音越界、非 TAB 轨缺 `written_pitch`/
   实音越界、`key` 越界返回 `E_WRITE`。`write_gp7` 先跑 `validate_score` 的模型 errors（含轨
@@ -142,16 +141,15 @@
   再追加 GP7 格式 errors（模型错误在前、格式错误在后）。GP7 不设旧二进制的 7 轨上限/虚拟弦网格
   等限制（canonical/assemble 对目标 TAB 轨的 4..7 弦约束仍在）。
 - **模型新增（P3；T18A/T20 扩展）**：`ScoreDocument.tracks[]`（`Track{header,staves[],measures[]}`，
-  canonical `schema_version=2`；旧 v1 单轨 from_json 迁移 target-only）；`Measure.clef`
+  必须非空；canonical `schema_version=3`，旧 v1/v2 由 from_json 显式拒绝）；`Measure.clef`
   （`skeleton::Clef` `bass`/`treble`/`unknown`；多轨下 per-staff，见 T23）；
   `Measure.slurs`（`SlurSpan{from_beat,to_beat}` 为本小节 `beats` 闭区间下标，`kind` 为
   `kSlur`/`kHammerOn`/`kPullOff`；端点发声音高后高=hammer-on、后低=pull-off，相等/未知=generic
   slur）；`ScoreDocument.navigations`（`skeleton::NavigationMark`，沿用显示格 index 语义）。
   `Note.slur` bool 已删除；JSON 为 `measure.slurs: [{from_beat,to_beat,kind:"slur"|"hammerOn"|
   "pullOff"}]`、`measure.clef: "bass"|"unknown"`、`navigations: [{measure,kind}]`（`kind` =
-  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after: [显示小节号]`（升序，
-  表示在该小节之后换行，不含末 system；空数组=无显式断行）。旧 JSON 的 `note.slur` 被忽略；缺新键按
-  unknown/空/缺省读回。
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after: [显示小节号]`（必填，升序，
+  表示在该小节之后换行，不含末 system；空数组=无显式断行）。
 - **dump/JSON**：模型 JSON/alignment 导出在 `src/assemble/evidence/dump.cpp`（只读 sink）；
   `--dump` 产物路径仍为 `writers/score_doc.json`、`writers/alignment.json`；`layer:"writers"`
   暂不改。

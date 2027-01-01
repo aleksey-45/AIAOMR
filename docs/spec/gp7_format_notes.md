@@ -122,16 +122,14 @@ navigation、tempo direction、逐 staff key/clef，以及 tie/slur；GP7 writer
 `E_WRITE`、不落盘；之后再投影、聚合 lossy、判 `strict`、生成 GPIF/ZIP 并原子落盘。
 `validate_gp7_format` 检查（只列关键项）：
 
-- `tempo` 30..320；旧单轨文档（`tracks` 为空）不接受显式 `options.tracks`，并校验 legacy 头部：
-  `string_count`/`tuning` 一致、`tuning` 严格递增（低→高）且 MIDI 0..127、`fret_count` 0..36、
-  `clef_transpose` -24..24。
+- `tempo` 30..320；`ScoreDocument.tracks` 为空直接由 `validate_score`/`resolve_write_tracks` 拒绝。
 - canonical 轨：`program` 0..127（缺省由 `resolve_program` 取 GM program，无缺省则报错）。
   轨的 `string_count`/`tuning` 一致性、`fret_count >= 0`、每轨至少 1 个 staff、`key.fifths`
   -7..7、TAB `tab.string`/`fret` 范围与实音 0..127 由 `assemble::validate_score`（模型不变量）
   检查；未知 `TrackId` / 缺 target 由 `resolve_write_tracks`/`validate_score` 报错。
 - 投影层另检查每 bar 每 staff 的 `beat.voice` 必须 0..3（最多 4 声部），以及 §3 的 tab/
-  written_pitch/实音范围（`validate_score` 目前只校验 voice 0/1，voice 2/3 与 legacy 回推由
-  这一层兜底）；`fifths` 越界、非法 slur 范围、缺省 program 缺失已由校验层拒绝。
+  written_pitch/实音范围（`validate_score` 目前只校验 voice 0/1，voice 2/3 由这一层兜底）；
+  `fifths` 越界、非法 slur 范围、缺省 program 缺失已由校验层拒绝。
 
 不设：轨数上限、TAB 弦数 4..7 的 writer 限制、虚拟弦网格/音域限制（旧二进制 writer 的
 7 轨 / 虚拟 6 弦 `40..109` 等限制已随旧 writer 删除）。canonical/assemble 仍对目标 TAB 轨的

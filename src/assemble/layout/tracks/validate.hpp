@@ -1,6 +1,6 @@
 #pragma once
 
-// assemble/layout 内部：canonical track/staff/pitch 模型校验（validate_score 的 tracks 非空路径）。
+// assemble/layout 内部：canonical track/staff/pitch 模型校验。
 
 #include <span>
 #include <vector>
@@ -9,7 +9,7 @@
 
 namespace aiaomr::assemble::detail {
 
-// 跨小节校验计数：legacy 与 canonical 两条校验路径共用 lossy 原因聚合。
+// 跨小节校验计数：lossy 原因聚合。
 struct ValidationLossyCounts {
     int empty_measures{0};
     int duration_mismatch_measures{0};

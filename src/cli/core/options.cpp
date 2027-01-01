@@ -188,7 +188,7 @@ int run_cli(int argc, char** argv) {
     bool write_strict = false;
     CLI::App* write =
         app.add_subcommand("write", "write a .gp from a ScoreDocument JSON (dev/test entry)");
-    write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=1)")
+    write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=3)")
         ->required();
     write->add_option("--out", write_out, "output .gp path")->required();
     write->add_option("--dump", write_dump, "dump directory (<dir>/writers/score_doc.json)");

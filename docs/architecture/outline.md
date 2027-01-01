@@ -205,8 +205,7 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
   空小节/空拍/计数、时值合计（`duration_sum_mismatch`/`duration_gap`/`duration_overflow`）。
   模型校验另查轨的 `string_count`/`tuning` 一致性、`fret_count >= 0`、`key_fifths` -7..7、
   TAB `tab.string`/`fret` 范围与实音 0..127、每轨至少 1 个 staff。GP7 格式校验
-  （`writers/gp7/gpif.cpp::validate_gp7_format`）追加：`tempo` 30..320；旧单轨头部 `tuning`
-  长度=弦数/严格递增/MIDI 0..127、`fret_count` 0..36、`clef_transpose` ±24；canonical 轨
+  （`writers/gp7/gpif.cpp::validate_gp7_format`）追加：`tempo` 30..320；canonical 轨
   `program` 0..127（缺省需有 GM program）。投影层另对每 bar 最多 4 声部（`beat.voice` 0..3）、
   TAB 轨缺 `tab`/`tab.string` 越界/实音越界、非 TAB 轨缺 `written_pitch`/实音越界、`key` 越界
   返回 `E_WRITE`。不再有 7 轨上限、虚拟 6 弦网格等旧二进制限制（目标 TAB 轨 4..7 弦约束在
@@ -217,13 +216,12 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
   （`write_gp7` 据此 `E_WRITE`）。
 - 模型 JSON/alignment 导出（只读 sink）：`to_json(ScoreDocument)`/`from_json`/`dump`/`dump_alignment`
   在 `src/assemble/evidence/dump.cpp`；`--dump` 仍写 `writers/score_doc.json`、
-  `writers/alignment.json`（路径/文件名不变）。T18A 起 canonical JSON `schema_version=2`
-  （`tracks[]`/`target`/per-staff 模型；旧 v1 单轨 from_json 迁移 target-only）：
+  `writers/alignment.json`（路径/文件名不变）。canonical JSON `schema_version=3`
+  （`tracks[]`/`target`/per-staff 模型；`tracks` 必须非空；旧 v1/v2 显式拒绝）：
   `measure.clef`（`bass`/`treble`/`unknown`；T20 起 treble）、`measure.slurs`（`[{from_beat,to_beat,kind:"slur"|"hammerOn"|
   "pullOff"}]`）、`navigations`（`[{measure,kind}]`，`kind` =
-  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after`（显示小节号升序，
-  末 system 不写）；`Note.slur` bool 已删除。旧 JSON 的 `note.slur` 被
-  忽略、缺新键按 unknown/空/缺省读回；`layer:"writers"` 暂不改。
+  `segno`/`coda`/`fine`/`dc`/`ds`/`to_coda`）、`system_break_after`（必填，显示小节号升序，
+  末 system 不写）；`Note.slur` bool 已删除；`layer:"writers"` 暂不改。
 - 导航 lossy 归 writer：`assemble` 保留导航、不再产 `navigation_dropped`；GP7 写层不写导航，
   在 `write_gp7` 产出等价 warning + `navigation_dropped` lossy（排在 validation lossy 前；
   `write_score` 再把装配 lossy 放在最前），strict 以“文件有损”拒绝；MusicXML 写出导航。

@@ -34,6 +34,7 @@ using aiaomr::test_support::make_skeleton;
 using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::ScratchDir;
 using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::sync_target_projection;
 using aiaomr::test_support::write_score_document;
 
 namespace {
@@ -41,7 +42,8 @@ namespace {
 assemble::ScoreDocument lossy_document() {
     // 空小节 + 时值不足：非严格可写，严格必须失败。
     assemble::ScoreDocument document = complete_document();
-    document.measures.front().beats.clear();
+    document.tracks[0].measures[0].staves[0].beats.clear();
+    sync_target_projection(document);
     return document;
 }
 

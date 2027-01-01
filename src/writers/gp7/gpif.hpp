@@ -1,6 +1,6 @@
 #pragma once
 
-// writers/gp7 内部：把 assemble::ScoreDocument（canonical tracks 或旧单轨文档）投影成 GPIF
+// writers/gp7 内部：把 assemble::ScoreDocument（canonical tracks，必须非空）投影成 GPIF
 // 值对象并生成 Content/score.gpif 与 Content/PartConfiguration。这里不写 ZIP/文件；
 // 模型不变量由 assemble::validate_score 负责，GP7 可表示范围由 validate_gp7_format 与投影
 // 自身检查（tempo/program/声部数/tab/音高范围）。
@@ -71,15 +71,15 @@ struct Gp7Projection {
     std::vector<assemble::LossyReason> lossy_reasons;
 };
 
-// GP7 可表示范围：tempo 30..320、旧单轨头部（string_count/tuning/fret_count/clef_transpose）、
-// 所选轨 GM program（0..127 或可解析缺省）。声部数/tab/音高范围在 project_gp7 检查。
+// GP7 可表示范围：tempo 30..320、所选轨 GM program（0..127 或可解析缺省）。
+// 声部数/tab/音高范围在 project_gp7 检查。
 std::vector<std::string> validate_gp7_format(const assemble::ScoreDocument& document,
                                              std::span<const common::TrackId> write_tracks);
 
-// 投影整份文档：选择为空 = canonical target 轨或旧单轨文档；显式选择按 TrackId。
+// 投影整份文档：选择为空 = canonical target 轨；显式选择按 TrackId。
 // 前置条件：write_gp7 已通过 validate_score 与 validate_gp7_format（fifths 越界、非法 slur
 // 范围、缺省 program 缺失由它们拒绝）。返回的错误：beat.voice 超出 0..3、TAB 缺 tab、缺
-// written_pitch、音高越界（validate 只覆盖 voice 0/1；legacy 需由 tab 回推写谱音高）。
+// written_pitch、音高越界（validate 只覆盖 voice 0/1）。
 // slur 展开为 Beat 级 Legato 链（按端点 voice 过滤中间拍；端点 voice 不同/重叠合并记 lossy；
 // 范围非法不会到达投影）。warnings/lossy_reasons 还覆盖 key 冲突（按首个 known key 写）/key
 // 未知/ghost/slide/dead/barline/repeat/未匹配 tie（未知谱号/非 TAB 调弦占位仅 warning），顺序固定。

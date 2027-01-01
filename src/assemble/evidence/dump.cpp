@@ -129,7 +129,7 @@ std::string_view slur_kind_name(SlurKind kind) {
     return "slur";
 }
 
-// ---- canonical v2 JSON（T18A） ----
+// ---- canonical JSON（schema 3） ----
 
 common::Json key_json(const std::optional<KeySignature>& key) {
     if (!key.has_value()) {
@@ -145,40 +145,15 @@ common::Json pitch_json(const common::Pitch& pitch) {
                         {"midi", pitch.midi}};
 }
 
-// 旧单轨 JSON 没有写谱音高：由 TAB 发声音高（tuning+fret）按 transpose 反推写谱 MIDI，
-// 再按调号拼写；没有 TAB 位置时只作 to_json 的防御性兜底（validate 会报缺 pitch/tab）。
-common::Pitch resolved_written_pitch(const Note& note, const TrackHeader& header, int key_fifths) {
-    if (note.written_pitch.has_value()) {
-        return *note.written_pitch;
-    }
-    const auto derive_from_tab =
-        [&header, key_fifths](const common::TabPosition& tab) -> std::optional<common::Pitch> {
-        if (tab.string < 1 || tab.string > static_cast<int>(header.tuning.size())) {
-            return std::nullopt;
-        }
-        const int sounding = header.tuning[static_cast<std::size_t>(tab.string - 1)] + tab.fret;
-        const int written = sounding - header.transpose_semitones;
-        return common::pitch_from_midi(written, key_fifths);
-    };
-    if (note.tab.has_value()) {
-        if (const auto pitch = derive_from_tab(*note.tab); pitch.has_value()) {
-            return *pitch;
-        }
-    } else if (note.string >= 1) {
-        if (const auto pitch = derive_from_tab(common::TabPosition{note.string, note.fret});
-            pitch.has_value()) {
-            return *pitch;
-        }
-    }
-    return common::pitch_from_midi(60, key_fifths).value_or(common::Pitch{});
-}
-
-common::Json canonical_note_json(const Note& note, const TrackHeader& header, int key_fifths) {
+common::Json canonical_note_json(const Note& note, const TrackHeader& header) {
     common::Json note_json;
     note_json["type"] = note_kind_name(note.kind);
     note_json["ghost"] = note.ghost;
     note_json["staff"] = note.staff;
-    note_json["pitch"] = pitch_json(resolved_written_pitch(note, header, key_fifths));
+    if (!note.written_pitch.has_value()) {
+        throw std::runtime_error("canonical note 缺 written_pitch，无法导出 score_doc");
+    }
+    note_json["pitch"] = pitch_json(*note.written_pitch);
     if (note.tab.has_value()) {
         note_json["tab"] = common::Json{{"string", note.tab->string}, {"fret", note.tab->fret}};
     } else if (header.string_count > 0 && note.string >= 1) {
@@ -194,7 +169,7 @@ common::Json canonical_note_json(const Note& note, const TrackHeader& header, in
     return note_json;
 }
 
-common::Json canonical_beat_json(const Beat& beat, const TrackHeader& header, int key_fifths) {
+common::Json canonical_beat_json(const Beat& beat, const TrackHeader& header) {
     common::Json beat_json{{"duration", duration_name(beat.duration)},
                            {"dotted", beat.dotted},
                            {"kind", beat_kind_name(beat.kind)}};
@@ -206,7 +181,7 @@ common::Json canonical_beat_json(const Beat& beat, const TrackHeader& header, in
     }
     common::Json notes = common::Json::array();
     for (const Note& note : beat.notes) {
-        notes.push_back(canonical_note_json(note, header, key_fifths));
+        notes.push_back(canonical_note_json(note, header));
     }
     beat_json["notes"] = std::move(notes);
     return beat_json;
@@ -244,10 +219,9 @@ common::Json key_changes_json(const std::vector<KeyChange>& changes) {
 }
 
 common::Json staff_measure_json(const StaffMeasure& measure, const TrackHeader& header) {
-    const int key_fifths = measure.key.has_value() ? measure.key->fifths : 0;
     common::Json beats = common::Json::array();
     for (const Beat& beat : measure.beats) {
-        beats.push_back(canonical_beat_json(beat, header, key_fifths));
+        beats.push_back(canonical_beat_json(beat, header));
     }
     return common::Json{{"clef", clef_name(measure.clef)},
                         {"key", key_json(measure.key)},
@@ -291,10 +265,10 @@ common::Json track_json(const Track& track) {
     return json;
 }
 
-common::Json to_json_v2(const ScoreDocument& document, const std::vector<Track>& tracks,
-                        const std::optional<TargetRef>& target) {
+common::Json to_json_current(const ScoreDocument& document, const std::vector<Track>& tracks,
+                             const std::optional<TargetRef>& target) {
     common::Json json;
-    json["schema_version"] = 2;
+    json["schema_version"] = 3;
     json["layer"] = "writers";
     const ScoreHeader& header = document.header;
     json["header"] = common::Json{{"title", header.title},
@@ -338,102 +312,10 @@ common::Json to_json_v2(const ScoreDocument& document, const std::vector<Track>&
     return json;
 }
 
-// 旧单轨 ScoreDocument（tracks 为空）→ target-only Track 容器。目标 bass 的旧约定：
-// id/name "bass"/"Bass"、transpose -12、staff 0；TAB 位置来自 string/fret；写谱音高由
-// tuning+fret 与 transpose 反推，按每小节写谱调号拼写。
-std::vector<Track> derive_tracks_from_legacy(const ScoreDocument& document, TargetRef& target) {
-    Track track;
-    track.header.id = "bass";
-    track.header.name = "Bass";
-    track.header.instrument = common::Instrument::kBass;
-    track.header.transpose_semitones = -12;
-    track.header.string_count = document.header.string_count;
-    track.header.tuning = document.header.tuning;
-    track.header.fret_count = document.header.fret_count;
-    track.header.clef_transpose = document.header.clef_transpose;
-    Staff staff;
-    staff.index = 0;
-    if (!document.measures.empty()) {
-        const Measure& first = document.measures.front();
-        staff.clef = first.clef;
-        staff.key = KeySignature{first.key_fifths, first.key_major};
-    }
-    std::optional<KeySignature> previous_key = staff.key;
-    skeleton::Clef previous_clef = staff.clef;
-    for (std::size_t index = 0; index < document.measures.size(); ++index) {
-        const Measure& measure = document.measures[index];
-        const int display =
-            measure.source_index > 0 ? measure.source_index : static_cast<int>(index) + 1;
-        if (index > 0) {
-            const KeySignature key{measure.key_fifths, measure.key_major};
-            if (!previous_key.has_value() || *previous_key != key) {
-                staff.key_changes.push_back(KeyChange{display, key.fifths, key.major});
-            }
-            previous_key = key;
-            if (measure.clef != previous_clef) {
-                staff.clef_changes.push_back(skeleton::ClefChange{display, measure.clef});
-                previous_clef = measure.clef;
-            }
-        }
-        StaffMeasure content;
-        content.clef = measure.clef;
-        content.key = KeySignature{measure.key_fifths, measure.key_major};
-        content.slurs = measure.slurs;
-        content.beats = measure.beats;
-        for (Beat& beat : content.beats) {
-            for (Note& note : beat.notes) {
-                note.staff = 0;
-                if (note.string >= 1 &&
-                    note.string <= static_cast<int>(track.header.tuning.size())) {
-                    note.tab = common::TabPosition{note.string, note.fret};
-                    const int sounding =
-                        track.header.tuning[static_cast<std::size_t>(note.string - 1)] + note.fret;
-                    const int written = sounding - track.header.transpose_semitones;
-                    if (const auto pitch = common::pitch_from_midi(written, measure.key_fifths);
-                        pitch.has_value()) {
-                        note.written_pitch = *pitch;
-                    }
-                }
-            }
-        }
-        TrackMeasure track_measure;
-        track_measure.measure_index = static_cast<int>(index) + 1;
-        track_measure.present = true;
-        track_measure.staves.push_back(std::move(content));
-        track.measures.push_back(std::move(track_measure));
-    }
-    track.staves.push_back(std::move(staff));
-    target = TargetRef{"bass", 0};
-    return std::vector<Track>{std::move(track)};
-}
-
-// 旧 v1 JSON 迁移：保留旧目标投影字段，并用 canonical 目标 staff 回填 Note 的
-// tab/written_pitch（旧 writer 仍读 string/fret，不受影响）。
-ScoreDocument migrate_legacy(ScoreDocument document) {
-    TargetRef target;
-    document.tracks = derive_tracks_from_legacy(document, target);
-    document.target = target;
-    if (!document.tracks.empty() && !document.measures.empty()) {
-        const Track& track = document.tracks.front();
-        if (track.measures.size() == document.measures.size()) {
-            for (std::size_t index = 0; index < document.measures.size(); ++index) {
-                document.measures[index].beats = track.measures[index].staves[0].beats;
-            }
-        }
-    }
-    return document;
-}
-
 } // namespace
 
 common::Json to_json(const ScoreDocument& document) {
-    if (!document.tracks.empty()) {
-        return to_json_v2(document, document.tracks, document.target);
-    }
-    // 旧单轨内存文档：现场合成 target-only canonical 写出，不修改 document。
-    TargetRef target;
-    const std::vector<Track> tracks = derive_tracks_from_legacy(document, target);
-    return to_json_v2(document, tracks, target);
+    return to_json_current(document, document.tracks, document.target);
 }
 
 [[noreturn]] void bad_json(const std::string& message) {
@@ -822,8 +704,8 @@ Track canonical_track_from_json(const common::Json& item) {
     return track;
 }
 
-// v2 canonical 解析后回填旧目标投影（旧 writer / write 子命令在 T19 前继续使用）。
-void build_legacy_projection(ScoreDocument& document) {
+// canonical 解析后回填目标投影（header/measures 的公开视图；canonical tracks 为权威）。
+void build_target_projection(ScoreDocument& document) {
     const Track* target_track = nullptr;
     if (document.target.has_value()) {
         for (const Track& track : document.tracks) {
@@ -894,9 +776,6 @@ void parse_navigations(const common::Json& json, ScoreDocument& document) {
 }
 
 void parse_system_break_after(const common::Json& json, ScoreDocument& document) {
-    if (!json.contains("system_break_after")) {
-        return;
-    }
     const common::Json& breaks = required_array(json, "system_break_after");
     document.system_break_after.reserve(breaks.size());
     for (const common::Json& item : breaks) {
@@ -907,8 +786,8 @@ void parse_system_break_after(const common::Json& json, ScoreDocument& document)
     }
 }
 
-Measure parse_shared_measure(const common::Json& item, int position, bool v2) {
-    if (v2 && !item.is_object()) {
+Measure parse_shared_measure(const common::Json& item, int position) {
+    if (!item.is_object()) {
         bad_json("measures 含非对象");
     }
     Measure measure;
@@ -926,7 +805,7 @@ Measure parse_shared_measure(const common::Json& item, int position, bool v2) {
     return measure;
 }
 
-ScoreDocument parse_v2_document(const common::Json& json) {
+ScoreDocument parse_current_document(const common::Json& json) {
     ScoreDocument document;
     const common::Json& header = required_object(json, "header");
     parse_header_text(header, document.header);
@@ -943,7 +822,7 @@ ScoreDocument parse_v2_document(const common::Json& json) {
     document.measures.reserve(measures.size());
     int position = 0;
     for (const common::Json& item : measures) {
-        document.measures.push_back(parse_shared_measure(item, ++position, true));
+        document.measures.push_back(parse_shared_measure(item, ++position));
     }
     parse_navigations(json, document);
     parse_system_break_after(json, document);
@@ -955,93 +834,7 @@ ScoreDocument parse_v2_document(const common::Json& json) {
     for (const common::Json& item : tracks) {
         document.tracks.push_back(canonical_track_from_json(item));
     }
-    build_legacy_projection(document);
-    return document;
-}
-
-ScoreDocument parse_legacy_document(const common::Json& json) {
-    if (!json.is_object()) {
-        bad_json("根不是对象");
-    }
-    ScoreDocument document;
-    const common::Json& header = required_object(json, "header");
-    parse_header_text(header, document.header);
-    document.header.string_count = required_int(header, "string_count");
-    const common::Json& tuning = required_array(header, "tuning");
-    document.header.tuning.reserve(tuning.size());
-    for (const common::Json& value : tuning) {
-        if (!value.is_number_integer()) {
-            bad_json("tuning 含非整数");
-        }
-        document.header.tuning.push_back(value.get<int>());
-    }
-    document.header.fret_count = optional_int(header, "fret_count", 24);
-    document.header.clef_transpose = optional_int(header, "clef_transpose", -12);
-    document.header.tempo = optional_int(header, "tempo", 120);
-
-    parse_navigations(json, document);
-
-    const common::Json& measures = required_array(json, "measures");
-    document.measures.reserve(measures.size());
-    int position = 0;
-    for (const common::Json& item : measures) {
-        ++position;
-        Measure measure = parse_shared_measure(item, position, false);
-        if (item.contains("key")) {
-            const common::Json& key = required_object(item, "key");
-            measure.key_fifths = optional_int(key, "fifths", 0);
-            measure.key_major = optional_bool(key, "major", true);
-        }
-        measure.clef = clef_from_name(optional_string(item, "clef", "unknown"));
-        if (item.contains("slurs")) {
-            const common::Json& slurs = required_array(item, "slurs");
-            measure.slurs.reserve(slurs.size());
-            for (const common::Json& slur_item : slurs) {
-                if (!slur_item.is_object()) {
-                    bad_json("slurs 含非对象");
-                }
-                SlurSpan span;
-                span.from_beat = required_int(slur_item, "from_beat");
-                span.to_beat = required_int(slur_item, "to_beat");
-                span.kind = slur_kind_from_name(required_string(slur_item, "kind"));
-                measure.slurs.push_back(span);
-            }
-        }
-
-        const common::Json& beats = required_array(item, "beats");
-        measure.beats.reserve(beats.size());
-        for (const common::Json& beat_item : beats) {
-            Beat beat;
-            beat.duration = duration_from_name(required_string(beat_item, "duration"));
-            beat.dotted = optional_bool(beat_item, "dotted", false);
-            beat.kind = beat_kind_from_name(optional_string(beat_item, "kind", "normal"));
-            beat.text = optional_string(beat_item, "text");
-            if (beat_item.contains("notes")) {
-                const common::Json& notes = required_array(beat_item, "notes");
-                beat.notes.reserve(notes.size());
-                for (const common::Json& note_item : notes) {
-                    Note note;
-                    note.string = required_int(note_item, "string");
-                    note.fret = required_int(note_item, "fret");
-                    note.kind = note_kind_from_name(optional_string(note_item, "type", "normal"));
-                    note.ghost = optional_bool(note_item, "ghost", false);
-                    if (note_item.contains("slides")) {
-                        const common::Json& slides = required_array(note_item, "slides");
-                        note.slides.reserve(slides.size());
-                        for (const common::Json& slide : slides) {
-                            if (!slide.is_string()) {
-                                bad_json("slides 含非字符串");
-                            }
-                            note.slides.push_back(slide_from_name(slide.get<std::string>()));
-                        }
-                    }
-                    beat.notes.push_back(std::move(note));
-                }
-            }
-            measure.beats.push_back(std::move(beat));
-        }
-        document.measures.push_back(std::move(measure));
-    }
+    build_target_projection(document);
     return document;
 }
 
@@ -1050,20 +843,15 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
         if (!json.is_object()) {
             bad_json("根不是对象");
         }
-        int version = 1;
-        if (json.contains("schema_version")) {
-            if (!json.at("schema_version").is_number_integer()) {
-                bad_json("schema_version 不是整数");
-            }
-            version = json.at("schema_version").get<int>();
+        if (!json.contains("schema_version") || !json.at("schema_version").is_number_integer()) {
+            bad_json("schema_version 必须为 3");
         }
-        if (version == 1) {
-            return migrate_legacy(parse_legacy_document(json));
+        const int version = json.at("schema_version").get<int>();
+        if (version != 3) {
+            bad_json("不支持的 schema_version " + std::to_string(version) +
+                     "（仅支持 3；旧版本请用旧版工具重新导出）");
         }
-        if (version == 2) {
-            return parse_v2_document(json);
-        }
-        bad_json("schema_version 不是 1 或 2");
+        return parse_current_document(json);
     } catch (const std::exception& error) {
         return common::make_error(common::ErrorCode::kWriteFailed,
                                   std::string("score_doc JSON: ") + error.what());

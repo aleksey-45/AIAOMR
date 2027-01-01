@@ -6,8 +6,8 @@
 // 结构化 lossy 原因随 LayoutResult 返回。目标格式（GP7 / MusicXML）由 writers 层消费这些值类型；
 // 本层不依赖任何目标格式。
 //
-// 模型 JSON（schema_version=2，canonical track 容器）只用于只读消费者与 --dump 诊断，逐字节稳定；
-// 不写进目标文件。from_json 兼容旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器。
+// 模型 JSON（schema_version=3，canonical track 容器）只用于只读消费者与 --dump 诊断，逐字节稳定；
+// 不写进目标文件。from_json 只接受当前版本 3；旧版本显式拒绝。
 
 #include <optional>
 #include <span>
@@ -249,9 +249,8 @@ struct TargetRef {
 };
 
 struct ScoreDocument {
-    // 曲级共享结构 + 旧目标投影：header（shared 字段 + 目标 TAB 兼容字段）、measures（共享
-    // 物理小节序列 + 目标 staff 旧投影字段）、navigations。T18B 起由同一份 canonical 数据
-    // 生成；T19 切换前旧 writer 继续只读这里。
+    // 曲级共享结构 + 目标投影：header（shared 字段 + 目标 TAB 字段）、measures（共享物理
+    // 小节序列 + 目标 staff 投影）、navigations。由同一份 canonical 数据生成。
     ScoreHeader header;
     std::vector<Measure> measures;
     // 反复导航记号（segno/coda/fine/D.C./D.S./to-coda）：measure 沿用 skeleton 的显示格
@@ -260,8 +259,8 @@ struct ScoreDocument {
     // system 断行（布局）：升序的显示小节号，表示在该小节之后换行；不含末 system；
     // 空 = 无显式断行。多小节休止展开后指向显示格最后一个物理小节；多轨共享。
     std::vector<int> system_break_after;
-    // canonical track 容器（T18A）：tracks 为空 = 旧单轨内存文档（legacy validate 路径）；
-    // 非空时 tracks 为权威，header/measures 的目标投影须与 target 轨一致（validate 校验）。
+    // canonical track 容器（必须非空）：tracks 为权威，header/measures 的目标投影须与
+    // target 轨一致（validate 校验）。
     std::vector<Track> tracks;
     std::optional<TargetRef> target;
 };
@@ -286,9 +285,9 @@ struct ScoreValidation {
 
 // 校验 ScoreDocument 的结构/范围/时值合计/空拍/连音范围等模型不变量，只消费值对象；
 // 输出顺序固定可复现（目标格式可表示范围由 writers 层另行校验）。
-// tracks 非空时：errors 检查全部 track/staff 的结构与内容不变量；warnings/lossy_reasons/
-// incomplete_beats 默认只统计 target 轨的 target staff（保持旧目标-only 输出不变，非目标轨
-// 的 present/empty 占位不计为目标 lossy）。tracks 为空 = 旧单轨 legacy 校验（行为不变）。
+// errors 检查全部 track/staff 的结构与内容不变量；warnings/lossy_reasons/incomplete_beats
+// 默认只统计 target 轨的 target staff（非目标轨的 present/empty 占位不计为目标 lossy）。
+// tracks 为空直接报错（canonical 模型要求 tracks 非空）。
 ScoreValidation validate_score(const ScoreDocument& document);
 
 // 多轨写出选择（T19D）：errors 仍全轨检查；warnings/lossy_reasons/incomplete_beats 汇总所选
@@ -300,12 +299,12 @@ ScoreValidation validate_score(const ScoreDocument& document,
 // 返回错误列表（空=合法）；GP7 与 MusicXML 写出入口共用。
 std::vector<std::string> validate_system_breaks(const ScoreDocument& document);
 
-// 中间导出：schema_version=2 的 canonical score_doc.json（不含路径/时间，逐字节稳定）。
-// tracks 为空时按旧单轨投影现场合成 target-only canonical 再写出，不修改 document。
+// 中间导出：schema_version=3 的 canonical score_doc.json（不含路径/时间，逐字节稳定）。
+// tracks 必须非空；不修改 document。
 common::Json to_json(const ScoreDocument& document);
 
-// 从 score_doc.json 读回；v2 canonical 或 v1/缺失 schema_version 的旧单轨 JSON（迁移成
-// target-only 容器）；未知键忽略，缺字段/类型/未知枚举/坏 Pitch 返回 E_WRITE。
+// 从 score_doc.json 读回；只接受 schema_version=3；旧 v1/v2/缺失版本显式返回 E_WRITE。
+// 未知键忽略，缺字段/类型/未知枚举/坏 Pitch 返回 E_WRITE。
 Result<ScoreDocument> from_json(const common::Json& json);
 
 // 把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument，并从 staff 符号

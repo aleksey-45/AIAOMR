@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,58 +34,12 @@
 //
 // 前置条件：validate_score 与 validate_gp7_format 已通过（当前唯一调用方 write_gp7 保证）。
 // 投影自身只对两层未覆盖的约束返回错误：voice 2/3（validate 仅覆盖 0/1）的 tab/音高/缺
-// written_pitch，以及 legacy 文档由 tab 回推写谱音高后的范围；fifths 越界、program 缺失、
-// 非法 slur 范围均由校验层报错。
+// written_pitch；fifths 越界、program 缺失、非法 slur 范围均由校验层报错。
 
 namespace aiaomr::writers::detail {
 namespace {
 
 constexpr std::array<int, 6> kDefaultTuning = {40, 45, 50, 55, 59, 64};
-
-// ---- 旧单轨文档（tracks 为空） ----
-
-// 按旧单轨兼容口径合成一条 TAB 轨（历史单轨约定 id/name/program：bass/Bass/33；
-// clef_transpose 作为显示移调；缺 written_pitch/tab 时由 string/fret 与 tuning 推导）。
-// canonical 文档不走这里。
-assemble::Track synthesize_legacy(const assemble::ScoreDocument& document) {
-    const assemble::ScoreHeader& header = document.header;
-    assemble::Track track;
-    track.header.id = "bass";
-    track.header.name = "Bass";
-    track.header.instrument = common::Instrument::kBass;
-    track.header.transpose_semitones = header.clef_transpose;
-    track.header.string_count = header.string_count;
-    track.header.tuning = header.tuning;
-    track.header.fret_count = header.fret_count;
-    track.header.clef_transpose = header.clef_transpose;
-    track.header.program = 33;
-    assemble::Staff staff;
-    staff.index = 0;
-    staff.clef = header.clef_transpose < 0 ? skeleton::Clef::kBass : skeleton::Clef::kTreble;
-    track.staves.push_back(staff);
-    for (const assemble::Measure& measure : document.measures) {
-        assemble::TrackMeasure track_measure;
-        track_measure.measure_index = measure.index;
-        track_measure.present = true;
-        assemble::StaffMeasure staff_measure;
-        staff_measure.clef = measure.clef;
-        staff_measure.key = assemble::KeySignature{measure.key_fifths, measure.key_major};
-        staff_measure.slurs = measure.slurs;
-        staff_measure.beats = measure.beats;
-        if (header.string_count > 0) {
-            for (assemble::Beat& beat : staff_measure.beats) {
-                for (assemble::Note& note : beat.notes) {
-                    if (!note.tab.has_value()) {
-                        note.tab = common::TabPosition{note.string, note.fret};
-                    }
-                }
-            }
-        }
-        track_measure.staves.push_back(std::move(staff_measure));
-        track.measures.push_back(std::move(track_measure));
-    }
-    return track;
-}
 
 struct KeyResolution {
     std::vector<WrittenKey> keys;
@@ -157,40 +110,6 @@ std::vector<std::string> validate_gp7_format(const assemble::ScoreDocument& docu
     if (document.header.tempo < 30 || document.header.tempo > 320) {
         errors.push_back("tempo 必须在 30..320");
     }
-    if (document.tracks.empty()) {
-        if (!write_tracks.empty()) {
-            errors.push_back("write_tracks: 旧单轨文档（tracks 为空）不支持选择写出轨");
-        }
-        const assemble::ScoreHeader& header = document.header;
-        if (header.string_count < 0) {
-            errors.push_back("string_count 为负");
-        } else if (header.string_count > 0) {
-            if (static_cast<int>(header.tuning.size()) != header.string_count) {
-                errors.push_back("tuning 长度与 string_count 不一致");
-            }
-            for (std::size_t index = 1; index < header.tuning.size(); ++index) {
-                if (header.tuning[index] <= header.tuning[index - 1]) {
-                    errors.push_back("tuning 必须严格递增（低音弦在前）");
-                    break;
-                }
-            }
-            for (const int midi : header.tuning) {
-                if (midi < 0 || midi > 127) {
-                    errors.push_back("tuning 的 MIDI 值必须在 0..127");
-                    break;
-                }
-            }
-            if (header.fret_count < 0 || header.fret_count > 36) {
-                errors.push_back("fret_count 必须在 0..36");
-            }
-        } else if (!header.tuning.empty()) {
-            errors.push_back("string_count=0 但 tuning 非空");
-        }
-        if (header.clef_transpose < -24 || header.clef_transpose > 24) {
-            errors.push_back("clef_transpose 必须在 -24..24");
-        }
-        return errors;
-    }
     auto resolved = resolve_write_tracks(document, write_tracks);
     if (!resolved) {
         // 未知 TrackId / target 缺失：assemble::validate_score 已报同一条错误，不重复追加。
@@ -213,19 +132,11 @@ std::vector<std::string> validate_gp7_format(const assemble::ScoreDocument& docu
 
 common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& document,
                                           std::span<const common::TrackId> write_tracks) {
-    const bool legacy = document.tracks.empty();
-    std::vector<const assemble::Track*> tracks;
-    std::optional<assemble::Track> legacy_track;
-    if (legacy) {
-        legacy_track = synthesize_legacy(document);
-        tracks.push_back(&*legacy_track);
-    } else {
-        auto resolved = resolve_write_tracks(document, write_tracks);
-        if (!resolved) {
-            return resolved.error();
-        }
-        tracks = resolved.take();
+    auto resolved = resolve_write_tracks(document, write_tracks);
+    if (!resolved) {
+        return resolved.error();
     }
+    std::vector<const assemble::Track*> tracks = resolved.take();
     Gp7Projection out;
     KeyResolution keys = resolve_written_keys(document, tracks);
     out.keys = std::move(keys.keys);
@@ -302,9 +213,7 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
         for (int staff_index = 0; staff_index < staff_count; ++staff_index) {
             skeleton::Clef initial = track.staves[static_cast<std::size_t>(staff_index)].clef;
             if (initial == skeleton::Clef::kUnknown) {
-                initial = legacy ? (header.clef_transpose < 0 ? skeleton::Clef::kBass
-                                                              : skeleton::Clef::kTreble)
-                                 : skeleton::Clef::kTreble;
+                initial = skeleton::Clef::kTreble;
             }
             current_clef[static_cast<std::size_t>(staff_index)] = initial;
         }
@@ -326,9 +235,7 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                     track_measure.staves[static_cast<std::size_t>(staff_index)];
                 skeleton::Clef clef = staff_measure.clef;
                 if (clef == skeleton::Clef::kUnknown) {
-                    if (!legacy) {
-                        ++clef_unknown_count;
-                    }
+                    ++clef_unknown_count;
                     clef =
                         header.clef_transpose < 0 ? skeleton::Clef::kBass : skeleton::Clef::kTreble;
                 }
@@ -480,21 +387,13 @@ common::Result<Gp7Projection> project_gp7(const assemble::ScoreDocument& documen
                                                 std::to_string(number) + ": 发声音高 " +
                                                 std::to_string(sounding) + " 越界（tuning+fret）");
                                     }
-                                    if (!has_written || legacy) {
-                                        // 旧单轨文档以 string/fret + clef_transpose 为准：
-                                        // 由 tab 回推写谱音高，保证 displayValue 自洽。
-                                        written_midi = sounding - projected.transpose;
-                                        const auto spelled =
-                                            common::pitch_from_midi(written_midi, key_fifths);
-                                        if (!spelled.has_value()) {
-                                            return common::make_error(
-                                                common::ErrorCode::kWriteFailed,
-                                                "track '" + header.id + "': measure " +
-                                                    std::to_string(number) + ": 写谱音高 " +
-                                                    std::to_string(written_midi) +
-                                                    " 越界（由 tab 推导）");
-                                        }
-                                        written_spelling = *spelled;
+                                    if (!has_written) {
+                                        return common::make_error(
+                                            common::ErrorCode::kWriteFailed,
+                                            "track '" + header.id + "': measure " +
+                                                std::to_string(number) +
+                                                ": TAB 轨 note 缺 written_pitch（canonical "
+                                                "需写谱音高）");
                                     }
                                     out_note.sounding = sounding;
                                     out_note.written = written_midi;

@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aiaomr.local/schemas/assemble/score_doc.schema.json",
   "title": "AIAOMR assemble score_doc.json (canonical track container)",
-  "description": "schema_version 2（T18A）：曲级共享结构 + Track/Staff/写谱 Pitch/可选 TAB 位置。tracks 为权威；旧 writer 兼容目标投影（header/measures clef/key/beats）不写进 v2，只由 from_json 在内存重建。from_json 另接受旧单轨 schema_version=1（或缺失）并迁移成 target-only 容器；旧 v1 不再写出。缺席小节用 present=false + 空 staves 显式表示（不是休止/空拍，不重排全局小节号）。key=null 表示 unknown（≠ fifths 0）。clef 支持 bass/treble/unknown（treble 由 T20 增补）。T23：每 staff 的 clef/key 初始值与纯 changes（显示格 index）按 source_index 传播成每小节 StaffMeasure 生效值；key_changes 的 fifths 缺省/null = unknown 变化（≠ 0），fifths=0 是合法 C/Am 真实换调。",
+  "description": "schema_version 3：曲级共享结构 + Track/Staff/写谱 Pitch/可选 TAB 位置 + system 断行。tracks 为权威；目标投影（header/measures 的 clef/key/beats）不写进 JSON，只由 from_json 在内存重建。当前只接受 schema_version=3；旧 v1/v2 不再读取。缺席小节用 present=false + 空 staves 显式表示（不是休止/空拍，不重排全局小节号）。key=null 表示 unknown（≠ fifths 0）。clef 支持 bass/treble/unknown。每 staff 的 clef/key 初始值与纯 changes（显示格 index）按 source_index 传播成每小节 StaffMeasure 生效值；key_changes 的 fifths 缺省/null = unknown 变化（≠ 0），fifths=0 是合法 C/Am 真实换调。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "layer", "header", "target", "measures", "tracks", "navigations"],
+  "required": ["schema_version", "layer", "header", "target", "measures", "tracks", "navigations", "system_break_after"],
   "properties": {
-    "schema_version": {"const": 2},
+    "schema_version": {"const": 3},
     "layer": {"const": "writers"},
     "header": {
       "type": "object",

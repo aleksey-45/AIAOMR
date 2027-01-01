@@ -23,7 +23,7 @@ resolve_write_tracks(const assemble::ScoreDocument& document,
                      std::span<const common::TrackId> write_tracks) {
     std::vector<const assemble::Track*> selected;
     if (document.tracks.empty()) {
-        return selected; // 旧单轨文档没有 track 容器
+        return common::make_error(ErrorCode::kWriteFailed, "canonical: tracks 为空");
     }
     const auto find_track = [&document](const common::TrackId& id) -> const assemble::Track* {
         for (const assemble::Track& track : document.tracks) {

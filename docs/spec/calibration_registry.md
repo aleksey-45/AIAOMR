@@ -880,7 +880,7 @@
 | `cal.ex.skeleton.system.preprocess.kFlattenMinPaper` | `180` | src/skeleton/system/preprocess.cpp:22 | 预平铺纸白灰度下限（性能参数） |
 | `cal.ex.skeleton.system.printed.chain_check.kMaxBackfilledCount` | `99` | src/skeleton/system/printed/chain_check.cpp:53 | 印刷号回填数量上限（保护限制） |
 | `cal.ex.skeleton.system.printed.count_bar.kSamples` | `16` | src/skeleton/system/printed/count_bar.cpp:27 | 粗条测厚均匀采样数（测量协议，不是判定阈值） |
-| `cal.ex.writers.gp7.gpif.kMaxMeasuresShown` | `6` | src/writers/gp7/gpif.cpp:240 | GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值） |
+| `cal.ex.writers.gp7.gpif.kMaxMeasuresShown` | `6` | src/writers/gp7/gpif.cpp:151 | GP7 key 冲突 warning 最多列出的小节数 6（仅错误消息省略号阈值） |
 
 #### 6.2.3 mechanical_pixel（7 条）
 

@@ -31,6 +31,7 @@ using aiaomr::test_support::make_skeleton;
 using aiaomr::test_support::read_bytes;
 using aiaomr::test_support::same_lossy_reasons;
 using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::sync_target_projection;
 
 namespace {
 
@@ -116,7 +117,8 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     // 装配无 lossy 时 strict 仍要拦住写层 lossy（空小节），不落盘。
     assemble::LayoutResult empty_layout;
     empty_layout.document = complete_document();
-    empty_layout.document.measures.front().beats.clear();
+    empty_layout.document.tracks[0].measures[0].staves[0].beats.clear();
+    sync_target_projection(empty_layout.document);
     const fs::path write_strict_out = dir / "strict_write.gp";
     const auto write_strict =
         writers::write_score(empty_layout, write_strict_out, writers::WriteOptions{true});
@@ -128,7 +130,8 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
 
     // 装配与写层同时有损：装配原因排在前（对外顺序契约）。
     assemble::LayoutResult both = layout;
-    both.document.measures.front().beats.clear();
+    both.document.tracks[0].measures[0].staves[0].beats.clear();
+    sync_target_projection(both.document);
     const fs::path both_out = dir / "both.gp";
     const auto merged = writers::write_score(both, both_out, {});
     REQUIRE(merged.ok());

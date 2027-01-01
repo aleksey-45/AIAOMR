@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "cli.hpp"
 #include "io.hpp"
@@ -19,6 +20,8 @@
 #include "pipeline/pipeline_stages.hpp"
 
 namespace common = aiaomr::common;
+namespace assemble = aiaomr::assemble;
+namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
@@ -80,19 +83,42 @@ TEST_CASE("A10: write 子命令只发 write.started/write.done（信封带 schem
     CHECK(keys_of(events[0]["data"]) == "out,score_doc,strict");
     CHECK(events[0]["data"]["strict"] == false);
     CHECK(events[0]["data"]["score_doc"] == score_doc.string());
-    // 旧单轨 JSON 迁移出的 canonical 文档没有谱号信息：GP7 按 clef_transpose 推断谱号并记
-    // warning（不计 lossy），因此 write.done 带 warnings；lossy_reasons 仍输出空数组。
-    CHECK(keys_of(events[1]["data"]) ==
-          "bytes,incomplete_beats,lossy,lossy_reasons,measures,out,warnings");
+    // canonical 完整文档（目标 bass、显式谱号/调号）写出无 warning/lossy，lossy_reasons 仍输出
+    // 空数组。
+    // warnings 仅在非空时出现（event schema）；canonical 完整文档无 warning。
+    CHECK(keys_of(events[1]["data"]) == "bytes,incomplete_beats,lossy,lossy_reasons,measures,out");
     CHECK(events[1]["data"]["lossy"] == false);
     REQUIRE(events[1]["data"]["lossy_reasons"].is_array());
     CHECK(events[1]["data"]["lossy_reasons"].empty());
-    REQUIRE(events[1]["data"]["warnings"].is_array());
-    CHECK(events[1]["data"]["warnings"].size() == 1);
+    CHECK_FALSE(events[1]["data"].contains("warnings"));
     CHECK(events[1]["data"]["bytes"].get<std::uint64_t>() > 0);
     // 文档约定：write 子命令是开发旁路，不发 run.started/run.finished。
     CHECK(find_event(events, "run.started") == nullptr);
     CHECK(find_event(events, "run.finished") == nullptr);
+}
+
+TEST_CASE("A10: write.done 在 warning 非空时输出 warnings 数组", "[cli][events][write]") {
+    using namespace aiaomr::cli;
+    ScratchDir dir("cli_event_contract_warnings_tmp");
+    const fs::path score_doc = dir / "score_doc.json";
+    const fs::path out = dir / "warnings.gp";
+    assemble::ScoreDocument document = complete_document();
+    document.navigations.push_back(skeleton::NavigationMark{1, skeleton::NavigationKind::kSegno});
+    REQUIRE(write_score_document(score_doc, document));
+    std::string captured;
+    {
+        StreamCapture capture;
+        const int code = write_command(score_doc.string(), out, {}, 1, true, false);
+        captured = capture.out.str();
+        CHECK(code == kExitCodeOk);
+    }
+    const auto events = parse_event_lines(captured);
+    REQUIRE(events.size() == 2);
+    REQUIRE(events[1]["data"].contains("warnings"));
+    REQUIRE(events[1]["data"]["warnings"].is_array());
+    REQUIRE(events[1]["data"]["warnings"].size() == 1);
+    CHECK(events[1]["data"]["warnings"][0].get<std::string>().find("导航记号") !=
+          std::string::npos);
 }
 
 TEST_CASE("A10: write 子命令失败只发 run.failed（E_INPUT 退出 1）", "[cli][events][write]") {

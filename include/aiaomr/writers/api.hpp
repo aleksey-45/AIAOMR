@@ -30,9 +30,8 @@ using common::Result;
 // 都返回 E_WRITE 且不落盘；默认 false，写文件并在结果里标记 lossy。
 struct WriteOptions {
     bool strict{false};
-    // 写出轨选择（仅 canonical track 容器）：空 = 默认 target-only（tracks 为空时走旧单轨
-    // 路径）；非空 = 按 TrackId 顺序写多轨（去重保序，可只写任意子集；未知 id -> E_WRITE）。
-    // "all" 由调用方展开；旧单轨文档不接受显式选择。
+    // 写出轨选择（canonical track 容器）：空 = 默认 target-only；非空 = 按 TrackId 顺序写多轨
+    // （去重保序，可只写任意子集；未知 id -> E_WRITE）。"all" 由调用方展开。
     std::vector<common::TrackId> tracks;
 };
 
@@ -42,7 +41,7 @@ struct WriteResult {
     std::string output_path;
     std::uint64_t bytes{0};
     int measures{0};
-    int tracks{0};           // 写出的轨数（旧单轨 = 1）
+    int tracks{0};           // 写出的轨数
     int incomplete_beats{0}; // kEmpty 的数量；>0 表示文件可打开但需要人工改
     std::vector<std::string> warnings;
     // 非空 = 写出的文件与输入文档不是等价保真（子集降级/空小节/未读出 beat/时值不符）。
