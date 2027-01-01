@@ -13,119 +13,97 @@
 namespace aiaomr::assemble {
 namespace {
 
+// 枚举与字符串的映射只写一份：*_name 与 *_from_name 都从同一份清单展开。清单使用
+// 全限定枚举项；枚举新增值时 name 的 switch 会触发“未处理枚举值”警告，from_name 由
+// 同一份清单生成。
+// clang-format off
+#define AIAOMR_DURATION_ITEMS(X) \
+    X(DurationValue::kWhole, "whole")                \
+    X(DurationValue::kHalf, "half")                  \
+    X(DurationValue::kQuarter, "quarter")            \
+    X(DurationValue::kEighth, "eighth")              \
+    X(DurationValue::kSixteenth, "sixteenth")        \
+    X(DurationValue::kThirtySecond, "thirty_second") \
+    X(DurationValue::kSixtyFourth, "sixty_fourth")
+#define AIAOMR_BEAT_KIND_ITEMS(X) \
+    X(BeatKind::kNormal, "normal")                   \
+    X(BeatKind::kRest, "rest")                       \
+    X(BeatKind::kEmpty, "empty")
+#define AIAOMR_BARLINE_ITEMS(X) \
+    X(BarlineStyle::kSingle, "single")               \
+    X(BarlineStyle::kDouble, "double")               \
+    X(BarlineStyle::kFinal, "final")
+#define AIAOMR_NOTE_KIND_ITEMS(X) \
+    X(NoteKind::kNormal, "normal")                   \
+    X(NoteKind::kTie, "tie")                         \
+    X(NoteKind::kDead, "dead")
+#define AIAOMR_SLIDE_ITEMS(X) \
+    X(SlideKind::kShiftSlideTo, "shiftSlideTo")      \
+    X(SlideKind::kLegatoSlideTo, "legatoSlideTo")    \
+    X(SlideKind::kOutDownwards, "outDownwards")      \
+    X(SlideKind::kOutUpwards, "outUpwards")          \
+    X(SlideKind::kIntoFromBelow, "intoFromBelow")    \
+    X(SlideKind::kIntoFromAbove, "intoFromAbove")
+#define AIAOMR_CLEF_ITEMS(X) \
+    X(skeleton::Clef::kBass, "bass")                 \
+    X(skeleton::Clef::kTreble, "treble")             \
+    X(skeleton::Clef::kUnknown, "unknown")
+#define AIAOMR_NAVIGATION_ITEMS(X) \
+    X(skeleton::NavigationKind::kSegno, "segno")     \
+    X(skeleton::NavigationKind::kCoda, "coda")       \
+    X(skeleton::NavigationKind::kFine, "fine")       \
+    X(skeleton::NavigationKind::kDc, "dc")           \
+    X(skeleton::NavigationKind::kDs, "ds")           \
+    X(skeleton::NavigationKind::kToCoda, "to_coda")
+#define AIAOMR_SLUR_KIND_ITEMS(X) \
+    X(SlurKind::kSlur, "slur")                       \
+    X(SlurKind::kHammerOn, "hammerOn")               \
+    X(SlurKind::kPullOff, "pullOff")
+#define AIAOMR_ENUM_NAME_CASE(entry, text) \
+    case entry:                            \
+        return text;
+#define AIAOMR_ENUM_FROM_NAME(entry, text) \
+    if (name == text)                      \
+        return entry;
+// clang-format on
+
 std::string_view duration_name(DurationValue value) {
-    switch (value) {
-    case DurationValue::kWhole:
-        return "whole";
-    case DurationValue::kHalf:
-        return "half";
-    case DurationValue::kQuarter:
-        return "quarter";
-    case DurationValue::kEighth:
-        return "eighth";
-    case DurationValue::kSixteenth:
-        return "sixteenth";
-    case DurationValue::kThirtySecond:
-        return "thirty_second";
-    case DurationValue::kSixtyFourth:
-        return "sixty_fourth";
-    }
+    switch (value) { AIAOMR_DURATION_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "quarter";
 }
 
-std::string_view beat_kind_name(BeatKind kind) {
-    switch (kind) {
-    case BeatKind::kNormal:
-        return "normal";
-    case BeatKind::kRest:
-        return "rest";
-    case BeatKind::kEmpty:
-        return "empty";
-    }
+std::string_view beat_kind_name(BeatKind value) {
+    switch (value) { AIAOMR_BEAT_KIND_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "normal";
 }
 
-std::string_view barline_name(BarlineStyle style) {
-    switch (style) {
-    case BarlineStyle::kSingle:
-        return "single";
-    case BarlineStyle::kDouble:
-        return "double";
-    case BarlineStyle::kFinal:
-        return "final";
-    }
+std::string_view barline_name(BarlineStyle value) {
+    switch (value) { AIAOMR_BARLINE_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "single";
 }
 
-std::string_view note_kind_name(NoteKind kind) {
-    switch (kind) {
-    case NoteKind::kNormal:
-        return "normal";
-    case NoteKind::kTie:
-        return "tie";
-    case NoteKind::kDead:
-        return "dead";
-    }
+std::string_view note_kind_name(NoteKind value) {
+    switch (value) { AIAOMR_NOTE_KIND_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "normal";
 }
 
-std::string_view slide_name(SlideKind slide) {
-    switch (slide) {
-    case SlideKind::kShiftSlideTo:
-        return "shiftSlideTo";
-    case SlideKind::kLegatoSlideTo:
-        return "legatoSlideTo";
-    case SlideKind::kOutDownwards:
-        return "outDownwards";
-    case SlideKind::kOutUpwards:
-        return "outUpwards";
-    case SlideKind::kIntoFromBelow:
-        return "intoFromBelow";
-    case SlideKind::kIntoFromAbove:
-        return "intoFromAbove";
-    }
+std::string_view slide_name(SlideKind value) {
+    switch (value) { AIAOMR_SLIDE_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "outUpwards";
 }
 
-std::string_view clef_name(skeleton::Clef clef) {
-    switch (clef) {
-    case skeleton::Clef::kBass:
-        return "bass";
-    case skeleton::Clef::kTreble:
-        return "treble";
-    case skeleton::Clef::kUnknown:
-        return "unknown";
-    }
+std::string_view clef_name(skeleton::Clef value) {
+    switch (value) { AIAOMR_CLEF_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "unknown";
 }
 
-std::string_view navigation_name(skeleton::NavigationKind kind) {
-    switch (kind) {
-    case skeleton::NavigationKind::kSegno:
-        return "segno";
-    case skeleton::NavigationKind::kCoda:
-        return "coda";
-    case skeleton::NavigationKind::kFine:
-        return "fine";
-    case skeleton::NavigationKind::kDc:
-        return "dc";
-    case skeleton::NavigationKind::kDs:
-        return "ds";
-    case skeleton::NavigationKind::kToCoda:
-        return "to_coda";
-    }
+std::string_view navigation_name(skeleton::NavigationKind value) {
+    switch (value) { AIAOMR_NAVIGATION_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "segno";
 }
 
-std::string_view slur_kind_name(SlurKind kind) {
-    switch (kind) {
-    case SlurKind::kSlur:
-        return "slur";
-    case SlurKind::kHammerOn:
-        return "hammerOn";
-    case SlurKind::kPullOff:
-        return "pullOff";
-    }
+std::string_view slur_kind_name(SlurKind value) {
+    switch (value) { AIAOMR_SLUR_KIND_ITEMS(AIAOMR_ENUM_NAME_CASE) }
     return "slur";
 }
 
@@ -381,99 +359,55 @@ std::string required_string(const common::Json& json, const char* key) {
 }
 
 DurationValue duration_from_name(std::string_view name) {
-    if (name == "whole")
-        return DurationValue::kWhole;
-    if (name == "half")
-        return DurationValue::kHalf;
-    if (name == "quarter")
-        return DurationValue::kQuarter;
-    if (name == "eighth")
-        return DurationValue::kEighth;
-    if (name == "sixteenth")
-        return DurationValue::kSixteenth;
-    if (name == "thirty_second")
-        return DurationValue::kThirtySecond;
-    if (name == "sixty_fourth")
-        return DurationValue::kSixtyFourth;
+    AIAOMR_DURATION_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知时值: " + std::string(name));
 }
 
 NoteKind note_kind_from_name(std::string_view name) {
-    if (name == "normal")
-        return NoteKind::kNormal;
-    if (name == "tie")
-        return NoteKind::kTie;
-    if (name == "dead")
-        return NoteKind::kDead;
+    AIAOMR_NOTE_KIND_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知音符类型: " + std::string(name));
 }
 
 BeatKind beat_kind_from_name(std::string_view name) {
-    if (name == "normal")
-        return BeatKind::kNormal;
-    if (name == "rest")
-        return BeatKind::kRest;
-    if (name == "empty")
-        return BeatKind::kEmpty;
+    AIAOMR_BEAT_KIND_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知 beat 类型: " + std::string(name));
 }
 
 BarlineStyle barline_from_name(std::string_view name) {
-    if (name == "single")
-        return BarlineStyle::kSingle;
-    if (name == "double")
-        return BarlineStyle::kDouble;
-    if (name == "final")
-        return BarlineStyle::kFinal;
+    AIAOMR_BARLINE_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知小节线类型: " + std::string(name));
 }
 
 SlideKind slide_from_name(std::string_view name) {
-    if (name == "shiftSlideTo")
-        return SlideKind::kShiftSlideTo;
-    if (name == "legatoSlideTo")
-        return SlideKind::kLegatoSlideTo;
-    if (name == "outDownwards")
-        return SlideKind::kOutDownwards;
-    if (name == "outUpwards")
-        return SlideKind::kOutUpwards;
-    if (name == "intoFromBelow")
-        return SlideKind::kIntoFromBelow;
-    if (name == "intoFromAbove")
-        return SlideKind::kIntoFromAbove;
+    AIAOMR_SLIDE_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知滑音: " + std::string(name));
 }
 
 skeleton::Clef clef_from_name(std::string_view name) {
-    if (name == "bass")
-        return skeleton::Clef::kBass;
-    if (name == "treble")
-        return skeleton::Clef::kTreble;
-    if (name == "unknown")
-        return skeleton::Clef::kUnknown;
+    AIAOMR_CLEF_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知谱号: " + std::string(name));
 }
 
 skeleton::NavigationKind navigation_from_name(std::string_view name) {
-    for (const skeleton::NavigationKind kind :
-         {skeleton::NavigationKind::kSegno, skeleton::NavigationKind::kCoda,
-          skeleton::NavigationKind::kFine, skeleton::NavigationKind::kDc,
-          skeleton::NavigationKind::kDs, skeleton::NavigationKind::kToCoda}) {
-        if (navigation_name(kind) == name) {
-            return kind;
-        }
-    }
+    AIAOMR_NAVIGATION_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知导航记号: " + std::string(name));
 }
 
 SlurKind slur_kind_from_name(std::string_view name) {
-    for (const SlurKind kind : {SlurKind::kSlur, SlurKind::kHammerOn, SlurKind::kPullOff}) {
-        if (slur_kind_name(kind) == name) {
-            return kind;
-        }
-    }
+    AIAOMR_SLUR_KIND_ITEMS(AIAOMR_ENUM_FROM_NAME)
     bad_json("未知连音类型: " + std::string(name));
 }
+
+#undef AIAOMR_ENUM_FROM_NAME
+#undef AIAOMR_ENUM_NAME_CASE
+#undef AIAOMR_SLUR_KIND_ITEMS
+#undef AIAOMR_NAVIGATION_ITEMS
+#undef AIAOMR_CLEF_ITEMS
+#undef AIAOMR_SLIDE_ITEMS
+#undef AIAOMR_NOTE_KIND_ITEMS
+#undef AIAOMR_BARLINE_ITEMS
+#undef AIAOMR_BEAT_KIND_ITEMS
+#undef AIAOMR_DURATION_ITEMS
 
 common::Pitch pitch_from_json(const common::Json& json) {
     if (!json.is_object()) {
