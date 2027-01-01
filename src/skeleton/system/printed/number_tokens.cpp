@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -105,11 +107,12 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
             if (height_deg < scale.glyph_min_h_deg || height_deg > scale.glyph_max_h_deg) {
                 token.size_ok = false;
             }
-            const Canvas normalized = normalize_glyph(glyph.mask);
-            std::array<bool, 10> allowed{};
-            allowed.fill(true);
-            DigitMatch match = match_digit(normalized, allowed, scale.digit_accept,
-                                           p.digit_margin);
+            const common::glyph_match::BinaryImageView view{glyph.mask.ptr<std::uint8_t>(),
+                                                            glyph.mask.cols, glyph.mask.rows,
+                                                            static_cast<int>(glyph.mask.step)};
+            const common::glyph_match::GlyphMatch match =
+                common::glyph_match::classify_printed_digit(view, scale.digit_accept,
+                                                            p.digit_margin);
             token.digits.push_back(match.accepted ? match.digit : -1);
             if (!match.accepted) {
                 all_read = false;
@@ -117,9 +120,8 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
                 token.min_margin = 0.0;
                 continue;
             }
-            token.min_score = std::min(token.min_score, static_cast<double>(match.score));
-            token.min_margin =
-                std::min(token.min_margin, static_cast<double>(match.score - match.runner_up));
+            token.min_score = std::min(token.min_score, match.score);
+            token.min_margin = std::min(token.min_margin, match.margin);
             text.push_back(static_cast<char>('0' + match.digit));
         }
         if (all_read && !text.empty() && !(text.size() > 1 && text.front() == '0')) {

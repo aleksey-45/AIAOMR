@@ -67,9 +67,9 @@ aiaomr/
 ```
 
 `common/` 提供跨层共享的纯工具：`common::gray_pixels`（全链路唯一灰度口径：RGB 亮度 Y；净化后各层共用）、
-JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`）；印刷数字 0-9 **模板数据**仍属
-skeleton 内部（`src/skeleton/system/printed/glyph_templates.hpp`），不进公共头。各层不得再保存自己的
-灰度循环或模板副本。
+JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`）；印刷数字 0-9 **模板数据**统一由
+`src/common/glyph_match/digit_templates.cpp` 持有并以函数暴露 `common::GlyphTemplate` 记录，不进公共头。
+各层不得再保存自己的灰度循环或模板副本。
 
 - **模型训练/研究（设计稿，未实现）**：研究与训练已迁至同级仓库 `AIAOMR-research`；本仓
   [training_spec.md](../spec/training_spec.md) 仅为迁移指针。运行时公共模型（≥2 层消费）放

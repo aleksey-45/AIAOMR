@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "../tab_glyphs.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,13 +14,27 @@
 // TAB 数字块装配：块外接框、括号 tie 剥离、逐字形读 0-9/闷音 X、原因码与输出排序。
 
 namespace aiaomr::measure::detail {
+namespace gm = common::glyph_match;
 namespace {
 constexpr int kMaxGlyphsPerBlock = 2;
+
+// 闷音 X 评分门控（原 tab_glyphs）：只有单候选、非括号、X 假设 accepted 且明显优于最佳数字
+// （领先 >= margin_min，或数字假设本就不可接受）时才判 mute；否则走数字假设（不猜）。
+bool mute_gate_accepts(const gm::GlyphMatch& digit_match, const gm::GlyphMatch& any_match,
+                       bool single_candidate, double margin_min = gm::kMuteOverDigitMarginMin) {
+    if (!single_candidate) {
+        return false;
+    }
+    if (!any_match.accepted || any_match.digit != gm::kMuteDigitLabel) {
+        return false;
+    }
+    return any_match.margin >= margin_min || !digit_match.accepted;
 }
+} // namespace
 
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
                       const ReadOptions& options, std::vector<TabBlock>& blocks) {
-    GlyphClassifier classifier;
+    gm::GlyphClassifier classifier;
     blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
         // 块外接框按整组算（含括号，review 时能看清 `(3)` 的范围）。
@@ -91,15 +105,16 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
             for (const Candidate* candidate : items) {
                 // 数字假设与 X 假设各跑一次：X 只允许在单候选、非括号且明显优于最佳
                 // 数字（或数字假设本就不可接受）时判 mute，否则回落到数字假设。
-                const GlyphMatch digit_match =
+                const gm::GlyphMatch digit_match =
                     classifier.classify(candidate->mask, candidate->width, candidate->height,
                                         options.thresholds.glyphs.accept_min,
                                         options.thresholds.glyphs.margin_min, false);
-                const GlyphMatch any_match =
+                const gm::GlyphMatch any_match =
                     classifier.classify(candidate->mask, candidate->width, candidate->height,
                                         options.thresholds.glyphs.accept_min,
                                         options.thresholds.glyphs.margin_min, true);
-                const bool x_accepted = any_match.accepted && any_match.digit == kMuteLabel;
+                const bool x_accepted =
+                    any_match.accepted && any_match.digit == gm::kMuteDigitLabel;
                 const bool single_mute_candidate = items.size() == 1 && !candidate->paren;
                 const bool mute_allowed =
                     mute_gate_accepts(digit_match, any_match, single_mute_candidate);

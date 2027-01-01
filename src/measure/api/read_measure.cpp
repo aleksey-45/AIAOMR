@@ -8,7 +8,7 @@
 #include "../tab/tab_digits.hpp"
 #include "aiaomr/measure/api.hpp"
 
-// M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + tab_glyphs）→ 滑音斜线检测
+// M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + common/glyph_match）→ 滑音斜线检测
 // （tab_slides）→ 按 x 分组为 TabColumn → 证据。节奏/时值/对齐不在本层；判不准给
 // Abstain/原因码，不猜品位。
 // 本 TU 只做 read_measure 编排；裁片输入见 crop_input.cpp、滑音绑定见 tab_slide_binding.cpp、
@@ -79,7 +79,7 @@ Result<MeasureData> read_measure(const skeleton::MeasureInput& crop, const Measu
         return data;
     }
 
-    // TAB 数字块扫描 + 0-9 分类（tab_digits 内部调用 tab_glyphs）。
+    // TAB 数字块扫描 + 0-9 分类（tab_digits → blocks 调 common/glyph_match）。
     const detail::TabScan scan = detail::scan_tab_digits(image, crop.tab_lines, context, options);
     if (!scan.reason.empty()) {
         // 整格不可扫（空白/弦距非法/带太小等）-> abstain，原因码透传。

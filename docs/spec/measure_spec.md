@@ -187,14 +187,14 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
    默认 0.75）与 `margin_min`（第一/第二名分差下限，默认 **0.02**，沿用旧 v0 口径），
    两者都过才判该数字；否则原因码 + abstain 该块。
 
-模板数据格式（`src/measure/tab/tab_glyph_templates.*`）：
+模板数据格式（`src/common/glyph_match/digit_templates.cpp` 的 `tab_soft_digit_templates()` 与 `text_digit_templates()`）：
 
 - 规范化画布 **16×24、行优先**、**2 hex/像素（6bit 灰度）**；数据每数字 **3 个**：
   1 个中心模板 + 2 个差异较大的特殊变体（分类时取 3 个变体的最高分）。
 - 候选池四类：P 三曲实测（truth 反推 k-means）、P/staff_gallery（GP8 600dpi 合成页，GP truth
   反推）、旧印刷号二值模板多粗细变体、SVG 冷启动字形（`assets/glyphs/*.svg`，旧 v0 资产）。
   离线在 16×24 画布上按余弦距离取中心（medoid）+ 两个最远来源变体，数据已冻结进
-  `src/measure/tab/tab_glyph_templates.cpp`，来源与选法写在模板文件头。
+  `src/common/glyph_match/digit_templates.cpp`，来源与选法写在模板文件头。
 - P 三首真实扫描谱没有 0/4/9 品位，这几类的中心/特殊来自 gallery 与 SVG；gallery 与 V 视频
   截图是同一套刻印字形（同字 16×24 余弦 ≥0.98），V 的 9/0/4 等同形字直接受益。
 - **闷音 X**：和品数走同一条分类链（标签 10，模板来自 SVG 资产 `x.svg`，并入同一模板文件）。
@@ -229,9 +229,11 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   `common::decode_glyph_template`（`include/aiaomr/common/glyph_template.hpp` /
   `src/common/glyph_template.cpp`）。编码只描述存储：`kBinaryPacked`（skeleton 印刷数字、拍号主/补充）、
   `kSoftNibble`（skeleton 计数粗衬线软模板、staff BLSME 符头原型）、`kSoft6Bit`（TAB 数字/闷音软模板）。
-- 各域仍保留自己的归一化/匹配/阈值：TAB 用 `GlyphClassifier` 的 letterbox + blur5 + L2 + cosine
-  + margin + 5/6、6/8 签名；skeleton 用 `normalize_mask`/`canvas_cosine` 与主/文字/备选模板取最高分。
-  不强行合并签名与阈值。
+- 各域仍保留自己的归一化/匹配/阈值（印刷数字单字识别实现统一收拢在 `common/glyph_match`）：TAB 用
+  `GlyphClassifier` 的 letterbox + blur5 + L2 + cosine + margin + 5/6、6/8 签名；skeleton 印刷号/计数用
+  `normalize_digit_mask_cv`/`normalize_digit_soft_cv` + `classify_printed_digit`/`classify_count_glyph`
+  （三粗细变体取最高分 + 孔洞先验）；marks 的拍号数字仍用 `normalize_mask`/`canvas_cosine` 与模板取
+  最高分。不强行合并签名与阈值。
 - TAB 去重后 31 张：0–9 每类 1 中心 + 2 特殊（D4/D9 各 1 张逐字节重复已删）+ 闷音 X 3 张；
   skeleton：印刷数字 10、拍号主 2、拍号补充 7、计数软 7。
 - 不属于该格式：staff 符头/休止使用 BLSME 真实字形资产的变尺寸匹配，不套 16×24 统一记录：

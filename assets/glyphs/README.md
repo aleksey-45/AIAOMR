@@ -16,7 +16,7 @@
 
 ## 与当前 C++ 实现的关系
 
-- 当前模板数据已固化进 `src/measure/tab/tab_glyph_templates.cpp`（生成数据，勿手改）；
+- 当前模板数据已固化进 `src/common/glyph_match/digit_templates.cpp`（生成数据，勿手改）；
   运行链**不读**本目录，C++ 侧没有从 SVG 重建模板的入口。
 - 旧 v0 的栅格化脚本（`tools/gen_tab_glyph_templates.py`）与生成的
   `tab_glyph_svg_templates.cpp` 已在 C++ 重写中删除，本目录只保留 provenance：

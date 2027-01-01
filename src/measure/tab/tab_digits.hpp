@@ -1,7 +1,7 @@
 #pragma once
 
 // TAB 数字块扫描（M3-TAB）：在裁片的 TAB 弦带内找数字连通域，合并两位数、剥离括号 tie、
-// 剔除滑弦斜线，按块中心 y 分配弦号，并调用 tab_glyphs 读 0-9。
+// 剔除滑弦斜线，按块中心 y 分配弦号，并由 blocks 调 common/glyph_match 读 0-9。
 //
 // 坐标/单位归一化（与 api.hpp 文件头一致，用户重点确认）：
 // - 进入本模块前裁片已由 skeleton 换算到裁片左上角坐标（px）；

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
 #include "../../internal/printed.hpp"
@@ -33,7 +34,7 @@ constexpr double kDeg = 15.0;
 
 void draw_scaled_digit(detail::Gray& gray, int digit, int x, int y, int height, int width,
                        uint8_t ink) {
-    const auto& bits = detail::printed::digit_bitmap(digit);
+    const auto& bits = common::glyph_match::digit_bitmap(digit);
     for (int py = 0; py < height; ++py) {
         for (int px = 0; px < width; ++px) {
             const int sy = (py * 24) / height;

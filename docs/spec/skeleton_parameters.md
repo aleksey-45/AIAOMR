@@ -210,7 +210,7 @@
 | `kBarMinThicknessFloorDeg` | double | 0.15 | deg | — | src/skeleton/system/printed/count_bar.cpp:86 | 小节最小厚度Floor角度；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
 | `kBarMinThicknessCapDeg` | double | 0.5 | deg | — | src/skeleton/system/printed/count_bar.cpp:87 | 小节最小厚度Cap角度；粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内—— 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。 |
 | `kLongBarMinRatio` | double | 0.45 | ratio | — | src/skeleton/system/printed/count_bar.cpp:94 | 长横条比例下限：最长连续墨迹 / 去除谱号+调号后的格宽（首格 content_left=RowHeader.clef_key_right）；替代 3.5deg 绝对长度（实测真条 run_ratio 0.653–0.958，假候选行最大 0.290，V 首格去头后约 0.497，取 0.45；详见 registry derivation）。 |
-| `kTemplateBlurSigma` | double | 0.8 | — | — | src/skeleton/system/printed/glyph.cpp:28 | 旧 tab/glyphs.py::_BLUR_SIGMA |
+| `kTemplateBlurSigma` | double | 0.8 | — | — | src/common/glyph_match/digit_normalize.cpp:23 | 旧 tab/glyphs.py::_BLUR_SIGMA |
 
 ## 附：非判定常量（豁免）
 
@@ -224,10 +224,10 @@
 | kFlattenMinSpread | 8 | — | src/skeleton/system/preprocess.cpp:19 | 预平铺最小灰度跨度（性能/保护参数） |
 | kFlattenTargetPaper | 250 | — | src/skeleton/system/preprocess.cpp:21 | 预平铺目标纸白灰度（性能参数） |
 | kFlattenMinPaper | 180 | — | src/skeleton/system/preprocess.cpp:22 | 预平铺纸白灰度下限（性能参数） |
-| kCanvasWidth | 16 | — | src/skeleton/system/printed/chain.hpp:34 | 印刷号画布 16×24（表示格式） |
-| kCanvasHeight | 24 | — | src/skeleton/system/printed/chain.hpp:35 | 印刷号画布 16×24（表示格式） |
-| kCanvasPixels | kCanvasWidth * kCanvasHeight | — | src/skeleton/system/printed/chain.hpp:36 | 字形画布像素数 = 宽×高（表示格式） |
-| kPrintedMaxDigits | 4 | — | src/skeleton/system/printed/chain.hpp:40 | 印刷小节号最多 4 位（格式限制） |
-| kCountMaxDigits | 2 | — | src/skeleton/system/printed/chain.hpp:41 | 多小节休止计数最多 2 位（格式限制） |
+| kDigitCanvasWidth | 16 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:177 | 印刷数字画布 16×24（表示格式） |
+| kDigitCanvasHeight | 24 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:178 | 印刷数字画布 16×24（表示格式） |
+| kDigitCanvasPixels | kDigitCanvasWidth * kDigitCanvasHeight | — | include/aiaomr/common/glyph_match/glyph_match.hpp:179 | 字形画布像素数 = 宽×高（表示格式） |
+| kPrintedMaxDigits | 4 | — | src/skeleton/system/printed/chain.hpp:36 | 印刷小节号最多 4 位（格式限制） |
+| kCountMaxDigits | 2 | — | src/skeleton/system/printed/chain.hpp:37 | 多小节休止计数最多 2 位（格式限制） |
 | kMaxBackfilledCount | 99 | count | src/skeleton/system/printed/chain_check.cpp:53 | 印刷号回填数量上限（保护限制） |
 | kSamples | 16 | count | src/skeleton/system/printed/count_bar.cpp:27 | 粗条测厚均匀采样数（测量协议，不是判定阈值） |

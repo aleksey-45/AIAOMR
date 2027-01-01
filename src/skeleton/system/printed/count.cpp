@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -28,7 +30,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     const int band_bottom = std::clamp(y1, 0, gray.height);
     struct CountGlyph {
         const Glyph* glyph{nullptr};
-        DigitMatch match;
+        common::glyph_match::GlyphMatch match;
     };
     std::vector<CountGlyph> marked;
     for (const Glyph& glyph : glyphs) {
@@ -48,7 +50,14 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         }
         CountGlyph item;
         item.glyph = &glyph;
-        item.match = match_count_glyph(glyph, thresholds);
+        const common::glyph_match::BinaryImageView mask_view{glyph.mask.ptr<std::uint8_t>(),
+                                                             glyph.mask.cols, glyph.mask.rows,
+                                                             static_cast<int>(glyph.mask.step)};
+        const common::glyph_match::GrayImageView gray_view{glyph.gray.ptr<std::uint8_t>(),
+                                                           glyph.gray.cols, glyph.gray.rows,
+                                                           static_cast<int>(glyph.gray.step)};
+        item.match = common::glyph_match::classify_count_glyph(mask_view, gray_view, c.digit_accept,
+                                                               c.hole_centroid_tol);
         if (item.match.digit >= 0) {
             reading.shape_seen = true;
             reading.candidate_rects.push_back(glyph.rect);
@@ -94,7 +103,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
                 break;
             }
             text.push_back(static_cast<char>('0' + item->match.digit));
-            min_score = std::min(min_score, item->match.score);
+            min_score = std::min(min_score, static_cast<float>(item->match.score));
         }
         if (!all_read || text.empty() || (text.size() > 1 && text.front() == '0')) {
             continue;

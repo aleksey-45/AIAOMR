@@ -17,7 +17,7 @@
 // - 输出按"列"组织：TabColumn 是同一 x 位置上的所有 TAB 数字；同列多音 = 和弦。
 //   本层不推断列与五线谱事件的对齐，也不推断音符时值。
 //
-// 归一化口径（与 tab_digits.cpp / tab_glyphs.cpp 的注释一一对应）：
+// 归一化口径（与 tab_digits.cpp / common/glyph_match/digit_classifier.cpp 的注释一一对应）：
 // - 坐标：所有几何长度阈值以 TAB 弦距 tab_spacing 为单位（相邻 TAB 弦线中位间距，裁片像素），
 //   不用 px、也不用五线谱 deg；x_ratio = 列中心 x / TAB 读取裁片宽（图宽：tab_image →
 //   tab_local_box → crop.image；0..1，列中心 = 该列各数字块外接框中心 x 的算术平均）。
@@ -27,7 +27,7 @@
 //   margin_min 双闸（第一名模板分下限 + 第一名与第二名分差下限）。
 // - 模板数据：16x24 行优先；每像素 2 个 hex 字符、6bit 量化 0x00–0x3f（768 字符/张）。
 //   数字 0–9 每类 3 个软模板（1 中心 + 2 特殊变体）+ 闷音 X 3 个；冻结在
-//   tab/tab_glyph_templates.cpp，不再保留旧二值模板或膨胀变体。
+//   common/glyph_match/digit_templates.cpp，不再保留旧二值模板或膨胀变体。
 
 #include <array>
 #include <filesystem>
@@ -694,7 +694,7 @@ struct MeasureThresholds {
         bool operator==(const TabSlides&) const = default;
     } tab_slides;
 
-    // tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
+    // common/glyph_match（GlyphClassifier）：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
     struct Glyphs {
         double accept_min{0.75}; // 模板分下限（0..1）
         double margin_min{0.02}; // 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02）

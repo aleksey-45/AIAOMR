@@ -1,15 +1,26 @@
-// 生成数据（勿手改）：TAB 品数字形软模板，统一 common::GlyphTemplate（16x24 6bit）。
-// 0-9 每类通常 3 个（1 中心 + 2 特殊变体）；D4/D9 各 1 张逐字节重复已删，共 28 张；闷音 X 3 张。
-// 候选池：P 三曲实测、P/staff_gallery（GP8 600dpi）实测、旧印刷号二值模板多粗细、SVG 冷启动。
-// 选法：16x24 归一化画布上按余弦距离取中心（medoid）+ 两个差异最大的来源变体；归一化口径与
-// tab_glyphs.cpp 一致；P 三曲没有 0/4/9 品位，这几类的中心/特殊来自 gallery 与 SVG。
-
-#include "tab_glyph_templates.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <utility>
 #include <vector>
 
-namespace aiaomr::measure::detail {
+#include "digit_templates_internal.hpp"
+
+// 印刷数字 0-9+X 模板数据（原 measure/tab/tab_glyph_templates.cpp 与
+// skeleton/system/printed/glyph_templates.hpp 合并，统一 common::GlyphTemplate 记录）：
+// - TAB 软模板：16x24、行优先、每像素 2 hex（6bit，0x00–0x3f）；0-9 每类通常 3 个（1 中心 +
+//   2 特殊变体；D4/D9 各 1 张逐字节重复已删，共 28 张）+ 闷音 X 3 张（label=10）。
+//   候选池：P 三曲实测、P/staff_gallery（GP8 600dpi）实测、旧印刷号二值模板多粗细、SVG 冷启动；
+//   选法：16x24 归一化画布上按余弦距离取中心（medoid）+ 两个差异最大的来源变体；P 三曲没有
+//   0/4/9 品位，这几类的中心/特殊来自 gallery 与 SVG。
+// - skeleton 印刷号/拍号二值模板：16x24 位图按行打包（每 8 像素 1 字节，高位在前，96 字节 =
+//   192 hex）；label=0..9；数据源自旧 v0 skeleton_const.py::_TEXT_DIGITS_HEX；三粗细变体在
+//   printed_digit_matcher.cpp 匹配侧派生，不在此存储。
+// 生成数据（勿手改）。
+
+namespace aiaomr::common::glyph_match {
 namespace {
 
 // 16x24 行优先，每像素 2 个 hex（6bit，0x00–0x3f）；标签 0..9=品数，10=闷音 X。
@@ -84,17 +95,127 @@ constexpr std::array<common::GlyphTemplate, 3> kMuteHex = {{
 }};
 // clang-format on
 
+// 每行一个 16x24 位图 hex（二进制打包）；关格式化避免把模板数据重排。
+// clang-format off
+constexpr std::array<common::GlyphTemplate, 10> kTextDigits = {{
+    {16, 24, 0, common::GlyphTemplateEncoding::kBinaryPacked,
+     "0ff01ff83e7c3c3c781ef81ff81ff81ff80ff00ff00ff00ff00ff00ff00ff01ff81ff81ff81f781e3c3c3e7c1ff80ff0"},
+    {16, 24, 1, common::GlyphTemplateEncoding::kBinaryPacked,
+     "07800f801f8007800780038003800380038003800380038003800380038003800380038003800380038007c007c00fe0"},
+    {16, 24, 2, common::GlyphTemplateEncoding::kBinaryPacked,
+     "1ff01ff83ffc7cfef07ee03e001e001e001e001c003c00380038007000e000c00180030006000c011c077fffffffffff"},
+    {16, 24, 3, common::GlyphTemplateEncoding::kBinaryPacked,
+     "0ff01ff83ff8707c603c003c003c00380078007001f003fc03fc00fe003f001f001f000f000e001e001cfc38fff0ffe0"},
+    {16, 24, 4, common::GlyphTemplateEncoding::kBinaryPacked,
+     "007c007c00fc00fc01fc03fc03fc077c0e7c1c7c1c7c387c707cf07cffffffffffff007c007c007c007c007c00380038"},
+    {16, 24, 5, common::GlyphTemplateEncoding::kBinaryPacked,
+     "07fe07fe0ffc0e001c003c003f007fc03ff00ff801fc007c003e001e001f001f000e000e001c003cf078fff0ffe0ffc0"},
+    {16, 24, 6, common::GlyphTemplateEncoding::kBinaryPacked,
+     "00fc01f003c00f801f001e003c003c007de0fff8fffcf83ef03ff01ff01ff01ff00ff00ff81ff81e781c3c381e701ff0"},
+    {16, 24, 7, common::GlyphTemplateEncoding::kBinaryPacked,
+     "7fff7ffffffef03cc01c801c00380038003800700070007000f000e000e001c001c001c003c003800380078007000700"},
+    {16, 24, 8, common::GlyphTemplateEncoding::kBinaryPacked,
+     "1ff03c78783cf01ef01ef01ef81cfc3c7e783ff01fe00fe00ff03ff878fcf87ef03ef01ff01ff00ff01e781c3c381ff0"},
+    {16, 24, 9, common::GlyphTemplateEncoding::kBinaryPacked,
+     "1ff01ff03c78f83cf03cf03ef01ff01ff01ff01ff01ff81ffc3f3ffe1ffe077c007c007800f001f003e007801f007e00"},
+}};
+// clang-format on
+
+// P 页实测计数大字的粗衬线字体软模板（16x24 灰度，4bit 量化 hex）。旧模板是细字，
+// 3/4/5/2 在粗体上会互相误读（3→5、4→5、2→4），用实测样本补字库；旧模板仍是回退。
+// 样本：2=night p3 sys27 m81，3=night p2 sys23 m68，4=old_man p0 sys6 m18，
+// 5=night p0 sys1 m1，6=old_man p0 sys18 m58，8=night p0 sys4 m10，9=old_man p0 sys13 m41。
+struct CountSoftHex {
+    common::GlyphTemplate glyph;
+    int holes{0};
+    float hole_centroid{-1.0f};
+};
+
+// 计数大字软模板：灰度画布 + 预算范数 + 孔洞先验（旧模板是细字，3/4/5/2 会互相误读）。
+// 字库是逐位 hex 数据表，换行会改变可读性；跳过 clang-format 的行宽/字符串拆分。
+// clang-format off
+constexpr std::array<CountSoftHex, 7> kCountSoftHex = {{
+    {{16, 24, 2, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000038bcddc951000019f83226effe7001cfb000004ffff908fffa20000dffff6dffffd1000bffffcffffff4000cffffedfffff4001effffe6ffffe1005fffffb07efe5001dfffff400131000afffff6000000008fffd9200000001afe830000000004de7100000000008fe643000003b00affffffea510ba07ffffffffffedf72efffffffffffff28ffdacffffffffa0dfa1006efffffc109b1000016aba610000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 3, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000000016acdc9510000006efa8aeffe810009ff70002cfffc106fffd81003ffff90bfffff7000ffffe0afffff9001fffff14fffff5003ffffd005dfe8000bffff6000011002afffe700000069cffff6100000019bcffffc8200000000029ffffe500024100009ffffe319ffe60001fffff98fffff3000dffffdefffff5000effffdffffff3001fffffadffffb0006fffff46ffff7002effff7007effeaaefffd5000027bdefec94000000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 4, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000000addcdd7000000000efffff3000000001fffff80000000004ffffc02200000008fffe21d90000000dfff60bf90000004fffa09ff9000000bffd16fff9000004ffe32ffff900000cff506ffff900006ff7006ffff90002ef80006ffff9000afe9999bffffd997accccccdffffecc900000006ffff900000000006ffff900000000007ffffa0000000038efffff930000009ffffffff70000000000000000000000000000000000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 5, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000007dca987789abc200bffffffffffff300cfffffffffffd000dfffffffffff4000efefffffffa30000ec00234420000000fb00000000000001fa00367885100002fb8effffffe80002ffb3017effffb103f9000003effffa00400000008fffff40169710002fffffa1dfffe3000effffe8fffffc000dfffffcffffff000effffedfffffe001fffffccfffff8005fffff78ffffa000cffffd11effe102affffe3002cfffefffffb20000048acccb8300000000000000000000"},
+     0, -1.0f},
+    {{16, 24, 6, common::GlyphTemplateEncoding::kSoftNibble,
+      "00000000000000000000000000000000000004adeeeb50000003cff711dffb10003eff9005ffff8001dfff300effffb009fffe001effff901efffb000afffe206ffffa00017a7200affff90001000000effff817ceeb5000fffffddfeffffb10ffffffd20affffc1efffff6001effff7bfffff1000affffc8ffffd00007ffffe3ffffd00007ffffd0bfffe00008ffffa02efff2000bffff4005fff8003ffff800004eff75dffe700000017bcdca7200000000000000000000000000000000000"},
+     1, 0.664f},
+    {{16, 24, 8, common::GlyphTemplateEncoding::kSoftNibble,
+      "000000000000000000027bdeed951000018ffb6336bfd5000aff70000005ef506ffe000000008fd0bffe100000004ff2cfffa00000005ff1bffffd510000bfc08ffffffe9419ff502effffffffeff60004effffffffff810003cffffffffffb1006efefffffffff70afe504afffffffd7fe300002affffffdf800000007fffffff400000000cfffdef6000000009fff8afc00000000bffe22efb2000006fff5003cfea767bffd40000048bdedc95000000000000000000000000000000000000"},
+     2, 0.689f},
+    {{16, 24, 9, common::GlyphTemplateEncoding::kSoftNibble,
+      "0000000000000000000000000000000000027acddb710000007effd47ffe400007ffff3009ffe4002ffffc0003fffe208ffff80000efff90cffff70000dffff2dffff80000effff6bffffa0002fffffa5ffffe1006fffffc0bffffa02efffffd01affffefcdffffd0005beec719ffffc00000010009ffff90017a71000affff402dfffa000cfffd108ffffe101efff700affffd004fffd1006ffff500affe20000affd117ffb20000005aeeed940000000000000000000000000000000000000"},
+     1, 0.294f},
+}};
+// clang-format on
+
+// 与 printed_digit_matcher.cpp 的 l2_norm 同口径（float 累加），保持计数软模板范数一致。
+float count_l2_norm(const DigitCanvas& values) {
+    float sum = 0.0f;
+    for (const float value : values) {
+        sum += value * value;
+    }
+    return std::sqrt(sum);
+}
+
 } // namespace
 
-const std::vector<common::GlyphTemplate>& soft_digit_hex() {
-    static const std::vector<common::GlyphTemplate> templates(kSoftDigitHex.begin(),
-                                                              kSoftDigitHex.end());
+const std::vector<common::GlyphTemplate>& tab_soft_digit_templates() {
+    static const std::vector<common::GlyphTemplate> templates = [] {
+        std::vector<common::GlyphTemplate> merged(kSoftDigitHex.begin(), kSoftDigitHex.end());
+        merged.insert(merged.end(), kMuteHex.begin(), kMuteHex.end());
+        return merged;
+    }();
     return templates;
 }
 
-const std::vector<common::GlyphTemplate>& mute_digit_hex() {
-    static const std::vector<common::GlyphTemplate> templates(kMuteHex.begin(), kMuteHex.end());
-    return templates;
+const std::array<common::GlyphTemplate, 10>& text_digit_templates() {
+    return kTextDigits;
 }
 
-} // namespace aiaomr::measure::detail
+namespace detail {
+
+const std::vector<CountSoftTemplate>& count_soft_templates() {
+    static const std::vector<CountSoftTemplate> built = [] {
+        std::vector<CountSoftTemplate> out;
+        out.reserve(kCountSoftHex.size());
+        for (const CountSoftHex& item : kCountSoftHex) {
+            CountSoftTemplate tmpl;
+            tmpl.digit = item.glyph.label;
+            const std::vector<float> decoded = common::decode_glyph_template(item.glyph);
+            for (std::size_t index = 0; index < tmpl.soft.size() && index < decoded.size();
+                 ++index) {
+                tmpl.soft[index] = decoded[index];
+            }
+            tmpl.norm = count_l2_norm(tmpl.soft);
+            tmpl.holes = item.holes;
+            tmpl.hole_centroid = item.hole_centroid;
+            out.push_back(std::move(tmpl));
+        }
+        return out;
+    }();
+    return built;
+}
+
+const CountSoftTemplate* find_count_soft_template(int digit) {
+    for (const CountSoftTemplate& tmpl : count_soft_templates()) {
+        if (tmpl.digit == digit) {
+            return &tmpl;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace detail
+
+} // namespace aiaomr::common::glyph_match

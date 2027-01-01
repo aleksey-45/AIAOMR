@@ -1,6 +1,6 @@
 #include "../common.hpp"
 
-#include "../printed/glyph_templates.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +23,8 @@ constexpr int kGlyphCanvasHeight = GlyphCanvas::kHeight;
 // 旧 v0 tab/glyphs.py：归一化画布 16x24、高斯 sigma 0.8、bit 阈值 0.30。
 constexpr double kTemplateBlurSigma = 0.8;
 
-// 印刷小号数字模板数据来自 printed/glyph_templates.hpp（16x24 二值掩码按行打包成 hex）。
+// 印刷小号数字模板数据来自 common/glyph_match/digit_templates.cpp（经 text_digit_templates()
+// 暴露；16x24 二值掩码按行打包成 hex）。
 // 拍号数字模板已迁到 system/timesig_digits（产品空间 BLSME 库，无旧模板 fallback）。
 // 旧 v0 skeleton_const.py 的 TEXT_DIGIT_ACCEPT 改为 thresholds.marks.text_digit_accept（0.75）。
 
@@ -100,7 +101,7 @@ const DigitTemplates& digit_templates() {
     static const DigitTemplates templates = [] {
         DigitTemplates built;
         for (std::size_t index = 0; index < built.text.size(); ++index) {
-            built.text[index] = decode_canvas(kTextDigits[index]);
+            built.text[index] = decode_canvas(common::glyph_match::text_digit_templates()[index]);
             built.text_norm[index] = glyph_squared_norm(built.text[index]);
         }
         return built;

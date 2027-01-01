@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -52,11 +54,12 @@ Glyph crop_glyph(const Glyph& source, int x, int y, int width, int height) {
     return glyph;
 }
 
-std::optional<DigitMatch> digit_score(const Glyph& glyph) {
-    const Canvas canvas = normalize_glyph(glyph.mask);
-    std::array<bool, 10> allowed{};
-    allowed.fill(true);
-    DigitMatch match = match_digit(canvas, allowed, 0.0, 0.0);
+std::optional<common::glyph_match::GlyphMatch> digit_score(const Glyph& glyph) {
+    const common::glyph_match::BinaryImageView view{glyph.mask.ptr<std::uint8_t>(), glyph.mask.cols,
+                                                    glyph.mask.rows,
+                                                    static_cast<int>(glyph.mask.step)};
+    common::glyph_match::GlyphMatch match =
+        common::glyph_match::classify_printed_digit(view, 0.0, 0.0);
     if (match.digit < 0 || match.score <= 0.0) {
         return std::nullopt;
     }
@@ -123,14 +126,14 @@ std::vector<Glyph> split_touching_digits(const Glyph& glyph, double deg, double 
                     crop_glyph(glyph, left_box.x, left_box.y, left_box.width, left_box.height);
                 Glyph right = crop_glyph(glyph, right_start + right_box.x, right_box.y,
                                          right_box.width, right_box.height);
-                const std::optional<DigitMatch> left_match = digit_score(left);
-                const std::optional<DigitMatch> right_match = digit_score(right);
+                const std::optional<common::glyph_match::GlyphMatch> left_match = digit_score(left);
+                const std::optional<common::glyph_match::GlyphMatch> right_match =
+                    digit_score(right);
                 if (!left_match || !right_match) {
                     continue;
                 }
                 const double score = std::min(left_match->score, right_match->score);
-                const double margin = std::min(left_match->score - left_match->runner_up,
-                                               right_match->score - right_match->runner_up);
+                const double margin = std::min(left_match->margin, right_match->margin);
                 if (score < kSplitMinScore || margin < kSplitMinMargin) {
                     continue;
                 }

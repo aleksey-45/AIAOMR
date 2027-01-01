@@ -349,7 +349,7 @@
 | `kBlockAspectMin` | double | 0.2 | ratio | — | src/measure/tab/digits/candidates.cpp:67 | 块长宽比下限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
 | `kBlockAspectMax` | double | 1.6 | ratio | — | src/measure/tab/digits/candidates.cpp:68 | 块长宽比上限；尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。 |
 | `kMinGraySpan` | int | 8 | luma8 | — | src/measure/tab/tab_digits.hpp:23 | 最小Gray跨度；TAB 弦带二值化所需的最小灰度跨度（max-min）；数字块与滑音斜线检测共用的带准备门槛。 |
-| `kMuteOverDigitMarginMin` | double | 0.1 | score | — | src/measure/tab/tab_glyphs.hpp:28 | MuteOver数字余量下限；X 相对最佳数字的最小领先分：P/V 实测（16 个真 X、4215 个数字分量）X-数字分差 真 X 为 0.192–0.250、数字最高 -0.130；取 0.10 落在间隔内，两侧各留 ≥0.09 余量。 |
+| `kMuteOverDigitMarginMin` | double | 0.1 | score | — | include/aiaomr/common/glyph_match/glyph_match.hpp:184 | MuteOver数字余量下限；X 相对最佳数字的最小领先分：P/V 实测（16 个真 X、4215 个数字分量）X-数字分差 真 X 为 0.192–0.250、数字最高 -0.130；取 0.10 落在间隔内，两侧各留 ≥0.09 余量。 |
 | `kParenMinHeightDeg` | double | 0.8 | deg | — | src/measure/tab/digits/candidates.cpp:18 | Paren最小高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
 | `kParenMaxHeightDeg` | double | 1.6 | deg | — | src/measure/tab/digits/candidates.cpp:19 | Paren最大高度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
 | `kParenMaxWidthDeg` | double | 0.35 | deg | — | src/measure/tab/digits/candidates.cpp:20 | Paren最大宽度角度；括号判据：统一一套 deg 包络，不按 P/V 切换；括号应窄而高。 |
@@ -398,13 +398,11 @@
 | kStaffLineCount | 5 | count | src/measure/staff/rest/rests.cpp:27 | 五线谱固定 5 条谱线（格式不变量） |
 | kNoEvidence | static_cast<std::size_t>(-1) | — | src/measure/staff/symbols/heads.cpp:41 | 证据下标哨兵值 |
 | kPi | 3.14159265358979323846 | — | src/measure/staff/symbols/stem_scan.cpp:19 | 圆周率常量（数学常量） |
-| kMaxGlyphsPerBlock | 2 | — | src/measure/tab/digits/blocks.cpp:18 | TAB 数字块最多 2 字形（记谱表示上限） |
-| kCanonicalWidth | 16 | — | src/measure/tab/tab_glyphs.cpp:33 | 字形归一化画布 16×24（表示格式） |
-| kCanonicalHeight | 24 | — | src/measure/tab/tab_glyphs.cpp:34 | 字形归一化画布 16×24（表示格式） |
-| kSoftLevels | 63.0 | — | src/measure/tab/tab_glyphs.cpp:36 | 软模板 6-bit 量化满量程 63（表示格式） |
-| kGlyphClassCount | 11 | count | src/measure/tab/tab_glyphs.hpp:24 | TAB 字形类别数 11（表示格式） |
-| kMuteLabel | 10 | — | src/measure/tab/tab_glyphs.hpp:25 | TAB 闷音标签 10（表示格式） |
-| kGlyphCanvasWidth | 16 | — | src/measure/tab/tab_glyphs.hpp:4 | TAB 字形画布 16×24（表示格式） |
-| kGlyphCanvasHeight | 24 | — | src/measure/tab/tab_glyphs.hpp:5 | TAB 字形画布 16×24（表示格式） |
+| kMaxGlyphsPerBlock | 2 | — | src/measure/tab/digits/blocks.cpp:19 | TAB 数字块最多 2 字形（记谱表示上限） |
+| kDigitCanvasWidth | 16 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:177 | 印刷数字归一化画布 16×24（表示格式） |
+| kDigitCanvasHeight | 24 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:178 | 印刷数字归一化画布 16×24（表示格式） |
+| kDigitCanvasPixels | kDigitCanvasWidth * kDigitCanvasHeight | — | include/aiaomr/common/glyph_match/glyph_match.hpp:179 | 字形画布像素数 = 宽×高（表示格式） |
+| kDigitClassCount | 11 | count | include/aiaomr/common/glyph_match/glyph_match.hpp:180 | 印刷数字字形类别数 11（表示格式） |
+| kMuteDigitLabel | 10 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:181 | 印刷数字闷音标签 10（表示格式） |
 | kEdgeBandPx | 2 | px | src/measure/tab/tab_slides.cpp:309 | TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差） |
 | kEdgeTouchPx | 2 | px | src/measure/tab/tab_slides.cpp:346 | TAB 滑线 Hough 端点贴边容差 ±2px（端点取整） |

@@ -10,6 +10,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
 #include "../../internal/image.hpp"
@@ -36,7 +37,7 @@ constexpr int kStaffTop = 140;
 
 // 原生 16x24 数字模板逐像素画到页上（不缩放），笔画形状确定。
 void draw_native_digit(detail::Gray& gray, int digit, int x, int y, uint8_t ink) {
-    const auto& bits = printed::digit_bitmap(digit);
+    const auto& bits = common::glyph_match::digit_bitmap(digit);
     for (int py = 0; py < 24; ++py) {
         for (int px = 0; px < 16; ++px) {
             if (bits[static_cast<std::size_t>(py) * 16 + static_cast<std::size_t>(px)] != 0) {
@@ -49,7 +50,7 @@ void draw_native_digit(detail::Gray& gray, int digit, int x, int y, uint8_t ink)
 // 按比例画数字模板：height/width 为字形外接框（模板墨迹铺满 16x24，缩放后铺满该框）。
 void draw_scaled_digit(detail::Gray& gray, int digit, int x, int y, int height, int width,
                        uint8_t ink) {
-    const auto& bits = printed::digit_bitmap(digit);
+    const auto& bits = common::glyph_match::digit_bitmap(digit);
     for (int py = 0; py < height; ++py) {
         for (int px = 0; px < width; ++px) {
             const int sy = (py * 24) / height;

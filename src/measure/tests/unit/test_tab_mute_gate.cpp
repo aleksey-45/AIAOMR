@@ -8,14 +8,15 @@
 #include "catch_amalgamated.hpp"
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/measure/api.hpp"
 
 #include "../../tab/tab_digits.hpp"
 #include "../../tab/tab_digits_internal.hpp"
-#include "../../tab/tab_glyphs.hpp"
 
 namespace measure = aiaomr::measure;
 namespace detail = aiaomr::measure::detail;
+namespace common = aiaomr::common;
 
 namespace {
 
@@ -211,7 +212,7 @@ TEST_CASE("tab mute gate: 块装配时 X 判 mute、数字判品数、混组不�
 TEST_CASE("tab glyph 6/8: 覆盖率扩展接受低 margin 真 6、真 8 仍 8、无证据仍拒",
           "[measure][tab][digits][glyph]") {
     const measure::ReadOptions options;
-    const detail::GlyphClassifier classifier;
+    const common::glyph_match::GlyphClassifier classifier;
     const auto classify = [&](const std::vector<std::string>& rows, double margin_min) {
         const detail::Candidate candidate = candidate_from_rows(rows);
         return classifier.classify(candidate.mask, candidate.width, candidate.height,
@@ -223,32 +224,32 @@ TEST_CASE("tab glyph 6/8: 覆盖率扩展接受低 margin 真 6、真 8 仍 8、
     // 旧双闸拒收；6/8 判别性像素覆盖率明显偏向 6，扩展分支接受且仍读 6。
     const std::vector<std::string>* const low6_rows[] = {&kDigit6LowMargin, &kDigit6Small};
     for (const std::vector<std::string>* rows : low6_rows) {
-        const detail::GlyphMatch match = classify(*rows, margin_min);
+        const common::glyph_match::GlyphMatch match = classify(*rows, margin_min);
         CHECK(match.accepted);
         CHECK(match.digit == 6);
         CHECK(match.margin >= margin_min);
     }
     // 原本已通过双闸的近 margin 真 6（m2×1.00 cell63，margin 0.022）与真 8（m2×1.00 / p2×0.70
     // cell5）保持原结果：6 仍 6、8 仍 8，不被 6/8 分支翻成 6。
-    const detail::GlyphMatch near_margin_6 = classify(kDigit6NearMargin, margin_min);
+    const common::glyph_match::GlyphMatch near_margin_6 = classify(kDigit6NearMargin, margin_min);
     CHECK(near_margin_6.accepted);
     CHECK(near_margin_6.digit == 6);
     const std::vector<std::string>* const true8_rows[] = {&kDigit8True, &kDigit8TrueSmall};
     for (const std::vector<std::string>* rows : true8_rows) {
-        const detail::GlyphMatch match = classify(*rows, margin_min);
+        const common::glyph_match::GlyphMatch match = classify(*rows, margin_min);
         CHECK(match.accepted);
         CHECK(match.digit == 8);
     }
 
     // 无判别性证据仍拒：p2×1.00 cell63 的真 6，6/8 覆盖率差仅 0.07 < 0.10；把 margin 闸放到
     // 0.05（使 6/8 近同分分支生效的边界）后，覆盖率不可判 → 保持拒收，不回退 top_bar、不猜。
-    const detail::GlyphMatch undecided = classify(kDigit6Undecided, 0.05);
+    const common::glyph_match::GlyphMatch undecided = classify(kDigit6Undecided, 0.05);
     CHECK_FALSE(undecided.accepted);
     CHECK(undecided.digit == 6);
 
     // 覆盖率决策边界：任一签名有效像素不足（-1）→ 不猜；真 6/真 8 已由上面真实 mask 覆盖。
-    CHECK(detail::glyph_pair_68_choice(-1.0, 0.419) == -1);
-    CHECK(detail::glyph_pair_68_choice(0.250, -1.0) == -1);
+    CHECK(common::glyph_match::glyph_pair_68_choice(-1.0, 0.419) == -1);
+    CHECK(common::glyph_match::glyph_pair_68_choice(0.250, -1.0) == -1);
 
     // 端到端块装配：低 margin 真 6 的块恢复可读（旧路径会记 glyph_unreadable → TAB FN）。
     detail::Candidate low6 = candidate_from_rows(kDigit6LowMargin);

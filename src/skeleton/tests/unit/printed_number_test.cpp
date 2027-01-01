@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "aiaomr/common/glyph_match/glyph_match.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
 #include "../../internal/image.hpp"
@@ -34,7 +35,7 @@ constexpr int kDigitAdvance = 8;     // 16x24 模板按 12 高缩放后的宽度
 
 // 用产品里的 16x24 数字模板（1=墨）等比放大画号，保证模板匹配有真实字形输入。
 void draw_digit(detail::Gray& gray, int digit, int x, int y, uint8_t ink) {
-    const auto& bits = detail::printed::digit_bitmap(digit);
+    const auto& bits = common::glyph_match::digit_bitmap(digit);
     const int width = std::max(1, (16 * kDigitHeight) / 24);
     for (int py = 0; py < kDigitHeight; ++py) {
         for (int px = 0; px < width; ++px) {

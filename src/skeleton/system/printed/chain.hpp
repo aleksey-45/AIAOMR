@@ -1,13 +1,15 @@
 #pragma once
 
-// S4 印刷号链/多小节休止计数的内部辅助：模板访问、共享字形判据。
+// S4 印刷号链/多小节休止计数的内部辅助：连通域字形、token/读数结构与号链编排声明。
 // 产品入口 detect_printed_chain 声明在 internal/printed.hpp；本头只放本模块内部共享的只读辅助。
+// 单字数字识别（归一化、模板、匹配、TAB 分类器）已收拢到 common/glyph_match（2027-01-01）。
 // 实现按职责拆成多个 TU：
-//   glyph.cpp       16x24 字形归一化、数字模板、连通域等共享判据；
-//   number.cpp      印刷小节号读取（单/多位数字合并、小节线/首格锚定）；
-//   count.cpp       多小节休止计数字形（含 V 视频尺度）；
-//   chain_check.cpp 号链校验（严格递增/孤立跳变回退/号差对账/warning）；
-//   chain.cpp       单系统编排 + public 入口。
+//   number_tokens.cpp 号行搜索带、候选过滤/合并、局部阈值、token 读数；
+//   glyph_split.cpp  粘连两位数字的候选拆分；
+//   number.cpp       印刷小节号读取（单/多位数字合并、小节线/首格锚定）；
+//   count.cpp        多小节休止计数字形（含 V 视频尺度）；
+//   chain_check.cpp  号链校验（严格递增/孤立跳变回退/号差对账/warning）；
+//   chain.cpp        单系统编排 + public 入口。
 // 共用辅助放在 detail::printed 命名空间，避免与 marks/meta 的同名辅助冲突。
 
 #include <array>
@@ -30,12 +32,6 @@ namespace aiaomr::skeleton::detail {
 
 namespace printed {
 
-// 16x24 归一化画布：等比 letterbox 到 16x24 后高斯模糊，与旧 v0 tab/glyphs.py::normalize 一致。
-constexpr int kCanvasWidth = 16;
-constexpr int kCanvasHeight = 24;
-constexpr int kCanvasPixels = kCanvasWidth * kCanvasHeight;
-using Canvas = std::array<float, kCanvasPixels>;
-
 // 印刷号判据的尺度参数（P/V 共用）。
 inline constexpr int kPrintedMaxDigits = 4;
 inline constexpr int kCountMaxDigits = 2;
@@ -50,27 +46,6 @@ struct NumberScale {
     double merge_dy_deg{0.0};
     double merge_dh_ratio{0.0};
     double anchor_tol_deg{0.0};
-};
-
-// 旧 16x24 数字模板的 3 个粗细变体（原二值/膨胀 1/膨胀 2）与预算范数。
-struct DigitTemplate {
-    std::array<float, kCanvasPixels> raw{};
-    std::array<float, kCanvasPixels> dilate1{};
-    std::array<float, kCanvasPixels> dilate2{};
-    float norm_raw{0.0f};
-    float norm_dilate1{0.0f};
-    float norm_dilate2{0.0f};
-};
-
-struct DigitSet {
-    std::array<DigitTemplate, 10> digits{};
-};
-
-struct DigitMatch {
-    int digit{-1};
-    float score{0.0f};
-    float runner_up{0.0f};
-    bool accepted{false};
 };
 
 // 墨迹连通域字形：mask 是二值（0/255），gray 是同 rect 的原始灰度（计数软模板用）。
@@ -103,12 +78,6 @@ struct CountReading {
 };
 
 NumberScale number_scale(const SkeletonThresholds& thresholds);
-float l2_norm(const Canvas& values);
-const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit);
-const DigitSet& digit_templates();
-Canvas normalize_glyph(const cv::Mat& mask);
-Canvas normalize_soft(const cv::Mat& gray_patch);
-float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm);
 
 // 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；按实际墨迹上下沿抹掉谱线行。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
