@@ -141,7 +141,8 @@ TEST_CASE("staff dump: staff.json 的 schema 与计数自洽") {
     REQUIRE_FALSE(dir.empty());
     std::error_code ignored;
 
-    measure::dump_staff(all, common::DumpOptions{dir, false, true});
+    const auto dumped = measure::dump_staff(all, common::DumpOptions{dir, false, true});
+    REQUIRE(dumped.ok());
     const auto parsed = common::parse_json_file(dir / "staff.json");
     REQUIRE(parsed.ok());
     const common::Json& json = parsed.value();

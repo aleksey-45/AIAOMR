@@ -38,7 +38,8 @@ TEST_CASE("dump writes profile json only", "[recognition][dump]") {
     const auto dir = aiaomr::test::temp_dir("dump_profile_only");
     const ImageProfile profile = make_profile();
 
-    aiaomr::recognition::dump(profile, 0, DumpOptions{dir, true, true});
+    const auto dumped = aiaomr::recognition::dump(profile, 0, DumpOptions{dir, true, true});
+    REQUIRE(dumped.ok());
     REQUIRE(std::filesystem::is_regular_file(dir / "page_001.profile.json"));
     // recognition 不画坐标，review 不输出图片，也不写 annotations.json。
     REQUIRE_FALSE(std::filesystem::exists(dir / "page_001.png"));

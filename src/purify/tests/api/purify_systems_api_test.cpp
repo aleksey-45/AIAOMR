@@ -500,14 +500,16 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     const auto off =
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
     REQUIRE(off.ok());
-    purify::dump(off.value(), common::DumpOptions{dump_dir, false, true});
+    const auto dumped_off = purify::dump(off.value(), common::DumpOptions{dump_dir, false, true});
+    REQUIRE(dumped_off.ok());
     CHECK_FALSE(std::filesystem::exists(dump_dir / "systems.json"));
 
     // 默认开启（不显式设置 detect_systems）时写 systems.json 与系统行标注。
     const purify::PurifyOptions default_options = base_options();
     const auto on = purify::purify(make_score_page(), profile_with_rows(), default_options);
     REQUIRE(on.ok());
-    purify::dump(on.value(), common::DumpOptions{dump_dir, false, true});
+    const auto dumped_on = purify::dump(on.value(), common::DumpOptions{dump_dir, false, true});
+    REQUIRE(dumped_on.ok());
     REQUIRE(std::filesystem::is_regular_file(dump_dir / "systems.json"));
     const auto systems_json = common::parse_json_file(dump_dir / "systems.json");
     REQUIRE(systems_json.ok());

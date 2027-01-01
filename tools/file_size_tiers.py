@@ -86,6 +86,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/common/tests/unit/review_write_test.cpp",
         "src/common/tests/unit/json_value_test.cpp",
         "src/common/tests/unit/digit_recognizer_test.cpp",
+        "src/common/tests/unit/result_test.cpp",
         "src/measure/api/row_cells.cpp",
         "src/measure/api/crop_input.cpp",
         "src/measure/api/internal.hpp",

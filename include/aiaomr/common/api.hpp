@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -54,38 +55,39 @@ struct Error {
 
 Error make_error(ErrorCode code, std::string message);
 
-template <typename T>
-class Result {
-public:
+// 结果契约：丢弃 Result 即告警（[[nodiscard]]）；失败时 value()/take() 抛 std::logic_error。
+template <typename T> class [[nodiscard]] Result {
+  public:
     Result(T value) : value_(std::move(value)) {}
     Result(Error error) : error_(std::move(error)), ok_(false) {}
 
     bool ok() const { return ok_; }
     explicit operator bool() const { return ok_; }
 
-    const T& value() const { return value_; }
-    T& value() { return value_; }
-    T take() { return std::move(value_); }
+    const T& value() const {
+        return ok_ ? value_ : throw std::logic_error("Result: value() on error");
+    }
+    T& value() {
+        return ok_ ? value_ : throw std::logic_error("Result: value() on error");
+    }
+    T take() {
+        return ok_ ? std::move(value_) : throw std::logic_error("Result: value() on error");
+    }
 
     const Error& error() const { return error_; }
 
-    template <typename U>
-    U value_or(U fallback) const {
-        if (!ok_) {
-            return fallback;
-        }
-        return static_cast<U>(value_);
+    template <typename U> U value_or(U fallback) const {
+        return ok_ ? static_cast<U>(value_) : fallback;
     }
 
-private:
+  private:
     T value_{};
     Error error_{};
     bool ok_{true};
 };
 
-template <>
-class Result<void> {
-public:
+template <> class [[nodiscard]] Result<void> {
+  public:
     Result() = default;
     Result(Error error) : error_(std::move(error)), ok_(false) {}
 
@@ -93,7 +95,7 @@ public:
     explicit operator bool() const { return ok_; }
     const Error& error() const { return error_; }
 
-private:
+  private:
     Error error_{};
     bool ok_{true};
 };
