@@ -78,6 +78,8 @@ struct OrderedStitchContext {
     std::span<const Mask> masks;
     const PurifyOptions& options;
     std::vector<FrameBands> frames;
+    // 帧匹配的显式缓存（带完整度/行样本/逐行统计），按 [frame][band] 惰性填充。
+    FrameBandsCache band_cache;
     int page_width{0};
     int max_stitch_height{0};
     StitchOutput out;

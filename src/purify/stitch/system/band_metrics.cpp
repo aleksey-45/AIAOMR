@@ -107,11 +107,9 @@ BandCompleteness band_completeness(const SystemBand& band, const GrayImage& samp
     return result;
 }
 
-const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band) {
-    if (frame.completeness_cache.size() != frame.bands.size()) {
-        frame.completeness_cache.resize(frame.bands.size());
-    }
-    std::optional<BandCompleteness>& slot = frame.completeness_cache[band];
+const BandCompleteness& band_completeness_cached(const FrameBands& frame, std::size_t band,
+                                                 FrameBandsCache& cache, std::size_t frame_index) {
+    std::optional<BandCompleteness>& slot = cache.slot(frame, frame_index, band).completeness;
     if (!slot) {
         slot = band_completeness(frame.bands[band], frame.samples[band],
                                  frame.sample_offsets.at(band));
