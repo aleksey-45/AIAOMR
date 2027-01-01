@@ -13,7 +13,9 @@
 // --rows grammar:
 //   patterns: ';' 分隔，每个 pattern 可加 `@page.system:` 绑定（1 起）
 //   rows: ',' 分隔；token `[~]kind[:instrument][@track][*]`
-// legacy `staff,tab` 解析为单个未绑定 pattern（keep/unknown/无显式目标），与旧行为等价。
+//   flat rows 简写：整串仅由 ',' 分隔的 staff|tab|number 组成（无其它结构符）时归一化为
+//   单个未绑定 pattern：恰一 staff → instrument=bass、target；tab/number 照常（§4）。
+//   结构符 `, ; : @ *` 两侧允许空白；track id 内部仍禁止空白；`~` 后不得有空白。
 
 namespace aiaomr::cli {
 namespace {
@@ -47,7 +49,22 @@ std::optional<int> parse_positive_int(std::string_view text) {
     return static_cast<int>(value);
 }
 
+bool is_ascii_space(char ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f';
+}
+
+std::string_view trim_space(std::string_view text) {
+    while (!text.empty() && is_ascii_space(text.front())) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && is_ascii_space(text.back())) {
+        text.remove_suffix(1);
+    }
+    return text;
+}
+
 common::Result<common::RowSpec> parse_row_token(std::string_view token) {
+    token = trim_space(token);
     const auto token_error = [token](std::string message) {
         return make_error(ErrorCode::kInputError,
                           "row '" + std::string(token) + "': " + std::move(message));
@@ -57,15 +74,18 @@ common::Result<common::RowSpec> parse_row_token(std::string_view token) {
     if (pos < token.size() && token[pos] == '~') {
         row.disposition = common::RowDisposition::kDrop;
         ++pos;
+        if (pos < token.size() && is_ascii_space(token[pos])) {
+            return token_error("whitespace is not allowed between '~' and kind");
+        }
     }
     const std::size_t kind_begin = pos;
     while (pos < token.size() && token[pos] != ':' && token[pos] != '@' && token[pos] != '*') {
         ++pos;
     }
-    if (pos == kind_begin) {
+    const std::string_view kind_name = trim_space(token.substr(kind_begin, pos - kind_begin));
+    if (kind_name.empty()) {
         return token_error("missing row kind (expected [~]kind[:instrument][@track][*])");
     }
-    const std::string_view kind_name = token.substr(kind_begin, pos - kind_begin);
     const auto kind = common::parse_row_kind(kind_name);
     if (!kind.has_value()) {
         return token_error("unknown row kind '" + std::string(kind_name) +
@@ -79,10 +99,10 @@ common::Result<common::RowSpec> parse_row_token(std::string_view token) {
         while (pos < token.size() && token[pos] != '@' && token[pos] != '*') {
             ++pos;
         }
-        if (pos == begin) {
+        const std::string_view name = trim_space(token.substr(begin, pos - begin));
+        if (name.empty()) {
             return token_error("empty instrument after ':'");
         }
-        const std::string_view name = token.substr(begin, pos - begin);
         const auto instrument = common::parse_instrument(name);
         if (!instrument.has_value()) {
             return token_error("unknown instrument '" + std::string(name) + "'");
@@ -101,8 +121,8 @@ common::Result<common::RowSpec> parse_row_token(std::string_view token) {
             }
             if (row.instrument == common::Instrument::kUnknown) {
                 return token_error(
-                    "instrument 'unknown' is not a writable kept track; omit :instrument for "
-                    "legacy rows or mark the row ~");
+                    "instrument 'unknown' is not a writable kept track; omit :instrument or "
+                    "mark the row ~");
             }
         }
     }
@@ -113,10 +133,10 @@ common::Result<common::RowSpec> parse_row_token(std::string_view token) {
         while (pos < token.size() && token[pos] != '*') {
             ++pos;
         }
-        if (pos == begin) {
+        const std::string_view id = trim_space(token.substr(begin, pos - begin));
+        if (id.empty()) {
             return token_error("empty track id after '@'");
         }
-        const std::string_view id = token.substr(begin, pos - begin);
         if (!valid_track_id(id)) {
             return token_error("invalid track id '" + std::string(id) +
                                "' (printable ASCII without space or , ; : @ *)");
@@ -145,7 +165,7 @@ common::Result<common::RowSpec> parse_row_token(std::string_view token) {
 
 common::Result<common::SystemRowPattern> parse_pattern(std::string_view text) {
     common::SystemRowPattern pattern;
-    std::string_view body = text;
+    std::string_view body = trim_space(text);
     if (!body.empty() && body.front() == '@') {
         // 绑定前缀 `@page.system:`（1 起）；pattern 首个 '@' 只可能是绑定，track 在 kind 之后。
         const std::size_t colon = body.find(':');
@@ -153,7 +173,7 @@ common::Result<common::SystemRowPattern> parse_pattern(std::string_view text) {
             return make_error(ErrorCode::kInputError,
                               "binding must be '@page.system:' before rows");
         }
-        const std::string_view binding = body.substr(1, colon - 1);
+        const std::string_view binding = trim_space(body.substr(1, colon - 1));
         const std::size_t dot = binding.find('.');
         if (dot == std::string_view::npos || binding.find('.', dot + 1) != std::string_view::npos) {
             return make_error(ErrorCode::kInputError, "binding '@" + std::string(binding) +
@@ -167,7 +187,7 @@ common::Result<common::SystemRowPattern> parse_pattern(std::string_view text) {
                                   ":' must use positive integers (1-based)");
         }
         pattern.binding = common::SystemBinding{*page, *system};
-        body = body.substr(colon + 1);
+        body = trim_space(body.substr(colon + 1));
     }
     if (body.empty()) {
         return make_error(ErrorCode::kInputError, "pattern must contain at least one row");
@@ -175,8 +195,8 @@ common::Result<common::SystemRowPattern> parse_pattern(std::string_view text) {
     std::size_t begin = 0;
     while (begin <= body.size()) {
         const std::size_t comma = body.find(',', begin);
-        const std::string_view token = body.substr(
-            begin, comma == std::string_view::npos ? std::string_view::npos : comma - begin);
+        const std::string_view token = trim_space(body.substr(
+            begin, comma == std::string_view::npos ? std::string_view::npos : comma - begin));
         if (token.empty()) {
             return make_error(ErrorCode::kInputError, "empty row token (check ',' placement)");
         }
@@ -196,23 +216,76 @@ common::Result<common::SystemRowPattern> parse_pattern(std::string_view text) {
     return pattern;
 }
 
+// flat rows 简写识别与归一化：整串仅由 ',' 分隔的 staff|tab|number 组成时返回结果；
+// 含任何其它结构符/未知 token 返回 nullopt（走完整语法）。恰一 staff → bass + target。
+std::optional<common::Result<common::RowPlan>> parse_flat_rows(std::string_view text) {
+    common::SystemRowPattern pattern;
+    std::size_t staff_count = 0;
+    std::size_t begin = 0;
+    while (begin <= text.size()) {
+        const std::size_t comma = text.find(',', begin);
+        const std::string_view token = trim_space(text.substr(
+            begin, comma == std::string_view::npos ? std::string_view::npos : comma - begin));
+        const auto kind = common::parse_row_kind(token);
+        if (!kind.has_value())
+            return std::nullopt;
+        common::RowSpec row;
+        row.kind = *kind;
+        if (*kind == common::RowKind::kStaff) {
+            ++staff_count;
+            row.instrument = common::Instrument::kBass;
+            row.target = true;
+        }
+        pattern.rows.push_back(std::move(row));
+        if (comma == std::string_view::npos)
+            break;
+        begin = comma + 1;
+    }
+    if (staff_count == 0) {
+        return make_error(
+            ErrorCode::kInputError,
+            "flat rows shorthand requires exactly one 'staff' row (got 0); tab/number rows "
+            "cannot select a target; use full syntax '[~]kind[:instrument][@track][*]'");
+    }
+    if (staff_count > 1) {
+        return make_error(ErrorCode::kInputError,
+                          "flat rows shorthand requires exactly one 'staff' row (got " +
+                              std::to_string(staff_count) +
+                              "); use full syntax '[~]kind[:instrument][@track][*]' with explicit "
+                              "'@track'/'*'");
+    }
+    common::RowPlan plan;
+    plan.patterns.push_back(std::move(pattern));
+    if (auto valid = common::validate_row_plan(plan); !valid) {
+        return valid.error();
+    }
+    return plan;
+}
+
 } // namespace
 
 common::Result<common::RowPlan> parse_row_plan(std::string_view text) {
     const auto row_error = [](std::string message) {
         return make_error(ErrorCode::kInputError, "invalid --rows: " + std::move(message));
     };
-    if (text.empty()) {
+    const std::string_view input = trim_space(text);
+    if (input.empty()) {
         return row_error("must not be empty");
+    }
+    if (auto flat = parse_flat_rows(input); flat.has_value()) {
+        if (!flat->ok()) {
+            return row_error(flat->error().message);
+        }
+        return flat->take();
     }
     common::RowPlan plan;
     std::size_t begin = 0;
     int pattern_index = 0;
-    while (begin <= text.size()) {
-        const std::size_t semicolon = text.find(';', begin);
-        const std::string_view segment =
-            text.substr(begin, semicolon == std::string_view::npos ? std::string_view::npos
-                                                                   : semicolon - begin);
+    while (begin <= input.size()) {
+        const std::size_t semicolon = input.find(';', begin);
+        const std::string_view segment = trim_space(
+            input.substr(begin, semicolon == std::string_view::npos ? std::string_view::npos
+                                                                    : semicolon - begin));
         if (segment.empty()) {
             return row_error("pattern " + std::to_string(pattern_index) +
                              ": empty pattern (check ';' placement)");
@@ -346,14 +419,6 @@ common::Result<common::RowPlan> parse_instruments(std::string_view text) {
         return error(normalized.error().message);
     }
     return normalized.take();
-}
-
-std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text) {
-    // pipeline.cpp 旧校验入口兼容包装：新语法解析成功后返回首 pattern 的 flat kinds。
-    auto plan = parse_row_plan(text);
-    if (!plan)
-        return std::nullopt;
-    return common::legacy_rows(plan.take());
 }
 
 common::Result<WriteTrackSelection> parse_write_tracks(std::string_view text) {

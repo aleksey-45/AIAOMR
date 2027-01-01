@@ -39,8 +39,11 @@ int run_command(const RunOptions& run_in) {
         return fail_bad_arguments("--until must be recognition|purify|skeleton|staff|measure|write",
                                   run.json);
     }
-    if (!run.rows_arg.empty() && !parse_rows(run.rows_arg).has_value()) {
-        return fail_bad_arguments("--rows must be a comma list of staff|tab|number", run.json);
+    if (!run.rows_arg.empty()) {
+        auto row_plan = parse_row_plan(run.rows_arg);
+        if (!row_plan) {
+            return fail_bad_arguments(row_plan.error().message, run.json);
+        }
     }
     // provider 字符串与 config 无关，提前拒绝非法值（即使同时带 --class）。
     if (!is_valid_provider(run.provider)) {

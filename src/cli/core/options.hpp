@@ -97,14 +97,12 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
 // 大写）；非法值返回 nullopt。
 std::optional<std::string> normalized_class_arg(const std::string& text);
 
-// 旧 flat rows 兼容包装（pipeline.cpp 旧校验用）：解析成功返回首 pattern 的 kind 列表；
-// 非法返回 nullopt。新代码用 parse_row_plan。
-std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text);
-
-// --rows 新语法（T11）：`;` 分 pattern；行 token `[~]kind[:instrument][@track][*]` 逗号分隔；
-// pattern 可加 `@page.system:` 绑定（1 起）。每 system 最多 16 行。旧 `staff,tab` 等价一个
-// 未绑定 pattern（keep/unknown/无显式目标）。sax/other/drums/显式 unknown 不可作 kept 轨
-// （CLI 无 transpose 语法；显式移调量走 RowSpec/API/manifest）。
+// --rows（T11）：`;` 分 pattern；行 token `[~]kind[:instrument][@track][*]` 逗号分隔；
+// pattern 可加 `@page.system:` 绑定（1 起）。每 system 最多 16 行；结构符 `, ; : @ *` 两侧
+// 允许空白（track id 内部仍禁止空白）。`staff,tab` 等 flat rows 简写归一化为单个未绑定
+// pattern：恰一 staff → instrument=bass、自动 target；tab/number 照常（见 row_plan_spec §4）。
+// 完整语法不自动给 target。sax/other/drums/显式 unknown 不可作 kept 轨（CLI 无 transpose
+// 语法；显式移调量走 RowSpec/API/manifest）。
 common::Result<common::RowPlan> parse_row_plan(std::string_view text);
 
 // --instruments：`[id=]instrument[:kind,kind...][*]` 用 ';' 分隔（从上到下），归一化为

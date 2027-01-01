@@ -201,17 +201,17 @@ TEST_CASE("T11 CLI: without --rows the recognition per-system plan is the effect
     CHECK((*done)["data"]["rows"] == common::Json::array({"staff", "tab"}));
 }
 
-TEST_CASE("T11 CLI: legacy --rows staff,tab,number and --write-tracks ids are accepted",
+TEST_CASE("T11 CLI: flat rows --rows staff,tab,number and --write-tracks ids are accepted",
           "[cli][recognition][row_plan][write_tracks]") {
-    ScratchDir dir("cli_row_plan_legacy_tmp");
+    ScratchDir dir("cli_row_plan_flat_tmp");
     const fs::path input_png = dir / "page.png";
     REQUIRE(common::encode_png(make_score_page(), input_png).ok());
 
     std::string stdout_text;
-    int code =
-        run_raw({"--input", input_png.string(), "--out", (dir / "legacy").string(), "--class", "P",
-                 "--rows", "staff,tab,number", "--until", "recognition", "--no-review", "--json"},
-                &stdout_text);
+    int code = run_raw({"--input", input_png.string(), "--out", (dir / "flat_rows").string(),
+                        "--class", "P", "--rows", "staff,tab,number", "--until", "recognition",
+                        "--no-review", "--json"},
+                       &stdout_text);
     INFO("stdout: " << stdout_text);
     REQUIRE(code == 0);
     const std::vector<common::Json> events = parse_event_lines(stdout_text);

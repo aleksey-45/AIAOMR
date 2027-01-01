@@ -9,39 +9,42 @@
 
 namespace common = aiaomr::common;
 
-TEST_CASE("T11: --rows legacy comma grammar maps to one unbound pattern and allows 16 rows") {
-    auto legacy = aiaomr::cli::parse_row_plan("staff,tab,number");
-    REQUIRE(legacy.ok());
-    REQUIRE(legacy.value().patterns.size() == 1);
-    const common::SystemRowPattern& pattern = legacy.value().patterns[0];
+TEST_CASE(
+    "T11: --rows flat rows shorthand maps to one unbound target-bass pattern and allows 16 rows") {
+    auto flat = aiaomr::cli::parse_row_plan("staff,tab,number");
+    REQUIRE(flat.ok());
+    REQUIRE(flat.value().patterns.size() == 1);
+    const common::SystemRowPattern& pattern = flat.value().patterns[0];
     CHECK_FALSE(pattern.binding.has_value());
     REQUIRE(pattern.rows.size() == 3);
     CHECK(pattern.rows[0].kind == common::RowKind::kStaff);
+    CHECK(pattern.rows[0].instrument == common::Instrument::kBass);
+    CHECK(pattern.rows[0].target);
     CHECK(pattern.rows[1].kind == common::RowKind::kTab);
     CHECK(pattern.rows[2].kind == common::RowKind::kNumber);
     for (const common::RowSpec& row : pattern.rows) {
-        CHECK(row.instrument == common::Instrument::kUnknown);
         CHECK(row.disposition == common::RowDisposition::kKeep);
         CHECK_FALSE(row.track.has_value());
-        CHECK_FALSE(row.target);
     }
-    // pipeline.cpp 旧校验入口仍接受新语法。
-    auto flat = aiaomr::cli::parse_rows("staff:bass,tab");
-    REQUIRE(flat.has_value());
+    CHECK(pattern.rows[1].instrument == common::Instrument::kUnknown);
+    CHECK_FALSE(pattern.rows[1].target);
+    CHECK(pattern.rows[2].instrument == common::Instrument::kUnknown);
+    CHECK_FALSE(pattern.rows[2].target);
+    auto canonical = aiaomr::cli::parse_row_plan("staff:bass*,tab,number");
+    REQUIRE(canonical.ok());
+    CHECK(flat.value() == canonical.value());
 
-    const auto joined = [](int count) {
-        std::string text;
-        for (int index = 0; index < count; ++index) {
-            if (index > 0)
-                text += ",";
-            text += "staff";
+    const auto flat_rows = [](int count) {
+        std::string text = "staff";
+        for (int index = 1; index < count; ++index) {
+            text += ",number";
         }
         return text;
     };
-    auto sixteen = aiaomr::cli::parse_row_plan(joined(16));
+    auto sixteen = aiaomr::cli::parse_row_plan(flat_rows(16));
     REQUIRE(sixteen.ok());
     CHECK(sixteen.value().patterns[0].rows.size() == 16);
-    auto seventeen = aiaomr::cli::parse_row_plan(joined(17));
+    auto seventeen = aiaomr::cli::parse_row_plan(flat_rows(17));
     CHECK_FALSE(seventeen.ok());
     CHECK(seventeen.error().message.find("16") != std::string::npos);
 }
@@ -87,6 +90,37 @@ TEST_CASE("T11: --rows tokens cover drop/instrument/track/target and @page.syste
     CHECK(aiaomr::cli::parse_row_plan("@1.2:tab").ok());
 }
 
+TEST_CASE(
+    "T11: --rows accepts whitespace around structural symbols; full syntax does not auto-target") {
+    auto spaced = aiaomr::cli::parse_row_plan("  staff , tab  ");
+    REQUIRE(spaced.ok());
+    auto canonical = aiaomr::cli::parse_row_plan("staff:bass*,tab");
+    REQUIRE(canonical.ok());
+    CHECK(spaced.value() == canonical.value());
+
+    auto full_spaced = aiaomr::cli::parse_row_plan("staff : bass, tab");
+    auto full_compact = aiaomr::cli::parse_row_plan("staff:bass,tab");
+    REQUIRE(full_spaced.ok());
+    REQUIRE(full_compact.ok());
+    CHECK(full_spaced.value() == full_compact.value());
+    CHECK_FALSE(full_spaced.value().patterns[0].rows[0].target);
+    CHECK(full_spaced.value().patterns[0].rows[0].instrument == common::Instrument::kBass);
+
+    auto track = aiaomr::cli::parse_row_plan("staff : bass @ lead * , tab");
+    REQUIRE(track.ok());
+    REQUIRE(track.value().patterns[0].rows.size() == 2);
+    CHECK(track.value().patterns[0].rows[0].instrument == common::Instrument::kBass);
+    CHECK(track.value().patterns[0].rows[0].track == std::optional<std::string>{"lead"});
+    CHECK(track.value().patterns[0].rows[0].target);
+
+    auto bound = aiaomr::cli::parse_row_plan("staff, tab; @ 1.2 : tab");
+    REQUIRE(bound.ok());
+    REQUIRE(bound.value().patterns.size() == 2);
+    REQUIRE(bound.value().patterns[1].binding.has_value());
+    CHECK(bound.value().patterns[1].binding->page == 1);
+    CHECK(bound.value().patterns[1].binding->system == 2);
+}
+
 TEST_CASE("T11: --rows rejects malformed grammar, kept instruments and binding/target errors") {
     const char* invalid[] = {
         "",
@@ -119,6 +153,8 @@ TEST_CASE("T11: --rows rejects malformed grammar, kept instruments and binding/t
         "staff::bass",
         "staff:bass@",
         "staff:~",
+        "staff@lead bass",
+        "~ staff",
     };
     for (const char* text : invalid) {
         INFO("input: " << text);
@@ -126,6 +162,17 @@ TEST_CASE("T11: --rows rejects malformed grammar, kept instruments and binding/t
         REQUIRE_FALSE(plan.ok());
         CHECK(plan.error().message.find("invalid --rows") != std::string::npos);
         CHECK(plan.error().message.size() > std::string("invalid --rows: ").size());
+    }
+}
+
+TEST_CASE(
+    "T11: flat rows shorthand rejects multi-staff or target-less lists and points to full syntax") {
+    for (const char* text : {"staff,staff", "tab", "tab,number"}) {
+        INFO("input: " << text);
+        auto plan = aiaomr::cli::parse_row_plan(text);
+        REQUIRE_FALSE(plan.ok());
+        CHECK(plan.error().message.find("invalid --rows") != std::string::npos);
+        CHECK(plan.error().message.find("full syntax") != std::string::npos);
     }
 }
 

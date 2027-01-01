@@ -105,9 +105,10 @@ int run_cli(int argc, char** argv) {
                     "--until staff|measure|write)");
     run->add_option("--class", options.class_arg, "auto|P|V|S (skips AI when set)");
     run->add_option("--rows", options.rows_arg,
-                    "row plan: '[ @page.system: ]row[,row...]' patterns ';'-separated; row token "
-                    "[~]kind[:instrument][@track][*] (legacy 'staff,tab' accepted; max 16 rows "
-                    "per system; skips AI row detection)");
+                    "row plan: flat rows 'staff,tab' (exactly one staff -> bass target; tab/"
+                    "number rows kept) or full '[ @page.system: ]row[,row...]' patterns "
+                    "';'-separated, row token '[~]kind[:instrument][@track][*]'; whitespace "
+                    "allowed around , ; : @ *; max 16 rows/system; skips AI row detection");
     run->add_option("--instruments", options.instruments_arg,
                     "explicit instrument→staves plan (top to bottom): "
                     "'[id=]instrument[:kind,kind...][*]' entries ';'-separated; omitted kinds use "

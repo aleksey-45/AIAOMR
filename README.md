@@ -103,7 +103,7 @@ CLI 提供两个子命令：
 | `--out <dir>` | 输出目录，必填 |
 | `--song <name>` | 输出文件名，默认取输入文件名主干 |
 | `--class auto\|P\|V\|S` | 指定输入类别；显式指定后跳过自动分类 |
-| `--rows staff\|tab\|number,...` | 显式指定小节内的行结构 |
+| `--rows <row plan>` | 显式指定小节内的行结构；flat rows 简写（如 `staff,tab`）与完整语法见[行计划规范](docs/spec/row_plan_spec.md) |
 | `--strings <4..12>` | 指定弦数 |
 | `--until <stage>` | 停在 `recognition`、`purify`、`skeleton`、`staff`、`measure` 或 `write` |
 | `--musicxml` | 写出 `.gp` 的同时生成 MusicXML 4.0 |
