@@ -432,6 +432,23 @@ TEST_CASE("skeleton window: system_sort_printed 只允许一次整批 append",
     CHECK(common::write_json_string(skeleton::to_json(session.take_result())) == expected);
 }
 
+TEST_CASE("skeleton window: moved-from SkeletonSession 的 append/take/finish 报错",
+          "[skeleton][window]") {
+    skeleton::SkeletonOptions options;
+    skeleton::SkeletonSession session(options);
+    skeleton::SkeletonSession moved(std::move(session));
+    (void)moved; // 只验证源会话的 moved-from 行为；目标会话仍需存活到析构
+    auto appended = session.append_window({});
+    REQUIRE_FALSE(appended.ok());
+    CHECK(appended.error().code == common::ErrorCode::kSkeletonFailed);
+    auto window = session.take_window();
+    REQUIRE_FALSE(window.ok());
+    CHECK(window.error().code == common::ErrorCode::kSkeletonFailed);
+    auto finished = session.finish();
+    REQUIRE_FALSE(finished.ok());
+    CHECK(finished.error().code == common::ErrorCode::kSkeletonFailed);
+}
+
 TEST_CASE("skeleton window: P/bass/night_dancer 跨页 printed 链与 multi-rest 窗口等价",
           "[skeleton][window][fixture]") {
     const purify::PurifiedSet set = real_set("P/bass/night_dancer", nullptr, 4);

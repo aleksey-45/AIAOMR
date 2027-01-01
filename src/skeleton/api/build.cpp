@@ -478,14 +478,26 @@ SkeletonSession& SkeletonSession::operator=(SkeletonSession&&) noexcept = defaul
 
 common::Result<void>
 SkeletonSession::append_window(std::span<const purify::PurifiedSystem> systems) {
+    if (!impl_) {
+        return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                  "skeleton: moved-from session");
+    }
     return impl_->append_window(systems);
 }
 
 common::Result<MeasureCropWindow> SkeletonSession::take_window() {
+    if (!impl_) {
+        return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                  "skeleton: moved-from session");
+    }
     return impl_->take_window();
 }
 
 common::Result<void> SkeletonSession::finish() {
+    if (!impl_) {
+        return common::make_error(common::ErrorCode::kSkeletonFailed,
+                                  "skeleton: moved-from session");
+    }
     return impl_->finish();
 }
 

@@ -629,6 +629,8 @@ Result<SkeletonResult> build_skeleton(std::span<const purify::PurifiedSystem> sy
 
 // 系统窗口会话：skeleton 逐窗口消费输入并只保留本窗口裁片像素，整曲结果只累计数据。
 // 生命周期：append_window -> take_window（每个窗口）-> finish -> result/take_result。
+// moved-from 会话只可用于销毁/重新赋值；append_window/take_window/finish 返回
+// E_SKELETON_FAILED，result()/take_result() 是前置条件（要求有效、非 moved-from 的会话）。
 // 输入像素由调用方持有；会话只在 append_window 调用期间借用传入的系统条，返回后不保留
 // 任何 frame.image/mask 引用（裁片像素已复制进 take_window 的结果）。
 // T4 起不再有页图输入入口。
