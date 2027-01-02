@@ -126,6 +126,9 @@ struct CellRhythmState {
 ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
                                         const std::vector<measure::TabColumn>& columns,
                                         const std::vector<RhythmEvent>& events, double tolerance);
+// 匹配容差（px）：0.75deg 比旧的 0.5deg 更宽容，减少“数字没符头”的漏配。
+double align_tolerance(double deg);
+
 // 有 TAB 列的事件：逐音判定 tie，并写 matched 对齐诊断。
 void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& beat,
                    const std::vector<int>& event_columns, CellRhythmState& state);

@@ -3,8 +3,9 @@
 // skeleton api 模块内部共享（非 public）：
 // - 裁片构建：CellContext/build_measure_cell/fill_measure_rows 与系统 header 切割
 //   （measure_cell.cpp、measure_cell_rows.cpp、header_cut.cpp）；
-// - 系统级收集：ConsumedSystem/SystemRuntime/consume_purified_system（page.cpp）；
+// - 系统级收集：ConsumedSystem/SystemRuntime（build.cpp）；
 // - 单行处理：SystemPlan/ensure_plan_*/process_system_plan（system_plan.cpp）；
+// - V 行排序：SystemPlanKey/PlanKeyWarning 与 sort/filter 声明（row_detect.cpp）；
 // - UI 伪小节清理：sanitize_ui_barline_boxes（ui_barline.cpp）；
 // - 收口 meta：finalize_meta/reorder_summary（finalize.cpp）。
 // 坐标始终是虚拟 page 坐标；运行时像素来自系统条（page_rect 窗口，存储只覆盖本系统条），
@@ -159,7 +160,7 @@ void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature
                        const common::Rect& box, std::size_t box_index, SkeletonResult& result,
                        MeasureCrop& measure, MeasureCropImages& images);
 
-// --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
+// --- 页级收集与单行处理（build.cpp / system_plan.cpp） ---
 
 // 一条系统在本页的来源：purify systems[]。
 struct ConsumedSystem {
@@ -200,12 +201,38 @@ struct SystemPlan {
     std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime
 };
 
-// 系统级收集：一个 PurifiedSystem（系统条）→ ConsumedSystem；layout 冲突每虚拟页记一次
-// （layout_conflict_page 记录上次告警的页号，初值 -1）。
-ConsumedSystem consume_purified_system(const purify::PurifiedSystem& item,
-                                       const SystemRuntime& runtime, const SkeletonOptions& options,
-                                       bool& polish_warned, int& layout_conflict_page,
-                                       SkeletonResult& result);
+// --- V 行排序（row_detect.cpp 实现；纯数值，不依赖图像） ---
+
+// 一行（system）的排序输入：该行检测到的第一个 >0 印刷小节号；0=该行缺号。
+struct SystemPlanKey {
+    int first_printed{0};  // 行首第一个可读印刷号；0=缺号
+    int sort_key{0};       // 计算出的排序键（调用方只读，由 sort_system_plans 填）
+    int original_index{0}; // 收集顺序（跨页 0 起）；平局按它 stable
+};
+
+// 给缺号行插值补 sort_key，再按 sort_key 升序 stable 排序全部行；返回排序后的
+// original_index 序列（每个元素是 plans 下标）。规则：
+// - 有号行 sort_key = first_printed；
+// - 两个有号行之间的缺号行按位置线性插值（整数、非递减/非递增，平局 stable）；
+// - 开头缺号 = 最近有号行的号 - 距离；结尾缺号 = 最近有号行的号 + 距离；
+// - 全缺号保持原顺序（sort_key = original_index）。纯数值，不依赖图像。
+std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans);
+
+// V 行排序 key 过滤的 warning（api 层转成 SkeletonWarning，code 稳定供文档/测试引用）。
+struct PlanKeyWarning {
+    std::string code;
+    std::string message;
+};
+
+// 过滤 V 行排序 key（阈值在 SkeletonThresholds::Printed）：
+// - 行首号 > 已知号中位数 sort_key_median_ratio 倍 → 判误读、丢弃 key（回退插值）并 warning；
+// - 同一号出现在多行 → 保留（stable 排序），记 printed_key_duplicate warning 供解释；
+// - 排序后相邻已知号跳变 > 中位跳变 sort_key_chain_jump_ratio 倍 → 只记 printed_key_chain_jump
+//   warning，不硬丢 key：行序本来不可知，两个已知号之间可能隔着缺号行（已插值补位），
+//   硬丢合法大号会把整段排错；离群误读号由中位数闸处理。
+void filter_system_plan_keys(std::vector<SystemPlanKey>& plans,
+                             const SkeletonThresholds::Printed& printed,
+                             std::vector<PlanKeyWarning>& warnings);
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 // header 提供全系统 header 切线右缘：T14 shared_barlines 落在 header 区内的一律丢弃

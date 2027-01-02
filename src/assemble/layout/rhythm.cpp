@@ -13,7 +13,6 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/assemble/api.hpp"
-#include "rhythm_align.hpp"
 #include "score_meta.hpp"
 #include "staff_pitch.hpp"
 #include "tracks/model.hpp"

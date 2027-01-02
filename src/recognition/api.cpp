@@ -12,8 +12,6 @@
 #include "classify/prompt/prompt.hpp"
 #include "classify/thumbnail.hpp"
 #include "evidence/dump.hpp"
-#include "layout/fallback.hpp"
-#include "layout/rows.hpp"
 #include "log.hpp"
 #include "recognize.hpp"
 
@@ -66,6 +64,19 @@ std::string warning_with_code(std::string_view prefix, const common::Error& erro
 
 bool class_hint_is_unknown(const RecognizeOptions& options) {
     return options.class_hint.has_value() && *options.class_hint == InputClass::kUnknown;
+}
+
+// AI 不可用/超时/schema 错时的保守回落 profile：class=P、rows 空、confidence=0。
+ImageProfile fallback_profile(const RecognizeOptions& options) {
+    ImageProfile profile;
+    profile.cls = InputClass::kP;
+    profile.instrument = Instrument::kUnknown;
+    profile.string_count = options.string_count_hint.value_or(0);
+    profile.rows.clear();
+    profile.confidence = 0.0;
+    profile.provider = "fallback";
+    profile.schema_version = std::string(kProfileSchemaVersion);
+    return profile;
 }
 
 } // namespace

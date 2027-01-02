@@ -1,5 +1,3 @@
-#include "scroll_flow.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -11,7 +9,6 @@
 #include "mask/overlay.hpp"
 #include "mask/ui.hpp"
 #include "normalize/color.hpp"
-#include "normalize/denoise.hpp"
 #include "page_finalize.hpp"
 #include "stitch/order.hpp"
 #include "stitch/overlap.hpp"

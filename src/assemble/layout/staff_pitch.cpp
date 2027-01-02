@@ -68,7 +68,7 @@ int floor_div(int value, int divisor) {
     return (value % divisor != 0 && ((value < 0) != (divisor < 0))) ? quotient - 1 : quotient;
 }
 
-// 符头线/间位置 → 字母+八度；与 staff_grid 一致：line_index 0..4 为五线（0 最上），
+// 符头线/间位置 → 字母+八度；与 staff_symbols 的 NoteGrid 一致：line_index 0..4 为五线（0 最上），
 // 超出即加线；space_index 0..3 为线间（0 最上），超出即谱表外。基音随谱号（bass G2/
 // treble E4），不能固定 G2。
 StaffPosition staff_position(const measure::NoteHead& head, const ClefBase& base) {

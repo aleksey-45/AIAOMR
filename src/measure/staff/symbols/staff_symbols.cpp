@@ -5,7 +5,8 @@
 #include "../../internal/row_frame.hpp"
 #include "../../internal.hpp"
 #include "../head/head_scan.hpp"
-#include "../staff_grid.hpp"
+#include "../marks/accidental_scan.hpp"
+#include "../staff_common.hpp"
 #include "internal.hpp"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 // measure/staff：符头先于符干。符头只允许线上/线间；符干只在已检出符头的上下搜索。
 // T16：多 staff 行不再合并；read_staff_symbols 只读目标行，read_staff_rows 逐行独立读；
@@ -25,6 +27,142 @@
 namespace aiaomr::measure {
 
 namespace detail::staff {
+
+namespace {
+
+// 灰度化 + 拍号排除区 + 临时记号字形检测；preprocess 耗时写回 result.timings。
+StaffInk prepare_staff_ink(const skeleton::MeasureInput& crop, const common::Image& staff_image,
+                           double deg, const StaffSymbolOptions& options, StaffSymbols& result) {
+    const auto t_pre_start = std::chrono::steady_clock::now();
+    StaffInk ink;
+    cv::Mat gray = to_gray(staff_image);
+    // 原地求 1 - gray/255，省一张整图 float 缓冲（算术与 1.0 - gray_float 相同）。
+    gray.convertTo(ink.ink_float, CV_32F, 1.0 / 255.0);
+    cv::subtract(cv::Scalar(1.0), ink.ink_float, ink.ink_float);
+    InkMasks masks = make_ink_masks(gray);
+    ink.ink_full = std::move(masks.ink_full);
+    ink.ink_rich = std::move(masks.ink_rich);
+    // masks.gray 与 gray 共享底层；两者都放掉后灰度图即可在预处理早段释放（不再等到函数返回）。
+    masks.gray.release();
+    gray.release();
+    // 临时记号与附点共用同一张去谱线字形墨图（同一 ink_rich + staff_lines）：纯谱线只擦
+    // 一次；附点读未擦细加线的版本，临时记号拿独立副本再擦细加线并连通域。
+    const StaffLineThickness rich_thickness =
+        measure_staff_line_thickness_px(ink.ink_rich, crop.staff_lines);
+    const StaffLineMaskParams rich_params = staff_line_mask_params(rich_thickness);
+    {
+        const cv::Mat rich_line_mask = pure_staff_line_mask(
+            ink.ink_rich, crop.staff_lines, rich_params.tol_px, rich_params.max_thickness);
+        ink.dot_glyph_ink = ink.ink_rich.clone();
+        ink.dot_glyph_ink.setTo(0, rich_line_mask);
+    }
+    // 临时记号先检出：① 后续符头检测把字形区域从白环统计豁免；② 最终只做关联。
+    // dot_glyph_ink 借给临时记号就地擦细加线，返回时恢复；附点之后仍读未擦版本。
+    ink.accidental_glyphs = find_accidental_glyphs(ink.ink_rich, ink.dot_glyph_ink, deg,
+                                                   rich_params.max_thickness, options.accidentals);
+    // 拍号排除区（系统内变更字形）：从二值/浮点墨图中抹掉，避免被当成符头/符干。
+    // 放在临时记号预检之后，保持预检原有输入；符干 hysteresis 回退同样使用排除后的图。
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        const int left = std::clamp(exclusion.x, 0, ink.ink_full.cols);
+        const int top = std::clamp(exclusion.y, 0, ink.ink_full.rows);
+        const int right = std::clamp(exclusion.x1(), 0, ink.ink_full.cols);
+        const int bottom = std::clamp(exclusion.y1(), 0, ink.ink_full.rows);
+        if (right <= left || bottom <= top) {
+            continue;
+        }
+        const cv::Rect roi(left, top, right - left, bottom - top);
+        ink.ink_full(roi).setTo(0);
+        ink.ink_float(roi).setTo(0.0f);
+        ink.ink_rich(roi).setTo(0);
+    }
+    // 纯谱线像素只建一次：符头白环、符尾、记号清洗共用同一张 ink_full 掩码。
+    ink.line_mask = pure_staff_line_mask(ink.ink_full, crop.staff_lines);
+    // 白环豁免掩码只在有临时记号字形时才需要；无字形时留空（各消费点把空图当“无豁免”），
+    // 省掉每格一次整帧清零与 1B/px 常驻。
+    if (!ink.accidental_glyphs.empty()) {
+        ink.ring_exemption = cv::Mat::zeros(ink.ink_full.rows, ink.ink_full.cols, CV_8U);
+        for (const Accidental& glyph : ink.accidental_glyphs) {
+            cv::rectangle(ink.ring_exemption,
+                          cv::Rect(glyph.box.x - 1, glyph.box.y - 1, glyph.box.width + 2,
+                                   glyph.box.height + 2),
+                          cv::Scalar(255), cv::FILLED);
+        }
+    }
+    result.timings.preprocess =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_pre_start)
+            .count();
+    return ink;
+}
+
+} // namespace
+
+NoteGrid build_note_grid(const std::vector<float>& staff_lines, double deg, int image_height) {
+    NoteGrid grid;
+    if (staff_lines.size() < 2) {
+        return grid;
+    }
+    const float middle = staff_lines.size() >= 3
+                             ? staff_lines[2]
+                             : (staff_lines.front() + staff_lines.back()) / 2.0f;
+    // 视频帧/实扫的五线间距不严格等于 deg（雨爱实测 13.5 vs deg 14）。线/间位置优先用
+    // 真实五线坐标，五线外用边缘间距外推，否则谱表下方第一条加线会偏 2-3px，
+    // 低音头被判 notehead_off_staff。
+    const double unit_above = static_cast<double>(staff_lines[1] - staff_lines[0]);
+    const double unit_below =
+        static_cast<double>(staff_lines.back() - staff_lines[staff_lines.size() - 2]);
+    const auto y_for_step = [&](int step) -> float {
+        if (step >= 0) {
+            if ((step & 1) == 0) {
+                const int line_index = 2 + step / 2;
+                if (line_index <= static_cast<int>(staff_lines.size()) - 1) {
+                    return staff_lines[static_cast<std::size_t>(line_index)];
+                }
+                return static_cast<float>(
+                    staff_lines.back() +
+                    (line_index - (static_cast<int>(staff_lines.size()) - 1)) * unit_below);
+            }
+            const int lower = 2 + (step - 1) / 2;
+            if (lower + 1 <= static_cast<int>(staff_lines.size()) - 1) {
+                return 0.5f * (staff_lines[static_cast<std::size_t>(lower)] +
+                               staff_lines[static_cast<std::size_t>(lower + 1)]);
+            }
+            return static_cast<float>(staff_lines.back() +
+                                      (lower - (static_cast<int>(staff_lines.size()) - 1)) *
+                                          unit_below +
+                                      0.5 * unit_below);
+        }
+        const int k = -step;
+        if ((k & 1) == 0) {
+            const int line_index = 2 - k / 2;
+            if (line_index >= 0) {
+                return staff_lines[static_cast<std::size_t>(line_index)];
+            }
+            return static_cast<float>(staff_lines.front() + line_index * unit_above);
+        }
+        const int lower = 2 - (k + 1) / 2;
+        if (lower >= 0) {
+            return 0.5f * (staff_lines[static_cast<std::size_t>(lower)] +
+                           staff_lines[static_cast<std::size_t>(lower + 1)]);
+        }
+        return static_cast<float>(staff_lines.front() + (lower + 0.5) * unit_above);
+    };
+    const double half = deg / 2.0;
+    const int max_steps =
+        static_cast<int>(std::ceil(
+            std::max(static_cast<double>(middle), image_height - static_cast<double>(middle)) /
+            half)) +
+        2;
+    grid.y.reserve(static_cast<std::size_t>(2 * max_steps + 1));
+    grid.steps.reserve(static_cast<std::size_t>(2 * max_steps + 1));
+    for (int step = -max_steps; step <= max_steps; ++step) {
+        const float y = y_for_step(step);
+        if (y >= 0.0f && y < static_cast<float>(image_height)) {
+            grid.y.push_back(y);
+            grid.steps.push_back(step);
+        }
+    }
+    return grid;
+}
 
 Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& crop,
                                                const StaffSymbolOptions& options,
@@ -63,8 +201,7 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     const double deg = crop.deg;
     StaffSymbols result;
     result.index = crop.index;
-    detail::staff::StaffInk ink =
-        detail::staff::prepare_staff_ink(crop, *staff_image, deg, options, result);
+    StaffInk ink = prepare_staff_ink(crop, *staff_image, deg, options, result);
     const cv::Mat& ink_float = ink.ink_float;
     const cv::Mat& ink_full = ink.ink_full;
     const cv::Mat& ring_exemption = ink.ring_exemption;
@@ -103,9 +240,8 @@ Result<StaffSymbols> read_staff_symbols_single(const skeleton::MeasureInput& cro
     // 符干/横梁/记号阶段的临时图叠加。
     ink.ring_exemption.release();
     const auto t_post_start = std::chrono::steady_clock::now();
-    // 线/间位置网格：五线内用真实线坐标，五线外用边缘间距外推（见 staff_grid）。
-    const detail::staff::NoteGrid grid =
-        detail::staff::build_note_grid(crop.staff_lines, deg, staff_image->height);
+    // 线/间位置网格：五线内用真实线坐标，五线外用边缘间距外推（见 build_note_grid）。
+    const NoteGrid grid = build_note_grid(crop.staff_lines, deg, staff_image->height);
     if (grid.y.empty()) {
         return result;
     }

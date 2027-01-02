@@ -63,8 +63,7 @@ include/aiaomr/purify/
   api.hpp                  # 唯一 public 头
 src/purify/
   normalize/
-    denoise.cpp/.hpp       # 轻去噪、光照归一
-    color.cpp/.hpp         # 彩色->灰度/RGB 统一（保留 RGB 输出）
+    color.cpp/.hpp         # 彩色->灰度/RGB 统一（保留 RGB 输出）；median_denoise（原 denoise）
   crop/
     content_box.cpp/.hpp   # 黑边/白边/内容区域
   deskew/
@@ -108,7 +107,7 @@ src/purify/tests/api/purify_systems_api_test.cpp  # P/V/S 拼接 API 契约（�
 ### 4.1 P（纯净图片）
 
 ```
-load -> orientation -> denoise -> 页收口(max_side 上限 + 内容框裁白边) -> optional deskew(<=3°) -> page
+load -> orient -> median_denoise -> 页收口(max_side 上限 + 内容框裁白边) -> optional deskew(<=3°) -> page
 ```
 
 - 单页/多页扫描图；不拼接、不去 UI。
@@ -163,8 +162,8 @@ void dump(const PurifiedSet&, const DumpOptions&);   // 测试/开发 API
 内部（示意）：
 
 ```cpp
-Result<Image> normalize_orientation(const Image&);
-Result<Image> denoise(const Image&);
+Result<Image> orient(Image);                       // EXIF/旋转/镜像（p_flow）
+void median_denoise(Image&);                       // 轻去噪（normalize/color）
 Result<Rect> find_content_box(const Image&);
 Result<double> estimate_skew(const Image&);
 Result<Image> rotate_to_level(const Image&, double deg);

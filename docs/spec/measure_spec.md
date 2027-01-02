@@ -595,7 +595,7 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   符头椭圆顶点的最大 x 距离；`gap_deg` 是列追踪唯一断口门（连续空白超过
   `max(1px, round(gap_deg×deg))` 即停止）。Wave 1-A 已删除 `ColumnStroke::max_gap` 及
   `ColumnInfo.good` 中的恒真二次检查；`beam_stem_vertex` 与 `head_stem_vertex` 曾各自实现
-  同一旋转椭圆顶点公式，Wave 1-A 起共用 `stem_scan.hpp` 内部接口 `head_stem_vertex`
+  同一旋转椭圆顶点公式，Wave 1-A 起共用 `symbols/internal.hpp` 内部接口 `head_stem_vertex`
   （`stems_marks.cpp` 调用处再转 `float`）。Wave 2-A 已删除 `aspect_min`：默认
   `length_min_deg`/`width_max_deg` 下该长宽比门在常规谱表尺度被长度/宽度门隐含（仅极小
   deg 的 1px 取整边缘可能独立生效），仓库内无调用方覆写；10 个 dev 单元 A/B 输出一致后删除。

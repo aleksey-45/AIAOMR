@@ -1,5 +1,3 @@
-#include "p_flow.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -11,7 +9,6 @@
 #include "internal/image_ops.hpp"
 #include "internal/page_ops.hpp"
 #include "normalize/color.hpp"
-#include "normalize/denoise.hpp"
 #include "page_finalize.hpp"
 #include "system/apply.hpp"
 #include "warnings.hpp"

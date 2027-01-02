@@ -76,11 +76,6 @@ int line_sort_key(const Candidate& candidate);
 // TAB 相邻弦线的中位间距（px）；少于 2 条线或不可用（<=1px）时返回 0。
 double tab_spacing(const std::vector<float>& tab_lines);
 
-// 裁片 → 弦带二值墨迹 + 连通域。返回 nullptr 表示可用，否则是整格原因码
-// （tab_band_too_small / blank_crop）。
-const char* build_tab_band(const common::Image& image, const std::vector<float>& tab_lines,
-                           double band_pad, TabBand& band);
-
 // 共享候选管线准备（生产 scan_tab_digits 与训练导出同源）：弦距→弦带→候选初筛→滑音剔除。
 // 成功返回 nullptr，否则整格原因码（tab_spacing_invalid / tab_band_too_small / blank_crop）。
 const char* prepare_tab_candidates(const common::Image& image, const std::vector<float>& tab_lines,

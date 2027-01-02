@@ -1,6 +1,8 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -10,13 +12,13 @@
 #include <vector>
 
 #include "internal.hpp"
-#include "../internal/row_order.hpp"
 
 // skeleton 编排：逐系统出裁片，最后收口 meta。
 // 输入（T4，系统直供）：PurifiedSystem.frame 系统条按完整虚拟页分组 → 由同页全部条带重建
 // 页级灰度缓冲（页级 flatten/cut 与旧页路径一致）→ 各 SystemRuntime 共享页缓冲的页坐标窗口；
 // 裁片 RGB/UI mask 仍只来自系统条；不做页级 recover_uncovered_rows，也不再消费 PurifiedPage
-// 像素。系统收集在 page.cpp，单行处理在 system_plan.cpp，UI 伪小节清理在 ui_barline.cpp，
+// 像素。系统收集在本文件（consume_purified_system），单行处理在 system_plan.cpp，
+// UI 伪小节清理在 ui_barline.cpp，
 // 收口 meta 在 finalize.cpp；序列化在 json.cpp，结构记号落表与拍号传播在 marks.cpp。
 // 系统顺序（M7）：有序输入默认按输入顺序处理；只有显式 options.system_sort_printed=true
 // 才跨页收集并按行首印刷号排序（整批一次追加）。
@@ -176,7 +178,151 @@ common::Result<void> build_page_runtimes(std::span<const purify::PurifiedSystem>
     return {};
 }
 
+// --- 系统收集（原 page.cpp）：只消费 purify systems（系统条），以及 purify 行线位的 ±2 px 墨迹精修
+// --- T4：像素来自 SystemRuntime（PurifiedSystem.frame 系统条），坐标仍是虚拟 page 坐标。
+using detail::ConsumedSystem;
+using detail::SystemRuntime;
+
+// 由近到远的搜索顺序：同墨量时优先保留离 purify 线位最近的行（确定性）。
+constexpr std::array<int, 5> kLinePolishOffsets{0, -1, 1, -2, 2};
+
+// 在 band 内对每条行线做 ±2 px 墨迹行精修；只改 rows[].lines，不改 band/index/deg。
+// 行内没有墨迹（带内空白/裁剪异常）时保留 purify 线位并整次 build 记一次 warning。
+void polish_purify_rows(detail::SystemCore& system, const common::Rect& band,
+                        const common::Rect& content, const detail::Gray& gray, double cut,
+                        std::vector<SkeletonWarning>& warnings, bool& warned) {
+    const int x0 = std::max({content.x, band.x, 0});
+    const int x1 = std::min({content.x1(), band.x1(), gray.width});
+    const int y0 = std::clamp(band.y, 0, gray.height);
+    const int y1 = std::clamp(band.y1(), 0, gray.height);
+    bool all_ok = x1 > x0 && y1 > y0;
+    for (SystemRow& row : system.rows) {
+        for (float& line : row.lines) {
+            const int center = static_cast<int>(std::lround(line));
+            int best_y = center;
+            int best_ink = -1;
+            for (const int delta : kLinePolishOffsets) {
+                const int y = center + delta;
+                if (y < y0 || y >= y1) {
+                    continue;
+                }
+                int ink = 0;
+                for (int x = x0; x < x1; ++x) {
+                    ink += gray.at(x, y) < cut ? 1 : 0;
+                }
+                if (ink > best_ink) {
+                    best_ink = ink;
+                    best_y = y;
+                }
+            }
+            if (best_ink <= 0) {
+                all_ok = false;
+                continue;
+            }
+            line = static_cast<float>(best_y);
+        }
+    }
+    if (!all_ok && !warned) {
+        warnings.push_back(
+            {"line_polish_failed", "system line polish found no ink row; purify lines kept", band});
+        warned = true;
+    }
+}
+
+// purify::ScoreSystem → skeleton 内部 SystemCore：band/deg/rows 直接用 purify 的结果，
+// downstream（小节切分/header/号/计数）仍走 skeleton 现有逻辑，坐标是虚拟 page 坐标。
+ConsumedSystem consume_score_system(const purify::ScoreSystem& score, int page_index,
+                                    const SystemRuntime& runtime, const SkeletonOptions& options,
+                                    bool& polish_warned, SkeletonResult& result) {
+    ConsumedSystem consumed;
+    consumed.shared_barlines = score.shared_barlines;
+    consumed.band = score.band;
+    consumed.deg_estimated = score.deg_estimated;
+    consumed.merged_from = score.merged_from;
+    consumed.merge_confidence = score.merge_confidence;
+    detail::SystemCore& core = consumed.core;
+    core.page = page_index;
+    core.top = score.band.y;
+    core.bottom = score.band.y1();
+    core.deg = score.deg;
+    for (const purify::RowLine& row : score.rows) {
+        SystemRow system_row;
+        system_row.kind = row.kind;
+        system_row.lines = row.lines;
+        // T13/T14 契约：ScoreSystem.rows 只应含 kept 行；防御性忽略误留的 kDrop。
+        if (row.disposition == common::RowDisposition::kDrop) {
+            continue;
+        }
+        consumed.row_crops.push_back(row.crop.value_or(purify::RowCrop{}));
+        // T15 原始元数据：target 先保留显式 `*` 标记，由 targets.cpp 解析后覆盖为最终目标。
+        system_row.track = row.track.value_or("");
+        system_row.instrument = row.instrument;
+        system_row.target = row.target;
+        system_row.transpose_semitones = row.transpose_semitones;
+        if (row.kind == RowKind::kStaff && core.staff_lines.empty()) {
+            core.staff_lines = row.lines;
+        }
+        if (row.kind == RowKind::kTab && core.tab_lines.empty()) {
+            core.tab_lines = row.lines;
+        }
+        core.rows.push_back(std::move(system_row));
+    }
+    if (options.polish_system_lines) {
+        polish_purify_rows(core, score.band, runtime.content, runtime.gray, runtime.cut,
+                           result.warnings, polish_warned);
+    }
+    // 精修后 rows[].lines 可能与 purify 原线位差 1–2 px；SystemCore 的 staff_lines/tab_lines
+    // 必须与 rows 同步（printed 号带/小节切分都用它），否则行结构内部不一致。
+    core.staff_lines.clear();
+    core.tab_lines.clear();
+    for (const SystemRow& row : core.rows) {
+        if (row.kind == RowKind::kStaff && core.staff_lines.empty()) {
+            core.staff_lines = row.lines;
+        }
+        if (row.kind == RowKind::kTab && core.tab_lines.empty()) {
+            core.tab_lines = row.lines;
+        }
+    }
+    return consumed;
+}
+
+// layout_rows 与 purify rows 不一致时每页只记一次（purify 为准）。
+void warn_layout_conflict(const purify::ScoreSystem& score, const SkeletonOptions& options,
+                          bool& reported, SkeletonResult& result) {
+    if (options.layout_rows.empty() || reported) {
+        return;
+    }
+    std::vector<RowKind> purified_kinds;
+    purified_kinds.reserve(score.rows.size());
+    for (const purify::RowLine& row : score.rows) {
+        purified_kinds.push_back(row.kind);
+    }
+    if (purified_kinds != options.layout_rows) {
+        add_warning(result, "layout_conflict", "layout_rows != purify systems rows; purify wins",
+                    score.band);
+        reported = true;
+    }
+}
+
 } // namespace
+
+namespace detail {
+
+// 系统级收集（T2）：一个 PurifiedSystem 的问题定位到其所属虚拟页；不读 PurifiedPage 像素。
+ConsumedSystem consume_purified_system(const purify::PurifiedSystem& item,
+                                       const SystemRuntime& runtime, const SkeletonOptions& options,
+                                       bool& polish_warned, int& layout_conflict_page,
+                                       SkeletonResult& result) {
+    bool reported = layout_conflict_page == runtime.page_index;
+    warn_layout_conflict(item.system, options, reported, result);
+    if (reported) {
+        layout_conflict_page = runtime.page_index;
+    }
+    return consume_score_system(item.system, runtime.page_index, runtime, options, polish_warned,
+                                result);
+}
+
+} // namespace detail
 
 struct SkeletonSession::Impl {
     explicit Impl(const SkeletonOptions& options_in) : options(options_in) {

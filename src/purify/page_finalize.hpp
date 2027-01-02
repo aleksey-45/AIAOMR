@@ -1,16 +1,49 @@
 #pragma once
 
-// 页面收口：content crop、mask/seams 同步、拼接页逐页识别/裁条并追加（T4：不再限长边/缩放/切页）。
+// 净化流程入口（P/S/V）与页面收口：content crop、mask/seams 同步、拼接页逐页识别/裁条并追加
+// （T4：不再限长边/缩放/切页）。
+#include <filesystem>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "aiaomr/common/row_spec.hpp"
 #include "aiaomr/purify/api.hpp"
+#include "aiaomr/recognition/api.hpp"
 #include "internal/image_ops.hpp"
 #include "stitch/overlap.hpp"
 
 namespace aiaomr::purify::detail {
+
+// ---- 流程入口（P/S/V）----
+
+// P 类流程：单页/多页净化。
+// P 的尺度归一化在页内完成（实测 staff 线距 → 20–30deg），不依赖 recognition 的 TAB 弦距估计。
+Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
+                                 const PurifyOptions& options, const common::RowPlan& plan);
+
+// 流式单页：P 类逐页独立（无跨页状态），把一页结果直接累加进 sink。
+// 帧序号取自 sink.report.input_frames，source_id 与批量路径同口径。
+Result<void> append_clean_page(PurifiedSet& sink, common::Image frame, const PurifyOptions& options,
+                               const common::RowPlan& plan);
+
+// S 类流程：滚动长图切段/拼接。
+Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
+                                  const PurifyOptions& options, const common::RowPlan& plan);
+
+// V 类流程：帧序/去重/拼接。
+Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
+                                 const recognition::ImageProfile& profile,
+                                 const PurifyOptions& options, const common::RowPlan& plan);
+
+// 占用式 V 入口：帧经输入尺度预处理后由 prepare_frames_owned 原地清洗；raw_paths 只用于
+// 首轮系统带拼接无页时的 raw-deskew-before-clean 惰性回退（重解码 + 重放预处理）。
+Result<PurifiedSet> purify_video_owned(std::vector<common::Image> frames,
+                                       std::span<const std::filesystem::path> raw_paths,
+                                       const recognition::ImageProfile& profile,
+                                       const PurifyOptions& options, const common::RowPlan& plan);
+
+// ---- 页面收口 ----
 
 std::string frame_source_id(int index);
 

@@ -219,6 +219,19 @@ int otsu_threshold(const GrayImage& gray) {
     return value + 1;
 }
 
+// 就地 3x3 中值去噪；3 通道/灰度都支持，边界复制。
+void median_denoise(common::Image& image) {
+    if (image.empty() || (image.channels != 1 && image.channels != 3)) {
+        return;
+    }
+    cv::Mat src(image.height, image.width, image.channels == 3 ? CV_8UC3 : CV_8UC1,
+                image.pixels.data());
+    cv::Mat dst;
+    cv::medianBlur(src, dst, 3);
+    // 边界复制，像素顺序与输入一致；medianBlur 输出连续。
+    std::copy(dst.data, dst.data + dst.total() * dst.elemSize(), image.pixels.begin());
+}
+
 common::Rect scale_rect(const common::Rect& rect, double scale_x, double scale_y, int max_width,
                         int max_height) {
     if (rect.empty() || scale_x <= 0.0 || scale_y <= 0.0) {

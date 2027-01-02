@@ -227,7 +227,7 @@
 | kDigitCanvasWidth | 16 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:177 | 印刷数字画布 16×24（表示格式） |
 | kDigitCanvasHeight | 24 | — | include/aiaomr/common/glyph_match/glyph_match.hpp:178 | 印刷数字画布 16×24（表示格式） |
 | kDigitCanvasPixels | kDigitCanvasWidth * kDigitCanvasHeight | — | include/aiaomr/common/glyph_match/glyph_match.hpp:179 | 字形画布像素数 = 宽×高（表示格式） |
-| kPrintedMaxDigits | 4 | — | src/skeleton/system/printed/chain.hpp:36 | 印刷小节号最多 4 位（格式限制） |
-| kCountMaxDigits | 2 | — | src/skeleton/system/printed/chain.hpp:37 | 多小节休止计数最多 2 位（格式限制） |
+| kPrintedMaxDigits | 4 | — | src/skeleton/system/printed/chain.hpp:34 | 印刷小节号最多 4 位（格式限制） |
+| kCountMaxDigits | 2 | — | src/skeleton/system/printed/chain.cpp:25 | 多小节休止计数最多 2 位（格式限制） |
 | kMaxBackfilledCount | 99 | count | src/skeleton/system/printed/chain.cpp:380 | 印刷号回填数量上限（保护限制） |
 | kSamples | 16 | count | src/skeleton/system/printed/count_bar.cpp:27 | 粗条测厚均匀采样数（测量协议，不是判定阈值） |

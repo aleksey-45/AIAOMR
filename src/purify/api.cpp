@@ -12,12 +12,10 @@
 #include <opencv2/imgproc.hpp>
 
 #include "evidence/dump.hpp"
-#include "p_flow.hpp"
 #include "internal/image_ops.hpp"
 #include "internal/input_scale.hpp"
-#include "scroll_flow.hpp"
+#include "page_finalize.hpp"
 #include "system/apply.hpp"
-#include "video_flow.hpp"
 
 namespace aiaomr::purify {
 namespace {

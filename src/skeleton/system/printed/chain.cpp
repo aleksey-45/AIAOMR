@@ -1,4 +1,4 @@
-#include "internal.hpp"
+#include "chain.hpp"
 
 #include "aiaomr/common/glyph_match/glyph_match.hpp"
 

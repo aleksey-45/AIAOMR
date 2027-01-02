@@ -1,4 +1,4 @@
-#include "rhythm_align.hpp"
+#include "rhythm_internal.hpp"
 
 #include <algorithm>
 #include <cmath>

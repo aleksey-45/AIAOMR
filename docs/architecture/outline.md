@@ -49,12 +49,12 @@ aiaomr/
 │  ├─ common/  recognition/  purify/
 │  └─ skeleton/  measure/  assemble/  writers/
 ├─ src/
-│  ├─ recognition/{classify,layout,prompts,evidence}/
+│  ├─ recognition/{classify,prompts,evidence}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,system,video,evidence,internal}/
 │  ├─ skeleton/{api,system,meta,internal}/  # system 下再分 lines/marks/printed
 │  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=beam/head/marks/rest/symbols
 │  ├─ assemble/{layout,evidence}/           # layout=canonical 模型与拼装；evidence=只读 JSON/alignment 导出
-│  ├─ writers/                              # GP7 (.gp) + MusicXML writer：api.cpp + gp7/ + musicxml.cpp + track_select.*
+│  ├─ writers/                              # GP7 (.gp) + MusicXML writer：gp7/ + musicxml.cpp + track_select.*
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边；diagnostics 等 opt-in 用例不进默认 ctest
 │  └─ cli/{core,pipeline,review}/           # 参数/事件/IO、流水线编排、审核图渲染
 ├─ python/aiaomr_assess/                    # 评分/测试工具；truth 用纯 Python GP7 reader；alphaTab 1.9.0 仅 dev oracle
@@ -88,7 +88,7 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
   `--provider stub --stub-path <file|dir>`（或 config `[recognition] stub_path`，相对 cwd）本地回放，
   测试不出网。非法 provider / stub 路径缺失为参数错误（退出码 3），`--class` 不跳过该校验
   （P0-12）。
-- 内部模块：`classify/`（类别/乐器）与 `layout/`（行序列与顺序），两者共享同一次 VLM 结果。
+- 内部模块：`classify/`（类别/乐器与行序列校验/回落），共享同一次 VLM 结果。
 
 ### 1.3 输入净化层（purify）
 
@@ -233,7 +233,7 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
 - Guitar Pro 输出写 `.gp`（Guitar Pro 7/8 容器：ZIP store + `Content/score.gpif` GPIF XML），
   用 **纯 C++ writer**（`src/writers/gp7/`：`write.cpp`（含 ZIP store）/ `gpif.cpp` / `gpif_xml.cpp`），
   运行时无 Python 依赖；格式细节见 [gp7_format_notes.md](../spec/gp7_format_notes.md)。
-- `writers` 只保留 GP7 writer 与 MusicXML writer（`src/writers/api.cpp`、`src/writers/gp7/`、
+- `writers` 只保留 GP7 writer 与 MusicXML writer（`src/writers/gp7/`、
   `src/writers/musicxml.cpp`、`src/writers/track_select.*`）：不再负责拼装，也不直接
   include `skeleton`/`measure`；只依赖 `assemble`（+ common）。public 头
   `include/aiaomr/writers/api.hpp` 保留 `WriteOptions`/`WriteResult`/`ScoreWriteResult`、

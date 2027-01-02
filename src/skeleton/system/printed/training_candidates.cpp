@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "chain.hpp"
-#include "internal.hpp"
 
 namespace aiaomr::skeleton::detail {
 namespace {

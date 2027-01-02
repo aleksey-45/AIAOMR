@@ -1,8 +1,7 @@
 #pragma once
 
 // measure 残差墨迹审计的内部类型与跨 TU 接口（不对外暴露）：
-//   audit.cpp        编排 + warning 组装（audit_measure）
-//   audit_frame.cpp  行线/子图偏移并入 crop.image 坐标
+//   audit.cpp        编排 + warning 组装（audit_measure）+ 行线/子图偏移并入 crop.image 坐标
 //   audit_masks.cpp  四通道 mask 构建（hard/soft/symbol/ui/header）
 //   audit_metrics.cpp 残差像素、mask 覆盖率与归一化指标
 // 内部头，只允许 src/measure/ 内 include。
@@ -75,10 +74,6 @@ struct CropFrame {
     int tab_offset_x{0};
     int tab_offset_y{0};
 };
-
-// 行线并入 crop.image 坐标：有 rows 时按 rows[].local_box.y 平移（收集全部同类行）；
-// 否则 fallback 到 crop.staff_lines/tab_lines 加 *_local_box.y。
-CropFrame resolve_crop_frame(const skeleton::MeasureInput& crop);
 
 // 已检出、且属于 TAB 内容的证据（数字/连音/闷音/滑音）；语义表与 evidence_semantics.hpp 同源。
 inline bool is_tab_content_evidence(const Evidence& evidence) {

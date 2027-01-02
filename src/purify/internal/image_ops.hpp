@@ -46,6 +46,9 @@ GrayImage resize_gray_to_width(const GrayImage& gray, int width);
 // Otsu 阈值（0..255）；空白/单色图返回 0，调用方按“无墨迹”处理。
 int otsu_threshold(const GrayImage& gray);
 
+// 就地 3x3 中值去噪；3 通道/灰度都支持，边界复制。
+void median_denoise(common::Image& image);
+
 common::Image crop_image(const common::Image& image, const common::Rect& rect);
 
 // 计算灰度图中每行/列低于 threshold 的像素数；roi 之外不统计。

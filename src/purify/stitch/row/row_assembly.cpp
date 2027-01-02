@@ -7,7 +7,6 @@
 #include "aiaomr/common/api.hpp"
 #include "row_assembler.hpp"
 #include "row_model.hpp"
-#include "row_pack.hpp"
 
 namespace aiaomr::purify::detail {
 

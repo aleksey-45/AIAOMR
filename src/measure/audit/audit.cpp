@@ -11,22 +11,80 @@
 //
 // 残差：不做全局长横/长竖形态学删除；只统计 residual 像素/连通域与 mask 覆盖率。
 // 本 TU 只做 audit_measure 编排与 warning 组装；mask/指标细节见 audit_masks.cpp /
-// audit_metrics.cpp，行线坐标见 audit_frame.cpp。
+// audit_metrics.cpp，行线坐标解析在本 TU。
 #include "aiaomr/measure/api.hpp"
 
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <opencv2/core.hpp>
 
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../internal/image.hpp"
+#include "../internal/row_frame.hpp"
 #include "internal.hpp"
 
 namespace aiaomr::measure {
 namespace detail {
+
+namespace {
+
+using common::Rect;
+
+// 行线并入 crop.image 坐标：有 rows 时按 rows[].local_box.y 平移并收集全部同类行
+// （多行 staff/tab 都要进 hard mask）；否则 fallback 到 *_lines 加对应 local_box.y。
+std::vector<float> lines_in_crop(const skeleton::MeasureInput& crop,
+                                 const std::vector<float>& direct, skeleton::RowKind wanted,
+                                 const std::optional<Rect>& local_box) {
+    std::vector<float> lines;
+    for (const skeleton::MeasureRow& row : crop.rows) {
+        if (row.kind != wanted || row.lines.empty()) {
+            continue;
+        }
+        const int offset = row.local_box.empty() ? 0 : row.local_box.y;
+        for (const float line : row.lines) {
+            lines.push_back(line + static_cast<float>(offset));
+        }
+    }
+    if (lines.empty() && !direct.empty()) {
+        const int offset = local_box.has_value() && !local_box->empty() ? local_box->y : 0;
+        for (const float line : direct) {
+            lines.push_back(line + static_cast<float>(offset));
+        }
+    }
+    return lines;
+}
+
+} // namespace
+
+CropFrame resolve_crop_frame(const skeleton::MeasureInput& crop) {
+    const std::optional<Rect> staff_local =
+        crop.staff_local_box.empty() ? std::nullopt : std::optional<Rect>(crop.staff_local_box);
+    const std::optional<Rect> tab_local =
+        crop.tab_local_box.empty() ? std::nullopt : std::optional<Rect>(crop.tab_local_box);
+    CropFrame frame;
+    frame.staff_lines =
+        lines_in_crop(crop, crop.staff_lines, skeleton::RowKind::kStaff, staff_local);
+    frame.tab_lines = lines_in_crop(crop, crop.tab_lines, skeleton::RowKind::kTab, tab_local);
+    // T16：目标符号读自目标 staff 子图（legacy=staff_input；多行=目标行 row image），恒在
+    // 目标 staff 子图帧；偏移=目标 staff_local_box 原点。多行不再合并到 crop.image 帧。
+    if (staff_local.has_value()) {
+        frame.symbols_frame = MeasureFrame::kStaffFrame;
+        frame.symbols_offset_x = staff_local->x;
+        frame.symbols_offset_y = staff_local->y;
+    } else {
+        frame.symbols_frame = MeasureFrame::kCropImage;
+    }
+    // rests 直接读 crop.image（多行目标行已平移回 crop.image 帧）。
+    frame.rests_frame = MeasureFrame::kCropImage;
+    // TAB evidence 在 tab_input（tab_image 或 tab_local_box 裁片）帧。
+    frame.tab_offset_x = tab_local.has_value() ? tab_local->x : 0;
+    frame.tab_offset_y = tab_local.has_value() ? tab_local->y : 0;
+    return frame;
+}
 
 Result<CoverageAudit> audit_measure_from_ink(const skeleton::MeasureInput& crop,
                                              const MeasureData& data, const RestData& rests,

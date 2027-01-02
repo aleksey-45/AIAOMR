@@ -13,7 +13,6 @@
 #include "../mask/overlay.hpp"
 #include "../mask/ui.hpp"
 #include "../normalize/color.hpp"
-#include "../normalize/denoise.hpp"
 #include "../warnings.hpp"
 
 namespace aiaomr::purify::detail {

@@ -12,7 +12,6 @@
 #include "../mask/overlay.hpp"
 #include "system_internal.hpp"
 #include "system/internal.hpp"
-#include "system_rows.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {

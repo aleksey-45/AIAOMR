@@ -121,7 +121,7 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | 文件 | 职责 | 关键判据（单位：deg=五线间距 px） |
 |---|---|---|
 | `system/preprocess.cpp` | 灰度、自适应阈值、行 run、墨迹跨度 | p80-60 阈值（60..200）；线行 = 行覆盖 >0.60 **且** 最长水平连续暗段 ≥0.5×该行墨迹跨度（连续性是与采样尺度无关的线判据，避免把高分辨率下的斜梁横切行当谱线）；行组厚 ≤max(6, 2.5×q1 gap) |
-| `api/page.cpp` | 页级 system 消费 | 只消费 purify `systems[]`（band/deg/rows 直接用；±2 px 行线精修见 §3.3）；不做整页行检测/配对；页面 `systems` 为空记 `skeleton_systems_missing` 并跳过 |
+| `api/build.cpp`（原 `api/page.cpp`） | 页级 system 消费 | 只消费 purify `systems[]`（band/deg/rows 直接用；±2 px 行线精修见 §3.3）；不做整页行检测/配对；页面 `systems` 为空记 `skeleton_systems_missing` 并跳过 |
 | `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run（与 marks 共用 `internal/barline_evidence` 的扫描/细线过滤/聚簇/圆点连通域）；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切；右缘补线以系统自身竖线证据右端（两带 run 的 max(last)，含被 thin 过滤删掉但覆盖/core 已过的 ≥2px staff run）为基，不取整页内容框右端 |
 | `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
 | `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 产品空间 BLSME 数字库（无旧模板 fallback，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |

@@ -41,10 +41,9 @@ struct DeepSeekConfig {
 
 // base_url/model 来自 options 与 env；api_key 只读 env DEEPSEEK_API_KEY。
 DeepSeekConfig resolve_deepseek_config(const RecognizeOptions& options);
-std::string resolve_api_key();
 
-std::string chat_completions_url(const std::string& base_url);
-std::string base64_encode(std::string_view bytes);
+// 环境变量读取；transport_curl 的离线守卫也用。
+std::string environment_value(const char* name);
 
 // 组装请求（缩略图 + prefix/suffix），执行重试，解析 choices[0].message.content。
 // transport 为空时走真实 curl；测试必须注入 transport。

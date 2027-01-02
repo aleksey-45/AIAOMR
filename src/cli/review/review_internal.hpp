@@ -4,15 +4,14 @@
 // 对外入口仍是 review_page.hpp 的 write_review_window / write_page_review /
 // write_single_measure_review；拆成多 TU 只为控制文件规模，这里的结构/函数不构成稳定接口，
 // 可随实现调整。
-// 归属：item 构造与坐标工具在 review_items.cpp，V 行重排在 review_relayout.cpp，
-// purified 页 -> ReviewPage 的构建在 review_page_build.cpp。
+// 归属：item 构造与 purified 页 -> ReviewPage 的构建在 review_page_build.cpp，
+// V 行重排在 review_relayout.cpp。
 
 #include "review_page.hpp"
 
 #include <cstddef>
 #include <optional>
 #include <span>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -23,25 +22,16 @@
 
 namespace aiaomr::cli::review_detail {
 
-// ---- ReviewItem 构造与坐标工具（review_items.cpp）----
+// ---- ReviewItem 构造与坐标工具（review_page_build.cpp；置信度 helper 在 review_page.cpp）----
 
-std::string label_for_rest(const measure::StaffRest& rest);
-common::Rect offset_rect(const common::Rect& box, const common::Rect& frame);
 int count_staff_rows(const skeleton::MeasureCrop& crop);
-common::ReviewItem head_review_item(const measure::NoteHead& head, double deg, int dx, int dy);
 common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy,
-                                    std::optional<double> confidence = std::nullopt);
-common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy,
                                     std::optional<double> confidence = std::nullopt);
 // beam 取组成 stems 的最小置信；flag 取所属 stem 的置信；索引缺失/越界返回 nullopt。
 std::optional<double> beam_review_confidence(const measure::BeamMark& beam,
                                              std::span<const measure::Stem> stems);
 std::optional<double> flag_review_confidence(const measure::FlagMark& flag,
                                              std::span<const measure::Stem> stems);
-common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg);
-common::ReviewItem slide_review_item(const measure::Evidence& evidence, const common::Rect& frame);
-common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy);
-common::ReviewItem staff_slide_review_item(const measure::StaffSlide& slide, int dx, int dy);
 // 行重排后的坐标平移：bbox 与全部几何折线/多边形一起平移。
 void translate_review_item(common::ReviewItem& item, int dx, int dy);
 void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band);
@@ -85,14 +75,8 @@ std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceRe
 
 // ---- purified 页构建（review_page_build.cpp）----
 
-std::string signature_label(const skeleton::SignatureGlyph& glyph);
-void add_signature_items(common::ReviewPage& review, const skeleton::ScoreMeta& meta,
-                         int page_index, std::vector<int>* item_systems);
 void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
                           const measure::StaffSymbols& symbols, const common::Rect& staff_frame,
-                          std::vector<int>* item_systems);
-void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
-                          const measure::MeasureData* data, const measure::RestData* rest,
                           std::vector<int>* item_systems);
 // 按窗口切片构建每页 ReviewPage：pages 是本次要写的页（page.index 全局；page_limit>0 时跳过
 // page.index >= page_limit 的页）；V 行重排判定在 write_review_window。

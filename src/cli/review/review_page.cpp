@@ -22,7 +22,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // 本文件只做编排与落盘；item 构造 / 行重排 / purified 页构建都在
-// review_detail（review_items.cpp、review_relayout.cpp、review_page_build.cpp）。
+// review_detail（review_relayout.cpp、review_page_build.cpp）。
 using review_detail::append_staff_symbols;
 using review_detail::build_source_pages;
 using review_detail::compose_review_pages;

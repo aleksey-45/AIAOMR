@@ -1,15 +1,94 @@
 #include "client.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
 #include "aiaomr/common/api.hpp"
-#include "client_parts.hpp"
 #include "../log.hpp"
 #include "thumbnail.hpp"
 
 namespace aiaomr::recognition::internal {
+namespace {
+
+constexpr const char* kDefaultBaseUrl = "https://api.deepseek.com";
+constexpr const char* kDefaultModel = "deepseek-chat";
+constexpr int kMaxTokens = 300;
+
+std::string resolve_api_key() {
+    return environment_value("DEEPSEEK_API_KEY");
+}
+
+std::string chat_completions_url(const std::string& base_url) {
+    std::string base = base_url;
+    while (!base.empty() && base.back() == '/') {
+        base.pop_back();
+    }
+    return base + "/chat/completions";
+}
+
+std::string base64_encode(std::string_view bytes) {
+    static constexpr char kTable[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string encoded;
+    encoded.reserve(((bytes.size() + 2) / 3) * 4);
+    std::size_t index = 0;
+    while (index + 3 <= bytes.size()) {
+        const auto first = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index]));
+        const auto second = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index + 1]));
+        const auto third = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index + 2]));
+        const uint32_t triple = (first << 16) | (second << 8) | third;
+        encoded.push_back(kTable[(triple >> 18) & 0x3F]);
+        encoded.push_back(kTable[(triple >> 12) & 0x3F]);
+        encoded.push_back(kTable[(triple >> 6) & 0x3F]);
+        encoded.push_back(kTable[triple & 0x3F]);
+        index += 3;
+    }
+    const std::size_t remaining = bytes.size() - index;
+    if (remaining == 1) {
+        const auto first = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index]));
+        const uint32_t triple = first << 16;
+        encoded.push_back(kTable[(triple >> 18) & 0x3F]);
+        encoded.push_back(kTable[(triple >> 12) & 0x3F]);
+        encoded.push_back('=');
+        encoded.push_back('=');
+    } else if (remaining == 2) {
+        const auto first = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index]));
+        const auto second = static_cast<uint32_t>(static_cast<unsigned char>(bytes[index + 1]));
+        const uint32_t triple = (first << 16) | (second << 8);
+        encoded.push_back(kTable[(triple >> 18) & 0x3F]);
+        encoded.push_back(kTable[(triple >> 12) & 0x3F]);
+        encoded.push_back(kTable[(triple >> 6) & 0x3F]);
+        encoded.push_back('=');
+    }
+    return encoded;
+}
+
+std::string build_request_body(const PromptAssets& assets, const std::string& model,
+                               const std::string& suffix, const Thumbnail& thumbnail) {
+    const std::string data_url =
+        "data:image/jpeg;base64," +
+        base64_encode(std::string_view(reinterpret_cast<const char*>(thumbnail.jpeg.data()),
+                                       thumbnail.jpeg.size()));
+    common::Json content = common::Json::array();
+    content.push_back(
+        common::Json{{"type", "image_url"}, {"image_url", common::Json{{"url", data_url}}}});
+    content.push_back(common::Json{{"type", "text"}, {"text", suffix}});
+
+    common::Json messages = common::Json::array();
+    messages.push_back(common::Json{{"role", "system"}, {"content", assets.prefix}});
+    messages.push_back(common::Json{{"role", "user"}, {"content", std::move(content)}});
+
+    common::Json body;
+    body["model"] = model;
+    body["messages"] = std::move(messages);
+    body["response_format"] = common::Json{{"type", "json_object"}};
+    body["temperature"] = 0;
+    body["max_tokens"] = kMaxTokens;
+    body["stream"] = false;
+    return body.dump();
+}
 
 Result<ParsedResponse> parse_chat_completion(std::string_view body) {
     using common::ErrorCode;
@@ -37,6 +116,27 @@ Result<ParsedResponse> parse_chat_completion(std::string_view body) {
                           "chat completion message has no string content");
     }
     return parse_response(message["content"].get<std::string>());
+}
+
+} // namespace
+
+std::string environment_value(const char* name) {
+    const char* value = std::getenv(name);
+    return value == nullptr ? std::string() : std::string(value);
+}
+
+DeepSeekConfig resolve_deepseek_config(const RecognizeOptions& options) {
+    DeepSeekConfig config;
+    config.base_url = environment_value("AIAOMR_VLM_BASE_URL");
+    if (config.base_url.empty()) {
+        config.base_url = kDefaultBaseUrl;
+    }
+    config.model = options.model.empty() ? environment_value("AIAOMR_VLM_MODEL") : options.model;
+    if (config.model.empty()) {
+        config.model = kDefaultModel;
+    }
+    config.api_key = resolve_api_key();
+    return config;
 }
 
 Result<ParsedResponse> request_classification_with_config(const common::Image& image,

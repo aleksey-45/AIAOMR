@@ -21,8 +21,6 @@
 #include "../marks/slide_scan.hpp"
 #include "../staff_common.hpp"
 #include "../../internal/dot_scan.hpp"
-#include "flag_scan.hpp"
-#include "stem_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
 

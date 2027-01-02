@@ -5,7 +5,7 @@
 #include <vector>
 
 // 单个 system 行的处理：layout/detection/cells/记号映射/header 回填，warning 顺序与旧单页
-// 循环一致。页面收集在 page.cpp，V 行顺序在 recover.cpp，整体编排在 build.cpp。
+// 循环一致。页面收集与整体编排在 build.cpp，V 行顺序在 row_detect.cpp。
 
 namespace aiaomr::skeleton::detail {
 

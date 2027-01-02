@@ -9,10 +9,49 @@
 #include <opencv2/core.hpp>
 
 #include "../head/head_scan.hpp"
-#include "../staff_grid.hpp"
 #include "aiaomr/measure/api.hpp"
 
 namespace aiaomr::measure::detail::staff {
+
+// 符头位置网格：五线内用真实线坐标，五线外用边缘间距外推。
+struct NoteGrid {
+    std::vector<float> y;
+    std::vector<int> steps; // 0 = 中间线；偶数=线，奇数=间；负数向谱表上方
+};
+
+NoteGrid build_note_grid(const std::vector<float>& staff_lines, double deg, int image_height);
+
+// 符干起点 = 旋转椭圆沿长轴的顶点：向上干在“右上”顶点，向下干在“左下”顶点。
+struct HeadVertex {
+    double x{0};
+    double y{0};
+};
+
+// 返回 double 与 stem_scan 原实现一致；stems_marks 在调用处转 float，保持原舍入位置。
+HeadVertex head_stem_vertex(const NoteHead& head, double deg, bool upward);
+
+// 符干候选：长度/中心 x/上下端/方向/宽度（裁片像素）。
+struct StemCandidate {
+    double length{0};
+    double x{0};
+    double y_top{0};
+    double y_bottom{0};
+    bool up{false};
+    double width{1};
+};
+
+// 为一组同 x 的和弦符头找符干（一个 stem 挂组内所有符头）。
+// 找不到返回 length=0 的候选；调用方据此跳过。
+StemCandidate find_stem_for_group(const cv::Mat& binary, const std::vector<NoteHead>& heads,
+                                  const std::vector<int>& members, double deg,
+                                  const StaffSymbolOptions::Stems& options);
+
+// 从无梁 stem 自由端向右侧提取真实符尾连通块；写回 stem.flag_hooks 和 flags。
+// 不修改输入墨迹；只对 beam_layers==0 的 stem 工作。
+// line_mask：调用方已建好的纯谱线掩码（同 binary/staff_lines），避免重复测量/擦线。
+void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
+                  std::vector<Stem>& stems, const StaffSymbolOptions::Flags& options,
+                  std::vector<FlagMark>& flags, const cv::Mat& line_mask);
 
 // 预处理产物：浮点/二值/富墨三张图 + 临时记号字形 + 符头白环豁免区（符干/梁段共用）。
 struct StaffInk {
@@ -24,10 +63,6 @@ struct StaffInk {
     cv::Mat ring_exemption;
     std::vector<Accidental> accidental_glyphs;
 };
-
-// 灰度化 + 拍号排除区 + 临时记号字形检测；preprocess 耗时写回 result.timings。
-StaffInk prepare_staff_ink(const skeleton::MeasureInput& crop, const common::Image& staff_image,
-                           double deg, const StaffSymbolOptions& options, StaffSymbols& result);
 
 // 模板扫描原始候选 → 线/间吸附、谱线外放宽、去重、排序、形状精修、裁片顶缘残片过滤；
 // 被拒候选与救援分数写 result.evidence。调用方需先确认 grid.y 非空。

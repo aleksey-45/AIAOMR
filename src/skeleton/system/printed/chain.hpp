@@ -1,8 +1,8 @@
 #pragma once
 
 // S4 印刷号链/多小节休止计数的内部辅助：连通域字形、token/尺度结构、多小节粗条判据与号链校验声明。
-// 产品入口 detect_printed_chain 声明在 internal/printed.hpp；本头只放本模块内部共享的只读辅助。
-// 单字数字识别（归一化、模板、匹配、TAB 分类器）已收拢到 common/glyph_match（2027-01-01）。
+// 产品入口 detect_printed_chain 声明在 internal/printed.hpp；本头放本模块内部共享的辅助与号行 token
+// 声明。 单字数字识别（归一化、模板、匹配、TAB 分类器）已收拢到 common/glyph_match（2027-01-01）。
 // 实现按职责拆分：
 //   number_tokens.cpp 号行搜索带、候选过滤/合并、局部阈值、token 读数；
 //   glyph_split.cpp  粘连两位数字的候选拆分；
@@ -12,6 +12,8 @@
 // 共用辅助放在 detail::printed 命名空间，避免与 marks/meta 的同名辅助冲突。
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -78,6 +80,27 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
 // 号链校验（④ 严格递增 + 孤立跳变回退 + ④b 号差对账 + 跳变/不一致 warning）。
 void validate_printed_chain(PrintedChain& chain, const std::vector<uint8_t>& has_bar,
                             const std::vector<common::Rect>& boxes, const SystemCore& system);
+
+// --- 号行 token 拆分与读取（原 printed/internal.hpp） ---
+
+// 十进制 token → int；空/非数字/超出 int 范围返回 nullopt（不让 from_chars 之外抛异常）。
+std::optional<int> parse_decimal(std::string_view digits);
+
+// 粘连两位数字的候选拆分（列墨谷/模板得分）；只做候选生成，不拆返回空。
+std::vector<Glyph> split_touching_digits(const Glyph& glyph, double deg, double min_height_deg,
+                                         double max_height_deg);
+
+// 号行 token：搜索带内候选字形过滤/合并 + 逐字模板读数。
+// split_wide 仅训练候选导出打开（把大号粘连数字拆成单字候选）；生产读数路径传 false。
+std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
+                                 const std::vector<common::Rect>& boxes,
+                                 const SkeletonThresholds& thresholds, bool split_wide = false);
+
+// 浅灰号兜底：整行用页级阈值一个号都读不出时调用。号带内几乎全是纸，用带内背景
+// p90-16 作局部阈值（只允许比页级 cut 抬高，上限 240），几何/模板门槛不变。
+std::vector<Token> number_tokens_light(const Gray& gray, double cut, const SystemCore& system,
+                                       const std::vector<common::Rect>& boxes,
+                                       const SkeletonThresholds& thresholds);
 
 } // namespace printed
 

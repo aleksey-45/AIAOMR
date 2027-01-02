@@ -363,12 +363,12 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kBorderMarginDeg` | double | 0.1 | deg | — | src/measure/audit/internal.hpp:22 | 图像边界硬 mask 宽度（deg 归一化） |
-| `kContentZoneStaffDeg` | double | 1.6 | deg | — | src/measure/audit/internal.hpp:24 | 谱表上下扩展：有效字形行区带 |
-| `kContentZoneTabDeg` | double | 1.5 | deg | — | src/measure/audit/internal.hpp:25 | TAB 行区上下扩展（有效字形行区带） |
-| `kBeamMaskPadDeg` | double | 0.1 | deg | — | src/measure/audit/internal.hpp:27 | 横梁Mask外扩角度；beam 形状 mask 的膨胀 = 线宽比例（替代固定 px pad/尾部延长）。 |
-| `kMaskSuspiciousSymbolRatio` | double | 0.6 | ratio | — | src/measure/audit/internal.hpp:29 | MaskSuspiciousSymbol比例；mask 覆盖异常阈值（发给 mask_blindspot）。 |
-| `kMaskSuspiciousTotalRatio` | double | 0.9 | ratio | — | src/measure/audit/internal.hpp:30 | MaskSuspicious总比例；mask 覆盖异常阈值（发给 mask_blindspot）。 |
+| `kBorderMarginDeg` | double | 0.1 | deg | — | src/measure/audit/internal.hpp:21 | 图像边界硬 mask 宽度（deg 归一化） |
+| `kContentZoneStaffDeg` | double | 1.6 | deg | — | src/measure/audit/internal.hpp:23 | 谱表上下扩展：有效字形行区带 |
+| `kContentZoneTabDeg` | double | 1.5 | deg | — | src/measure/audit/internal.hpp:24 | TAB 行区上下扩展（有效字形行区带） |
+| `kBeamMaskPadDeg` | double | 0.1 | deg | — | src/measure/audit/internal.hpp:26 | 横梁Mask外扩角度；beam 形状 mask 的膨胀 = 线宽比例（替代固定 px pad/尾部延长）。 |
+| `kMaskSuspiciousSymbolRatio` | double | 0.6 | ratio | — | src/measure/audit/internal.hpp:28 | MaskSuspiciousSymbol比例；mask 覆盖异常阈值（发给 mask_blindspot）。 |
+| `kMaskSuspiciousTotalRatio` | double | 0.9 | ratio | — | src/measure/audit/internal.hpp:29 | MaskSuspicious总比例；mask 覆盖异常阈值（发给 mask_blindspot）。 |
 
 ## 24. 休止类型表（RestThresholds::types）
 
@@ -388,7 +388,7 @@
 
 | 名称 | 值 | 单位 | 来源 | 说明 |
 |---|---|---|---|---|
-| kSoftLineBandPx | 2.0 | px | src/measure/audit/internal.hpp:23 | audit 软带半径 2px（仅残差审计降权，非判定阈值） |
+| kSoftLineBandPx | 2.0 | px | src/measure/audit/internal.hpp:22 | audit 软带半径 2px（仅残差审计降权，非判定阈值） |
 | kNeighborX | {-1, 0, 1, -1, 1, -1, 0, 1} | — | src/measure/internal/image.cpp:62 | 8 邻域 x 偏移表（算法定义） |
 | kNeighborY | {-1, -1, -1, 0, 0, 1, 1, 1} | — | src/measure/internal/image.cpp:63 | 8 邻域 y 偏移表（算法定义） |
 | kAdjacencyTolPx | 2 | px | src/measure/staff/cross_measure.cpp:27 | 相邻格边界 ±2px 坐标重叠/间隙容差（机械边界） |

@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "../../mask/overlay.hpp"
-#include "row_pack.hpp"
+#include "row_assembler.hpp"
 
 namespace aiaomr::purify::detail {
 

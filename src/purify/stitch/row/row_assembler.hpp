@@ -1,6 +1,6 @@
 #pragma once
 
-// stitch/row/row_assembler：行模式组装器 RowAssembler 的完整声明。
+// stitch/row/row_assembler：行模式组装器 RowAssembler 的完整声明与行模式打包接口。
 // 实现按职责分布在 system_rows.cpp（收集/权威行/编排）与 row_fragments / row_coverage /
 // row_residual / row_assembly；只在 src/purify/ 内部使用，不属于 public API。
 
@@ -130,5 +130,24 @@ class RowAssembler {
     int* row_count;
     StitchOutput out;
 };
+
+// ---- 行模式打包（row_pack.cpp）----
+
+// 打包阶段只需要的计数（summary warning 用），与组装决策解耦。
+struct RowPackStats {
+    std::size_t complete_rows{0};
+    std::size_t merged_rows{0};
+    std::size_t covered{0};
+    std::size_t partial_total{0};
+    std::size_t unmerged{0};
+    std::size_t candidates{0};
+    std::size_t rows{0};
+};
+
+// 行间留 kBandGapPx，页高受 page_max_side_px 限制；rows 必须是最终输出顺序。
+void pack_rows_to_pages(const std::vector<RowCandidate>& rows, std::span<const FrameBands> frames,
+                        std::span<const common::Image> images, std::span<const Mask> masks,
+                        int page_width, int max_stitch_height, const RowPackStats& stats,
+                        StitchOutput& out, int* row_count);
 
 } // namespace aiaomr::purify::detail

@@ -1,4 +1,4 @@
-#include "flag_scan.hpp"
+#include "internal.hpp"
 
 #include "../staff_common.hpp"
 

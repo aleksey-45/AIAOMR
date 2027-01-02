@@ -3,7 +3,6 @@
 #include <string>
 
 #include "aiaomr/common/api.hpp"
-#include "../layout/rows.hpp"
 
 namespace aiaomr::recognition::internal {
 namespace {
@@ -20,6 +19,47 @@ constexpr const char* kSystemsKey = "systems";
 
 Error schema_error(std::string message) {
     return make_error(ErrorCode::kVlmSchema, "vlm response schema: " + std::move(message));
+}
+
+// 行序列校验：长度 0..8，保留顺序，只提示相邻重复（不自动去重）。
+constexpr std::size_t kMaxRows = 8;
+
+// 返回 warnings（相邻重复 kind）；超过上限返回 E_VLM_SCHEMA。
+Result<std::vector<std::string>> validate_rows(const std::vector<RowKind>& rows) {
+    if (rows.size() > kMaxRows) {
+        return common::make_error(common::ErrorCode::kVlmSchema,
+                                  "rows must contain at most " + std::to_string(kMaxRows) +
+                                      " entries (actual=" + std::to_string(rows.size()) + ")");
+    }
+    std::vector<std::string> warnings;
+    for (std::size_t index = 1; index < rows.size(); ++index) {
+        if (rows[index] == rows[index - 1]) {
+            warnings.push_back(
+                "adjacent duplicate row kind: " + std::string(row_kind_name(rows[index])) +
+                " at index " + std::to_string(index));
+        }
+    }
+    return warnings;
+}
+
+// per-system rows（新 grammar/row_plan）：上限 common::kMaxRowsPerSystem；旧 flat validate_rows
+// 保持 8。
+Result<std::vector<std::string>> validate_system_rows(const std::vector<RowKind>& rows) {
+    if (rows.size() > common::kMaxRowsPerSystem) {
+        return common::make_error(common::ErrorCode::kVlmSchema,
+                                  "system rows must contain at most " +
+                                      std::to_string(common::kMaxRowsPerSystem) +
+                                      " entries (actual=" + std::to_string(rows.size()) + ")");
+    }
+    std::vector<std::string> warnings;
+    for (std::size_t index = 1; index < rows.size(); ++index) {
+        if (rows[index] == rows[index - 1]) {
+            warnings.push_back(
+                "adjacent duplicate row kind: " + std::string(row_kind_name(rows[index])) +
+                " at index " + std::to_string(index));
+        }
+    }
+    return warnings;
 }
 
 } // namespace

@@ -43,27 +43,27 @@ struct ImageProfile {
 include/aiaomr/recognition/
   api.hpp                 # 唯一 public 头
 src/recognition/
+  api.cpp config.cpp recognize.hpp log.hpp  # 入口/配置/口径
   classify/
-    prompt.hpp/.cpp       # 稳定前缀 + 可变后缀
-    parse.hpp/.cpp        # 严格 JSON -> ImageProfile
-    client.hpp/.cpp       # VLM HTTP（libcurl）；stub/replay
+    prompt/{prompt.hpp,render.cpp,store.cpp}  # 稳定前缀 + 可变后缀
+    parse.hpp/.cpp        # 严格 JSON -> ImageProfile；rows 校验
+    client.hpp/.cpp       # VLM HTTP（libcurl）、provider 配置/请求构造；stub/replay
+    transport_curl.cpp transport_stub.cpp     # 真实网络 / 离线回放
     cache.hpp/.cpp        # sha256 + 版本 -> 响应缓存
-  layout/
-    rows.hpp/.cpp         # 行序列校验（枚举/顺序/重复）
-    fallback.hpp/.cpp     # AI 失败时的保守 profile
+    thumbnail.hpp/.cpp    # 缩略图
   prompts/
     classify.md           # 稳定前缀正文
     suffix.md             # 可变后缀模板
     versions.toml         # prompt_id -> version + sha256
   evidence/
-    dump.hpp/.cpp         # review 图：class/instrument/rows 文字标签
+    dump.hpp/.cpp         # review 图：class/instrument/rows 文字标签；profile JSON（原 serialize）
 ```
 
 测试（`src/recognition/tests/{unit,api,fixtures}`）：
 
 ```
 src/recognition/tests/test_main.cpp
-src/recognition/tests/unit/       # prompt、parse、rows、cache
+src/recognition/tests/unit/       # prompt、parse（含 rows 校验）、cache
 src/recognition/tests/api/        # config、dump、serialize、class_hint
 src/recognition/tests/fixtures/   # stub 响应 JSON（*.json、stub_dir/）
 ```
