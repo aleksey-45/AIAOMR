@@ -14,12 +14,14 @@
 #include <opencv2/imgproc.hpp>
 
 #include "../beam/beam_scan.hpp"
+#include "../marks/accidental_scan.hpp"
 #include "../marks/connector_scan.hpp"
 #include "../marks/geometry.hpp"
 #include "../marks/mark_ink.hpp"
 #include "../marks/slide_scan.hpp"
+#include "../staff_common.hpp"
+#include "../../internal/dot_scan.hpp"
 #include "flag_scan.hpp"
-#include "staff_symbols_extra.hpp"
 #include "stem_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
@@ -151,6 +153,24 @@ std::vector<std::vector<int>> merge_staggered_chords(const std::vector<std::vect
         groups.push_back(cluster);
     }
     return groups;
+}
+
+void detect_measure_signatures(const cv::Mat& dot_glyph_ink, double deg,
+                               const StaffSymbolOptions& options, StaffSymbols& symbols,
+                               const std::vector<Accidental>& glyphs) {
+    const auto accidentals_start = std::chrono::steady_clock::now();
+    associate_accidentals(glyphs, deg, symbols.noteheads, options.accidentals, symbols.accidentals);
+    symbols.timings.accidentals = std::chrono::duration<double, std::milli>(
+                                      std::chrono::steady_clock::now() - accidentals_start)
+                                      .count();
+
+    const auto dots_start = std::chrono::steady_clock::now();
+    const std::vector<DotCandidate> dot_candidates =
+        collect_dot_candidates_from_ink(dot_glyph_ink, deg, options.dots);
+    detect_dots(dot_candidates, deg, symbols.noteheads, symbols.stems, options.dots, symbols.dots);
+    symbols.timings.dots =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - dots_start)
+            .count();
 }
 
 } // namespace

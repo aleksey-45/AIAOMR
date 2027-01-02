@@ -641,7 +641,7 @@ Otsu 二值未找到符干时，用 `prepare_staff_ink` 已生成的 hysteresis 
   方向的纵向长度、从 stem 右侧向外的横向宽度，各自至少 4px）+ 14 项接受阈值；`Flags`
   不再只是 ROI。`detect_flags` 只在 `beam_layers == 0` 的 stem 上运行：`beam_layers > 0`
   先清零 `flag_hooks` 并跳过，`< 0`（未知）置 `-1` 并跳过。14 项为（Wave 4-C，原
-  `flag_internal.hpp`/`flag_scan.cpp`/`flag_bays.cpp` 的 8 个 constexpr 与字面量迁入，默认
+  `flag_scan.cpp`（含已并入的 `flag_bays.cpp`/`flag_internal.hpp`）的 8 个 constexpr 与字面量迁入，默认
   逐项不变）：
   - 墨量/尺寸：`min_root_area_deg2=0.015`（根连通块）、`min_ink_area_deg2=0.042`（拆钩总墨量 /
     bay 入口）、`min_group_area_deg2=0.028`（清理后总墨量/每组）、`min_box_deg=0.24`

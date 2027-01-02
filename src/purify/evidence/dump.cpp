@@ -5,11 +5,167 @@
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../internal/image_ops.hpp"
 #include "../mask/overlay.hpp"
-#include "serialize.hpp"
+
+// purify 结果 JSON：public 的 to_json 写 report.json；detail 的 to_systems_json 写 systems.json
+// （schema 见 docs/spec/purify_system_contract_spec.md §8）。浮点直接交给 nlohmann 打印。
+namespace aiaomr::purify {
+namespace {
+
+common::Json row_kind_names(const std::vector<common::RowKind>& kinds) {
+    common::Json names = common::Json::array();
+    for (const common::RowKind kind : kinds) {
+        names.push_back(std::string(common::row_kind_name(kind)));
+    }
+    return names;
+}
+
+common::Json rows_json(const std::vector<RowLine>& rows) {
+    common::Json array = common::Json::array();
+    for (const RowLine& row : rows) {
+        array.push_back(common::Json{{"kind", std::string(common::row_kind_name(row.kind))},
+                                     {"lines", row.lines}});
+    }
+    return array;
+}
+
+common::Json merged_from_json(const std::vector<MergePart>& parts) {
+    common::Json array = common::Json::array();
+    for (const MergePart& part : parts) {
+        array.push_back(common::Json{{"frame", part.frame}, {"y0", part.y0}, {"y1", part.y1}});
+    }
+    return array;
+}
+
+// 行声明是整页属性：有系统时取第一条（同页系统由同一份 profile.rows 产出）。
+bool page_layout_inferred(const PurifiedPage& page) {
+    return !page.systems.empty() && page.systems.front().layout_inferred;
+}
+
+} // namespace
+
+common::Json to_json(const PurifiedSet& set) {
+    common::Json pages = common::Json::array();
+    for (const PurifiedPage& page : set.pages) {
+        const int page_width = page.image.empty() ? page.image_width : page.image.width;
+        const int page_height = page.image.empty() ? page.image_height : page.image.height;
+        common::Json entry;
+        entry["index"] = page.index;
+        entry["source_id"] = page.source_id;
+        entry["source_frames"] = page.source_frames;
+        entry["width"] = page_width;
+        entry["height"] = page_height;
+        std::size_t marked = 0;
+        for (const uint8_t bit : page.mask.bits) {
+            if (bit != 0) {
+                ++marked;
+            }
+        }
+        const double coverage =
+            page.mask.bits.empty()
+                ? 0.0
+                : static_cast<double>(marked) / static_cast<double>(page.mask.bits.size());
+        entry["mask"] = common::Json{
+            {"width", page.mask.width}, {"height", page.mask.height}, {"coverage", coverage}};
+        entry["seams"] = page.seams;
+        pages.push_back(std::move(entry));
+    }
+
+    common::Json warnings = common::Json::array();
+    for (const PurifyWarning& warning : set.report.warnings) {
+        common::Json entry;
+        entry["code"] = warning.code;
+        entry["message"] = warning.message;
+        if (warning.where.has_value()) {
+            entry["where"] = common::rect_to_json(*warning.where);
+        }
+        warnings.push_back(std::move(entry));
+    }
+
+    common::Json json;
+    json["schema_version"] = 1;
+    json["layer"] = "purify";
+    json["class"] = std::string(purify_class_name(set.report.cls));
+    json["input_frames"] = set.report.input_frames;
+    json["dropped_frames"] = set.report.dropped_frames;
+    json["output_pages"] = set.report.output_pages;
+    json["duration_ms"] = set.report.duration_ms;
+    json["pages"] = std::move(pages);
+    common::Json scale_events = common::Json::array();
+    for (const PurifyScaleEvent& event : set.report.input_scale_events) {
+        scale_events.push_back({{"frame", event.frame},
+                                {"estimated_deg", event.estimated_deg},
+                                {"target_deg", event.target_deg},
+                                {"scale", event.scale},
+                                {"code", event.code}});
+    }
+    json["input_scale_events"] = std::move(scale_events);
+    json["warnings"] = std::move(warnings);
+    return json;
+}
+
+namespace detail {
+
+bool has_systems(const PurifiedSet& set) {
+    for (const PurifiedPage& page : set.pages) {
+        if (!page.systems.empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+common::Json to_systems_json(const PurifiedSet& set) {
+    common::Json pages = common::Json::array();
+    for (const PurifiedPage& page : set.pages) {
+        const int page_width = page.image.empty() ? page.image_width : page.image.width;
+        const int page_height = page.image.empty() ? page.image_height : page.image.height;
+        common::Json entry;
+        entry["page"] = page.index;
+        entry["image"] = common::Json{{"width", page_width}, {"height", page_height}};
+        entry["restacked"] = page.restacked;
+        entry["layout"] = row_kind_names(page.layout);
+        entry["layout_inferred"] = page_layout_inferred(page);
+        common::Json systems = common::Json::array();
+        for (const ScoreSystem& system : page.systems) {
+            common::Json item;
+            item["index"] = system.index;
+            item["band"] = common::rect_to_json(system.band);
+            item["core"] = common::rect_to_json(system.core);
+            item["deg"] = system.deg;
+            item["deg_estimated"] = system.deg_estimated;
+            item["missing_rows"] = row_kind_names(system.missing_rows);
+            item["rows"] = rows_json(system.rows);
+            item["source_page"] = system.source_page;
+            item["merged_from"] = merged_from_json(system.merged_from);
+            item["merge_confidence"] = system.merge_confidence;
+            systems.push_back(std::move(item));
+        }
+        entry["systems"] = std::move(systems);
+        pages.push_back(std::move(entry));
+    }
+    common::Json json;
+    json["schema_version"] = 1;
+    json["pages"] = std::move(pages);
+    common::Json scale_events = common::Json::array();
+    for (const PurifyScaleEvent& event : set.report.input_scale_events) {
+        scale_events.push_back({{"frame", event.frame},
+                                {"estimated_deg", event.estimated_deg},
+                                {"target_deg", event.target_deg},
+                                {"scale", event.scale},
+                                {"code", event.code}});
+    }
+    json["input_scale_events"] = std::move(scale_events);
+    return json;
+}
+
+} // namespace detail
+
+} // namespace aiaomr::purify
 
 namespace aiaomr::purify::detail {
 namespace {
@@ -23,9 +179,9 @@ constexpr int kFrameLabelHeight = 32;
 constexpr std::size_t kMaxSourceIdLabel = 60;
 // 系统行标注（颜色/画法见 docs/spec/manual_review_spec.md §1.3）：只用带 1 px 描边的
 // 现有 review kind（system/crop 画矩形、staff_box 画线），不填充，避免盖住谱面。
-constexpr char kSystemBandColor[] = "#1E88E5";   // band：蓝
-constexpr char kSystemCoreColor[] = "#F28C28";   // core：橙
-constexpr char kSystemRowColor[] = "#9E9E9E";    // rows[].lines：灰辅助线
+constexpr char kSystemBandColor[] = "#1E88E5"; // band：蓝
+constexpr char kSystemCoreColor[] = "#F28C28"; // core：橙
+constexpr char kSystemRowColor[] = "#9E9E9E";  // rows[].lines：灰辅助线
 constexpr int kRowLineThickness = 1;
 
 std::string page_number(int index) {
@@ -63,8 +219,7 @@ void add_frame_label(common::ReviewPage& review, const std::string& source_id,
 
 // systems.json 与 purified.png 同目录；只在做过系统行识别时写（显式 detect_systems=false 的
 // 输出要与契约前逐字段一致）。写失败返回错误，由 CLI 决定是否中止。
-common::Result<void> write_systems_json(const PurifiedSet& set,
-                                        const std::filesystem::path& path) {
+common::Result<void> write_systems_json(const PurifiedSet& set, const std::filesystem::path& path) {
     return common::write_json_file(path, to_systems_json(set));
 }
 
@@ -88,8 +243,7 @@ void append_system_items(common::ReviewPage& review, const PurifiedPage& page) {
             for (const float line : row.lines) {
                 common::ReviewItem item;
                 item.kind = "staff_box";
-                item.bbox = common::Rect{system.band.x,
-                                         static_cast<int>(std::lround(line)),
+                item.bbox = common::Rect{system.band.x, static_cast<int>(std::lround(line)),
                                          system.band.width, kRowLineThickness};
                 item.color = kSystemRowColor;
                 review.items.push_back(std::move(item));
@@ -257,4 +411,4 @@ common::Result<void> dump_window(std::span<const PurifiedPage> pages, const Puri
     return {};
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

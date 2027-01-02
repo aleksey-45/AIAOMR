@@ -33,7 +33,7 @@ AIAOMR：贝斯谱和其他乐谱图片（仅限有音高 TAB/五线谱；**不�
 ### 2.7 反 AI 过度防御（强制）
 
 - 默认最小实现，不“以防万一”堆防御：不加第二套 fallback、重试环、重复校验、通用异常框架、单实现抽象/工厂；不把“更安全/更完整”当理由。
-- 新增 guard/fallback/测试前先问：**没有它，哪个已观察到的失败会回来？** 答不出就删。删除优先于压缩/重命名；删后同步文档与计数。报告也要列删了什么/为什么可以删；不要用自己写的 defensive test 证明 defensive code。
+- 新增 guard/fallback/测试前先问：**没有它，哪个已观察到的失败会回来？** 答不出就删。删除优先于压缩/重命名；删后同步文档与计数。涉及删除时，报告要列删了什么/为什么可以删；不要用自己写的 defensive test 证明 defensive code。
 
 ## 3. 代码与提交
 
@@ -44,11 +44,14 @@ AIAOMR：贝斯谱和其他乐谱图片（仅限有音高 TAB/五线谱；**不�
 - 生成物只写 `build/tmp/` 或 `assessment/review/`；不改 `archive/`、`assessment/V/`、truth/原图；不提交 `out/`、`.venv/`、大文件/大 JSON。Conventional Commits，一次一事；提交前跑相关门禁。
 - 推送：远程有 `hust`（`ssh://git@git.hust.edu.cn:32022/U202612431/aiaomr.git`）与 `origin`（`git@github.com:aleksey-45/AIAOMR.git`）；**所有 push 必须两边一起**（如 `git push hust master && git push origin master`），不得只推一边；推后核对两个远程的 `master` 指向同一提交。
 
-### 3.7 完成标准
+### 3.7 完成标准（按变更类别）
 
-1. 验收完成、测试红→绿；未做/未验证项明确；未越出作用域；未改 archive/outline。
-2. health 7/7 及 `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`git diff --check` 通过；可 `--dump`，错误/弃权路径有测试。
-3. 报告含真实命令/结果、阈值/证据/C4/px 状态、验证覆盖、未验证项、生产净行数。
+先定类别：**A 行为变更**（算法、阈值/px、输出/事件/CLI 参数、序列化、错误/弃权语义改变）；**B 纯结构重构**（只移动/合并/拆分/改名，不改可执行行为）；**C 文档/纯注释**（只改 docs 或 C++ 注释）。不确定时按 A；声称 B 但输出/基线有差异，按 A 补齐证据。类别写进报告首行。
+
+1. 三类共同：验收完成、未越出作用域、未改 archive/outline、未做/未验证项明确；报告给真实命令/结果。
+2. **A**：health 7/7 及 `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`git diff --check` 通过；受影响测试红→绿，可 `--dump`，错误/弃权路径有测试；涉及阈值/px 新增或修改时按 §2.6 与 threshold_policy 列证据。报告含阈值/证据/C4/px 状态（仅涉及阈值/px 时展开，否则写“未改阈值/px，C4 不适用”）、验证覆盖、未验证项、生产净行数。
+3. **B**：门禁同 A；受影响测试前后全过；涉及写出/编排路径时给最小行为等价基线（如代表性产物 sha 前后一致）；不新增结构测试（测试改动仅限 include/路径等机械适配）。报告写搬运内容、行为等价证据、测试结果、生产净行数；阈值/C4/px 写“未改（C4 不适用）”。
+4. **C**：`check_format`（改 C++ 时）与 `git diff --check`，doc 链接检查如适用；不跑构建/测试。报告写改动与检查结果，不要求净行数、阈值/C4/px。
 
 ## 4. 常用门禁
 

@@ -17,4 +17,7 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
 common::Result<void> dump_window(std::span<const PurifiedPage> pages, const PurifyReport& report,
                                  const common::DumpOptions& options, bool append_annotations);
 
+// systems.json：pages[] 的页面/图像尺寸/重排标志/行声明/layout_inferred 与 systems[]。
+common::Json to_systems_json(const PurifiedSet& set);
+
 }  // namespace aiaomr::purify::detail

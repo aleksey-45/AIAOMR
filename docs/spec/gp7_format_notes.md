@@ -8,7 +8,7 @@
 ## 1. 产物与容器
 
 - 产物：Guitar Pro 7/8 可读的 `.gp` 文件（ZIP；主文件为 GPIF XML `Content/score.gpif`）。
-  产品链纯 C++（`src/writers/gp7/`：`write.cpp` / `gpif.cpp` / `gpif_xml.cpp` / `zip.cpp`），
+  产品链纯 C++（`src/writers/gp7/`：`write.cpp`（含 ZIP store）/ `gpif.cpp` / `gpif_xml.cpp`），
   运行时无 Python 依赖。
 - ZIP 为 **store**（不压缩）条目，CRC32、本地头 + 中央目录 + EOCD；当前写出条目：
   `VERSION`（内容 `7.0`）、`Content/`、`Content/PartConfiguration`、`Content/score.gpif`。

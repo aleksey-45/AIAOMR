@@ -17,7 +17,7 @@
 #include "rhythm_internal.hpp"
 #include "score_meta.hpp"
 #include "tracks/model.hpp"
-#include "tracks/rows.hpp"
+#include "tracks/validate.hpp"
 
 namespace aiaomr::assemble {
 namespace {
@@ -570,6 +570,21 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     return result;
+}
+
+ScoreValidation validate_score(const ScoreDocument& document) {
+    return detail::validate_track_document(document, {});
+}
+
+ScoreValidation validate_score(const ScoreDocument& document,
+                               std::span<const common::TrackId> write_tracks) {
+    return detail::validate_track_document(document, write_tracks);
+}
+
+std::vector<std::string> validate_system_breaks(const ScoreDocument& document) {
+    std::vector<std::string> errors;
+    detail::validate_system_breaks(document, errors);
+    return errors;
 }
 
 } // namespace aiaomr::assemble

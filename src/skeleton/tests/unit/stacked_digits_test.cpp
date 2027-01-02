@@ -12,7 +12,6 @@
 
 #include "aiaomr/skeleton/api.hpp"
 #include "../../meta/meta_internal.hpp"
-#include "../../meta/stacked_digits.hpp"
 #include "../../system/common.hpp"
 #include "../../system/timesig_digits.hpp"
 

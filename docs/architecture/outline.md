@@ -231,7 +231,7 @@ JSON/数值工具与 16×24 字形模板记录/解码（`common::GlyphTemplate`�
 ### 1.6 输出层（writers，GP7 + MusicXML）
 
 - Guitar Pro 输出写 `.gp`（Guitar Pro 7/8 容器：ZIP store + `Content/score.gpif` GPIF XML），
-  用 **纯 C++ writer**（`src/writers/gp7/`：`write.cpp` / `gpif.cpp` / `gpif_xml.cpp` / `zip.cpp`），
+  用 **纯 C++ writer**（`src/writers/gp7/`：`write.cpp`（含 ZIP store）/ `gpif.cpp` / `gpif_xml.cpp`），
   运行时无 Python 依赖；格式细节见 [gp7_format_notes.md](../spec/gp7_format_notes.md)。
 - `writers` 只保留 GP7 writer 与 MusicXML writer（`src/writers/api.cpp`、`src/writers/gp7/`、
   `src/writers/musicxml.cpp`、`src/writers/track_select.*`）：不再负责拼装，也不直接

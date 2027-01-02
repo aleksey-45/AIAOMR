@@ -13,7 +13,6 @@
 #include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../core/events.hpp"
-#include "../core/io.hpp"
 #include "../review/review_index.hpp"
 #include "../review/review_page.hpp"
 #include "../core/timing.hpp"

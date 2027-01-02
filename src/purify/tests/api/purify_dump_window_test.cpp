@@ -14,7 +14,7 @@
 #include "aiaomr/recognition/api.hpp"
 #include "image.hpp"
 #include "io.hpp"
-#include "../../evidence/serialize.hpp"
+#include "../../evidence/dump.hpp"
 #include "../support.hpp"
 
 namespace {

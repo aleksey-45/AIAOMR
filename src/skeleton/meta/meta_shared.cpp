@@ -11,7 +11,6 @@
 #include "aiaomr/common/glyph_match/glyph_match.hpp"
 
 #include "meta_internal.hpp"
-#include "stacked_digits.hpp"
 #include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {

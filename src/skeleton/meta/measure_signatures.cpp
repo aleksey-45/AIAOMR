@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "stacked_digits.hpp"
 #include "../system/common.hpp"
 
 // 逐小节签名字形（调号/谱号/拍号）：

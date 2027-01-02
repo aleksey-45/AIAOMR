@@ -63,7 +63,6 @@ include/aiaomr/purify/
   api.hpp                  # 唯一 public 头
 src/purify/
   normalize/
-    orientation.cpp/.hpp   # EXIF/旋转/镜像
     denoise.cpp/.hpp       # 轻去噪、光照归一
     color.cpp/.hpp         # 彩色->灰度/RGB 统一（保留 RGB 输出）
   crop/

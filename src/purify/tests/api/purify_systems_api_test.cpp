@@ -15,7 +15,7 @@
 #include "assertions.hpp"
 #include "image.hpp"
 #include "io.hpp"
-#include "../../evidence/serialize.hpp"
+#include "../../evidence/dump.hpp"
 #include "../../system/strip.hpp"
 #include "../support.hpp"
 

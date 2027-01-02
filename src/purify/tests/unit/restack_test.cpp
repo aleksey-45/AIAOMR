@@ -8,7 +8,7 @@
 #include "aiaomr/purify/api.hpp"
 #include "assertions.hpp"
 #include "image.hpp"
-#include "../../evidence/serialize.hpp"
+#include "../../evidence/dump.hpp"
 #include "../../system/restack.hpp"
 
 namespace {

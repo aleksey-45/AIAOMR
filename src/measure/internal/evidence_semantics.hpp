@@ -35,7 +35,7 @@ inline constexpr const char* kEvidenceRestShapeUnknown = "rest_shape_unknown";
 inline constexpr const char* kEvidenceRestTabOverlap = "rest_tab_overlap";
 inline constexpr const char* kEvidenceFullBarFallback = "full_bar_fallback_crop_center";
 
-// TAB 内容证据（src/measure/api/read_measure.cpp、tab/tab_columns.cpp）。
+// TAB 内容证据（src/measure/api/read_measure.cpp）。
 inline constexpr const char* kEvidenceTabDigit = "tab_digit";
 inline constexpr const char* kEvidenceTabTie = "tab_tie";
 inline constexpr const char* kEvidenceTabMute = "tab_mute";

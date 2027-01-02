@@ -7,7 +7,7 @@
 #include "aiaomr/measure/api.hpp"
 
 // 附点（augmentation dot）候选与识别。候选是全图小圆点（擦谱线后连通块）；
-// 音符附点关联右侧符头（含双附点），休止附点复用候选集合（见 rest_dots.cpp）。
+// 音符附点关联右侧符头（含双附点），休止附点复用候选集合（见 rests.cpp）。
 // 共享候选核心：marks（音符）与 rest（休止）共用；实现留在 staff/marks/dot_scan.cpp
 // （原路径由 C4 registry 行引用锁定，模块归属按 shared 检查）。
 

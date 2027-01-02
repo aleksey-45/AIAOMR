@@ -6,8 +6,7 @@
 //   number_tokens.cpp 号行搜索带、候选字形过滤/合并、局部阈值、token 读数；
 //   glyph_split.cpp   粘连两位数字的候选拆分；
 //   count_bar.cpp     多小节休止粗条判据（含谱线光栅厚度实测）；
-//   number.cpp  印刷号读取入口（锚定/首格弱锚定）与尺度参数；
-//   count.cpp   多小节休止计数入口。
+//   chain.cpp         印刷号读取/多小节计数/号链校验与单系统编排。
 // 不跨层暴露；只允许 src/skeleton/system/printed* 使用。
 
 #include <array>

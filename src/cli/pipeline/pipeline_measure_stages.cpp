@@ -19,7 +19,6 @@
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "../core/events.hpp"
-#include "../core/io.hpp"
 #include "measure_cells.hpp"
 #include "../review/review_index.hpp"
 #include "../review/review_page.hpp"
@@ -448,9 +447,9 @@ class WindowPipeline {
             !written) {
             return written;
         }
-        const auto written =
-            write_text_file(stage / "report.json",
-                            common::write_json_string(purify::to_json(context_.purified)) + "\n");
+        const auto written = common::write_text_file(
+            stage / "report.json",
+            common::write_json_string(purify::to_json(context_.purified)) + "\n");
         if (!written) {
             return written.error();
         }

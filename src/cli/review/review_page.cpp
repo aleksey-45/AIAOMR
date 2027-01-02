@@ -23,21 +23,14 @@ namespace fs = std::filesystem;
 
 // 本文件只做编排与落盘；item 构造 / 行重排 / purified 页构建都在
 // review_detail（review_items.cpp、review_relayout.cpp、review_page_build.cpp）。
-using review_detail::beam_review_confidence;
-using review_detail::beam_review_item;
+using review_detail::append_staff_symbols;
 using review_detail::build_source_pages;
 using review_detail::compose_review_pages;
-using review_detail::connector_review_item;
 using review_detail::count_staff_rows;
-using review_detail::flag_review_confidence;
-using review_detail::flag_review_item;
-using review_detail::head_review_item;
-using review_detail::offset_rect;
 using review_detail::plan_review_rows;
 using review_detail::relayout_review_pages;
 using review_detail::review_needs_row_relayout;
 using review_detail::ReviewRow;
-using review_detail::staff_slide_review_item;
 
 // 读整文件文本；失败返回 nullopt（调用方走 JSON parse 路径给出既有错误）。
 std::optional<std::string> read_whole_file(const fs::path& path) {
@@ -278,37 +271,8 @@ common::Result<common::ReviewRenderStats> write_single_measure_review(
     }
     page.draw_legend = false;
     page.footer.clear();
-    const common::Rect frame{dx, dy, 0, 0};
-    for (const measure::NoteHead& head : symbols.noteheads) {
-        page.items.push_back(head_review_item(head, crop.deg, dx, dy));
-    }
-    for (const measure::Stem& stem : symbols.stems) {
-        page.items.push_back(common::ReviewItem{"staff_line", offset_rect(stem.box, frame),
-                                                "#FF00FF", "", std::nullopt, std::nullopt});
-    }
-    for (const measure::BeamMark& beam : symbols.beams) {
-        page.items.push_back(
-            beam_review_item(beam, dx, dy, beam_review_confidence(beam, symbols.stems)));
-    }
-    for (const measure::FlagMark& flag : symbols.flags) {
-        page.items.push_back(
-            flag_review_item(flag, dx, dy, flag_review_confidence(flag, symbols.stems)));
-    }
-    for (const measure::Accidental& accidental : symbols.accidentals) {
-        page.items.push_back(
-            common::ReviewItem{"glyph", offset_rect(accidental.box, frame), "#00FF00", "",
-                               static_cast<double>(accidental.confidence), std::nullopt});
-    }
-    for (const measure::DotMark& dot : symbols.dots) {
-        page.items.push_back(common::ReviewItem{"glyph", offset_rect(dot.box, frame), "#00FF00", "",
-                                                static_cast<double>(dot.confidence), std::nullopt});
-    }
-    for (const measure::ConnectorMark& connector : symbols.connectors) {
-        page.items.push_back(connector_review_item(connector, dx, dy));
-    }
-    for (const measure::StaffSlide& slide : symbols.slides) {
-        page.items.push_back(staff_slide_review_item(slide, dx, dy));
-    }
+    std::vector<int> item_systems;
+    append_staff_symbols(page, crop, symbols, common::Rect{dx, dy, 0, 0}, &item_systems);
     doc.pages.push_back(std::move(page));
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
@@ -338,7 +302,7 @@ write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::pat
         window.allow_row_relayout ? std::span<purify::PurifiedPage>{} : window.mutable_pages);
 
     // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
-    // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；
+    // （页高上限 = 本页行宽 × 1.5），否则整首曲子会变成一张超长卷轴；
     // P/S 保持“一 purified 页一张图”。行序本来就不对时，同样走这条路按 skeleton 顺序重排。
     // 只在整批（allow_row_relayout && pages 为全部页）且非 minimal（max_pages==0）时启用。
     const bool v_content_pages =

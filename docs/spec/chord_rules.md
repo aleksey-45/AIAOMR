@@ -104,7 +104,7 @@
 生产改动：`measure/staff/head/{scan,candidate,decision,internal}.*`（侧白/夹持）、
 `measure/staff/symbols/stems_marks.cpp`（错位和组合并）、
 `measure/staff/marks/dot_scan.cpp` + `measure/internal/dot_scan.hpp` +
-`measure/staff/symbols/staff_symbols_extra.*`（和弦级 dot 锚点）与测试/fixture。
+`measure/staff/symbols/{heads,stems_marks}.cpp`（和弦级 dot 锚点；原 `staff_symbols_extra.*` 已并入）与测试/fixture。
 无新数值阈值、无新 px 规则、无 sample/measure 特判。
 
 ## 6. 实例

@@ -1,7 +1,7 @@
 #pragma once
 
 // CLI 流水线各阶段的实现与共享运行状态；只允许 src/cli/ 内部 include。
-// 对外入口仍是 pipeline.hpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
+// 对外入口仍是 options.cpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
 #include <chrono>
 #include <cstdint>
 #include <filesystem>

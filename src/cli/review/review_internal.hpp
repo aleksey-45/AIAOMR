@@ -48,11 +48,6 @@ void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band);
 
 // ---- V 行重排（review_relayout.cpp）----
 
-// V 的 purify 页是逐行截图拼出来的长条：review 一律按行拆开重新分页，
-// 页高上限 = 页宽 × 该比例（上限不是目标高度；行不拆分，单行超高自成一页）。
-// 高度上限按宽度的比例给，避免 review 图变成超长卷轴、也不写死绝对 px。
-inline constexpr double kReviewPageHeightRatio = 1.5;
-
 // V 行模式：purify 页内系统行顺序 = 拼接顺序（任意），skeleton 把 systems 按印刷小节号排好序；
 // review 也必须按同一顺序重新分页，否则看图时页序/行序与 measure 结果不一致。
 // 行重排只在整批入口启用：pages 是全部 purified 页时 SystemLayout.page 即 pages 下标。
@@ -72,17 +67,12 @@ struct SourceReview {
 };
 
 bool review_needs_row_relayout(const skeleton::ScoreMeta& meta);
-// 单系统行矩形 = band ∪ 本系统全部 crop / 签名字形 / 拍号事件框（整批与增量 writer 共用）。
-common::Rect review_system_row_rect(const skeleton::SystemLayout& layout,
-                                    std::span<const skeleton::MeasureCrop> measures,
-                                    const skeleton::ScoreMeta& meta);
 // V seam 归行：按 seam_y 取覆盖它的源页行矩形（band ∪ crop ∪ 签名/拍号框）；行外取纵向
 // 最近行（等距取先出现者）；该页无 system 返回 -1（保持页级，由批处理/预检处理）。
 int seam_system_for_y(const skeleton::ScoreMeta& meta,
                       std::span<const skeleton::MeasureCrop> measures, int page_index,
                       int page_height, int seam_y);
-// 页高上限 = 页宽 × kReviewPageHeightRatio（整批与增量 writer 共用）。
-int review_page_height_cap(int page_width);
+
 bool plan_review_rows(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta& meta,
                       std::span<const skeleton::MeasureCrop> measures,
                       std::vector<ReviewRow>* rows);

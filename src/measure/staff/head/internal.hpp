@@ -215,27 +215,9 @@ PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, do
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
                           const cv::Mat& line_mask, const cv::Rect& patch_rect, double line_weight);
 
-// 掩码 ZNCC：只在 exclusion==0 的像素（相邻已接受符头椭圆之外）上算原型相关（和弦重核）。
-double masked_zncc(const cv::Mat& patch, const cv::Mat& templ_image, const cv::Mat& exclusion);
-
-// 模板椭圆内部实心墨占比（实心内部墨检查共用）。
-double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
-                                const HeadTemplate& templ, double deg);
-
 // 实心形状门：只看 frame 椭圆内墨迹的凸包实心度；空/低墨椭圆与实心度 <0.62 都拒绝。
 bool solid_enough(const cv::Mat& binary, const cv::Rect& patch_rect, const HeadFrame& frame,
                   double deg);
-
-// 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）。
-struct RingSides {
-    double white[4]{1.0, 1.0, 1.0, 1.0};
-};
-
-// 符头外圈白环：排除谱线行与临时记号豁免区后的白像素占比（跳过四侧统计由 sides 带出）；
-// 尺寸过小或总样本 <20 时按旧实现放行并返回 1.0。
-double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
-                              const cv::Mat* exemption, double cx, double cy, double width,
-                              double height, double angle_deg, double scale, RingSides* sides);
 
 // 复核一个 NCC 命中点；通过时填 *hit（观察→决策表→trace→Hit）。
 // templates 为 templates_for_deg 的 6 原型；group 决定 verifier 原型对 [2g, 2g+1]。
@@ -249,9 +231,5 @@ bool verify_candidate(const CandidateContext& context, const std::vector<HeadTem
 
 // 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);
-
-// 空心候选的补洞/覆盖率/实际头尺寸测量（对所有空心候选测量，统计口径仍在调用方保持）。
-void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate& head_template,
-                             const cv::Rect& patch_rect, HeadObservation& observation);
 
 } // namespace aiaomr::measure::detail::headscan

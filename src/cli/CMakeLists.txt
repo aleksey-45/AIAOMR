@@ -25,12 +25,10 @@ if(BUILD_TESTING)
             SOURCES ${AIAOMR_CLI_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/core/timing.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/paths.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/config.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/core/io.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/options.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/rows.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_stage.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_command.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_stages.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_measure_stages.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/window_review.cpp"
@@ -41,7 +39,6 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_page.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_page_build.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/review/review_relayout.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/review/review_relayout_writer.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/events.cpp"
             LABELS cli
         )

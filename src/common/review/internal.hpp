@@ -1,6 +1,6 @@
 #pragma once
 
-// review 绘制内部头：只给 src/common/review/*.cpp 与 review_draw.cpp 共享画布/图元
+// review 绘制内部头：只给 src/common/review/*.cpp 与 review_annotations.cpp 共享画布/图元
 // helper，不进入 public API，也不跨层暴露。绘图行为（颜色/线宽/坐标/顺序）由这些
 // helper 的唯一实现保证，review PNG 不因 TU 划分变化。
 #include <algorithm>
@@ -76,6 +76,8 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item);
 void draw_label(cv::Mat& canvas, const ReviewItem& item, std::vector<cv::Rect>& occupied);
 void draw_legend(cv::Mat& canvas, const std::vector<ReviewItem>& items);
 void draw_footer(cv::Mat& canvas, const std::string& footer);
+// item.kind 是否已知：渲染分派与 annotations 校验共用同一张表，未知 kind 由 write_review 报错。
+bool review_item_kind_known(std::string_view kind);
 
 // ---- 输出并行（review/dump 的逐页 PNG 渲染+编码）----
 

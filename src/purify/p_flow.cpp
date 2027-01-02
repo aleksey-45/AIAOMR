@@ -12,7 +12,6 @@
 #include "internal/page_ops.hpp"
 #include "normalize/color.hpp"
 #include "normalize/denoise.hpp"
-#include "normalize/orientation.hpp"
 #include "page_finalize.hpp"
 #include "system/apply.hpp"
 #include "warnings.hpp"
@@ -174,11 +173,22 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out, GrayI
     return measured;
 }
 
+// 校验并统一 RGB；无方向元数据时把已拥有的帧原样移出（失败返回 E_IMAGE_INVALID）。
+Result<common::Image> orient(common::Image image) {
+    if (auto valid = common::validate_image(image); !valid) {
+        return valid.error();
+    }
+    if (image.channels == 3) {
+        return image;
+    }
+    return to_rgb(image);
+}
+
 Result<PurifiedPage> process_clean_page(common::Image frame, const PurifyOptions& options,
                                         std::vector<PurifyWarning>& warnings,
                                         std::vector<PurifyScaleEvent>* scale_events,
                                         int frame_index) {
-    auto oriented = detail::orient(std::move(frame));
+    auto oriented = orient(std::move(frame));
     if (!oriented) {
         return oriented.error();
     }

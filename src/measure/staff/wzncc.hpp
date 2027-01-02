@@ -2,7 +2,7 @@
 
 // measure/staff 兼容层（T02，2026-12-23）：加权 ZNCC 数学已迁至
 // aiaomr::common::glyph_match（weighted_zncc）。这里保留原 cv::Mat 调用签名与旧退化边界
-// （空/尺寸不符/权重图缺失 → 0）；head/verify.cpp 的调用点无需改动。
+// （空/尺寸不符/权重图缺失 → 0）；head/candidate.cpp 的调用点无需改动。
 
 #include <cstddef>
 #include <cstdint>

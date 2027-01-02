@@ -203,7 +203,7 @@ common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, flo
 }
 
 // tab_slide 证据：box/points 都是 TAB 裁片坐标，按 measure 阶段 tab_box 偏移平移到页面坐标；
-// 折线点少于 2 个时只留 bbox（review_draw 退化为框）。
+// 折线点少于 2 个时只留 bbox（review_annotations 退化为框）。
 common::ReviewItem slide_review_item(const measure::Evidence& evidence, const common::Rect& frame) {
     common::ReviewItem item;
     item.kind = "slide";
@@ -222,7 +222,7 @@ common::ReviewItem slide_review_item(const measure::Evidence& evidence, const co
     return item;
 }
 // tie/slur 弧：staff.json connectors 的 box/points 都是裁片坐标，按 staff 阶段偏移平移；
-// 折线点少于 2 个时只留 bbox（review_draw 退化为框）。颜色按弧类型固定，label 为空。
+// 折线点少于 2 个时只留 bbox（review_annotations 退化为框）。颜色按弧类型固定，label 为空。
 common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy) {
     const bool slur = connector.kind == "slur";
     common::ReviewItem item;

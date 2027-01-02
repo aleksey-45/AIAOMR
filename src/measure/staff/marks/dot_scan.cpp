@@ -12,7 +12,7 @@
 #include "../staff_common.hpp"
 
 // 附点：候选是全图小圆点（擦谱线后连通块）；音符附点只在已检出符头的**右侧**窗口关联，
-// 不做整格扫描。休止附点复用同一候选集合（见 rest_dots.cpp）。
+// 不做整格扫描。休止附点复用同一候选集合（见 rests.cpp）。
 namespace aiaomr::measure::detail::staff {
 namespace {
 

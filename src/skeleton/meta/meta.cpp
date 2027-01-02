@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "stacked_digits.hpp"
 #include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {

@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "aiaomr/common/api.hpp"
-#include "../core/io.hpp"
 #include "../core/paths.hpp"
 
 namespace aiaomr::cli {
@@ -163,7 +162,7 @@ common::Result<void> update_review_index(const fs::path& root, const RunOptions&
             (*target)["stages"].push_back(stage);
         }
     }
-    if (auto written = write_text_file(index_path, common::write_json_string(index) + "\n");
+    if (auto written = common::write_text_file(index_path, common::write_json_string(index) + "\n");
         !written) {
         return common::make_error(common::ErrorCode::kToolError,
                                   "review index: " + written.error().message);

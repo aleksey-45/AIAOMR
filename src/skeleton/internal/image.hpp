@@ -2,7 +2,7 @@
 
 // skeleton 内部图像原语：灰度页/横线 run/裁片与墨迹范围。
 // 只依赖 common 值类型，不依赖任何 skeleton 业务类型；system/crop/measure_split/meta 各子模块
-// 都直接 include 本头拿图像底层工具，不再经 internal.hpp 总头。
+// 都直接 include 本头拿图像底层工具，不再经总头转发。
 // 坐标均为 purified page 虚拟坐标；不跨层暴露。
 // T2 系统直供：Gray 可以是虚拟页上的“窗口”——width/height 仍是虚拟页宽高（坐标系），
 // 窗口行范围 [origin_y, origin_y+stored_height()) 是本系统条（或整页）；整页缓冲可按窗口

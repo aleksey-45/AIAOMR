@@ -329,10 +329,10 @@
 | `kTopEdgeAboveStaffMarginDeg` | double | 0.25 | deg | — | src/measure/staff/symbols/heads.cpp:47 | 顶部边缘Above谱表余量角度；顶缘梁残片几何（deg 单位）：候选在谱表上方、框顶落在裁片顶边界带内（距裁片顶 y=0 不超过 kTopEdgeBandDeg），且是贴顶扁条（高<0.80deg、宽高比>1.30）。 |
 | `kTopEdgeMaxHeightDeg` | double | 0.8 | deg | — | src/measure/staff/symbols/heads.cpp:48 | 顶部边缘最大高度角度；顶缘梁残片几何（deg 单位）：候选在谱表上方、框顶落在裁片顶边界带内（距裁片顶 y=0 不超过 kTopEdgeBandDeg），且是贴顶扁条（高<0.80deg、宽高比>1.30）。 |
 | `kTopEdgeMinAspect` | double | 1.3 | ratio | — | src/measure/staff/symbols/heads.cpp:49 | 顶部边缘最小长宽比；顶缘梁残片几何（deg 单位）：候选在谱表上方、框顶落在裁片顶边界带内（距裁片顶 y=0 不超过 kTopEdgeBandDeg），且是贴顶扁条（高<0.80deg、宽高比>1.30）。 |
-| `kRefineMinAreaDeg2` | double | 0.028 | deg² | — | src/measure/staff/symbols/staff_symbols_extra.cpp:113 | Refine最小面积Deg2；面积阈值按 deg^2 归一（M-74：原固定 8px^2；0.028deg^2 在 deg≈17 时≈8px^2）。 |
-| `kHollowMinWidthDeg` | double | 1.05 | deg | — | src/measure/staff/symbols/staff_symbols_extra.cpp:22 | 空心最小宽度角度；空心符头实测墨环宽度区间（deg）：现有 P/V 真实二分/全音符最小 1.12、最大 2.05； 高音八分音符的符尾湾（符干+符尾围出的竖长白隙）虽能过空心模板与洞闸，但剥掉谱线后 墨环宽只有 0.92–0.95（宽/高 0.76–0.83），不是符头。 |
-| `kHollowMaxWidthDeg` | double | 2.05 | deg | — | src/measure/staff/symbols/staff_symbols_extra.cpp:23 | 空心最大宽度角度；空心符头实测墨环宽度区间（deg）：现有 P/V 真实二分/全音符最小 1.12、最大 2.05； 高音八分音符的符尾湾（符干+符尾围出的竖长白隙）虽能过空心模板与洞闸，但剥掉谱线后 墨环宽只有 0.92–0.95（宽/高 0.76–0.83），不是符头。 |
-| `kSlideEraseHalfWidthDeg` | double | 0.5 | deg | — | src/measure/staff/symbols/stems_marks.cpp:29 | 滑音Erase半宽度角度；擦除滑线中心线窄带的半宽（deg）：约等于滑线实测墨厚量级，避免削到邻近的 legato 弧。 |
+| `kRefineMinAreaDeg2` | double | 0.028 | deg² | — | src/measure/staff/symbols/heads.cpp:167 | Refine最小面积Deg2；面积阈值按 deg^2 归一（M-74：原固定 8px^2；0.028deg^2 在 deg≈17 时≈8px^2）。 |
+| `kHollowMinWidthDeg` | double | 1.05 | deg | — | src/measure/staff/symbols/heads.cpp:129 | 空心最小宽度角度；空心符头实测墨环宽度区间（deg）：现有 P/V 真实二分/全音符最小 1.12、最大 2.05； 高音八分音符的符尾湾（符干+符尾围出的竖长白隙）虽能过空心模板与洞闸，但剥掉谱线后 墨环宽只有 0.92–0.95（宽/高 0.76–0.83），不是符头。 |
+| `kHollowMaxWidthDeg` | double | 2.05 | deg | — | src/measure/staff/symbols/heads.cpp:130 | 空心最大宽度角度；空心符头实测墨环宽度区间（deg）：现有 P/V 真实二分/全音符最小 1.12、最大 2.05； 高音八分音符的符尾湾（符干+符尾围出的竖长白隙）虽能过空心模板与洞闸，但剥掉谱线后 墨环宽只有 0.92–0.95（宽/高 0.76–0.83），不是符头。 |
+| `kSlideEraseHalfWidthDeg` | double | 0.5 | deg | — | src/measure/staff/symbols/stems_marks.cpp:32 | 滑音Erase半宽度角度；擦除滑线中心线窄带的半宽（deg）：约等于滑线实测墨厚量级，避免削到邻近的 legato 弧。 |
 
 ## 21. 其他 staff（constexpr）
 
@@ -393,9 +393,9 @@
 | kNeighborY | {-1, -1, -1, 0, 0, 1, 1, 1} | — | src/measure/internal/image.cpp:63 | 8 邻域 y 偏移表（算法定义） |
 | kAdjacencyTolPx | 2 | px | src/measure/staff/cross_measure.cpp:27 | 相邻格边界 ±2px 坐标重叠/间隙容差（机械边界） |
 | kMaxCoarsePeaks | 64 | count | src/measure/staff/head/scan.cpp:113 | 符头粗筛候选峰值上限（性能限制） |
-| kShift | 2 | — | src/measure/staff/head/verify.cpp:86 | WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗） |
+| kShift | 2 | — | src/measure/staff/head/candidate.cpp:390 | WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗） |
 | kExpandPx | 1 | px | src/measure/staff/marks/geometry.hpp:21 | 几何检查 ROI 外扩 1px 抗锯齿 padding（机械量） |
-| kStaffLineCount | 5 | count | src/measure/staff/rest/rests.cpp:27 | 五线谱固定 5 条谱线（格式不变量） |
+| kStaffLineCount | 5 | count | src/measure/staff/rest/rests.cpp:78 | 五线谱固定 5 条谱线（格式不变量） |
 | kNoEvidence | static_cast<std::size_t>(-1) | — | src/measure/staff/symbols/heads.cpp:41 | 证据下标哨兵值 |
 | kPi | 3.14159265358979323846 | — | src/measure/staff/symbols/stem_scan.cpp:19 | 圆周率常量（数学常量） |
 | kMaxGlyphsPerBlock | 2 | — | src/measure/tab/digits/blocks.cpp:19 | TAB 数字块最多 2 字形（记谱表示上限） |
