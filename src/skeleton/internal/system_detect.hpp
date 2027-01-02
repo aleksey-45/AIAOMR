@@ -44,7 +44,8 @@ common::Rect expand_box_to_ledger(const Gray& gray, const common::Rect& box,
                                   const SystemCore& system, double cut, int y_min, int y_max);
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height);
-bool clip_header(std::vector<common::Rect>& boxes, int header_right);
+// min_width_px > 0：裁 header 后首格窄于该宽度（min_measure_width_deg）时也丢弃。
+bool clip_header(std::vector<common::Rect>& boxes, int header_right, int min_width_px = 0);
 int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
                        int direction, double max_trim_deg);
 

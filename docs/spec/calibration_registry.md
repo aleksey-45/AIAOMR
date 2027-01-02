@@ -11,7 +11,7 @@
 - 样本引用：186 行（src 159 + include api 27；含样本名 60 行 = src 50 + api 10）；映射 50 行 → 40 条规则（constexpr + measure 阈值字段/组）；未映射 136 行（原因见 §7）。
 - 证据：measured 2 / comment_only 38 / none 458（skeleton 136 + measure 138 + constexpr 224 = 498 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
 - 规则分类（498 条：**decision 435** / pipeline_support 63）：pipeline_support 覆盖 UI mask、跨帧 stitch、skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。
-- status：calibrated 2 / comment_evidence 38 / uncalibrated 458；owner 已认领 123 / unassigned 375；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- status：calibrated 2 / comment_evidence 38 / uncalibrated 458；owner 已认领 124 / unassigned 374；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
 - 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 498 条中 calibrated 2 / comment_only 38 / uncalibrated 458；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 0 条（其中 decision px 0 条）+ px 豁免 14 条、`px_threshold_manifest.json` legacy 55 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
 - 未覆盖 / 下一阶段：B6 rescue budget/trace、legacy 证据补齐（见 `docs/archive/review/20261214_audit_evidence/calibration/admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真谱面单元 P4/V1，S 暂缺；遗留 split 覆盖观察已作历史记录，不是准入门/前置，不阻塞任何事项；旧 holdout 计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。
 
@@ -54,7 +54,7 @@
 - `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure 结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 `cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。
 - `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry 回写代码）。
 - `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。
-- `selection_method`：`unrecorded` 375 / 已记录 123；`owner`：`unassigned` 375 / 已认领 123；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
+- `selection_method`：`unrecorded` 374 / 已记录 124；`owner`：`unassigned` 374 / 已认领 124；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
 - `repro`：`python tools/check_calibration_registry.py`（校验命令）。
 
 ## 4. thresholds（SkeletonThresholds，8 组 / 136 键）
@@ -95,7 +95,7 @@
 | `cal.th.split.staff_bar_coverage` | `staff_bar_coverage` | 0.9 | ratio | `skeleton.split.staff_bar_coverage` | api.hpp:375 | 五线带竖线贯穿率下限（0..1） |
 | `cal.th.split.tab_bar_coverage` | `tab_bar_coverage` | 0.75 | ratio | `skeleton.split.tab_bar_coverage` | api.hpp:376 | TAB 带竖线贯穿率下限（0..1） |
 | `cal.th.split.bar_cluster_gap_deg` | `bar_cluster_gap_deg` | 1.5 | deg | `skeleton.split.bar_cluster_gap_deg` | api.hpp:377 | 同一小节线的多根竖线合并间距（deg） |
-| `cal.th.split.min_measure_width_deg` | `min_measure_width_deg` | 0.15 | deg | `skeleton.split.min_measure_width_deg` | api.hpp:378 | 最小小节框宽（deg；0.15deg≈3px@20deg） |
+| `cal.th.split.min_measure_width_deg` | `min_measure_width_deg` | 5.0 | deg | `skeleton.split.min_measure_width_deg` | api.hpp:378 | 最小小节框宽（deg）；真小节 ≥6.4deg |
 | `cal.th.split.interior_margin_deg` | `interior_margin_deg` | 0.25 | deg | `skeleton.split.interior_margin_deg` | api.hpp:379 | 剔除系统首尾竖线的内缩量（deg） |
 | `cal.th.split.tab_band_trusted_deg` | `tab_band_trusted_deg` | 2.5 | deg | `skeleton.split.tab_band_trusted_deg` | api.hpp:380 | TAB 带可信的最小高度（deg） |
 | `cal.th.split.edge_gap_deg` | `edge_gap_deg` | 5.0 | deg | `skeleton.split.edge_gap_deg` | api.hpp:381 | 所选带终点距右缘超过该值时补线（deg） |

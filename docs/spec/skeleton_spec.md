@@ -415,7 +415,7 @@ struct SkeletonOptions {
 | `staff_bar_coverage` | `0.90` | 五线带竖线贯穿率下限（0..1） |
 | `tab_bar_coverage` | `0.75` | TAB 带竖线贯穿率下限（0..1） |
 | `bar_cluster_gap_deg` | `1.5` | 同一小节线多根竖线的合并间距（deg） |
-| `min_measure_width_deg` | `0.15` | 最小小节框宽（deg） |
+| `min_measure_width_deg` | `5.0` | 最小小节框宽（deg）；窄于该值的检测框丢弃（实测真小节最小 6.43deg） |
 | `interior_margin_deg` | `0.25` | 剔除系统首尾竖线的内缩量（deg） |
 | `tab_band_trusted_deg` | `2.5` | TAB 带可信的最小高度（deg） |
 | `edge_gap_deg` | `5.0` | 所选带终点距系统右端超过该值时补线（deg） |

@@ -34,7 +34,8 @@ constexpr int kRow1BandTop = 258;
 constexpr int kRow1BandBottom = 383; // exclusive
 // 真小节线（宽 6px = 0.20deg，落在既有 barline stroke width 0.15–0.21deg 内）。
 constexpr int kBarWidth = 6;
-constexpr int kBarBoth = 100;
+// 首小节 20..203 = 183px（6.1deg）需宽于默认 min_measure_width_deg=5deg，才进入切分。
+constexpr int kBarBoth = 200;
 constexpr int kBarTopOnly = 400; // 仅上 band 有：下 band 缺线由其它 band 证据兜底
 constexpr int kBarBroken = 700;  // 上 band 完整、下 band 只剩一小段（覆盖率不足）
 constexpr int kBarEnd = 900;
@@ -136,13 +137,13 @@ TEST_CASE("skeleton 切分: 逐 staff 行分带扫描 + 按带证据合并（对
     std::vector<skeleton::SkeletonWarning> warnings;
     const auto boxes = detail::find_measure_boxes(gray, system, common::Rect{0, 0, kPageW, kPageH},
                                                   kCut, warnings, thresholds);
-    // 分界中心 = 100..105→103 / 400..405→403 / 700..705→703 / 900..905→903；左界 staff_left=20；
+    // 分界中心 = 200..205→203 / 400..405→403 / 700..705→703 / 900..905→903；左界 staff_left=20；
     // 单 band 缺线的 400/700 仍切出完整小节；符干列 545/650 不切格。
     REQUIRE(boxes.size() == 4);
     CHECK(boxes[0].x == 20);
-    CHECK(boxes[0].width == 83);
-    CHECK(boxes[1].x == 103);
-    CHECK(boxes[1].width == 300);
+    CHECK(boxes[0].width == 183);
+    CHECK(boxes[1].x == 203);
+    CHECK(boxes[1].width == 200);
     CHECK(boxes[2].x == 403);
     CHECK(boxes[2].width == 300);
     CHECK(boxes[3].x == 703);
@@ -171,8 +172,8 @@ TEST_CASE("skeleton 切分: T18 闭运算并重影缝，宽度带内带附着仍
     }
     const int band_top = 38;
     const int band_bottom = 162;
-    // 真小节线 100 / 900：5px（0.167deg 在 barline stroke width 带内）。
-    draw_rect(gray, 100, 104, band_top, band_bottom);
+    // 真小节线 200 / 900：5px（0.167deg 在 barline stroke width 带内）；首格 20..202=182px。
+    draw_rect(gray, 200, 204, band_top, band_bottom);
     draw_rect(gray, 900, 904, band_top, band_bottom);
     // 500：3px + 1px 亮缝 + 1px（重影双小节线）→ 闭运算并成 500..504 单 run。
     draw_rect(gray, 500, 502, band_top, band_bottom);
@@ -184,7 +185,7 @@ TEST_CASE("skeleton 切分: T18 闭运算并重影缝，宽度带内带附着仍
     // split_staff_band_runs 直接吃原灰度（闭运算只在 find_measure_boxes 入口做）：
     // 3px+1px 缝+1px 仍分开；1px 被 2px thin 门丢；700 的 5px 带附着 run 被拒。
     const auto runs = detail::split_staff_band_runs(gray, system, 0, kPageW, kCut, thresholds);
-    CHECK(has_run(runs, 100, 104));
+    CHECK(has_run(runs, 200, 204));
     CHECK(has_run(runs, 500, 502));
     CHECK(has_run(runs, 900, 904));
     CHECK_FALSE(overlaps_any(runs, 700, 704));
@@ -196,8 +197,8 @@ TEST_CASE("skeleton 切分: T18 闭运算并重影缝，宽度带内带附着仍
     CHECK(warnings.empty());
     REQUIRE(boxes.size() == 3);
     CHECK(boxes[0].x == 20);
-    CHECK(boxes[0].x + boxes[0].width == 102); // 100..104 中心 102
-    CHECK(boxes[1].x == 102);
+    CHECK(boxes[0].x + boxes[0].width == 202); // 200..204 中心 202
+    CHECK(boxes[1].x == 202);
     CHECK(boxes[1].x + boxes[1].width == 502); // 闭后 500..504 中心 502
     CHECK(boxes[2].x == 502);
     CHECK(boxes[2].x + boxes[2].width == 902); // 900..904 中心 902

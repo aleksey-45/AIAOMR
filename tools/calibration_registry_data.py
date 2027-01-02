@@ -227,6 +227,19 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
     },
     # 2026-12-23 T14/T20/T22/T02：derived 种子（非 measured 分布；T24 重建/准入用）。
     # T14 行归属系数来自 T14E 6 页人工审计原型（不是独立 measured）；C++ 仅移植。
+    # 2027-01-02 cut_your_rings_stitched：小节框宽下限（旧 0.15deg≈3px 放进了页缘/大括号伪框）。
+    "cal.th.split.min_measure_width_deg": {
+        "owner": "skeleton.measure_split",
+        "selection_method": "corpus_measure_width_distribution_2027_01_02",
+        "derivation": (
+            "35-unit class-hint sweep 4,476 detected measure boxes: 18 truth-bearing units "
+            "have 0 boxes <5deg; smallest real measure 6.43deg (plan_b), then 7.23 "
+            "(go_go_maniac), 7.89 (tenshi); 15deg would drop 171 truth-bearing and 529/4,476 "
+            "boxes overall. Sub-5deg boxes are 13, all artifacts: 3px page-edge/brace slivers "
+            "(<0.2deg), 8va/rehearsal splits 2.1-4.1deg. 5deg sits 1.43deg below the smallest "
+            "truth-bearing measure and leaves every truth unit unchanged."
+        ),
+    },
     "cal.ce.purify.crop.row_ownership.kTouchBandDeg": {
         "owner": "purify.crop.row_ownership",
         "selection_method": "t14e_audited_ownership_prototype_ported",

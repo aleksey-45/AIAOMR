@@ -41,7 +41,7 @@
 | `staff_bar_coverage` | double | 0.9 | ratio | skeleton.split.staff_bar_coverage | include/aiaomr/skeleton/api.hpp:316 | 五线带竖线贯穿率下限（0..1） |
 | `tab_bar_coverage` | double | 0.75 | ratio | skeleton.split.tab_bar_coverage | include/aiaomr/skeleton/api.hpp:317 | TAB 带竖线贯穿率下限（0..1） |
 | `bar_cluster_gap_deg` | double | 1.5 | deg | skeleton.split.bar_cluster_gap_deg | include/aiaomr/skeleton/api.hpp:318 | 同一小节线的多根竖线合并间距（deg） |
-| `min_measure_width_deg` | double | 0.15 | deg | skeleton.split.min_measure_width_deg | include/aiaomr/skeleton/api.hpp:319 | 最小小节框宽（deg；0.15deg≈3px@20deg） |
+| `min_measure_width_deg` | double | 5.0 | deg | skeleton.split.min_measure_width_deg | include/aiaomr/skeleton/api.hpp:319 | 最小小节框宽（deg）；实测真小节最小 6.43deg，窄于 5deg 的框按伪框/碎片丢弃 |
 | `interior_margin_deg` | double | 0.25 | deg | skeleton.split.interior_margin_deg | include/aiaomr/skeleton/api.hpp:320 | 剔除系统首尾竖线的内缩量（deg） |
 | `tab_band_trusted_deg` | double | 2.5 | deg | skeleton.split.tab_band_trusted_deg | include/aiaomr/skeleton/api.hpp:321 | TAB 带可信的最小高度（deg） |
 | `edge_gap_deg` | double | 5.0 | deg | skeleton.split.edge_gap_deg | include/aiaomr/skeleton/api.hpp:322 | 所选带终点距系统自身右端（两带 run 的 max(last)；无 run 回退页右端）超过该值时补线（deg） |

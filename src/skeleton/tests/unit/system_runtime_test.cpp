@@ -247,7 +247,9 @@ TEST_CASE("skeleton 系统直供: 系统条 mask/UI barline、邻居、窗口与
     const purify::PurifiedSet set = make_scene();
     REQUIRE(set.pages.size() == 2);
     REQUIRE(set.systems.size() == 3);
-    const skeleton::SkeletonOptions options = batch_options();
+    skeleton::SkeletonOptions options = batch_options();
+    // 默认 min_measure_width_deg=5deg 会先丢掉 UI 窄伪格；本用例显式用旧值保留「窄格合并」覆盖。
+    options.thresholds.split.min_measure_width_deg = 0.15;
     // 首窄格被 header 裁掉：无 UI 3 格；彩色/mask UI 各并掉窄尾格 → 2 格；共 7 格。
     auto full = skeleton::build_skeleton(set.systems, options);
     REQUIRE(full.ok());

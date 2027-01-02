@@ -512,28 +512,29 @@ TEST_CASE("skeleton window: P/clarinet/swan_lake_waltz 跨页 key/clef 变更（
         instrument_row_plan(common::Instrument::kClarinet, {common::RowKind::kStaff});
     const purify::PurifiedSet set = real_set("P/clarinet/swan_lake_waltz", &plan, 4);
     const skeleton::SkeletonResult base = batch_build(set);
-    REQUIRE(base.measures.size() == 295);
+    REQUIRE(base.measures.size() == 293);
     REQUIRE(base.meta.key.has_value());
-    CHECK(base.meta.key->fifths == 2);
-    // key 变化：m131 页 2 → 1；m220/m229 页 3 → 0/2。clef 变化：m220 页 3 → bass；m229 → treble。
+    CHECK(base.meta.key->fifths == 5); // 实图调号 5 个升号（旧期望 2# 是只读出前两枚）
+    // key 变化：m130 页 2 → 1；m218/m227 页 3 → 0/5。clef 变化：m218 页 3 → bass；m227 → treble。
+    // （3.1deg header 残格已按 min_measure_width_deg=5deg 丢弃，之后内部索引前移 1。）
     REQUIRE(base.meta.key_changes.size() == 3);
-    CHECK(base.meta.key_changes[0].measure == 131);
+    CHECK(base.meta.key_changes[0].measure == 130);
     CHECK(base.meta.key_changes[0].fifths == 1);
-    CHECK(base.meta.key_changes[1].measure == 220);
+    CHECK(base.meta.key_changes[1].measure == 218);
     CHECK(base.meta.key_changes[1].fifths == 0);
-    CHECK(base.meta.key_changes[2].measure == 229);
-    CHECK(base.meta.key_changes[2].fifths == 2);
+    CHECK(base.meta.key_changes[2].measure == 227);
+    CHECK(base.meta.key_changes[2].fifths == 5);
     REQUIRE(base.meta.clef_changes.size() == 2);
-    CHECK(base.meta.clef_changes[0].measure == 220);
+    CHECK(base.meta.clef_changes[0].measure == 218);
     CHECK(base.meta.clef_changes[0].clef == skeleton::Clef::kBass);
-    CHECK(base.meta.clef_changes[1].measure == 229);
+    CHECK(base.meta.clef_changes[1].measure == 227);
     CHECK(base.meta.clef_changes[1].clef == skeleton::Clef::kTreble);
-    REQUIRE(find_measure(base, 131) != nullptr);
-    CHECK(find_measure(base, 131)->page == 2);
-    REQUIRE_FALSE(find_measure(base, 131)->rows.empty()); // rows=1 多行路径
-    const skeleton::MeasureCrop* m220 = find_measure(base, 220);
-    REQUIRE(m220 != nullptr);
-    CHECK(m220->rows[0].clef == skeleton::Clef::kBass);
+    REQUIRE(find_measure(base, 130) != nullptr);
+    CHECK(find_measure(base, 130)->page == 2);
+    REQUIRE_FALSE(find_measure(base, 130)->rows.empty()); // rows=1 多行路径
+    const skeleton::MeasureCrop* m218 = find_measure(base, 218);
+    REQUIRE(m218 != nullptr);
+    CHECK(m218->rows[0].clef == skeleton::Clef::kBass);
     check_all_windows(set, base);
 }
 

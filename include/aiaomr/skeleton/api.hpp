@@ -375,7 +375,7 @@ struct SkeletonThresholds {
         double staff_bar_coverage{0.90};    // 五线带竖线贯穿率下限（0..1）
         double tab_bar_coverage{0.75};      // TAB 带竖线贯穿率下限（0..1）
         double bar_cluster_gap_deg{1.5};    // 同一小节线的多根竖线合并间距（deg）
-        double min_measure_width_deg{0.15}; // 最小小节框宽（deg；0.15deg≈3px@20deg）
+        double min_measure_width_deg{5.0};  // 最小小节框宽（deg）；真小节 ≥6.4deg
         double interior_margin_deg{0.25};   // 剔除系统首尾竖线的内缩量（deg）
         double tab_band_trusted_deg{2.5};   // TAB 带可信的最小高度（deg）
         double edge_gap_deg{5.0};           // 所选带终点距右缘超过该值时补线（deg）

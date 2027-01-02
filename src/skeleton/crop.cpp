@@ -337,7 +337,7 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
 
 // header 裁除：系统首格 x0 提到 header（谱号/调号/拍号）右缘，其余格不动。
 // 返回是否真的裁了。
-bool clip_header(std::vector<common::Rect>& boxes, int header_right) {
+bool clip_header(std::vector<common::Rect>& boxes, int header_right, int min_width_px) {
     if (boxes.empty() || header_right <= 0) {
         return false;
     }
@@ -351,8 +351,9 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right) {
     first.width = first.x1() - x0;
     first.x = x0;
     // 拍号上下两个数字会被切成两根竖线，裁掉 header 后只剩一个极窄首格；
-    // 它比下一格窄一个数量级，不是小节，直接丢掉。
-    if (boxes.size() > 1 && first.width * 5 < boxes[1].width) {
+    // 它比下一格窄一个数量级，或窄于 min_measure_width_deg（如 5deg），不是小节，直接丢掉。
+    if (boxes.size() > 1 &&
+        (first.width * 5 < boxes[1].width || (min_width_px > 0 && first.width < min_width_px))) {
         boxes.erase(boxes.begin());
     }
     return true;
