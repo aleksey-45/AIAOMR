@@ -570,8 +570,10 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             Hit hit;
             HeadDecision decision;
             const bool chord_member = chord_member_between(hits, patch_rect);
+            const bool chord_overlap = adjacent_to_accepted(hits, patch_rect);
             if (!verify_candidate(candidate_context, templates, failed.entry.group, patch_rect,
-                                  &hit, &exemption, &decision, chord_member)) {
+                                  &hit, &exemption, &decision, chord_member, nullptr,
+                                  chord_overlap)) {
                 remaining.push_back(failed);
                 if (failed.entry.group != TemplateGroup::kSolid &&
                     std::string_view(decision.rule_id) == "head.gate.ring" &&

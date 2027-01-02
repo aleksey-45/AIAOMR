@@ -280,7 +280,18 @@ TEST_CASE("B1 head decision table: 和弦成员只放宽 solid_extended 横向�
     CHECK(member.extended);
     CHECK(std::string(member.rule_id) == "head.check.solid_interior");
     CHECK(trace_ids(member) == Ids{"head.check.solid_interior"});
-    // 和弦身份不放宽 raw .58 / interior .85 / ring .30 / shape：任一不足仍拒（含梁端/黑块）。
+    // 二音重叠（chord_overlap）：只放宽 solid_extended 横向侧白门到 0.50，不做整门豁免。
+    headscan::HeadObservation overlap = solid(0.62, 0.98);
+    overlap.ring_white_ratio = 0.68;
+    overlap.ring_side_min = 0.33;
+    overlap.ring_side_max = 0.69;
+    overlap.chord_overlap = true;
+    const headscan::HeadDecision relaxed = decide(overlap);
+    CHECK(relaxed.accepted);
+    CHECK(relaxed.extended);
+    overlap.ring_side_max = 0.45; // < 0.50：放宽也不放行
+    expect_rejected(decide(overlap), "head.gate.ring", "ring_gate_failed");
+    // 和弦身份不放宽 raw .55 / interior .85 / ring .30 / shape：任一不足仍拒（含梁端/黑块）。
     headscan::HeadObservation weak = o;
     weak.raw_ncc = 0.50;
     expect_rejected(decide(weak), "head.check.solid_interior", "raw_below_interior_check_floor");

@@ -12,7 +12,7 @@ namespace {
 constexpr RuleCheck kRuleRows[static_cast<std::size_t>(HeadRule::kCount)] = {
     {.rule_id = "head.gate.family_ncc"},
     {.rule_id = "head.check.solid_interior",
-     .rule = "solid raw NCC >= 0.58 and ellipse interior ink >= threshold",
+     .rule = "solid raw NCC >= 0.55 and ellipse interior ink >= threshold",
      .evidence = "ellipse_interior_ink",
      .check_kind = "interior_ink"},
     {.rule_id = "head.check.hollow_coverage_narrow",
@@ -118,7 +118,9 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     const bool ring_ok = o.ring_position_ok && o.ring_white_ratio >= ring_min &&
                          (!s.solid_extended || o.chord_member ||
                           o.ring_side_min >= kSolidCheckRingHorizontalWhiteMin ||
-                          o.ring_side_max >= kSolidCheckRingHorizontalWhiteMin);
+                          o.ring_side_max >= kSolidCheckRingHorizontalWhiteMin ||
+                          (o.chord_overlap && !o.chord_member &&
+                           o.ring_side_max >= kSolidCheckRingOverlapSideWhiteMin));
     const bool accepted = coverage_ok && hole_ok && (!whole_required || whole_ok) && shape_ok &&
                           ring_ok && (raw || s.solid_extended || s.hollow_extended);
 

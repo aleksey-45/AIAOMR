@@ -305,12 +305,13 @@ bool ring_position_allowed(const CandidateContext& context, const HeadObservatio
 HeadObservation observe_candidate(const CandidateContext& context,
                                   const HeadTemplate& head_template, const cv::Rect& patch_rect,
                                   float score, const cv::Mat* ring_exemption_override,
-                                  bool chord_member) {
+                                  bool chord_member, bool chord_overlap) {
     HeadObservation observation;
     observation.group = head_template.group;
     observation.hollow_family = head_template.hollow_family;
     observation.raw_ncc = score;
     observation.chord_member = chord_member;
+    observation.chord_overlap = chord_overlap;
     const double patch_cy = static_cast<double>(patch_rect.y) + patch_rect.height / 2.0;
     observation.off_staff_position =
         patch_cy < static_cast<double>(context.staff_lines.front()) - 0.75 * context.deg ||
@@ -450,7 +451,7 @@ std::string_view target_name(TemplateGroup group) {
 bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
                       TemplateGroup group, const cv::Rect& patch_rect, Hit* hit,
                       const cv::Mat* ring_exemption, HeadDecision* decision_out, bool chord_member,
-                      RetryHint* retry_hint) {
+                      RetryHint* retry_hint, bool chord_overlap) {
     const std::size_t base = 2 * static_cast<std::size_t>(group);
     if (retry_hint != nullptr) {
         *retry_hint = RetryHint{};
@@ -521,7 +522,7 @@ bool verify_candidate(const CandidateContext& context, const std::vector<HeadTem
     }
     const HeadObservation observation =
         observe_candidate(context, head_template, best_patch, static_cast<float>(raw_score),
-                          ring_exemption, chord_member);
+                          ring_exemption, chord_member, chord_overlap);
     const HeadDecision decision = evaluate_head(observation, context.options);
     emit_head_traces(context, head_template, decision, best_patch);
     if (decision_out != nullptr) {

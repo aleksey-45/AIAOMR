@@ -52,11 +52,11 @@ build/ninja/src/cli/aiaomr.exe run --input assessment/P/piano/cut_your_rings_sti
 
 - 本轮变更文件：`src/skeleton/meta/{meta.cpp,meta_shared.cpp,meta_internal.hpp,measure_signatures.cpp,stacked_digits.cpp,timesig_events.cpp}`、`src/skeleton/system/{common.cpp,common.hpp}`、`src/skeleton/tests/unit/treble_key_cluster_header_test.cpp`、`docs/spec/calibration_registry.md`、`tools/calibration_registry.json`。
 - 新增回归测试：`treble_key_cluster_header_test` 增加「谱线旁 1px 抗锯齿 halo 把截断的 G♯ 粘成宽块时仍补带读 3♯」。验证为真红→绿：临时把 `header_items` 的严格列调用关闭后该测试失败（`key_fifths=2`、`beats=0/0`、`key_box.y=39` vs G♯ 顶 24）；恢复后通过。
-- C++：**8 套件全过**：511 cases / 116,289 assertions（common 21/256、recognition 29/361、purify 65/1,391、skeleton 89/92,175、measure 132/15,830、assemble 71/1,234、writers 34/493、cli 70/4,549）。新增 1 case/13 assertions。
+- C++：**8 套件全过**：511 cases / 116,298 assertions（common 21/256、recognition 29/361、purify 65/1,391、skeleton 89/92,175、measure 132/15,839、assemble 71/1,234、writers 34/493、cli 70/4,549）。新增 1 case/22 assertions。
 - 门禁：health **7/7**；`check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_units --strict`（ready=19/dev-only=18）、`git diff --check` 全过。
 - 阈值/px/C4：**未新增/修改 config 阈值，未新增绝对 px 判定，C4 不适用**（px legacy 55/55，px strict 通过）。新增的是两个 deg 相对容差与结构性判定：`min_glyph_run=max(2,round(0.2*deg))`（≈4px@20deg，滤孤立 1–3px halo 行，0.2deg 为 4px 余量）、treble 补带 `raise_gap_rows=max(1,round(0.1*deg))`（≈2px@20deg，跨细升号竖笔 1–2 行抗锯齿浅缝）；另有「单行且紧邻谱线 = halo」「halo 列仅与 core 列相邻才保留」的连通规则。均为几何推导的相对容差/结构规则，未按样本中值标定，未登记为阈值。
 - 基线：`after_keyfix3` 与上一提交的 `after_min5c` **manifest 逐字节一致**（83 文件）；相对 `before_a` 仅 `v_nanhai_write_w2` 10 个文件不同，来自 `d92e5761`（cubic 上采样，早于本报告 §3 的 5deg 修复，已在本报告旧版说明）。即本轮删掉了旧试作对 kletka/old_man/hanabi 的 review 改动，**没有新增基线差异**。
-- 生产净行数（src+include，非测试，cpp/hpp）：+247 / −39，**净 +208 行**（其中后续 review/clef 边距修复 +9/−2）；测试 +49 行。
+- 生产净行数（src+include，非测试，cpp/hpp）：+281 / −50，**净 +231 行**（其中 §7 符头放宽/tab_row_missing +34/−11）；测试 +82 行。
 - review 标注：修复后 `signature_key` 15→28（新增 13 个 bass `3#` 框；sys5/sys10 低音 raw 未读定）；`signature_clef` 30 不变；clef 框右缘不再盖住调号首列。
 
 ## 6. 未解决/下一步
@@ -64,3 +64,10 @@ build/ninja/src/cli/aiaomr.exe run --input assessment/P/piano/cut_your_rings_sti
 - 目标单元 sys5/sys10 两个低音行 raw header 未读定（effective 继承 3♯）；treble 调号已 15/15 3♯、`key_changes=[]`、无 key 冲突。
 - `schubert_symphony_no3`、`V/stay_with_me` 两个 dev-only 单元的调号噪声变化（见 §2.3），状态/等级未变；如要彻底消除，需要把 bass/其它行的 header 改动继续收窄到 treble 之外或单独处理。
 - `sore_de_boku` 的 8va 过切分（合并而非丢弃）另题；truth 单元 `truth_pass` 仍为 0，key 曲线以外的 truth 指标未改善。
+## 7. 符头漏检与 tab_row_missing（后续）
+
+- `tab_row_missing`：改为只在“参数/行计划期望 TAB”时发（`meta.string_count>0` 或 crop 行含 TAB 行）；`piano:staff,staff*` 等 staff-only 单元不再报。37 单元 sweep：measure 的 `tab_row_missing` 1159→6（剩余的 6 个是期望 TAB 但裁片缺 TAB 行）；目标单元 measure warnings 清空。measure 目标链仍是 TAB-only（staff-only 目标拍由 assemble 的 staff 符号/五线谱音高构建，目标 treble 572 beats）；非目标 bass 在默认 `--write-tracks target` 下不构建 beats，validate 仍把其计为 `empty_measure`（48），非本次范围。
+- 实心符头放宽：`kSolidCheckNccMin` 0.58→**0.55**（stitched trace：真实被符干/谱线压住的实心头 raw .560–.573 / interior .877–.978 被旧 .58 挡在救援门外；误报候选 interior .61–.69 仍被 interior .85 挡住）；新增二音重叠放宽 `kSolidCheckRingOverlapSideWhiteMin=0.50`（`chord_overlap`：同列紧邻已接受邻头只放宽 solid_extended 横向侧白门；上下夹 `chord_member` 仍是整门豁免），并加决策表单测。
+- 结果：stitched staff noteheads 679→681（m40/m46/m48 的漏头恢复；高 interior 的 trace 拒绝由 7 降到 4，仅 m23 上叠头仍 `candidate_not_retained`——它过了 raw+interior，在候选后处理（非 verify 门）被淘汰，未定位到具体阶段）；37 单元 sweep 的 skeleton measures/调号行/key_changes/warnings **0 单元变化**；staff noteheads 另变：cut_your_rings +1、rosen_aus_dem_sueden +1、dev-only schubert_symphony_no3 +56。基线 `after_headrelax` 相对 `after_min5c` 仅 5 个 `head_decision_trace.json` 不同（kletka/oldman/hanabi/nanhai），无 measure/GP/notes 变化；相对 `before_a` 仍只有 nanhai 10 + 上述 5 trace。
+- 阈值/证据：新增/修改的 2 个 head 阈值已在 `tools/calibration_registry_data.py` 加 owner/selection_method/derivation（来自 stitched trace 与 yuai M44 梁端审计，非独立 measured）；`check_calibration_registry --strict-evidence` 通过（comment_only 18→16 预算内）；`check_px_thresholds --strict` 通过（ratio，非 px）。
+- 未解决：m23 的二音叠置上头仍漏（后处理 candidate_not_retained）；`--write-tracks target` 下非目标 bass 的 empty_measure 48 仍在；`schubert` +56 符头未经人工核对真/假。

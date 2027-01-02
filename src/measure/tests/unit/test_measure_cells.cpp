@@ -172,7 +172,7 @@ TEST_CASE("A2 read_measure_cells: 多小节休止格不读 TAB/休止，audit �
     CHECK_FALSE(measure::to_json(result.value()).contains("cell_failures"));
 }
 
-TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非 abstain/非失败）",
+TEST_CASE("A2 read_measure_cells: tab_row_missing 只用于期望 TAB 的单元（非 abstain/非失败）",
           "[measure][cells][notab]") {
     StageInputs input = make_input(0, {make_crop(1)});
     const std::vector<measure::MeasureCellInput> inputs = {input_of(input.window.measures.front())};
@@ -186,8 +186,8 @@ TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非
     CHECK_FALSE(cell.measure->abstain.has_value());
     CHECK(cell.measure->time_beats == 0);
     CHECK(cell.measure->time_beat_type == 0);
-    REQUIRE(cell.measure->warnings.size() == 1);
-    CHECK(cell.measure->warnings[0].code == "tab_row_missing");
+    // staff-only（string_count=0、无 TAB 行）：本就不该读 TAB → 不告警。
+    CHECK(cell.measure->warnings.empty());
     CHECK_FALSE(cell.read_attempted);
     CHECK(cell.rests.has_value());
     CHECK_FALSE(cell.audit.has_value());
@@ -200,7 +200,19 @@ TEST_CASE("A2 read_measure_cells: 无 TAB 行保持 tab_row_missing 语义（非
     REQUIRE(json.at("measures").size() == 1);
     CHECK_FALSE(json.at("measures").at(0).contains("time"));
     CHECK(json.at("measures").at(0).at("abstain").is_null());
-    CHECK(json.at("measures").at(0).at("warnings").at(0).at("code") == "tab_row_missing");
+    CHECK(json.at("measures").at(0).at("warnings").empty());
+
+    // TAB 参数（string_count>0）却缺 TAB 行：才是 tab_row_missing。
+    StageInputs tab_input = make_input(4, {make_crop(1)});
+    tab_input.window.measures[0].tab_lines.clear();
+    const auto tab_read =
+        measure::read_measure_cells(tab_input.meta, tab_input.window, inputs, options);
+    REQUIRE(tab_read.ok());
+    REQUIRE(tab_read.value().cells.size() == 1);
+    const measure::MeasureCell& tab_cell = tab_read.value().cells.front();
+    REQUIRE(tab_cell.measure.has_value());
+    REQUIRE(tab_cell.measure->warnings.size() == 1);
+    CHECK(tab_cell.measure->warnings[0].code == "tab_row_missing");
 
     // audit 仍按 run_audit 调度：无 TAB 行不是整格失败，不能跳过审计（该格 staff 符号已给）。
     options.run_audit = true;

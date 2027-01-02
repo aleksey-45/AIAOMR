@@ -3,6 +3,7 @@
 
 #include "aiaomr/common/api.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -273,8 +274,17 @@ Result<MeasureResult> read_measure_cells(const skeleton::ScoreMeta& meta,
         } else if (string_count <= 0 || crop.tab_lines.empty()) {
             // 没有 TAB 行的谱面（如 staff+staff）：TAB 读数不在本谱范围内，跳过而不是弃权。
             data.index = crop.index;
-            data.warnings.push_back(
-                {"tab_row_missing", "no TAB row in measure crop", std::nullopt});
+            // tab_row_missing 只在“参数/行计划期望 TAB”时才是缺行告警：行计划含 TAB 行，
+            // 或 legacy rows 空但 string_count>0（bass/guitar）。staff-only 单元（如
+            // piano:staff,staff*，string_count=0 且无 TAB 行）本就不该读 TAB，不告警。
+            const bool tab_expected =
+                string_count > 0 ||
+                std::any_of(crop.rows.begin(), crop.rows.end(),
+                            [](const auto& row) { return row.kind == skeleton::RowKind::kTab; });
+            if (tab_expected) {
+                data.warnings.push_back(
+                    {"tab_row_missing", "no TAB row in measure crop", std::nullopt});
+            }
         } else {
             MeasureContext measure_context;
             measure_context.strings = string_count;

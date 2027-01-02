@@ -49,9 +49,11 @@ inline constexpr double kHollowMinHoleCircularity = 0.55;
 // 加权 ZNCC 权重：WZNCC 保留为 off-staff 证据与诊断，不再作为实心/空心的独立放行分支
 // （B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
 inline constexpr double kWzLineWeight = 0.25;
-// 实心内部墨检查（head.check.solid_interior）：prototype_score≥0.58 且 frame 椭圆内部
+// 实心内部墨检查（head.check.solid_interior）：prototype_score≥0.55 且 frame 椭圆内部
 // 实心墨≥0.85；离谱线弱匹配（分数更低）只按主族门判定，无独立放行路径。
-inline constexpr double kSolidCheckNccMin = 0.58;
+// 0.55：proposal 初筛门 .53 与旧 .58 之间；被符干/邻头压住的真实实心头 raw 可落到
+// .555–.573（stitched m40/m46/m48 实测，interior .877–.908），旧 .58 把它们挡在救援门外。
+inline constexpr double kSolidCheckNccMin = 0.55;
 inline constexpr double kSolidInteriorInkMin = 0.85;
 // 空心几何检查入口：prototype_score≥0.40 的空心候选进入 whole_note_geometry 检查。
 inline constexpr double kHollowGeometryCheckNccMin = 0.40;
@@ -63,6 +65,10 @@ inline constexpr double kSolidCheckRingWhiteMin = 0.30;
 // （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。
 // 纵向（上/下）不放：符干、符尾、连音弧都长在上下两侧。
 inline constexpr double kSolidCheckRingHorizontalWhiteMin = 0.70;
+// 二音重叠（同列紧邻已接受邻头，非上下夹）只把 solid_extended 的横向侧白门放宽到 0.50，
+// 不做整门豁免：实测被邻头/符干占侧的真头 sideMax 0.61–0.67；梁端假候选 sideMax 0.67
+// 但不与已接受头同列相邻 → 不放行。上下夹仍走 chord_member 豁免（跳侧白门）。
+inline constexpr double kSolidCheckRingOverlapSideWhiteMin = 0.50;
 // 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
 // 干净的大椭圆环。仅对 HollowLarge 保留一条几何检查（入口：raw≥kHollowGeometryCheckNccMin）：
 // 覆盖率、洞比例、实测宽高比、洞圆度与相对洞心偏移同时满足才收，避免把梁间白隙/休止钩当全音符。
@@ -151,6 +157,7 @@ struct HeadObservation {
     // 和弦成员结构证据（被已接受实心邻头上下夹住、框重叠/错位 ≤ 一个头宽）：只放宽
     // solid_extended 的横向侧白门（邻头/共享符干占了两侧白）；raw/interior/shape/ring 门不变。
     bool chord_member{false};
+    bool chord_overlap{false};    // 同列紧邻已接受邻头（二音重叠）：只放宽横向侧白门
     double ring_white_ratio{1.0}; // 外圈白比例；尺寸过小/样本不足时按门豁免记 1.0
     double ring_side_min{1.0};    // 左右两侧白比例较小值（实心检查横向白门）
     double ring_side_max{1.0};    // 左右两侧白比例较大值（诊断）
@@ -227,7 +234,8 @@ bool solid_enough(const cv::Mat& binary, const cv::Rect& patch_rect, const HeadF
 bool verify_candidate(const CandidateContext& context, const std::vector<HeadTemplate>& templates,
                       TemplateGroup group, const cv::Rect& patch_rect, Hit* hit,
                       const cv::Mat* ring_exemption = nullptr, HeadDecision* decision_out = nullptr,
-                      bool chord_member = false, RetryHint* retry_hint = nullptr);
+                      bool chord_member = false, RetryHint* retry_hint = nullptr,
+                      bool chord_overlap = false);
 
 // 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);

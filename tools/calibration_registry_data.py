@@ -196,6 +196,7 @@ CONSTEXPR_UNIT_OVERRIDES = {
     "kSolidInteriorInkMin": "ratio",
     "kSolidCheckRingWhiteMin": "ratio",
     "kSolidCheckRingHorizontalWhiteMin": "ratio",
+    "kSolidCheckRingOverlapSideWhiteMin": "ratio",
     "kLineSnap": "deg",
     "kTemplateOverlapBlockMin": "ratio",
     "kMinScoreGain": "ratio",
@@ -212,6 +213,32 @@ CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
 
 # 新增 measure 参数的几何推导种子（不编造 measured 分布；--build 写入后由准入检查验证）。
 MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
+    # 2027-01-02 cut_your_rings_stitched：实心符头内部墨救援的 raw 下限 + 二音重叠侧白放宽。
+    "cal.ce.measure.staff.head.internal.kSolidCheckNccMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "stitched_head_trace_2027_01_02",
+        "derivation": (
+            "cut_your_rings_stitched target-row head trace: real filled heads on a line/with "
+            "stem overlap rejected at raw .560-.573 / interior .877-.978 (m40/m46/m48 and "
+            "duplicate placements), while false proposals (beams/ledger) have interior "
+            ".61-.69. 0.55 sits below the lowest observed real raw floor (.560) and above the "
+            "solid proposal floor .53; interior>=.85 + shape/ring gates still reject beam "
+            "fragments. Derived from stitched trace, not independently measured."
+        ),
+    },
+    "cal.ce.measure.staff.head.internal.kSolidCheckRingOverlapSideWhiteMin": {
+        "owner": "measure.staff.head",
+        "selection_method": "stitched_head_trace_2027_01_02",
+        "derivation": (
+            "Two-note overlap (same-column adjacent accepted head) relaxes only the "
+            "solid_extended horizontal side-white gate: dyad candidates failing it have "
+            "sideMax .613-.667 at interior .986-.997 (stitched cell 23 upper head); the "
+            "beam-end false candidate has sideMax .67 but is not adjacent to an accepted "
+            "head. 0.50 sits below observed dyad sideMax and above the beam-end sideMin .52; "
+            "sandwiched chord_member still exempts the side gate entirely. Derived from "
+            "stitched trace + yuai M44 beam-end audit, not independently measured."
+        ),
+    },
     # review 低置信虚线阈值：仅审核图视觉提示，不参与识别/评分/写出判定。
     "cal.ce.common.review.internal.kReviewLowConfidenceThreshold": {
         "owner": "common.review.internal",

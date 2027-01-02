@@ -50,6 +50,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/staff/rest/rests.cpp",
         "src/measure/staff/symbols/stems_marks.cpp",
         "src/measure/tests/unit/test_chord_group_dots.cpp",
+        "src/measure/tests/unit/test_head_decision.cpp",
         "src/measure/tests/unit/test_head_scan_checks.cpp",
         "src/measure/tests/unit/test_glyph_match.cpp",
         "src/measure/tests/unit/test_measure_cells.cpp",
