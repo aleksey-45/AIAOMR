@@ -42,7 +42,7 @@ cv::Mat resized(const cv::Mat& src, int width, int height) {
     const bool shrink = width <= src.cols && height <= src.rows;
     cv::Mat out;
     cv::resize(src, out, cv::Size(width, height), 0.0, 0.0,
-               shrink ? cv::INTER_AREA : cv::INTER_LINEAR);
+               shrink ? cv::INTER_AREA : cv::INTER_CUBIC);
     return out;
 }
 
