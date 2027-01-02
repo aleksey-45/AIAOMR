@@ -97,7 +97,8 @@ std::vector<TimeSigEvent> detect_time_signature_events(const Gray& gray, const S
                 lines.size() >= 3
                     ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                     : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
-            const std::vector<HeaderItem> items = header_items(band, middle);
+            const std::vector<HeaderItem> items =
+                header_items(band, middle, deg, -1, /*refine=*/false);
             const std::size_t before_row = events.size();
             for (const HeaderItem& item : items) {
                 if (!is_timesig_geometry(item, deg, thresholds, true)) {

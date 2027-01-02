@@ -293,7 +293,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
     const int middle = lines.size() >= 3
                            ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                            : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
-    const std::vector<HeaderItem> items = header_items(band, middle);
+    const std::vector<HeaderItem> items = header_items(band, middle, deg, -1, /*refine=*/false);
     if (items.empty()) {
         return glyphs;
     }
@@ -342,6 +342,9 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
         cursor = item.abs_x1;
         const double width_deg = static_cast<double>(item.run.width()) / deg;
         const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+        const int raw_top = item.raw_top >= 0 ? item.raw_top : item.run.top;
+        const int raw_bottom = item.raw_bottom >= 0 ? item.raw_bottom : item.run.bottom;
+        const double clef_height_deg = static_cast<double>(raw_bottom - raw_top + 1) / deg;
         const double page_top = band.origin_y + item.run.top;
         const double page_bottom = band.origin_y + item.run.bottom;
         // 谱号圆点等小字形：跳过硬塞但允许继续链。
@@ -353,7 +356,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
         // （与 header 同一分类器 + 同一门），过门即记 treble，再走旧 F 圆点/调号/拍号链。
         if (!clef_done && width_deg >= thresholds.header.clef_min_width_deg &&
             width_deg <= thresholds.header.clef_max_width_deg &&
-            height_deg >= thresholds.header.clef_min_height_deg) {
+            clef_height_deg >= thresholds.header.clef_min_height_deg) {
             const auto high = detect_clef_in_high_band(gray, cut, item.abs_x0, item.abs_x1 + 1,
                                                        lines, deg, thresholds);
             if (high.has_value() && clef_match_is_treble(*high, thresholds)) {
@@ -428,7 +431,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const StaffRo
         }
         if (!clef_done && width_deg >= thresholds.header.clef_min_width_deg &&
             width_deg <= thresholds.header.clef_max_width_deg &&
-            height_deg >= thresholds.header.clef_min_height_deg) {
+            clef_height_deg >= thresholds.header.clef_min_height_deg) {
             const ClefDotScan dots = scan_clef_dots(gray, cut, item.abs_x1, lines.front(),
                                                     lines.back(), lines, deg, thresholds);
             if (dots.count < 2) {

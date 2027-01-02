@@ -237,7 +237,8 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
                            .has_value()) {
                 // 下一个是续接 ♯ 簇（如单 F♯ 后的 C♯+G♯ 宽块）：它是调号，不是紧贴符头。
                 next_is_key_or_time = true;
-            } else if (is_timesig_geometry(next, deg, thresholds)) {
+            } else if ((result.clef != Clef::kTreble || !single_key_geometry(next)) &&
+                       is_timesig_geometry(next, deg, thresholds)) {
                 // 几何像拍号还不够：tenkyuu sys7 的 band 在 x372 截断，首音（hollow 头+
                 // 符梁）被裁成 w1.93×h3.90 的 split 块恰好过拍号几何；若据此跳过紧贴符头
                 // 门，假 ♭ 就混进调号。只认数字模板真读出且过 accept 的拍号（go_go 4♭→time、
@@ -276,11 +277,13 @@ BandKeyChain scan_band_key_chain(const Gray& gray, double cut, const InkBand& ba
         }
         // CP5-B：紧贴同 y 符头（gap≤0.9deg、head-like 范围）→ 音符临时号，不并入调号；不扩
         // key_box/key_right，不计数；后续内容也不再作为调号候选。
-        if (!next_is_key_or_time && !next_is_time &&
+        const bool tight_head =
+            !next_is_key_or_time && !next_is_time &&
             accidental_has_tight_head(gray, cut, lines, item,
                                       static_cast<double>(band.origin_y) +
                                           static_cast<double>(item.run.top + item.run.bottom) / 2.0,
-                                      deg, thresholds)) {
+                                      deg, thresholds);
+        if (tight_head) {
             break;
         }
         // CP5-B：标准调号线位/序位（假 key 多为非首位：D#/C#/A#/C♭ 单字形；真调号位偏差≤0.13）。
@@ -392,7 +395,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             {"header_invalid", "header band is empty after clipping", std::nullopt});
         return result;
     }
-    std::vector<HeaderItem> items = header_items(band, staff_middle_y);
+    std::vector<HeaderItem> items = header_items(band, staff_middle_y, deg, -1, false);
 
     // 1) 谱号：该行第一个“宽 + 高”字形；右侧两个小圆点是 F 谱号特征。
     // 视频帧/低分辨率会把“谱号 + 冒号 + 调号”粘成一个宽列段，正常宽度闸会跳过它，
@@ -435,17 +438,37 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     if (result.clef != Clef::kUnknown && effective_clef_index >= 0) {
         const int base_top = band.origin_y;
         int extended_top = base_top;
+        // 先在 base band 上按“谱号右侧严格列连通”重建 items：高音 G♯ 与拍号之间的抗锯齿
+        // halo 单行会把两者粘成一块，补带循环就看不到被 band 上缘截断的 G♯ 列段
+        // （实测 sys6 treble 只剩 2#）。严格口径与 band 重建后一致。
+        if (result.clef == Clef::kTreble) {
+            int strict_from = -1;
+            if (static_cast<std::size_t>(effective_clef_index) < items.size()) {
+                strict_from = items[static_cast<std::size_t>(effective_clef_index)].abs_x1 + 1 -
+                              band.origin_x;
+            }
+            items = header_items(band, staff_middle_y, deg, strict_from > 0 ? strict_from : -1,
+                                 /*refine=*/true);
+        }
         // 只有 key 字形的列范围需要把 band 顶抬到 base band 之上；重建后把这些列之外的
         // 高位墨迹清掉，避免谱表上方的 tempo 字样与拍号/音符列粘连成一块（实测 tempo 与
         // 4/4 合并会把拍号高度撑到 5.8deg，超过拍号高度带）。
         std::vector<std::pair<int, int>> raised_ranges;
+        // 上采样/抗锯齿会让细升号竖笔出现浅缝：补扫允许约 0.1deg 的空白行（相对量，
+        // 不是绝对 px 判定），逐行一断就停会把字形截短。
+        const bool treble_header = result.clef == Clef::kTreble;
+        const int raise_gap_rows =
+            treble_header ? std::max(1, static_cast<int>(std::lround(0.1 * deg))) : 0;
+        bool key_probed = false;
         for (std::size_t probe = static_cast<std::size_t>(effective_clef_index) + 1;
              probe < items.size(); ++probe) {
             const HeaderItem& item = items[probe];
             const double width_deg = static_cast<double>(item.run.width()) / deg;
             const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
-            if (height_deg < thresholds.header.key_min_height_deg) {
-                continue; // 跳过谱号圆点/小碎片
+            const bool clipped_top = item.run.top == 0;
+            if (height_deg < thresholds.header.key_min_height_deg &&
+                !(treble_header && clipped_top && key_probed)) {
+                continue; // 跳过谱号圆点/小碎片（已见 key 后，顶到 band 上缘的 G♯ 残片要补扫）
             }
             if (header_timesig_readable(band, item, lines, deg, thresholds)) {
                 break; // 拍号已到，key 区结束
@@ -456,15 +479,21 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                                     height_deg <= thresholds.header.key_max_height_deg;
             const bool cluster_key = width_deg >= thresholds.header.key_cluster_min_width_deg &&
                                      height_deg >= thresholds.header.key_min_height_deg;
-            if (!single_key && !cluster_key) {
+            const bool clipped_key_fragment =
+                treble_header && clipped_top && key_probed &&
+                width_deg >= thresholds.header.key_run_min_width_deg &&
+                width_deg <= thresholds.header.key_run_max_width_deg;
+            if (!single_key && !cluster_key && !clipped_key_fragment) {
                 break; // 非 key/拍号形状（如首音）→ key 区结束，不扩 band
             }
+            key_probed = key_probed || single_key || cluster_key;
             if (item.run.top != 0) {
                 continue; // 该字形已完整；续接的 key 列段可能还顶到 band 上缘
             }
             const int x0 = std::clamp(item.abs_x0, 0, gray.width);
             const int x1 = std::clamp(item.abs_x1 + 1, 0, gray.width);
             int top_y = band.origin_y;
+            int blank_rows = 0;
             for (int y = band.origin_y - 1; y >= 0; --y) {
                 bool ink = false;
                 for (int x = x0; x < x1; ++x) {
@@ -474,8 +503,12 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                     }
                 }
                 if (!ink) {
-                    break;
+                    if (++blank_rows > raise_gap_rows) {
+                        break;
+                    }
+                    continue;
                 }
+                blank_rows = 0;
                 top_y = y;
             }
             extended_top = std::min(extended_top, top_y);
@@ -507,12 +540,25 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                     }
                 }
                 band = std::move(expanded);
-                items = header_items(band, staff_middle_y);
+                items = header_items(band, staff_middle_y, deg, -1,
+                                     /*refine=*/result.clef == Clef::kTreble);
                 const int relocated = clef_item_index_for_box(items, result.clef_box);
                 if (relocated >= 0) {
                     effective_clef_index = relocated;
                 }
             }
+        }
+    }
+
+    // 谱号之前的列（谱号/其左侧）保持旧的宽松列连通；谱号右侧（调号/拍号/内容）用严格
+    // 列连通：只有「单行且紧邻谱线」的墨才当抗锯齿 halo 忽略，避免一行浅灰横跨把
+    // key+拍号粘成宽块；多行字形笔画与非贴线的单行连接列都保留（不拆裂谱号/升号）。
+    if (result.clef == Clef::kTreble && effective_clef_index >= 0 &&
+        static_cast<std::size_t>(effective_clef_index) < items.size()) {
+        const int strict_from =
+            items[static_cast<std::size_t>(effective_clef_index)].abs_x1 + 1 - band.origin_x;
+        if (strict_from > 0) {
+            items = header_items(band, staff_middle_y, deg, strict_from);
         }
     }
 

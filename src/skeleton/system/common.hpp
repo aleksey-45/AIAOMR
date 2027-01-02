@@ -126,7 +126,7 @@ struct ColumnRun {
         return x1 - x0 + 1;
     }
 };
-std::vector<ColumnRun> column_runs(const InkBand& band, int min_width);
+std::vector<ColumnRun> column_runs(const InkBand& band, int min_width, int strict_from_x = -1);
 
 // 16x24 归一化字形画布：等比 letterbox 到 16x24 后按 sigma=0.8 高斯模糊，
 // 与旧 v0 tab/glyphs.py::normalize 一致；模板匹配用余弦相似度。

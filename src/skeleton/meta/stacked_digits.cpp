@@ -370,12 +370,15 @@ std::optional<TimesigGlyph> read_stacked_timesig(const InkBand& band, const Head
     }
     const BandInkProfile profile(band, item.run.x0, item.run.x1, 0, band.height);
     std::optional<TimesigGlyph> best;
-    for (int split = item.run.top + 1; split <= item.run.bottom; ++split) {
+    // 拍号用旧整行擦口径的 glyph 纵向范围（item.run 已收窄为最长连续字形段，不能当拍号全高）。
+    const int glyph_top = item.glyph_top >= 0 ? item.glyph_top : item.run.top;
+    const int glyph_bottom = item.glyph_bottom >= 0 ? item.glyph_bottom : item.run.bottom;
+    for (int split = glyph_top + 1; split <= glyph_bottom; ++split) {
         // 分割 s 的上下半区是 [glyph_top, s-1] / [s+1, glyph_bottom]（s 本身不属于任一区），
         // 因此 s 与 s-1 的结果只在越过 row s-1（进上半区）与 row s（出下半区）时变化：两行在
-        // item.run 列区间都无墨时两者墨集完全相同 → 结果相同。跳过只保留每个等价类的最小 s
+        // 列区间都无墨时两者墨集完全相同 → 结果相同。跳过只保留每个等价类的最小 s
         // 作为代表，保持升序与严格 > 的置信度选择不变。
-        if (split > item.run.top + 1 && !profile.row_has_ink(split - 1) &&
+        if (split > glyph_top + 1 && !profile.row_has_ink(split - 1) &&
             !profile.row_has_ink(split)) {
             continue;
         }

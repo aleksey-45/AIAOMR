@@ -36,6 +36,8 @@ struct HeaderItem {
     bool split{false}; // 谱表中线上方、下方都有墨 → 拍号候选特征
     int glyph_top{-1}; // 忽略线带几何行后的字形纵向范围（拍号几何/模板用，旧整行擦口径）
     int glyph_bottom{-1};
+    int raw_top{-1}; // 忽略线带几何行后的全部墨行范围（含孤立抗锯齿行；谱号高度用）
+    int raw_bottom{-1};
 };
 
 // 单个 staff 行的 header 检测结果：谱号+调号（该行自身）与拍号（独立识别）。
@@ -228,7 +230,8 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
                           double staff_bottom, double deg, const std::vector<float>& staff_lines,
                           const SkeletonThresholds& thresholds, bool loose_start,
                           double band_pad_deg, double window_deg);
-std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y);
+std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg,
+                                     int strict_from_x = -1, bool refine = true);
 bool is_timesig_geometry(const HeaderItem& item, double deg, const SkeletonThresholds& thresholds,
                          bool allow_wide = false);
 

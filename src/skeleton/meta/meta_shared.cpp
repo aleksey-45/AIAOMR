@@ -382,16 +382,99 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     return x_left + right + static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
 }
 
-std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
+std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg,
+                                     int strict_from_x, bool refine) {
     std::vector<HeaderItem> items;
     const int middle = staff_middle_y - band.origin_y;
-    for (const ColumnRun& run : column_runs(band, 2)) {
+    // 字形纵向范围忽略孤立 1–3px 的抗锯齿残行：谱线 halo 行会把 key 字形抬高 1–2deg，
+    // 让 key 误落入拍号几何带（如 C♯ raw 3.79deg → 被当 time glyph 截断 key 链）。
+    // 0.2deg 是相对量（≈4px@deg20），不是绝对 px 判定。
+    const int min_glyph_run = std::max(2, static_cast<int>(std::lround(0.2 * deg)));
+    for (const ColumnRun& run : column_runs(band, 2, strict_from_x)) {
         HeaderItem item;
         item.run = run;
         item.abs_x0 = band.origin_x + run.x0;
         item.abs_x1 = band.origin_x + run.x1;
         bool above = false;
         bool below = false;
+        int first_kept = -1;
+        int last_kept = -1;
+        int current_top = -1;
+        for (int row = 0; row <= band.height; ++row) {
+            bool any = false;
+            if (row < band.height) {
+                for (int column = run.x0; column <= run.x1; ++column) {
+                    if (band.at_without_line_rows(column, row) != 0) {
+                        any = true;
+                        break;
+                    }
+                }
+            }
+            if (any) {
+                if (current_top < 0) {
+                    current_top = row;
+                }
+            } else if (current_top >= 0) {
+                if (row - current_top >= min_glyph_run) {
+                    if (first_kept < 0) {
+                        first_kept = current_top;
+                    }
+                    last_kept = row - 1;
+                    if (current_top < middle) {
+                        above = true;
+                    }
+                    if (row - 1 > middle) {
+                        below = true;
+                    }
+                }
+                current_top = -1;
+            }
+        }
+        if (first_kept < 0) {
+            first_kept = run.top;
+            last_kept = run.bottom;
+            above = run.top < middle;
+            below = run.bottom > middle;
+        }
+        item.glyph_top = first_kept;
+        item.glyph_bottom = last_kept;
+        item.split = above && below;
+        // run.top/bottom 取 bits（含与字形相交、未被擦掉的线像素）的最长连续段，即字形本身
+        // 的纵向范围；远处谱线 halo 残行（如 y569）不连续，不再把 key 字形撑高。
+        // glyph_top/glyph_bottom 保持旧口径（忽略线带几何行），拍号几何/模板继续用它。
+        int best_top = -1;
+        int best_bottom = -1;
+        int best_len = 0;
+        int bit_top = -1;
+        for (int row = 0; row <= band.height; ++row) {
+            bool any = false;
+            if (row < band.height) {
+                for (int column = run.x0; column <= run.x1; ++column) {
+                    if (band.at(column, row) != 0) {
+                        any = true;
+                        break;
+                    }
+                }
+            }
+            if (any) {
+                if (bit_top < 0) {
+                    bit_top = row;
+                }
+            } else if (bit_top >= 0) {
+                const int length = row - bit_top;
+                if (length > best_len) {
+                    best_len = length;
+                    best_top = bit_top;
+                    best_bottom = row - 1;
+                }
+                bit_top = -1;
+            }
+        }
+        if (best_len > 0) {
+            item.run.top = best_top;
+            item.run.bottom = best_bottom;
+        }
+        // 谱号高度仍按旧口径的完整墨行范围（含谱线邻近的短墨段），不受 key 字形收窄影响。
         for (int row = 0; row < band.height; ++row) {
             bool any = false;
             for (int column = run.x0; column <= run.x1; ++column) {
@@ -400,20 +483,22 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
                     break;
                 }
             }
-            if (!any) {
-                continue;
-            }
-            if (item.glyph_top < 0) {
-                item.glyph_top = row;
-            }
-            item.glyph_bottom = row;
-            if (row < middle) {
-                above = true;
-            } else if (row > middle) {
-                below = true;
+            if (any) {
+                if (item.raw_top < 0) {
+                    item.raw_top = row;
+                }
+                item.raw_bottom = row;
             }
         }
-        item.split = above && below;
+        if (!refine) {
+            // 低音/未细化行保持旧口径：字形范围 = 忽略线带几何行后的全部墨行（同旧 run），
+            // 不做 halo 行过滤与 bits 最长段收窄。只有 treble 行启用新口径。
+            item.run.top = item.raw_top;
+            item.run.bottom = item.raw_bottom;
+            item.glyph_top = item.raw_top;
+            item.glyph_bottom = item.raw_bottom;
+            item.split = item.raw_top < middle && item.raw_bottom > middle;
+        }
         items.push_back(item);
     }
     std::sort(items.begin(), items.end(),
@@ -427,8 +512,11 @@ int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, d
     int clef_index = -1;
     for (std::size_t index = 0; index < items.size(); ++index) {
         const double width_deg = static_cast<double>(items[index].run.width()) / deg;
-        const double height_deg =
-            static_cast<double>(items[index].run.bottom - items[index].run.top + 1) / deg;
+        const HeaderItem& candidate = items[index];
+        const int raw_top = candidate.raw_top >= 0 ? candidate.raw_top : candidate.run.top;
+        const int raw_bottom =
+            candidate.raw_bottom >= 0 ? candidate.raw_bottom : candidate.run.bottom;
+        const double height_deg = static_cast<double>(raw_bottom - raw_top + 1) / deg;
         if (width_deg >= thresholds.header.clef_min_width_deg &&
             width_deg <= thresholds.header.clef_max_width_deg && height_deg >= clef_min_height) {
             clef_index = static_cast<int>(index);
@@ -506,10 +594,13 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
                 std::max(dots_right, dots_band.origin_x + component.x + component.width - 1);
         }
         const HeaderItem& clef_item = items[static_cast<std::size_t>(clef_index)];
+        const int clef_top = clef_item.raw_top >= 0 ? clef_item.raw_top : clef_item.run.top;
+        const int clef_bottom =
+            clef_item.raw_bottom >= 0 ? clef_item.raw_bottom : clef_item.run.bottom;
         const common::Rect clef_base =
             clef_component_box.empty()
-                ? common::Rect{clef_item.abs_x0, band.origin_y + clef_item.run.top,
-                               clef_item.run.width(), clef_item.run.bottom - clef_item.run.top + 1}
+                ? common::Rect{clef_item.abs_x0, band.origin_y + clef_top, clef_item.run.width(),
+                               clef_bottom - clef_top + 1}
                 : clef_component_box;
         result.clef_box =
             common::Rect{clef_base.x, clef_base.y,
@@ -559,6 +650,13 @@ int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, 
             const HeaderItem& item = items[index];
             const double width_deg = static_cast<double>(item.run.width()) / deg;
             const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+            // 谱号圆点等小碎片（与 scan_band_key_chain 同口径跳过）不算 header 内容，
+            // 否则会把调号链在第一个调号字形前截断（old_man sys7 单降号）。
+            if (width_deg < thresholds.header.key_run_min_width_deg &&
+                height_deg < thresholds.header.key_min_height_deg) {
+                cursor = item.abs_x1;
+                continue;
+            }
             const double gap = static_cast<double>(item.abs_x0 - cursor);
             // 结构证据（与固定串内 gap 无关）：宽块若能按 ♯ 双竖笔成对 + 标准槽位分解，
             // 就是调号簇；拍号能读出上下半片数字（模板门）就是 time glyph。两者可跨过

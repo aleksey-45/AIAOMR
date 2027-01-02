@@ -200,7 +200,7 @@ std::vector<GlyphComponent> glyph_components(const InkBand& band) {
     return components;
 }
 
-std::vector<ColumnRun> column_runs(const InkBand& band, int min_width) {
+std::vector<ColumnRun> column_runs(const InkBand& band, int min_width, int strict_from_x) {
     std::vector<ColumnRun> runs;
     if (band.empty()) {
         return runs;
@@ -209,7 +209,54 @@ std::vector<ColumnRun> column_runs(const InkBand& band, int min_width) {
     ink_columns.reserve(static_cast<std::size_t>(band.width));
     if (!band.line_rows.empty()) {
         const uint8_t* bits = band.bits.data();
+        // 严格口径（strict_from_x 起）：单行且紧邻谱线的墨是抗锯齿 halo，不算列连通；
+        // 但仅当它与“多行墨柱/非贴线墨柱”相邻时才保留——1px 的 glyph 间 halo 缝不拆
+        // 真实调号簇（簇可再按 ♯ 竖笔对分解），而跨大空隙的 halo 桥必须断开，否则
+        // key 与拍号粘成宽块（1b/K?）。state: 0 无墨、1 仅 halo、2 core。
+        std::vector<uint8_t> strict_state(static_cast<std::size_t>(band.width), 0);
+        if (strict_from_x >= 0) {
+            for (int column = strict_from_x; column < band.width; ++column) {
+                int ink_rows = 0;
+                bool non_adjacent_ink = false;
+                for (int row = 0; row < band.height; ++row) {
+                    if (band.line_rows[static_cast<std::size_t>(row)] != 0 ||
+                        bits[static_cast<std::size_t>(row) * band.width +
+                             static_cast<std::size_t>(column)] == 0) {
+                        continue;
+                    }
+                    ++ink_rows;
+                    const bool adjacent_to_line =
+                        (row > 0 && band.line_rows[static_cast<std::size_t>(row - 1)] != 0) ||
+                        (row + 1 < band.height &&
+                         band.line_rows[static_cast<std::size_t>(row + 1)] != 0);
+                    if (!adjacent_to_line) {
+                        non_adjacent_ink = true;
+                    }
+                }
+                if (ink_rows >= 2 || non_adjacent_ink) {
+                    strict_state[static_cast<std::size_t>(column)] = 2;
+                } else if (ink_rows == 1) {
+                    strict_state[static_cast<std::size_t>(column)] = 1;
+                }
+            }
+        }
         for (int column = 0; column < band.width; ++column) {
+            if (strict_from_x >= 0 && column >= strict_from_x) {
+                const uint8_t state = strict_state[static_cast<std::size_t>(column)];
+                if (state == 2) {
+                    ink_columns.push_back(column);
+                } else if (state == 1) {
+                    const bool touches_core =
+                        (column > 0 && (column - 1 < strict_from_x ||
+                                        strict_state[static_cast<std::size_t>(column - 1)] == 2)) ||
+                        (column + 1 < band.width &&
+                         strict_state[static_cast<std::size_t>(column + 1)] == 2);
+                    if (touches_core) {
+                        ink_columns.push_back(column);
+                    }
+                }
+                continue;
+            }
             for (int row = 0; row < band.height; ++row) {
                 if (band.line_rows[static_cast<std::size_t>(row)] == 0 &&
                     bits[static_cast<std::size_t>(row) * band.width +

@@ -434,3 +434,52 @@ TEST_CASE("header: treble 无调号时 4/4 仍可读、key 为已知 C（0），
     CHECK_FALSE(row.time_box.empty());
     CHECK(row.header_right < note.x0);
 }
+
+TEST_CASE("header: 谱线旁 1px 抗锯齿 halo 把截断的 G♯ 粘成宽块时仍补带读 3♯",
+          "[skeleton][meta][key][header-cluster]") {
+    detail::Gray gray = aiaomr::skeleton::test_support::blank_page(kPageWidth, kPageHeight, 255);
+    const std::vector<float> treble = treble_lines();
+    draw_staff(gray, treble);
+    draw_treble(gray, treble, 68);
+    detail::SystemCore core = make_core();
+    core.rows.pop_back(); // 只要 treble 一行
+    const detail::SystemHeader clef_only =
+        detail::detect_system_header(gray, core, kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(clef_only.rows.size() == 1);
+    REQUIRE(clef_only.rows[0].clef == skeleton::Clef::kTreble);
+    const int clef_right = clef_only.rows[0].clef_box.x1();
+    // F♯ 紧邻 clef；C♯ 与其紧贴成簇；G♯ 前留 2px 空列（实图 sys6 形态）。
+    const InkBox f_sharp = draw_sharp(gray, treble, clef_right + 34, 0.0);
+    const InkBox c_sharp = draw_sharp(gray, treble, f_sharp.x1, 1.5);
+    const InkBox g_sharp = draw_sharp(gray, treble, c_sharp.x1 + 2, -0.5);
+    const int time_x0 = g_sharp.x1 + 1 + 45;
+    const InkBox time = draw_four_four(gray, 140.0, time_x0, 56);
+    const InkBox note = draw_first_note(gray, time.x1 + 1 + 60, treble);
+    // 抗锯齿单行残墨：紧邻顶线（y=80）下方 1 行，从 G♯ 列向右延伸一段（不碰 4/4）。
+    // 列连通若把它当字形，被 base band 顶截断到 1.6deg 的 G♯ 会与 halo 列段粘成宽块；
+    // 补带按 key 形状逐项探测时该项高度不足 key_min → 不补带 → G♯ 继续被截（2♯）。
+    const int halo_y = static_cast<int>(std::lround(treble.front())) + 1;
+    for (int x = g_sharp.x0; x <= g_sharp.x1 + 30; ++x) {
+        aiaomr::skeleton::test_support::plot(gray, x, halo_y, kInk);
+    }
+
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, core, kCut, skeleton::SkeletonThresholds{});
+    REQUIRE(header.rows.size() == 1);
+    const detail::RowHeader& row = header.rows.front();
+    INFO("halo key_box=" << row.key_box.x << "," << row.key_box.y << "," << row.key_box.width << ","
+                         << row.key_box.height << " time=" << row.time_box.x << ","
+                         << row.time_box.y << "," << row.time_box.width << ","
+                         << row.time_box.height << " fifths=" << row.key_fifths << " beats="
+                         << row.beats << "/" << row.beat_type << " gsharp_y0=" << g_sharp.y0);
+    CHECK(row.clef == skeleton::Clef::kTreble);
+    CHECK_FALSE(has_warning(header, "key_region_uncertain"));
+    CHECK(row.key_explicit);
+    CHECK(row.key_fifths == 3);
+    REQUIRE_FALSE(row.key_box.empty());
+    CHECK(row.key_box.y <= g_sharp.y0 + 1);
+    CHECK(row.time_explicit);
+    CHECK(row.beats == 4);
+    CHECK(row.beat_type == 4);
+    CHECK(row.header_right < note.x0);
+}
