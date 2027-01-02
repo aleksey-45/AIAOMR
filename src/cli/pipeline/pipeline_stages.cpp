@@ -1,10 +1,13 @@
 #include "pipeline_stages.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <future>
 #include <iostream>
 #include <span>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -23,6 +26,25 @@ using common::DumpOptions;
 using common::ErrorCode;
 using common::Image;
 using common::Json;
+
+namespace {
+
+// V/S 批量并行解码的 worker 上限：AIAOMR_THREADS 显式给定时 min(n, hw)，默认 min(hw, 8)；
+// 与 measure 单元格 / review 输出并行同口径，不超过页数（每页只解一次）。
+std::size_t decode_worker_count(std::size_t pages) {
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    unsigned budget = std::min(hardware, 8u);
+    if (const char* env = std::getenv("AIAOMR_THREADS")) {
+        char* end = nullptr;
+        const long value = std::strtol(env, &end, 10);
+        if (end != env && *end == '\0' && value > 0) {
+            budget = std::min(static_cast<unsigned>(value), hardware);
+        }
+    }
+    return std::min<std::size_t>(pages, std::max(1u, budget));
+}
+
+} // namespace
 
 void record_review_failure(PipelineContext& context, std::string stage, std::string operation,
                            const std::string& message) {
@@ -200,15 +222,50 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
         out.ok = true;
         return out;
     };
+    const std::size_t total_pages = context.image_paths.size();
+    // 仅显式 V/S 或 auto 首屏判定为 V/S 的批量路径并行解码：这些路径本来就把全部帧保留到
+    // purify_owned，并行只提前解码时刻，峰值不增加；P 流式与 --until recognition（不保留帧）
+    // 仍走原有单页/顺序解码，避免额外内存。
+    bool parallel_batch_decode =
+        retain_images && !streaming && (run.class_arg == "V" || run.class_arg == "S");
+    std::vector<std::future<DecodedPage>> parallel_decodes;
+    std::size_t parallel_launch = 0;
+    std::size_t decode_workers = 0;
+    const auto start_parallel_decode = [&](std::size_t first_index) {
+        parallel_batch_decode = true;
+        decode_workers = decode_worker_count(total_pages);
+        parallel_decodes.resize(total_pages);
+        parallel_launch = first_index;
+    };
+    if (parallel_batch_decode) {
+        start_parallel_decode(0);
+    }
+    const auto launch_parallel_decode = [&](std::size_t limit) {
+        const std::size_t until = std::min(total_pages, limit);
+        while (parallel_launch < until) {
+            const std::size_t page_index = parallel_launch++;
+            parallel_decodes[page_index] =
+                std::async(std::launch::async, [&, page_index] { return decode_page(page_index); });
+        }
+    };
     std::future<DecodedPage> next_decode;
-    for (std::size_t index = 0; index < context.image_paths.size(); ++index) {
-        DecodedPage decoded_page = next_decode.valid() ? next_decode.get() : decode_page(index);
+    for (std::size_t index = 0; index < total_pages; ++index) {
+        const bool single_prefetch =
+            retain_images && !parallel_batch_decode && (run.class_arg != "auto" || streaming);
+        DecodedPage decoded_page;
+        if (parallel_batch_decode) {
+            // 保持至多 decode_workers 个未消费解码；按页序 get，首个解码错误仍按最早页报。
+            launch_parallel_decode(index + decode_workers);
+            decoded_page = parallel_decodes[index].get();
+        } else {
+            decoded_page = next_decode.valid() ? next_decode.get() : decode_page(index);
+        }
         if (!decoded_page.ok) {
             return fail(decoded_page.error, run.json);
         }
         timings.add("decode", decoded_page.decode_ms);
         Image page_image = std::move(decoded_page.image);
-        if (retain_images && index + 1 < context.image_paths.size()) {
+        if (single_prefetch && index + 1 < total_pages) {
             const std::size_t next_index = index + 1;
             next_decode =
                 std::async(std::launch::async, [&, next_index] { return decode_page(next_index); });
@@ -244,6 +301,20 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context,
             }
             purify_options = prepared.take();
             streaming = true;
+        }
+        // auto 首屏判定为 V/S：后续页走批量并行解码（首屏已顺序解完；总帧数仍全部保留）。
+        if (!streaming && run.class_arg == "auto" && retain_images && run.until != "recognition" &&
+            !parallel_batch_decode &&
+            (context.profiles.back().cls == recognition::InputClass::kV ||
+             context.profiles.back().cls == recognition::InputClass::kS)) {
+            start_parallel_decode(index + 1);
+        }
+        // auto→P 在首屏后才切流式：补上第 2 页的预取；后续循环仍按单页预取。
+        if (streaming && !parallel_batch_decode && retain_images && !next_decode.valid() &&
+            index + 1 < total_pages) {
+            const std::size_t next_index = index + 1;
+            next_decode =
+                std::async(std::launch::async, [&, next_index] { return decode_page(next_index); });
         }
         bool purified_inline = false;
         if (streaming) {
