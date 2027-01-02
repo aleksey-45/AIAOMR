@@ -590,8 +590,15 @@ void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& l
                 continue;
             }
             ++dots;
-            dots_right =
-                std::max(dots_right, dots_band.origin_x + component.x + component.width - 1);
+            // 搜索窗边界截断的组件不能用来撑 clef_box 右缘：窗右缘（clef 右侧 1.5deg）会探进
+            // 紧跟的调号，升号露出的横杠能过“圆点”几何门，把 clef 框右缘撑到调号上（bass 3#
+            // 的 clef 框因此盖住调号首列 → review 误判调号压在谱号上）。仍保留它的圆点计数
+            // （有些 F 谱号的点对并进了 clef run，圆点数只由窗内残片提供；去掉计数会把 bass
+            // 谱号判成 unknown）。
+            if (component.x > 0 && component.x + component.width < dots_band.width) {
+                dots_right =
+                    std::max(dots_right, dots_band.origin_x + component.x + component.width - 1);
+            }
         }
         const HeaderItem& clef_item = items[static_cast<std::size_t>(clef_index)];
         const int clef_top = clef_item.raw_top >= 0 ? clef_item.raw_top : clef_item.run.top;

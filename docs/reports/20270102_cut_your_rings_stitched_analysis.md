@@ -26,13 +26,14 @@ build/ninja/src/cli/aiaomr.exe run --input assessment/P/piano/cut_your_rings_sti
 - `system/common.cpp::column_runs(strict_from_x)`：treble 在谱号右缘之后使用严格列连通——**单行且紧邻谱线行**的墨是抗锯齿 halo，不算列连通；多行墨柱或非贴线墨保留。halo 列仅当与多行/非贴线 core 列相邻时才保留（1px 的 glyph 间 halo 缝不拆真实 ♯ 簇；跨大空隙的 halo 桥断开，key 不再与 4/4/谱表上方字样粘成宽块）。
 - `meta.cpp`（treble）：补带前先按严格列重建 items；补带向上扫描允许约 `0.1deg` 浅缝；已见调号后，允许探测顶到 band 上缘、宽度在调号宽度带的残片；`header_chain_end` 跳过 tiny 项后继续（对 bass 也生效，修复 old_man sys7 调号前的小碎片截断）；treble 的下一项判定先试单字形调号再试拍号几何（避免被当拍号候选截断）。低音/其它谱表不使用这些新分支。
 - `find_clef_index`/`resolve_band_clef`/`measure_signatures::scan_row` 的谱号高度改用 `raw` 范围；`stacked_digits` 的 split 枚举改用 `glyph_top/glyph_bottom`。
+- `resolve_band_clef` 圆点搜索：被搜索窗右缘截断的组件不再用来撑 `clef_box` 右缘（仍保留圆点计数）。窗右缘（clef 右侧 1.5deg）会探进紧跟的调号，升号横杠能过圆点几何门，曾把 bass clef 框右缘从点对 335 撑到 353/140，盖住调号首列，使 review 的 `key_box.x < clef_box.x1()` 过滤掉全部 bass 调号；修复后 bass clef 框 = 点对右缘（如 sys1 `[285,715,335,781]`），review 能标注 bass `3#`（28 个 key 标注 = 15 treble + 13 bass）。
 
 ### 2.3 结果与残留
 
-- `cut_your_rings_stitched`：15/15 系统 treble 与 bass 的 effective 调号均为 3♯（treble raw 全部 explicit 3♯）；`meta.key={'fifths':3,'major':True}`，`key_changes=[]`；48 小节不变；`--until write` **无 `key_conflict`**（原 20 小节）；其余 lossy 项与修复前相同（barline_unrepresented 5、empty_measure 48、duration_sum_mismatch 19、duration_gap 2、duration_overflow 17）。warnings：`key_region_uncertain` 3→2（剩余为低音行，行级 effective 仍 3♯，meta 取首 staff 行）；`time_uncertain` 4→6、`time_unknown` 1→0。
+- `cut_your_rings_stitched`：15/15 系统 treble 与 bass 的 effective 调号均为 3♯（treble raw 全部 explicit 3♯）；`meta.key={'fifths':3,'major':True}`，`key_changes=[]`；48 小节不变；`--until write` **无 `key_conflict`**（原 20 小节）；其余 lossy 项与修复前相同（barline_unrepresented 5、empty_measure 48、duration_sum_mismatch 19、duration_gap 2、duration_overflow 17）。warnings：`key_region_uncertain` 3→2（sys5/sys10 低音行 raw 未读定，行级 effective 仍 3♯，meta 取首 staff 行）；`time_uncertain` 4→6、`time_unknown` 1→0。review 的 `signature_key` 标注 15→28（15 treble + 13 bass；sys5/sys10 低音 raw 未读定）。
 - 37 单元 class-hint sweep（`--until measure`，实际每单元 `--until write`；`--jobs 4 --no-deterministic`）：总览与改前一致（**units 37、pass 18（dev smoke 18/18）、fail 15、pending 4、truth_pass 0**）。skeleton 调号行/`key_changes` 与改前不同的只有：目标单元；dev-only `P/clarinet/schubert_symphony_no3`（调号行不变，`key_changes` 由 2 条变 4 条，`key_region_uncertain` 11→10、`time_uncertain` 2→3）；dev-only `V/stay_with_me`（bass 行 m6/m22 由 -1 变 -2，change 位置随之移动）。**所有 truth 单元的调号行与 key_changes 与改前一致**（old_man、doukoukai、tenkyuu 等均无变化）。
 - `old_man_and_sea`：key `-1`、`key_changes=[]`、无 key/clef/time warning；基线与改前一致。`cut_your_rings` V：skeleton 调号与改前一致（15 系统，调号行不变）。
-- 残留：目标单元有 2 个低音行 raw header 未读定（`key_region_uncertain`，effective 继承 3♯）；treble 时间签名模板在头两系统之外的拍号不可读 warning 由 4 增至 6（不影响输出，首系统 4/4 仍读出）；两个 dev-only 单元有上述调号噪声变化。
+- 残留：目标单元 sys5/sys10 两个低音行 raw header 未读定（`key_region_uncertain`，effective 继承 3♯，review 因此只有 13/15 个 bass key 框）；treble 时间签名模板在头两系统之外的拍号不可读 warning 由 4 增至 6（不影响输出，首系统 4/4 仍读出）；两个 dev-only 单元有上述调号噪声变化。
 
 ## 3. 宽 3px 的伪小节：成因与修复
 
@@ -55,10 +56,11 @@ build/ninja/src/cli/aiaomr.exe run --input assessment/P/piano/cut_your_rings_sti
 - 门禁：health **7/7**；`check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_units --strict`（ready=19/dev-only=18）、`git diff --check` 全过。
 - 阈值/px/C4：**未新增/修改 config 阈值，未新增绝对 px 判定，C4 不适用**（px legacy 55/55，px strict 通过）。新增的是两个 deg 相对容差与结构性判定：`min_glyph_run=max(2,round(0.2*deg))`（≈4px@20deg，滤孤立 1–3px halo 行，0.2deg 为 4px 余量）、treble 补带 `raise_gap_rows=max(1,round(0.1*deg))`（≈2px@20deg，跨细升号竖笔 1–2 行抗锯齿浅缝）；另有「单行且紧邻谱线 = halo」「halo 列仅与 core 列相邻才保留」的连通规则。均为几何推导的相对容差/结构规则，未按样本中值标定，未登记为阈值。
 - 基线：`after_keyfix3` 与上一提交的 `after_min5c` **manifest 逐字节一致**（83 文件）；相对 `before_a` 仅 `v_nanhai_write_w2` 10 个文件不同，来自 `d92e5761`（cubic 上采样，早于本报告 §3 的 5deg 修复，已在本报告旧版说明）。即本轮删掉了旧试作对 kletka/old_man/hanabi 的 review 改动，**没有新增基线差异**。
-- 生产净行数（src+include，非测试，cpp/hpp）：+238 / −37，**净 +201 行**；测试 +49 行。
+- 生产净行数（src+include，非测试，cpp/hpp）：+247 / −39，**净 +208 行**（其中后续 review/clef 边距修复 +9/−2）；测试 +49 行。
+- review 标注：修复后 `signature_key` 15→28（新增 13 个 bass `3#` 框；sys5/sys10 低音 raw 未读定）；`signature_clef` 30 不变；clef 框右缘不再盖住调号首列。
 
 ## 6. 未解决/下一步
 
-- 目标单元仍有 2 个低音行 raw header 未读定（effective 继承 3♯）；treble 调号已 15/15 3♯、`key_changes=[]`、无 key 冲突。
+- 目标单元 sys5/sys10 两个低音行 raw header 未读定（effective 继承 3♯）；treble 调号已 15/15 3♯、`key_changes=[]`、无 key 冲突。
 - `schubert_symphony_no3`、`V/stay_with_me` 两个 dev-only 单元的调号噪声变化（见 §2.3），状态/等级未变；如要彻底消除，需要把 bass/其它行的 header 改动继续收窄到 treble 之外或单独处理。
 - `sore_de_boku` 的 8va 过切分（合并而非丢弃）另题；truth 单元 `truth_pass` 仍为 0，key 曲线以外的 truth 指标未改善。
