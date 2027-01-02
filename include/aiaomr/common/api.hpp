@@ -76,8 +76,8 @@ template <typename T> class [[nodiscard]] Result {
 
     const Error& error() const { return error_; }
 
-    template <typename U> U value_or(U fallback) const {
-        return ok_ ? static_cast<U>(value_) : fallback;
+    T value_or(T fallback) const {
+        return ok_ ? value_ : std::move(fallback);
     }
 
   private:
