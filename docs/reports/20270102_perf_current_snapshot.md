@@ -10,6 +10,7 @@
 - **线程预算**：`AIAOMR_THREADS` 从 1 提到默认 8，`kletka` 加速 **1.80×**、`hanabi` 加速 **1.49×**；T=4 已拿到大部分收益，默认 8 合理，继续加线程无意义（平均 CPU 利用率仅 1.6–3.0 核）。
 - **热点**：P 主要是 decode + purify + skeleton（`kletka plain` 非 decode 阶段中 purify+skeleton 占 75%；decode 212 ms 是预取 worker 时间、与 purify 重叠）；V 由 purify 主导（`hanabi plain` 的 purify 占非 decode 阶段和的 56%）；`plan_b` 的 decode/purify/skeleton 各约 2.2–2.6 s。全量评估 36 单元（`jobs=4`）class-hint 模式 **82.4 s**；开启 stub auto 后 **112.9 s**（+30.5 s / +37%，stub recognition 阶段合计 74.5 s）。
 - **与清理前的关系**：最终树没有性能相关的算法改动（P2/P3-2 已回退；P3-1/P3-3/P3-4/Info-1 均为行为等价或仅错误路径）。本报告即当前基线，未做清理前后 A/B。
+- **2027-01-02 后续优化（§5.8）**：review 拷贝消除 `a7d72e20` 把 `kletka` full 508→351 MB、`plan_b` full 645→572 MB（输出逐字节不变）；§2–§5.7 的数值是优化前基线。
 
 ## 1. 环境与口径
 
@@ -200,9 +201,9 @@
 - **线程不是内存旋钮**（full 路径补测，`AIAOMR_THREADS`）：`kletka` T=1/2/4/8 → 463/503/508/507 MB、3.15/2.19/1.91/1.78 s；`plan_b` → 570/617/628/647 MB、27.6/16.5/13.3/12.1 s。T=8→T=1 只省 8–12% 峰值，却慢 +77~+128%；T=4 对 plan_b 只省约 19 MB / +10% wall。除非极端内存受限，不建议靠降线程。
 - **峰值发生在流式窗口处理中，不是歌曲收尾**：`plan_b` full 的 20 ms RSS 时间线（T=8）在流式处理期间于 300–620 MB 间周期波动，采样峰值约 623 MB（t≈7.2 s）；到 `purify.done`/`review.render`/`run.finished` 时已回落到约 105 MB；T=4 峰值约 625 MB（t≈8.0 s）。所以降峰值靠减少“窗口内同时驻留 + 下一帧预取 + review 处理”的叠加，而不是清理收尾状态。
 
-**需要改代码的候选（未实现；按预计收益/风险排序）**
+**需要改代码的候选（按预计收益/风险排序；① 已实施，见 §5.8）**
 
-1. **review 页整页拷贝（首选，风险中）**：`build_source_pages` 里 `review.image = page.image` 会把投影后的整页再复制一份（`src/cli/review/review_page_build.cpp`）；`render_review_page` 又做一次 RGB→BGR 的新画布（`src/common/review_draw.cpp`）；而 `flush_review` 的 projected pages 还在。`kletka` 每页约 39 MB、`plan_b` 每页约 37 MB；kletka full−minimal 的 217 MB 差与 2 页 × 2–3 份拷贝量级吻合。把投影页 move 进 `ReviewPage`、或渲染时复用/原地转 BGR，估计可省 **每在飞页 1–2 份整页 RGB**（kletka 约 40–120 MB、plan_b 约 40–110 MB，取决于每窗页数），输出像素不变；需改所有权/`write_review` API 并跑输出逐字节对拍。
+1. **review 页整页拷贝（已实施，见 §5.8）**：`build_source_pages` 里 `review.image = page.image` 会把投影后的整页再复制一份（`src/cli/review/review_page_build.cpp`）；`render_review_page` 又做一次 RGB→BGR 的新画布（`src/common/review_draw.cpp`）；而 `flush_review` 的 projected pages 还在。`kletka` 每页约 39 MB、`plan_b` 每页约 37 MB；kletka full−minimal 的 217 MB 差与 2 页 × 2–3 份拷贝量级吻合。把投影页 move 进 `ReviewPage`、或渲染时复用/原地转 BGR，估计可省 **每在飞页 1–2 份整页 RGB**（kletka 约 40–120 MB、plan_b 约 40–110 MB，取决于每窗页数），输出像素不变；需改所有权/`write_review` API 并跑输出逐字节对拍。
 2. **staff 阶段 per-cell 深拷贝（风险中）**：`staff_crop_input`（`src/measure/internal/row_frame.hpp`）每格复制 `staff_image`/行图，加上 `parallel_for_cells` worker 的 OpenCV 缓冲；round 5 已指出这是 `plan_b` plain 峰值（381 MB，staff 阶段）的直接位置。把只读帧改为借用/视图（需让 measure reader 接受外部拥有/借用图像）可降低所有模式的 base 峰值，预计数十 MB；改动在 measure 内部契约，需完整回归。
 3. **预取与窗口重叠（风险中高）**：P 流式在 worker 预解码下一页（`plan_b` 一页 RGB ≈ 99.5 MB），时间线显示峰值正是窗口处理与后续页预取叠加。限制/延后预取可降峰值约一页量级，但会牺牲 wall；需单独 A/B，不建议默认改。
 4. **audit 缓冲（待量化）**：review/dump 会打开 `run_audit`（`measure_audit_sum`：kletka 252 ms、plan_b 3033 ms 的逐格和，不是墙钟）；它与 review 同开，当前无法从本轮数据拆出单独内存贡献。若要做，先加时间线/内存打点确认，再考虑流式化；优先级低于 1/2。
@@ -210,6 +211,30 @@
 6. **不要用降低分辨率换内存**：`--input-max-side-px`/`--page-max-side-px` 会改输出像素/质量，不属于行为等价的纯内存优化。
 
 **建议**：当前 ≤1 GB 目标已满足；若只是给 CI/并发留余量，先用开关——不需要 review 用 `--no-review`，需要部分 review 用 `--review-level minimal`（plan_b 就是 422 MB/8.6 s），review full 必要时 `--window-systems 1–2`（V w2 几乎免费）。若要继续做代码优化，先做 ① review 拷贝消除（收益最直接、不改输出），再做 ② staff 拷贝；每步须跑 8 套件 + 基线字节对拍 + 性能/内存前后测。
+
+### 5.8 已落地：review 拷贝消除（2027-01-02，`a7d72e20`）
+
+- **改动**（`perf(review): cut full-page copies in review output`）：
+  1. 新增 `common::write_review_moving(ReviewDoc&, ...)`：3 通道页图**原地 RGB→BGR** 并直接作画布（`render_review_page_in_place`），PNG 写完立即释放页图像素（保留 width/height 供 annotations）；1 通道仍走 `GRAY2BGR` 新画布；原 `write_review(const ReviewDoc&)` 行为不变。CLI review 页/单小节 review、V 行重排 writer、purify dump 改用 moving 版本。
+  2. `ReviewWindow` 增加可选 `mutable_pages`；`flush_review` 把投影页以可移动切片传入 `write_review_window`；`build_source_pages` 在非行重排路径把页图 move 进 `ReviewPage`（行重排/旧入口仍复制，保证 V relayout 与测试语义不变）。
+- **等价性**：基线 `after_review_opt` 83 文件逐字节一致；8 套件 **510 cases / 116,476 assertions** 全过（新增 `write_review_moving` 与 `write_review` 逐字节一致 + 消费页图测试，common 21/256）；health 7/7、layers（默认+strict）、format、config/spec/px/calibration 全过。
+- **实测（优化前 → 后，中位数）**：
+
+| 场景 | 峰值 WSS | wall |
+|---|---:|---:|
+| `kletka` full | 508 → **351 MB（−31%）** | 1.63 → 1.64 s |
+| `kletka` minimal | 291 → **223 MB（−23%）** | 1.43 → 1.32 s |
+| `kletka` full w1 | 292 → **216 MB（−26%）** | 1.93 → 1.97 s |
+| `plan_b` full | 645 → **572 MB（−11%）** | 11.60 → 11.25 s |
+| `plan_b` full_dump | 633 → **610 MB（−4%）** | 13.12 → 12.59 s |
+| `plan_b` minimal | 422 → ~404 MB（波动 383–424） | 8.59 → ~8.0 s |
+| `kletka` plain（对照） | 204 → 203 MB | 0.90 → 0.94 s（噪声） |
+| `plan_b` plain（对照） | 371 → 373 MB | 7.29 → 7.35 s（噪声） |
+| `old_man` full | 382 → 353 MB（−8%） | 1.67 → 1.72 s |
+| `hanabi` full / `tenshi` full | 226 → 225 / 348 → 348 MB | 持平 |
+
+- 结论：kletka 这类“一次 flush 多页 + review full”收益最大（每页 3 份整页缓冲 → 1 份）；`plan_b` full 中等收益；`hanabi`/`tenshi` 峰值由 V purify/预取主导、old_man 峰值由大页基础缓冲主导，review 拷贝不是峰值来源，故不变。wall 在噪声内（对照 plain 也 ±1–4%）；纯内存优化，未改输出/阈值/事件。
+- **仍未做**：② staff per-cell 深拷贝（需 measure 借用/视图契约改造）、③ 预取与窗口重叠（需 A/B）、audit 缓冲量化，以及 V row-relayout 路径的页图拷贝（当前仍复制，但 V 峰值不在这里）；见 §5.7。
 
 ## 6. 解读与建议（不改代码，仅基于本轮实测）
 
