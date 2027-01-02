@@ -11,6 +11,7 @@
 - **热点**：P 主要是 decode + purify + skeleton（`kletka plain` 非 decode 阶段中 purify+skeleton 占 75%；decode 212 ms 是预取 worker 时间、与 purify 重叠）；V 由 purify 主导（`hanabi plain` 的 purify 占非 decode 阶段和的 56%）；`plan_b` 的 decode/purify/skeleton 各约 2.2–2.6 s。全量评估 36 单元（`jobs=4`）class-hint 模式 **82.4 s**；开启 stub auto 后 **112.9 s**（+30.5 s / +37%，stub recognition 阶段合计 74.5 s）。
 - **与清理前的关系**：最终树没有性能相关的算法改动（P2/P3-2 已回退；P3-1/P3-3/P3-4/Info-1 均为行为等价或仅错误路径）。本报告即当前基线，未做清理前后 A/B。
 - **2027-01-02 后续优化（§5.8）**：review 拷贝消除 `a7d72e20` 把 `kletka` full 508→351 MB、`plan_b` full 645→572 MB（输出逐字节不变）；§2–§5.7 的数值是优化前基线。
+- **2027-01-02 后续优化（§5.10）**：V/S 批量并行解码 `60a41418` 在同树交替 A/B 下让 `tenshi` full **−7.6%**、`hanabi` full **−11.7%**、`tenshi --until purify` **−13.6%**、`hanabi` purify **−6.8%**；峰值 WSS 不变（噪声内）；P 流式、`--until recognition` 与 auto→P 不并行。
 
 ## 1. 环境与口径
 
@@ -250,6 +251,16 @@
   - 实测（原型 vs 保留版中位数）：`kletka` full **348–349 vs 350.7 MB**（无收益）、wall **2.02–2.13 vs 1.64 s（+25%）**；`plan_b` full **581–625 vs 572 MB**（无收益/波动更差）、wall **14.8–15.2 vs 11.25 s（+33%）**；`plan_b` full_dump 620 vs 610 MB、16.1 vs 12.6 s。
   - 原因：当前峰值不在“多页 review 同驻”上，而在流式窗口处理 + 后续页预取 + review 工作集的叠加；逐页反而丢掉页间并行渲染。**已回退，不保留**，代码状态仍为 `a7d72e20`（报告 `6f827ffd`）。
 - **当前结论**：① 已拿到主要可做收益（`kletka` full −31%、`plan_b` full −11%，wall 不回退）；② 上限 ~10–24 MB 且需改契约；逐页 review 无内存收益且 wall 明显变差。剩余大头（`old_man` 353 MB、`hanabi` 225 MB、`tenshi` 348 MB、`plan_b` base 373 MB、`plan_b` full 的 review 叠加）来自 base 管线（大页缓冲、V 帧/purify、预取与窗口重叠）或需要可选低内存模式；在 ≤1 GB 目标已满足时，不建议默认继续改。
+
+### 5.10 已落地：V/S 批量并行解码（2027-01-02，`60a41418`）
+
+- **类别**：B 类（行为等价优化）。只改 `src/cli/pipeline/pipeline_stages.cpp`（+74/−3，净 +71 行，402/500 M 档）；不改输出/事件/阈值/px，唯一可见差异是 `timings_ms.decode` 的数值（逐页解码耗时之和，并行后可能变大，不是契约字段）。
+- **改动**：V/S 批量识别原来逐页顺序解码（只有 1 页预取，仅与很短的 recognition 重叠），全部解码完再 `purify_owned`。现在用有界 worker 池并行解码：`min(hw, 8)`，`AIAOMR_THREADS` 给定时 `min(n, hw)`，且不超过页数；窗口不超过 worker 数，按页序 `get()`，首个解码错误仍按最早页报；帧 move 进原本就保留的 `images`，不复制帧。
+- **保护条件**：仅当 `retain_images && !streaming`——显式 `--class V/S`，或 `--class auto` 首屏判定为 V/S 后的剩余页。P 流式保持原单页预取（auto→P 首屏后切流式并补第 2 页预取）；`--until recognition`（不保留帧）不并行，`tenshi` 峰值仍 **27.1 MB**（0.49–0.51 s）。auto→V/P 冒烟与显式 class 的 PNG/measure 产物一致（差异仅 `provider`/`prompt_version` 元数据与耗时文本）。
+- **内存（同树交替 A/B，峰值 WSS 中位数）**：`tenshi` full 348.2→348.6 MB、`hanabi` full 225.8→227.3 MB、`nan_hai` full 277.0→279.1 MB、`tenshi` purify 348.1→348.4 MB、`hanabi` purify 133.4→133.8 MB——均在 ±2 MB 噪声内，不增加。批量路径本来就要保留全部帧（`tenshi` 输入帧 RGB 合计 184.8 MB，purify 停点 348 MB），并行只改变解码完成时刻。
+- **wall（同树交替 A/B：强制顺序 vs 并行构建，各 2 次 × 2 轮合计 4 次，中位数；期间后台研究进程占约 4 核，绝对 wall 偏高，只看相对）**：`tenshi` full 5.75→5.31 s（**−7.6%**）、`hanabi` full 1.874→1.655 s（**−11.7%**）、`tenshi --until purify` 2.285→1.975 s（**−13.6%**）、`hanabi --until purify` 0.723→0.674 s（**−6.8%**）；`nan_hai` full 2.098→2.096 s（基本持平，其 decode 仅约 0.1 s）；`kletka` P 对照 2.082→2.043 s（−1.9%，噪声，P 未走并行）。此前空闲时段未交替的数据同向：`hanabi` full 1.51→1.33–1.37 s、`tenshi` purify 1.95→1.49 s、`hanabi` purify 0.59→0.52–0.56 s。
+- **验证**：8 套件 510 cases / 116,476 assertions 全过；基线 `after_parallel` 与 `after_parallel2` 均 83 文件逐字节一致（`baseline_compare ok=True`）；health 7/7 与 `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_px_thresholds --strict`、`check_calibration_registry --strict-evidence`、`check_units --strict`、`git diff --check` 全过。
+- **未验证/局限**：评估集无 S 单元，S 路径只做代码路径审查（与 V 同一守卫）；无真实 AI 参与；A/B 在后台负载下进行，绝对 wall 不可与 §2 直接比较。
 
 ## 6. 解读与建议（不改代码，仅基于本轮实测）
 
