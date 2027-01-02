@@ -150,3 +150,12 @@
 - 因此 P 类 TAB-only 在 §3 的缺口之外还多一个前置：**P purify 的尺度来源要支持 TAB 线距**（识别 4–6 线 TAB 块→用其线距/弦距推导 deg，保持 20–30deg 归一化；或由单元声明等价尺度，按 threshold_policy 记录来源）。否则 P 类 TAB-only 单元进不了 skeleton/measure。
 - 影响：truth + expected 已就绪，但规则/P0 + P purify 修好前，本单元在 sweep 中记 error/fail；两个 V/guitar 单元仍 dev-only smoke fail。`check_units` 是静态检查，仍通过。
 - 评价口径待确认：truth GP 是完整 GuitarPro 轨（含 staff 表示），图片只有 TAB。`eval_scope.metrics` 列有 `rows`，但当前未定位到独立的 `rows` 硬门实现；若将来启用行序列硬门，需要为 TAB-only 单元定义期望行序列（tab-only，而不是 truth 的 staff+TAB 行）。
+
+## 8. 规则/计划文档（2027-01-03）
+
+- **规范**：[tab_only_rhythm_spec.md](../spec/tab_only_rhythm_spec.md) — R0–R6（TAB-only 即默认 TAB 有节奏层，否则不考虑 TAB 节奏）、六类符号（符干/符梁/符尾/附点/连音/休止/多小节）、拍号、调号推断（所有有 TAB 的目标；纯 TAB 仅推断）、谱号默认、代码共享/独立边界、失败语义。
+- **计划**：[20270103_tab_only_rhythm_plan.md](../plan/20270103_tab_only_rhythm_plan.md) — P0 行计划/目标/P purify/V video_row/skeleton；P1 TAB 节奏模块；P2 装配与调号推断；P3 评估回归；含任务范围、验收与风险。
+- **口径收窄（以上述规范为准）**：运行时只按**目标行结构**判断——目标轨 TAB-only → 默认 TAB 有节奏层（读 TAB 节奏）；有 staff → 不考虑 TAB 节奏（staff 路径）。不再在运行时做“有没有节奏层”的分类；代码上仍把共享 TAB 列/几何与独立节奏模块分开。先前 §4/§5 中“先判断/区分类型”的表述以此为准。
+- **拍号/调号/谱号**：TAB-only 拍号从 TAB 头读（不默认）；调号不读、装配层按目标音高推断；所有有 TAB 的单元（含 staff+TAB）以推断为准，缺失/不符则覆盖；纯 TAB 仅推断；TAB-only 谱号按乐器默认（bass→bass / guitar→treble），skeleton clef/key 门对相应 TAB 单元只记录、time 仍硬门。
+- **§4.3 未决项已确认**：二分=短符干（17/17 对应；只有在《突然好想你》出现，两个吉他无二分）；全音符=没有独立字形，m69 是 half→tie 延续（`(12)` 无干），不是独立全音符；m24 修订后 slide 起点为 5。
+- **现状**：以上规则尚未实现（P 单元仍被 `bass:tab*` 行计划与 P purify 5 线 staff 间距阻塞）；现行 `measure_spec`/`outline` 的“TAB 不产时值”仍是当前实现状态，实现后按计划 P3 同步。
