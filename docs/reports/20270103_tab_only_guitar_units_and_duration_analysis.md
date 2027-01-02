@@ -121,3 +121,31 @@
 - P0 贯通是前置且风险最大（purify/skeleton 的 TAB-only 行/系统/目标/拍号）；P1 节奏符号在干净排版下可行性高（stem/beam/flag/dot/rest 均为规则几何，和现有 staff 检测同源）；P2 接线小。
 - 若只支持这两首（6/8、4/4、单声部、无 tuplet、无独立休止），P1 可较快；通用化需补休止、二分/全音符约定、多声部/符干上下、跨小节 tie、tuplet 与多小节休止。
 - 当前尚未实现规则；两单元已加入本地评估集（dev-only，`assessment/V/` 不入库），`guitar:tab*` 会被行计划校验拒绝，下一次 sweep 会计入失败，这是有意暴露的缺口，不是回归。
+## 7. 追加：突然好想你 bass P 单元（TAB-only + 真值）
+
+2027-01-03 追加 `assessment/P/bass/tu_ran_hao_xiang_ni`：P、bass、4 弦、`instruments=bass:tab*`，truth 来自用户提供的 GP7；本单元**已 ready**（本地 `check_units --strict`：ready=20 / dev-only=20）。
+
+### 7.1 去简谱 / 去水印
+
+- 输入：用户提供的 3 页 JPEG（1620×2160；sha256 page1 `3c091341…`、page2 `2c655b37…`、page3 `58f6a577…`；板凳音乐「原版伴奏·贝斯谱」《突然好想你》）。原图每行 4 线 TAB 下方印有简谱，页眉有「板凳音乐」灰条、二维码与客服文案。
+- 产物：`images/page_001..003.png`（sha256 `ff7db141…`、`9ecb57e7…`、`174d9c8a…`）。
+- 抹除规则（详见单元内 `whiteout.json`）：页眉行 0–252 全宽；16 个系统在 TAB 节奏符号与简谱之间的空白带中点 `zcut` 起整行抹白；左侧大括号（顶部卷曲 + 主干）一并抹除；贯穿简谱的小节竖线裁到 TAB 底部（`tab_bot+3`，±3px 去 anti-alias）。
+- 保留：4 线 TAB、TAB 自带的节奏/休止/连线（如 m38 的八分休止在 TAB 中也有）、`TAB` 字、`sl.`、`>`、括号 tie、`X` 闷音、扫弦波浪箭头；以及标题「突然好想你」/五月天/作词作曲、♩=70、段落/小节号、页码。
+- 校验：与原始 JPEG 逐像素 diff，改动像素全部落在允许矩形内、且全部为纯白；保留像素与原始完全一致。改动量 page1 138,584 / page2 175,414 / page3 133,701 px，outside=0。变换脚本与原始 JPEG 只在 `build/tmp/sudden_miss_you/`（不入库）；`whiteout.json` 记录源/产物 sha256 与每系统 `band/tab_lines/tab_top/tab_bot/gap/zcut/long_cols`。
+
+### 7.2 truth（GP7）与 expected
+
+- truth：用户提供 `突然好想你.gp`（GP7 容器 VERSION 7.0 / GPIF 8.0.0；sha256 `d15e5a2c…`；20,711 bytes）→ 原样复制为 `truth/tu_ran_hao_xiang_ni.gp`。
+- truth 读回：75 小节、282 音、1 轨 `Acoustic Bass`、4 弦标准调弦 `[43,38,33,28]`（G2 D2 A1 E1）、4/4、♩=70、D 大调（fifths=2）；空小节 runs 1–19、58–59、70–75；tie_in 6、slide 30、hammer 0、无多声部小节；时值直方图 `1:1, 2:17, 4:31, 4d:13, 8:148, 8d:12, 16:60`；1 个 bar mismatch（m58：truth 仅 1 个四分休止 480 ticks vs bar 1920）。
+- 与图核对：标题/艺人/4-4/♩=70/D 大调一致；空小节与图片多小节休止一一对应（1–4×4、5–12×8、13–19×7、58–59×2、70–75×6）。`empty_runs` 把 1–19 合为一段，图片分成 3 个计数格；m58 的 truth 时值不自洽但 m58 无音、仍计入 empty_runs，按原样记录、不改 truth。
+- `expected/skeleton.json`：由 truth + 图面多小节休止构建，`layout_pending=true`（pages/systems 待人工冻结）；`display_model=explicit`（5 段），75 小节 → 53 显示格；`truth_scope=full 1..75`、`sum_multi_rest=75`、`note_count=282`；`p0_marks.multi_rests` 5 条（display_index 1/2/3/42/53，count 4/8/7/2/6）；`meta`：4/4、bass、D 大调、4 弦。
+- `expected/measure.json`：`make_expected.py --freeze-measure --reason ...` 生成（version 1；`truth_sha256` = GP sha；`truth_scope` 同上；pending 记录 tie 6 / slide 30 / bar mismatch m58；gated=true）。
+- 校验：`check_units --strict` 通过（ready=20 / dev-only=20）；`make_expected.py --check --unit tu_ran_hao_xiang_ni`：skeleton cells=53 sum=75、measure cells=53 expanded=75 notes=282 tpb=480 tie=6 bar_mismatch=1，0 failed；全量 `make_expected.py --check`：skeleton=17/measure=17/failed=0。
+
+### 7.3 当前运行状态（规则未实现）
+
+- 进入 truth 硬门路径后：`run_assessment --case tu_ran_hao_xiang_ni --until measure` 在 CLI 参数期失败（`--instruments 'bass:tab*'` → `E_BAD_ARGUMENTS: ... TAB-only instrument output is not supported`），assessment 记 `status=error, exit=3`（不是准确率 fail，是参数拒绝）。
+- 即使去掉显式行计划：`--class P` purify 报 `E_PURIFY_FAILED: p_staff_spacing_unmeasurable: staff 5-line group not found ...`。原因：P purify 用 5 线 staff 组线距测 `source_deg`（`src/purify/p_flow.cpp`），纯 TAB 只有 4 线、没有 5 线组。
+- 因此 P 类 TAB-only 在 §3 的缺口之外还多一个前置：**P purify 的尺度来源要支持 TAB 线距**（识别 4–6 线 TAB 块→用其线距/弦距推导 deg，保持 20–30deg 归一化；或由单元声明等价尺度，按 threshold_policy 记录来源）。否则 P 类 TAB-only 单元进不了 skeleton/measure。
+- 影响：truth + expected 已就绪，但规则/P0 + P purify 修好前，本单元在 sweep 中记 error/fail；两个 V/guitar 单元仍 dev-only smoke fail。`check_units` 是静态检查，仍通过。
+- 评价口径待确认：truth GP 是完整 GuitarPro 轨（含 staff 表示），图片只有 TAB。`eval_scope.metrics` 列有 `rows`，但当前未定位到独立的 `rows` 硬门实现；若将来启用行序列硬门，需要为 TAB-only 单元定义期望行序列（tab-only，而不是 truth 的 staff+TAB 行）。
