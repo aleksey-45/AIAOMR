@@ -12,10 +12,10 @@
    crop`、指针/引用）并沿 `.`/`->`/`[]`/`rows` 链路检查；越界读取必须登记在
    CONTRACT_EXEMPTIONS，`--verbose` 逐条报出；纯赋值写入局部副本不算读取。
 3) 公共头预算：`include/aiaomr/*/api.hpp` 非空行数 ≤ PUBLIC_HEADER_BUDGETS。
-4) 单文件行数：每个 src/**/*.cpp 与独立 src/**/*.hpp 必须且只能登记在
-   file_size_tiers.FILE_TIERS 的 S/M/L/X 档之一（上限 300/500/1000/无上限）；
-   未登记、重复、失效登记均失败。对应 cpp 的 .hpp（同目录 X.hpp 或 X_internal.hpp
-   存在 X.cpp）不单独登记、不单独计行。
+4) 单文件行数：每个 src/**/*.cpp 与独立 src/**/*.hpp 未显式登记时默认 S（≤300）；
+   只有 M/L/X（500/1000/无上限）需要显式登记在 file_size_tiers.FILE_TIERS，
+   每个登记对象至多一档；重复/失效登记失败；未登记文件超过 300 行也失败。
+   对应 cpp 的 .hpp（同目录 X.hpp 或 X_internal.hpp 存在 X.cpp）不单独登记、不单独计行。
 5) 目录结构：非 tests 目录平铺源文件 ≤15、禁止单文件空壳子域（READ_ONLY_SINKS 登记的
    只读 sink 目录除外：sink 是语义边界，目录存在本身即归属声明）；Python 根目录模块 ≤15。
 6) 二级模块边界（A12，measure 试点；契约见 docs/architecture/module_contracts.md）：
@@ -703,8 +703,6 @@ def _line_tier_registrations(
         for path in src_root.rglob("*.hpp"):
             if path.is_file() and _header_companion_cpp(path) is None:
                 considered.add(_rel(path, root))
-    for rel in sorted(considered - registered.keys()):
-        errors.append(f"{rel}: 未登记行数档（必须登记为 S/M/L/X 之一）")
     for rel in sorted(registered.keys() - considered):
         errors.append(f"{rel}: 行数档登记了不存在或已被归为配套头的 src 文件")
     return registered, considered, errors
@@ -717,7 +715,12 @@ def check_line_limit(path: Path, tier: str, root: Path = ROOT) -> list[str]:
     rel = _rel(path, root)
     lines = len(_read_text(path).splitlines())
     if lines > limit:
-        return [f"{rel}: {lines} 行 > 已登记 {tier} 档上限 {limit}（请拆分/合并或评审后改档）"]
+        note = (
+            "（未登记默认 S；请拆分/合并或登记 M/L/X）"
+            if tier == "S"
+            else "（请拆分/合并或评审后改档）"
+        )
+        return [f"{rel}: {lines} 行 > {tier} 档上限 {limit}{note}"]
     return []
 
 
@@ -812,9 +815,8 @@ def collect_checks(
             report.source_count += 1
             rel = _rel(path, root)
             if rel in tier_files:
-                tier = registered_tiers.get(rel)
-                if tier is not None:
-                    report.errors.extend(check_line_limit(path, tier, root))
+                tier = registered_tiers.get(rel, "S")
+                report.errors.extend(check_line_limit(path, tier, root))
             # 测试可以用上游层 public API 构造真实输入，测的是被测层契约。
             if not _in_tests(path, root):
                 report.errors.extend(check_includes(path, layer, root))
