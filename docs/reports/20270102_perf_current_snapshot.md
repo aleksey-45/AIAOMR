@@ -160,6 +160,28 @@
 
 以上为 n=6 用例的对照（混合 full/plain 两种模式），没有单独算一个相关系数（样本少且模式不同会混淆）；因果证据来自控制变量的窗口 sweep（同一用例、只改窗口）与同用例 plain/full 对照。
 
+### 5.6 图片编码/压缩机制（现状与实测）
+
+**结论**：压缩只发生在边界——输入解码、VLM 缩略图、PNG 写出；**运行内存里没有压缩图像**。输出默认无损 PNG；唯一的 lossy 路径是送 VLM 的 JPEG 缩略图（有尺寸上限、确定性、参数进缓存键）。整体机制自洽：review 页图 PNG 用 level 6（字节稳定契约），dump/裁片/训练导出 PNG 用 level 3（速度优先）。
+
+- **输入**：支持 `.png/.jpg/.jpeg/.bmp/.tif/.tiff/.webp`；`decode_image` 直接解成 RGB；PNG/JPEG（头部 ≤256MP）走单缓冲快路径，EXIF/其它格式回退 `imread`；**不重编码输入**。超过 `--input-max-side-px`（默认 P 8192 / V/S 5120）的页在运行中缩放，是像素搬运而不是压缩编码。
+- **内存**：`Image` 是未压缩 RGB/灰度 `uint8` 数组；review 画布/页投影也是原生像素缓冲。因此压缩机制**不降低峰值内存**——内存由窗口/页/系统驻留量与副本层数决定（§5.5）。
+- **输出**：`.gp`/MusicXML 不含图片；图片只有 PNG（RGB 8-bit、无 alpha、无时间戳）与 JSON。
+  - `common::write_review`（`src/common/review_annotations.cpp`）写 review 页图等文档，`IMWRITE_PNG_COMPRESSION=6`；`docs/spec/manual_review_spec.md` §0.1/§8 固定「重复运行 PNG 逐字节一致（固定字体、固定压缩、无时间戳）」与「full 模式压缩级别 6」。`docs/reports/20261228_perf_time_round4.md` 已评估 6→1：会改 PNG 字节，与逐字节等价冲突，**不做**。
+  - `common::encode_png` 用 level 3：skeleton 裁片 dump、purify 无 JSON 的 raw 页 PNG（`write_raw_pngs`）、restack 原页、训练导出等；代码注释记录实测 4677×3307 单页 339→223 ms、体积约 +50%（相对 level 6）。`purify::dump` 带 JSON 标注时走 `write_review`（level 6），只出 raw 图时走 `encode_png`（level 3）。
+  - 实测体积（本次 `full-r1`）：`kletka` review 3 页 PNG 共 1.0 MB（page_001：3167×4338、原始像素约 39.3 MB → 404 KB ≈ **1%**）；`plan_b` 16 页 PNG 共 14.5 MB（page_001：3128×4110、36.8 MB → 934 KB ≈ **2.5%**）；`hanabi` 2 页 PNG 共 1.7 MB（page_001：2479×3506、24.9 MB → 1,539 KB ≈ **6%**）；`tenshi` 4 页 PNG 共 6.1 MB。V 的 review 页数由目标页决定（`hanabi` 2、`tenshi` 4），不是输入页数。review 总大小分别为 2.8 / 30.9 / 3.9 / 12.3 MB（kletka/plan_b/hanabi/tenshi），其中 JSON 在 `plan_b` 15.0 MB、`tenshi` 5.6 MB，已与 PNG 同量级甚至更大；只优化 PNG 对 review 总包收益有限。
+  - `plan_b` 的 `full_dump`：690 张 skeleton 裁片 PNG（level 3）共 24 MB、JSON 8.4 MB；裁片都很小（如 `measure_1.crop.png` 239×731，13 KB），体积主要来自文件数。
+  - PNG 级别代价（venv **cv2 5.0.0** 对实际产物复算，仅近似；repo OpenCV 4.14 的实测见上面代码注释）：13.7 MP review 页 level 6 = 404 KB / 320 ms vs level 3 = 561 KB / 235 ms（体积 −28% / 编码 CPU +36%）；8.7 MP 页 1,539 KB / 361 ms vs 1,689 KB / 217 ms（−9% / +66%）。level 6 是「用 CPU 换体积 + 保持字节稳定」，不是速度最优；`write_review` 按页并行编码，`run.finished.review_render_ms`（13–271 ms）**只统计 draw、不含 PNG 编码**，所以不能把它当成 review 总编码成本。编码是 review 额外开销的一部分（每页约 0.2–0.35 s CPU），`plan_b` 的 4.31 s review 增量还含页投影/audit/JSON 等。
+- **VLM 缩略图（唯一 lossy 路径）**：
+  - 长边 ≤1600 px、总像素 ≤1.2 MP、不放大；固定 `INTER_AREA`、JPEG quality 88（编码前 `std::clamp(1,100)`）、base64 `data:image/jpeg`；只发一张缩略图 + 文本，不发整页/整曲原图；同一原图输出确定（`docs/architecture/recognition.md` §4.1、`docs/spec/recognition_spec.md`）。
+  - 缓存键 = 原始像素 `image_fingerprint`（宽高/通道+原始像素 sha256，与输入文件编码无关）+ prompt/模型/字符串提示 + `thumbnail_version`（max_side/max_pixels/jpeg_quality）+ suffix 模板 hash；改缩略图参数会让旧缓存失效；缓存只存 profile JSON，不存 JPEG。
+  - 本地近似（venv cv2 5.0.0 复现同算法、各用例首图）：目标 0.88–1.20 MP；JPEG 约 122–195 KB，base64 约 162–260 KB，缩略图编码约 2–3 ms（不含解码/网络）。6 个用例都在同一量级。**实际 `--provider stub`/class hint 不走 VLM**，所以这不是本次 perf 的运行路径；真实 DeepSeek 请求/网络成本未测。
+- **评估**：
+  - 合理/自洽：输出无损且确定；review 字节稳定；AI 端有界（≤1.2 MP、q88、约 0.2 MB 级 base64），不会把整页/整曲原图送出；无时间戳元数据；压缩参数变化会被缓存键覆盖。
+  - 可调但不建议顺手改：review PNG level 6→3/1 每页约省 25–40% 编码 CPU，但会改 review PNG 字节，违反 `manual_review_spec` 的字节稳定约束与 round 4 决策；且 `plan_b` 的 4.31 s review 增量里页投影/audit/JSON 仍是大头，预计收益有限。若未来允许 review 字节版本化，可再评估。dump/裁片 level 3 已是速度优先，体积主要是文件多。
+  - **内存**：不要指望图片压缩降内存；当前峰值已满足 ≤1 GB，降内存请用 `--window-systems`/`--no-review`（§5.5）。
+  - 未改代码；未做真实 VLM 请求/网络、JPEG 质量消融或输入格式回归。
+
 ## 6. 解读与建议（不改代码，仅基于本轮实测）
 
 1. **速度目标**：单页 P 全流程 1.6–1.7 s（≤2 s），V 0.27–0.44 s/页；瓶颈在串行的 decode/purify/skeleton（V 是 purify），而不是线程数。继续提速应针对这些阶段及其预取重叠，或减少 review 页投影/audit 成本，而不是提高 `AIAOMR_THREADS`。
