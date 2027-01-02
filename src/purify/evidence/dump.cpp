@@ -213,8 +213,8 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
         }
         // images=false（--dump-level json/crops）只写 annotations.json，不渲染也不落 purified.png；
         // 与写盘共用 write_review 这一处发布点，JSON 字段/顺序不变。
-        if (auto written = common::write_review(doc, options.dir,
-                                                common::ReviewWriteOptions{options.images, true});
+        if (auto written = common::write_review_moving(
+                doc, options.dir, common::ReviewWriteOptions{options.images, true});
             !written) {
             return written.error();
         }
@@ -243,7 +243,7 @@ common::Result<void> dump_window(std::span<const PurifiedPage> pages, const Puri
     // 窗口只写本窗页图/接缝图与 annotations（append_annotations 合并前窗）；report.json/
     // systems.json/stitch_assembly.json 由收尾的整批 metadata dump 写。
     if (options.json) {
-        if (auto written = common::write_review(
+        if (auto written = common::write_review_moving(
                 doc, options.dir,
                 common::ReviewWriteOptions{options.images, true, append_annotations});
             !written) {

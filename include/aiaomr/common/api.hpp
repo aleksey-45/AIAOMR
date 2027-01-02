@@ -282,11 +282,9 @@ struct ReviewDoc {
     // （input/page max side）决定，review 只是画标注。bbox 与图同坐标，annotations.scale 恒 1.0。
 };
 
-// review 写出选项：images=false 只写 annotations.json（不渲染、不编码 PNG）；
-// annotations=false 只写 PNG。默认两项全开，与旧行为逐字节一致。
-// append_annotations=true 且 stage_dir/annotations.json 已存在时（窗口化逐窗写出）：保留既有
-// header 并把本窗口 items 接到尾部；既有文件损坏或不是带 items 数组的对象时报 kToolError。
-// 缺文件时与 append_annotations=false 相同（覆盖写）。
+// review 写出选项：images/annotations 默认全开（与旧行为逐字节一致）；append_annotations=true 且
+// stage_dir/annotations.json 已存在时保留 header 并追加本窗口 items（坏文件报 kToolError；
+// 缺文件同覆盖写）。images=false 只写 JSON，annotations=false 只写 PNG。
 struct ReviewWriteOptions {
     bool images{true};
     bool annotations{true};
@@ -300,10 +298,14 @@ struct ReviewRenderStats {
     long long pages{0};
 };
 
-// 写出 review 产物（PNG 与/或 annotations.json），返回本次画布渲染统计。
-// 未知 item.kind 返回 kToolError（不静默退化成只画标签）；写盘失败同样返回错误。
+// 写 review 产物（PNG/annotations）；未知 item.kind 或写盘失败报 kToolError；返回渲染统计。
 Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
                                        const ReviewWriteOptions& options = {});
+
+// 同 write_review；images=true 时消费 doc 页图（原地转 BGR、释放像素）降整页峰值。
+Result<ReviewRenderStats> write_review_moving(ReviewDoc& doc,
+                                              const std::filesystem::path& stage_dir,
+                                              const ReviewWriteOptions& options = {});
 
 // dump 数值精度契约（见 docs/spec/measure_spec.md §5.1）：几何/分数/比率在序列化边界统一
 // 保留 4 位小数。float 直接赋给 Json 会带出 0.100000001 这类尾巴且随编译器/FMA 漂移；

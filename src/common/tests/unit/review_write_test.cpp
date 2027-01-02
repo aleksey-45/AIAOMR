@@ -1,8 +1,10 @@
 // A8/A9：write_review 的公开统计、JSON/PNG 分级写出、未知 kind 报错与写失败注入。
+#include <algorithm>
 #include <filesystem>
 #include <cstdint>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
@@ -31,6 +33,60 @@ common::ReviewDoc doc_with_item(const std::string& kind, const std::string& file
                                             std::nullopt, std::nullopt});
     doc.pages.push_back(std::move(page));
     return doc;
+}
+
+common::Image colored_page(int width, int height) {
+    common::Image image = aiaomr::test_support::blank_rgb(width, height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = static_cast<uint8_t>((x * 17 + y * 3) % 256);
+            pixel[1] = static_cast<uint8_t>((x * 5 + y * 11) % 256);
+            pixel[2] = static_cast<uint8_t>((x * 7 + y * 13) % 256);
+        }
+    }
+    return image;
+}
+
+common::Image gray_page(int width, int height) {
+    common::Image image = aiaomr::test_support::make_image(width, height, 1, 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            image.pixel(x, y)[0] = static_cast<uint8_t>((x * 9 + y * 5) % 256);
+        }
+    }
+    return image;
+}
+
+common::ReviewDoc moving_test_doc() {
+    common::ReviewDoc doc;
+    doc.layer = "measure";
+    common::ReviewPage rgb_page;
+    rgb_page.file = "page_001.measure.review.png";
+    rgb_page.image = colored_page(48, 32);
+    rgb_page.draw_legend = false;
+    rgb_page.footer = "page=001 layer=measure";
+    rgb_page.items.push_back(common::ReviewItem{"measure", common::Rect{4, 5, 10, 8}, "#FF00FF",
+                                                "M1", std::nullopt, std::nullopt});
+    doc.pages.push_back(std::move(rgb_page));
+    common::ReviewPage gray_page_item;
+    gray_page_item.file = "page_002.measure.review.png";
+    gray_page_item.image = gray_page(40, 28);
+    gray_page_item.items.push_back(common::ReviewItem{"measure", common::Rect{2, 3, 9, 7},
+                                                      "#00AAFF", "M2", std::nullopt, std::nullopt});
+    doc.pages.push_back(std::move(gray_page_item));
+    return doc;
+}
+
+std::vector<fs::path> sorted_regular_files(const fs::path& root) {
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        if (entry.is_regular_file()) {
+            files.push_back(fs::relative(entry.path(), root));
+        }
+    }
+    std::sort(files.begin(), files.end());
+    return files;
 }
 
 } // namespace
@@ -277,4 +333,34 @@ TEST_CASE("review 低置信视觉：confidence < 0.60 画黄色虚线框，等�
     CHECK(parsed.value().at("items")[0].at("confidence") == 0.59);
     ScratchDir at_dir("aiaomr_common_review_write_tmp/low_conf_at");
     CHECK(std::get<0>(render(at_dir, 0.60)) == 0);
+}
+
+TEST_CASE("A9: write_review_moving 与 write_review 输出逐字节一致并消费页图",
+          "[common][review][dump]") {
+    ScratchDir dir("aiaomr_common_review_write_tmp/moving");
+    common::ReviewDoc reference = moving_test_doc();
+    common::ReviewDoc moving = reference;
+    // 两个目录的末级名相同，annotations.json 的 stage_dir 才能逐字节一致。
+    const fs::path reference_dir = dir / "reference" / "measure";
+    const fs::path moving_dir = dir / "moving" / "measure";
+    const auto reference_written = common::write_review(reference, reference_dir);
+    const auto moving_written = common::write_review_moving(moving, moving_dir);
+    REQUIRE(reference_written.ok());
+    REQUIRE(moving_written.ok());
+    CHECK(reference_written.value().pages == 2);
+    CHECK(moving_written.value().pages == 2);
+    // 消费式写盘释放页图像素（保留尺寸供 annotations 使用）；普通写盘不动调用方页图。
+    CHECK(reference.pages[0].image.pixels.size() == 48U * 32U * 3U);
+    CHECK(moving.pages[0].image.pixels.empty());
+    CHECK(moving.pages[1].image.pixels.empty());
+    CHECK(moving.pages[0].image.width == 48);
+    CHECK(moving.pages[0].image.height == 32);
+    const std::vector<fs::path> reference_files = sorted_regular_files(reference_dir);
+    const std::vector<fs::path> moving_files = sorted_regular_files(moving_dir);
+    REQUIRE(reference_files.size() == moving_files.size());
+    for (std::size_t index = 0; index < reference_files.size(); ++index) {
+        CHECK(reference_files[index] == moving_files[index]);
+        CHECK(aiaomr::test_support::read_bytes(reference_dir / reference_files[index]) ==
+              aiaomr::test_support::read_bytes(moving_dir / moving_files[index]));
+    }
 }

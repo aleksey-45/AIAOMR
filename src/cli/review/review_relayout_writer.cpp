@@ -106,7 +106,7 @@ struct RowRelayoutReviewWriter::Impl {
         if (ec) {
             return fail(relayout_error("cannot create review dir: " + dir.string()));
         }
-        auto written = common::write_review(doc, dir);
+        auto written = common::write_review_moving(doc, dir);
         if (!written) {
             return fail(written.error());
         }

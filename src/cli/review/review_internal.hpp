@@ -106,13 +106,12 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
                           std::vector<int>* item_systems);
 // 按窗口切片构建每页 ReviewPage：pages 是本次要写的页（page.index 全局；page_limit>0 时跳过
 // page.index >= page_limit 的页）；V 行重排判定在 write_review_window。
-std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
-build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta* meta,
-                   std::span<const skeleton::MeasureCrop> measures,
-                   std::span<const measure::MeasureCell> cells,
-                   std::span<const measure::StaffSymbols> symbols,
-                   std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
-                   const char* stage_name, std::size_t page_limit);
+std::pair<std::vector<SourceReview>, std::vector<uint8_t>> build_source_pages(
+    std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta* meta,
+    std::span<const skeleton::MeasureCrop> measures, std::span<const measure::MeasureCell> cells,
+    std::span<const measure::StaffSymbols> symbols,
+    std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage, const char* stage_name,
+    std::size_t page_limit, std::span<purify::PurifiedPage> movable_pages = {});
 
 // ---- annotations 发布（review_page.cpp）----
 

@@ -32,10 +32,9 @@ template <typename Points> Json review_points_json(const Points& points) {
     return array;
 }
 
-} // namespace
-
-Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
-                                       const ReviewWriteOptions& options) {
+template <bool Consume, typename Doc>
+Result<ReviewRenderStats> write_review_impl(Doc& doc, const std::filesystem::path& stage_dir,
+                                            const ReviewWriteOptions& options) {
     ReviewRenderStats stats;
     if (!options.images && !options.annotations) {
         return stats;
@@ -86,17 +85,31 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
     if (options.images) {
         std::vector<ImageOutcome> outcomes(doc.pages.size());
         detail::parallel_for_outputs(doc.pages.size(), [&](std::size_t index) {
-            const ReviewPage& page = doc.pages[index];
+            auto& page = doc.pages[index];
             ImageOutcome& outcome = outcomes[index];
             if (page.image.empty()) {
                 outcome.empty_image = true;
                 return;
             }
             double draw_ms = 0.0;
-            const cv::Mat canvas = detail::render_review_page(page, &draw_ms);
+            cv::Mat canvas;
+            if constexpr (Consume) {
+                // 消费式：3 通道页图原地转 BGR 并直接作画布；1 通道仍新建 GRAY2BGR 画布。
+                canvas = page.image.channels == 3
+                             ? detail::render_review_page_in_place(page, &draw_ms)
+                             : detail::render_review_page(page, &draw_ms);
+            } else {
+                canvas = detail::render_review_page(page, &draw_ms);
+            }
             const std::filesystem::path out = stage_dir / page.file;
             const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
-            if (!cv::imwrite(out.string(), canvas, params)) {
+            const bool written = cv::imwrite(out.string(), canvas, params);
+            if constexpr (Consume) {
+                // 页图像素只服务本次渲染：写完即释放（保留 width/height 供 annotations 夹紧）。
+                canvas.release();
+                std::vector<uint8_t>().swap(page.image.pixels);
+            }
+            if (!written) {
                 outcome.write_failed = true;
                 return;
             }
@@ -168,6 +181,19 @@ Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesyst
         }
     }
     return stats;
+}
+
+} // namespace
+
+Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
+                                       const ReviewWriteOptions& options) {
+    return write_review_impl<false>(doc, stage_dir, options);
+}
+
+Result<ReviewRenderStats> write_review_moving(ReviewDoc& doc,
+                                              const std::filesystem::path& stage_dir,
+                                              const ReviewWriteOptions& options) {
+    return write_review_impl<true>(doc, stage_dir, options);
 }
 
 } // namespace aiaomr::common

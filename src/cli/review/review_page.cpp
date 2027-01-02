@@ -318,8 +318,8 @@ common::Result<common::ReviewRenderStats> write_single_measure_review(
                                       path.parent_path().string());
     }
     // 单小节图只写 PNG（annotations 由页级 review 统一写进 json/），不产生平铺 annotations.json。
-    auto written =
-        common::write_review(doc, path.parent_path(), common::ReviewWriteOptions{true, false});
+    auto written = common::write_review_moving(doc, path.parent_path(),
+                                               common::ReviewWriteOptions{true, false});
     if (!written) {
         return written.error();
     }
@@ -332,9 +332,10 @@ write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::pat
     const char* stage_name = review_stage_name(stage);
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(stage);
-    auto [source_pages, source_ready] =
-        build_source_pages(window.pages, window.meta, window.measures, window.cells, window.symbols,
-                           window.staff_rows, stage, stage_name, max_pages);
+    auto [source_pages, source_ready] = build_source_pages(
+        window.pages, window.meta, window.measures, window.cells, window.symbols, window.staff_rows,
+        stage, stage_name, max_pages,
+        window.allow_row_relayout ? std::span<purify::PurifiedPage>{} : window.mutable_pages);
 
     // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
     // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；
@@ -374,7 +375,7 @@ write_review_window(const ReviewWindow& window, ReviewStage stage, const fs::pat
         return common::make_error(common::ErrorCode::kToolError,
                                   "cannot create review dir: " + dir.string());
     }
-    auto result = common::write_review(doc, dir);
+    auto result = common::write_review_moving(doc, dir);
     if (!result) {
         return result.error();
     }

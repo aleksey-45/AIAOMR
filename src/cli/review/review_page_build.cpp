@@ -233,13 +233,12 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
     }
 }
 
-std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
-build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta* meta,
-                   std::span<const skeleton::MeasureCrop> measures,
-                   std::span<const measure::MeasureCell> cells,
-                   std::span<const measure::StaffSymbols> symbols,
-                   std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage,
-                   const char* stage_name, std::size_t page_limit) {
+std::pair<std::vector<SourceReview>, std::vector<uint8_t>> build_source_pages(
+    std::span<const purify::PurifiedPage> pages, const skeleton::ScoreMeta* meta,
+    std::span<const skeleton::MeasureCrop> measures, std::span<const measure::MeasureCell> cells,
+    std::span<const measure::StaffSymbols> symbols,
+    std::span<const measure::StaffRowSymbols> staff_rows, ReviewStage stage, const char* stage_name,
+    std::size_t page_limit, std::span<purify::PurifiedPage> movable_pages) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
@@ -286,7 +285,13 @@ build_source_pages(std::span<const purify::PurifiedPage> pages, const skeleton::
         char name[80];
         std::snprintf(name, sizeof(name), "page_%03d.%s.review.png", page.index + 1, stage_name);
         review.file = name;
-        review.image = page.image;
+        // 调用方允许消费且两切片指向同一页时 move 页图（投影页不再复制）；moved-from 的
+        // width/height 保持（seam/bbox 仍需），像素归 ReviewPage 所有。
+        if (page_pos < movable_pages.size() && &movable_pages[page_pos] == &page) {
+            review.image = std::move(movable_pages[page_pos].image);
+        } else {
+            review.image = page.image;
+        }
         review.draw_legend = false;
         review.footer.clear();
         const auto found = crops_by_page.find(page.index);

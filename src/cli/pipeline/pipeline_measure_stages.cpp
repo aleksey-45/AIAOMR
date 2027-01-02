@@ -841,6 +841,7 @@ class WindowPipeline {
                 const PageReviewData data = collect_page_data(stage, pages);
                 ReviewWindow view;
                 view.pages = projected_pages;
+                view.mutable_pages = std::span<purify::PurifiedPage>(projected_pages);
                 view.report = &context_.purified.report;
                 view.meta = session_ ? &session_->result().meta : nullptr;
                 view.measures = data.measures;

@@ -24,6 +24,9 @@ enum class ReviewStage { kPurify, kSkeleton, kStaff, kMeasure };
 //   才传 true，复现旧的按行重排。
 struct ReviewWindow {
     std::span<const purify::PurifiedPage> pages;
+    // 可选：与 pages 同源的可变页切片；仅非行重排路径（allow_row_relayout=false）消费页图，
+    // 把投影页图 move 进 ReviewPage、避免整页复制。为空时保持原复制路径。
+    std::span<purify::PurifiedPage> mutable_pages;
     const purify::PurifyReport* report{nullptr};
     const skeleton::ScoreMeta* meta{nullptr};
     std::span<const skeleton::MeasureCrop> measures;
