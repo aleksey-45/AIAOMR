@@ -42,6 +42,7 @@ AIAOMR：贝斯谱和其他乐谱图片（仅限有音高 TAB/五线谱；**不�
 - 文件行数：每个 `.cpp` 与独立 `.hpp` 必须在 [file_size_tiers.py](tools/file_size_tiers.py) 登记 S/M/L/X（300/500/1000/无上限）；对应 cpp 的 `.hpp` 不计。改档还是拆分：一句话能说清职责、改动集中就改档，职责混装才拆；禁止把实现塞进 `.hpp` 或拆成单调用 helper。
 - Python 3.10+，只用 `.venv\Scripts\python.exe`；ruff/black；truth 读取用纯 Python GP7 reader（`truth/gp7_truth.py`）；评估必须离线 stub（`--provider stub --stub-path ...`），禁止真实网络/密钥。
 - 生成物只写 `build/tmp/` 或 `assessment/review/`；不改 `archive/`、`assessment/V/`、truth/原图；不提交 `out/`、`.venv/`、大文件/大 JSON。Conventional Commits，一次一事；提交前跑相关门禁。
+- 推送：远程有 `hust`（`ssh://git@git.hust.edu.cn:32022/U202612431/aiaomr.git`）与 `origin`（`git@github.com:aleksey-45/AIAOMR.git`）；**所有 push 必须两边一起**（如 `git push hust master && git push origin master`），不得只推一边；推后核对两个远程的 `master` 指向同一提交。
 
 ### 3.7 完成标准
 
