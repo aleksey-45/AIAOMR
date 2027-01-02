@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "../../internal/page_ops.hpp"
+#include "../../internal/image_ops.hpp"
 #include "row_assembler.hpp"
 #include "row_model.hpp"
 #include "../system_internal.hpp"

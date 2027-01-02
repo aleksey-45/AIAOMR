@@ -49,7 +49,7 @@ aiaomr/
 │  ├─ common/  recognition/  purify/
 │  └─ skeleton/  measure/  assemble/  writers/
 ├─ src/
-│  ├─ recognition/{classify,prompts,evidence}/
+│  ├─ recognition/{classify,prompts}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,system,video,evidence,internal}/
 │  ├─ skeleton/{api,system,meta,internal}/  # system 下再分 lines/marks/printed
 │  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=beam/head/marks/rest/symbols

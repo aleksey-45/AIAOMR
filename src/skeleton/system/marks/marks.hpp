@@ -1,9 +1,8 @@
 #pragma once
 
-// S3 结构记号内部拆分的编排头：产品入口 detect_structure_marks（声明在
-// internal/structure_marks.hpp）留在 marks.cpp，barline+repeat 族在 barlines.cpp，ending/navigation
-// 族在 marks.cpp；本头只放 需要跨 TU 的族函数声明（detect_barlines 另供单测直接调用），共用工具见
-// ../common.hpp。
+// S3 结构记号内部编排头：产品入口 detect_structure_marks（声明在
+// internal/structure_marks.hpp）与 barline/repeat/ending/navigation 各族都在 marks.cpp；本头只保留
+// detect_barlines 声明（单测直接调用），共用工具见 ../common.hpp。
 //
 // detect_structure_marks 的 box 语义（api 层映射 measure 用）：
 // - BarlineHit{box} = box 右缘处的物理小节线；single/double/final/repeatEnd 的 measure
@@ -25,11 +24,5 @@ namespace aiaomr::skeleton::detail {
 void detect_barlines(const Gray& gray, const SystemCore& system,
                      const std::vector<common::Rect>& boxes, double cut,
                      const SkeletonThresholds& thresholds, StructureMarks& marks);
-
-// 2) 谱表上方文字带读 xN 次数，记到反复终止格（无则系统末格）；追加到 marks.repeats。
-void detect_repeats(const InkBand& text_band,
-                    const std::vector<std::vector<GlyphComponent>>& tokens,
-                    const std::vector<common::Rect>& boxes, double deg,
-                    const SkeletonThresholds& thresholds, StructureMarks& marks);
 
 } // namespace aiaomr::skeleton::detail

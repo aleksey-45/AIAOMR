@@ -173,7 +173,6 @@
 |---|---|---|---|---|---|---|
 | `kEdgeIgnorePx` | int | 5 | px | — | src/skeleton/api/header_cut.cpp:24 | 边缘Ignorepx；找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。 |
 | `kMaxInkExtendDeg` | double | 12.0 | deg | — | src/skeleton/api/measure_cell.cpp:276 | 最大墨迹延伸角度；超高音符/符梁可能伸出五线带：最多再上下各扩 12 deg 覆盖该小节 x 区间的暗墨迹。 |
-| `kMinStaffSpacingPx` | double | 4.0 | px | — | src/skeleton/api/row_detect.cpp:190 | 最小谱表间距px；staff：5 连（窗口最多 7 条）。 |
 | `kUiMaskPageCoverageMin` | double | 0.0002 | ratio | — | src/skeleton/api/ui_barline.cpp:110 | 页面 UI mask 覆盖率下限（判定 mask 可用） |
 | `kUiMaskBoundaryMin` | double | 0.2 | — | — | src/skeleton/api/ui_barline.cpp:111 | 边界列附近 UI 像素比例下限 |
 | `kUiMaskBoxCoverageMin` | double | 0.01 | ratio | — | src/skeleton/api/ui_barline.cpp:112 | 伪格内 UI 比例下限（几何证据之一） |

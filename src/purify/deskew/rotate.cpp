@@ -9,7 +9,6 @@
 #include <opencv2/imgproc.hpp>
 
 #include "../internal/image_ops.hpp"
-#include "../internal/page_ops.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {

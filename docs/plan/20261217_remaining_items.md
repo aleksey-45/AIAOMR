@@ -22,7 +22,7 @@
 - **现状与迁移（TAB + skeleton printed/count）**：现有 TAB 数字/闷音模板与 skeleton 印刷数字/拍号/计数模板分散在 measure/skeleton 与 `common` 字形内核；按规范统一到研究仓 `tools/training/` 训练/导出（是否同任务或分任务由任务 README 定，拍号按首个任务口径排除），保留旧路径做 A/B，通过后删除旧模型/模板副本与死路径。运行时公共模型（≥2 层消费）放 `common/glyph_match`，单层模型留该层；权重嵌入源码并附 `<model>_weights.inc`，只提交脚本、标签/切分/清单、生成权重与报告，书页裁片、字体、V 帧、二进制模型不入库；产品仓旧 `tools/font_*` 保留原位按需迁移。
 - **数据切分 / holdout 风险**：按 unit/page 分组并永久保留 holdout；assessment 语料参与训练必须显式 train/val/test，不能既训练又在全量上宣称泛化；V 本地语料不入库（若用须在 manifest 注明）；标签来自 truth/人工复核，禁止用旧模型预测当标签；对齐歧义/破损样本不进训练；负样本只用真实候选分布中形状可分的样本（上下文可拒的不交给分类器，难正样本不标负）；增强仅训练折、禁翻转/大角度旋转；候选分割不得由 Python 重写，训练/运行时特征逐位一致并版本化。风险：当前 truth 覆盖小（16/32 薄、字体/退化单一）、dev/C3/full 回归不是泛化证据；holdout 与合成/辅助数据须按来源/字体分组单独报告。
 - **模型、拒认与阈值**：先用简单可解释模型（线性 SVM/模板统计等），重模型须单独论证体积/推理成本；保留 abstain，校准 score/margin，阈值按验证集 measured 分布与目标精度定并登记 calibration registry（不得沿用旧阈值或凭经验改、不伪造分布）；不自动训练/在线更新；若上下文不能区分的负样本先修候选几何或归 abstain，不硬训。
-- **验收**：grouped holdout 上 accepted precision 不降、abstain 不明显增、目标指标改善/不回归；端到端对应层/评估门 + 同窗性能不回归；C++ 推理/归一化/拒认单测 + `export.py --check` + 8 套件 + pytest + health 7/7 + `git diff --check`；新 C++ 文件登记 `tools/file_size_tiers.py`；模型 manifest 记输入规格、类别顺序、超参/校准、split/数据/truth 哈希、各来源 accepted precision/abstain/混淆、权重 SHA256 与未验证项。
+- **验收**：grouped holdout 上 accepted precision 不降、abstain 不明显增、目标指标改善/不回归；端到端对应层/评估门 + 同窗性能不回归；C++ 推理/归一化/拒认单测 + `export.py --check` + 8 套件 + pytest + health 7/7 + `git diff --check`；新 C++ 文件 ≤300 行无需登记，>300 行登记 `tools/file_size_tiers.py` M/L/X 或拆分；模型 manifest 记输入规格、类别顺序、超参/校准、split/数据/truth 哈希、各来源 accepted precision/abstain/混淆、权重 SHA256 与未验证项。
 - **文档与归档清理**：任务 README/报告、calibration registry、架构/模块契约、本待办与 `docs/archive/README.md` 同步；完成后按归档规则归档旧计划/过时报告，历史正文不改；不得把设计稿写成已实现。
 
 ## 已完成（2026-12-17 起，含后续清理）

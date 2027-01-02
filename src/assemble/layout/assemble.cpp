@@ -15,7 +15,6 @@
 
 #include "rhythm.hpp"
 #include "rhythm_internal.hpp"
-#include "score_meta.hpp"
 #include "tracks/model.hpp"
 #include "tracks/validate.hpp"
 

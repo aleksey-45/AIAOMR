@@ -249,7 +249,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
     共 4 proposal + 7 verifier；按 `deg/17` 重采样）。16/32 走整字形模板，**不再由 eighth+hooks
     派生**；`rest_template.cpp` 做单模板初筛 + 同类多原型复核，`rest_template_match.cpp` 仍是
     shared 1px 容差评分内核（coverage/precision/score）。
-  - accidental（ASCII 二值 sharp/flat/natural，按候选框重采样）仍共用 `template_match` 内核。
+  - accidental（ASCII 二值 sharp/flat/natural，按候选框重采样）共用 `common::glyph_match` 内核。
   这些是变尺寸字形匹配，强行套 16×24 记录会改行为。
 
 ### 3.3 列归一
@@ -354,7 +354,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    每类取首原型单模板初筛，再对同类全部原型复核取最高分。模板只按 `deg/17` **等比缩放**
    并按 deg 缓存（`rest_templates_for_deg`），候选框只提供中心；不再把原型拉伸到候选框
    w×h。1px 容差评分直接走 `common::glyph_match::score_binary_at`；旧
-   `internal/template_match.hpp` rows wrapper 仅测试兼容、不再用于生产）。16/32 直接走整字形模板，**不再由 eighth+hooks
+   `internal/template_match.hpp` 兼容层已删除，测试直测公共 `scan_line_binary`）。16/32 直接走整字形模板，**不再由 eighth+hooks
    派生，旧 `find_multi_rests`/`accepts_hook`/`accepts_low_hook` 与 9 条旧 constexpr 门已删
    （`rest.template.extra_hook_gate` 随之删除）**。
    64th 当前只有枚举/名称，没有检测产出；`RestTypeSpec` 与 84 个类型槽位已删除（§4.4）。
@@ -407,7 +407,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    证据，再由 `slide_fusion.cpp` 融合成 `cells[].slide_pairs`：与连音弧共用 `mark_ink` 的
    clean（去谱线、抹 stem/beam/flag 框）；滑线再抹符头框与临时记号框，整格一次连通域与直线
    拟合（角度 10–75°、90 分位残差 ≤ `max_residual_deg`、厚度/填充率），整格合并共线残段
-   （`slide_lines.cpp`）。每条线用 x 索引查两端局部符头：两端不同、左→右、相对面缺口
+   （`slide_scan.cpp`）。每条线用 x 索引查两端局部符头：两端不同、左→右、相对面缺口
    ≤ `kPairFaceGapDeg`、跨度 ≥ `pair_min_length_deg`（被已检出临时记号截断的短残段例外）
    → pair；只有一端或同一端贴头 → 单侧（端点沿原墨迹只补 1deg 内缺口，仍做符头重叠门）。
    **不再按符头对切 ROI，也没有 pair/single 两条扫描路径**；同一 pair 多条同墨候选按残差/

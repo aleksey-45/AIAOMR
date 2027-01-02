@@ -44,7 +44,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/measure/staff/marks/accidental_scan.cpp",
         "src/measure/staff/marks/connector_scan.cpp",
         "src/measure/staff/marks/slide_fusion.cpp",
-        "src/measure/staff/marks/slide_scan.cpp",
         "src/measure/tests/unit/test_beam_merge.cpp",
         "src/measure/staff/rest/rest_decision.hpp",
         "src/measure/staff/rest/rest_template.cpp",
@@ -72,7 +71,6 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/purify/video/stitch_plan.cpp",
         "src/skeleton/api/json.cpp",
         "src/skeleton/api/measure_cell.cpp",
-        "src/skeleton/api/row_detect.cpp",
         "src/skeleton/api/system_plan.cpp",
         "src/skeleton/api/training_export.cpp",
         "src/skeleton/config.cpp",
@@ -101,6 +99,8 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/recognition/api.cpp",
         "src/skeleton/api/internal.hpp",
         "src/writers/gp7/write.cpp",
+        "src/assemble/layout/rhythm.cpp",
+        "src/recognition/classify/prompt/store.cpp",
     ),
     "L": (
         "src/skeleton/tests/unit/window_session_test.cpp",
@@ -143,6 +143,8 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/assemble/layout/tracks/model.cpp",
         "src/cli/pipeline/pipeline_stages.cpp",
         "src/cli/review/review_page_build.cpp",
+        "src/measure/staff/marks/slide_scan.cpp",
+        "src/skeleton/system/marks/marks.cpp",
     ),
     "X": (
         "src/assemble/evidence/dump.cpp",

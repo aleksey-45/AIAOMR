@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "aiaomr/purify/api.hpp"
-#include "../internal/page_ops.hpp"
+#include "../internal/image_ops.hpp"
 #include "../mask/overlay.hpp"
 #include "system_internal.hpp"
 #include "system/internal.hpp"

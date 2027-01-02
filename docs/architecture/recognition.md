@@ -43,9 +43,9 @@ struct ImageProfile {
 include/aiaomr/recognition/
   api.hpp                 # 唯一 public 头
 src/recognition/
-  api.cpp config.cpp recognize.hpp log.hpp  # 入口/配置/口径
+  api.cpp config.cpp recognize.hpp log.hpp  # 入口/配置/profile 序列化与落盘
   classify/
-    prompt/{prompt.hpp,render.cpp,store.cpp}  # 稳定前缀 + 可变后缀
+    prompt/{prompt.hpp,store.cpp}  # 稳定前缀 + 可变后缀（store 含 render）
     parse.hpp/.cpp        # 严格 JSON -> ImageProfile；rows 校验
     client.hpp/.cpp       # VLM HTTP（libcurl）、provider 配置/请求构造；stub/replay
     transport_curl.cpp transport_stub.cpp     # 真实网络 / 离线回放
@@ -55,8 +55,6 @@ src/recognition/
     classify.md           # 稳定前缀正文
     suffix.md             # 可变后缀模板
     versions.toml         # prompt_id -> version + sha256
-  evidence/
-    dump.hpp/.cpp         # review 图：class/instrument/rows 文字标签；profile JSON（原 serialize）
 ```
 
 测试（`src/recognition/tests/{unit,api,fixtures}`）：

@@ -3,7 +3,7 @@
 // 共用 glyph 匹配内核（T02，2026-12-23）：binary F1（1px 容差）与 soft 加权 ZNCC。
 // 只做重采样/评分/扫描等数学与几何；**不预设阈值**，gate 由调用方（rest / clef / key /
 // accidental）给出。图像用行主序视图（binary 非 0 即墨；soft 为 [0,1] 墨浓度），模板用 row-major
-// 0/1 或 float 画布；不依赖 cv::Mat（measure 适配层在 src/measure/internal/template_match.hpp）。
+// 0/1 或 float 画布；不依赖 cv::Mat。
 // 本轮从 measure 迁入：rest 的 binary F1 内核、head 的 weighted_zncc 数学；行为保持。
 // 2027-01-01 收拢印刷数字单字识别：TAB 软模板分类器 GlyphClassifier（含 5/6、6/8 特判）、
 // skeleton 印刷号三粗细模板匹配与计数大字孔洞先验；模板数据在 digit_templates.cpp 与

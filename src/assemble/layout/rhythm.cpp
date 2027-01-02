@@ -13,7 +13,6 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/assemble/api.hpp"
-#include "score_meta.hpp"
 #include "staff_pitch.hpp"
 #include "tracks/model.hpp"
 
@@ -291,6 +290,36 @@ RowRhythm build_staff_row_rhythm(const skeleton::SkeletonResult& skeleton,
     result.beats_by_display = std::move(build.beats_by_display);
     result.slurs_by_display = std::move(build.slurs_by_display);
     return result;
+}
+
+skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
+    skeleton::KeySignature key;
+    key.measure = 1;
+    key.fifths = 0;
+    key.major = true;
+    if (meta.key.has_value()) {
+        key = *meta.key;
+    }
+    for (const skeleton::KeySignature& change : meta.key_changes) {
+        if (change.measure <= 0) {
+            continue;
+        }
+        if (change.measure > display_index) {
+            break;
+        }
+        key = change;
+    }
+    return key;
+}
+
+skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
+    skeleton::Clef clef = meta.clef;
+    for (const skeleton::ClefChange& change : meta.clef_changes) {
+        if (change.measure > 0 && change.measure <= display_index) {
+            clef = change.clef;
+        }
+    }
+    return clef;
 }
 
 } // namespace aiaomr::assemble::detail

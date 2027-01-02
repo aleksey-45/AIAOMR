@@ -1,5 +1,5 @@
-// T02：共用 glyph 匹配内核单测（binary F1 / soft 加权 ZNCC / clef-acc 银行 / measure 兼容层）。
-// 只用合成小画布与 T01 原型；无真实裁片、无阈值改动。
+// T02：共用 glyph 匹配内核单测（binary F1 / soft 加权 ZNCC / clef-acc 银行 / measure wzncc
+// 兼容层）。 只用合成小画布与 T01 原型；无真实裁片、无阈值改动。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -15,12 +15,10 @@
 
 #include "aiaomr/common/glyph_match/clef_acc_match.hpp"
 #include "aiaomr/common/glyph_match/glyph_match.hpp"
-#include "../../internal/template_match.hpp"
 #include "../../staff/wzncc.hpp"
 
 namespace gm = aiaomr::common::glyph_match;
 namespace gt = aiaomr::common::glyph_templates;
-namespace mt = aiaomr::measure::detail::templ;
 namespace mw = aiaomr::measure::detail::wzncc;
 
 namespace {
@@ -177,7 +175,7 @@ TEST_CASE("glyph_match: scan_line anchor, NMS and measure cv::Mat compatibility 
     hits = gm::scan_line_binary(gm::binary_view(clustered, 20, 10), solid, 4, false, gate);
     CHECK(hits.size() == 1);
 
-    // measure 兼容层：cv::Mat（含非连续 colRange 视图）+ 旧 nested rows，结果与 common 一致。
+    // 非连续 cv::Mat 视图（colRange）按 common 视图步长扫描，结果与连续画布一致。
     cv::Mat big(10, 26, CV_8U, cv::Scalar(0));
     cv::Mat target_mat = big.colRange(3, 23);
     for (int y = 0; y < 3; ++y) {
@@ -185,12 +183,13 @@ TEST_CASE("glyph_match: scan_line anchor, NMS and measure cv::Mat compatibility 
             target_mat.at<std::uint8_t>(2 + y, 5 + x) = 1;
         }
     }
-    const std::vector<std::vector<std::uint8_t>> nested(3, std::vector<std::uint8_t>(3, 1));
-    const auto shim_hits = mt::scan_line(target_mat, nested, 4, false, gate);
-    REQUIRE(shim_hits.size() == 1);
-    CHECK(shim_hits[0].x >= 4);
-    CHECK(shim_hits[0].x <= 6);
-    CHECK(shim_hits[0].y == 2);
+    const gm::BinaryImageView target_view{target_mat.ptr<std::uint8_t>(), target_mat.cols,
+                                          target_mat.rows, static_cast<int>(target_mat.step)};
+    const auto view_hits = gm::scan_line_binary(target_view, solid, 4, false, gate);
+    REQUIRE(view_hits.size() == 1);
+    CHECK(view_hits[0].x >= 4);
+    CHECK(view_hits[0].x <= 6);
+    CHECK(view_hits[0].y == 2);
 }
 
 TEST_CASE("glyph_match: weighted ZNCC math, mask and wzncc compatibility shim",

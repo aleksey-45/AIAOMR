@@ -7,7 +7,6 @@
 #include "deskew/estimate.hpp"
 #include "deskew/rotate.hpp"
 #include "internal/image_ops.hpp"
-#include "internal/page_ops.hpp"
 #include "normalize/color.hpp"
 #include "page_finalize.hpp"
 #include "system/apply.hpp"

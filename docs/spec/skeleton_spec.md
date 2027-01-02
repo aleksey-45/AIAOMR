@@ -134,11 +134,11 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 
 **legacy 整页系统检测已删除**：原 `system/lines.cpp` 的 `find_systems`（五线组+TAB 组配对）不再
 存在，也没有回退开关；`SkeletonOptions.systems_from_purify` 字段已删除。`system/preprocess.cpp`
-（`to_gray`/`flatten_illumination`/`adaptive_cut`/`line_runs`/`ink_extents`）与 `api/row_detect.cpp`
-（V 行兜底 `detect_spurious_tolerant_row`、排序 key 过滤/排序）是保留的共享代码。原
+（`to_gray`/`flatten_illumination`/`adaptive_cut`/`line_runs`/`ink_extents`）与 `api/build.cpp`
+（V 行排序 key 过滤/排序）是保留的代码。原
 `system/lines/{staff,tab,layout}.cpp` 已无生产调用（仅剩旧 `tab_spacing_test`），待后续清理。
 
-**B2 barline 证据同源（`internal/barline_evidence.*`）**：`measure_split` 与 `system/marks/barlines`
+**B2 barline 证据同源（`internal/barline_evidence.*`）**：`measure_split` 与 `system/marks/marks.cpp`
 共用一份竖线扫描（列投影 → run → 存在宽线时滤细线）、聚簇与反复圆点 8 邻域连通域计数；
 两者差异只通过 `BarScanSpec`、圆点窗口与 `RepeatDotRowFrame` 显式承载：split 严格覆盖 `>`、
 单 staff 深墨比 0.55、圆点整像素 reach 与相对圆整带顶的行；marks 覆盖 `>=`、
@@ -334,9 +334,8 @@ T15 目标选择/`meta.tracks`/写层消费随之更新；详见 T25 报告
   `detect_structure_marks` 的 barline/反复证据仍走自身五线带扫描，尚未消费 shared 列表。
 - **T14 RowCrop 消费**：见 §2（多行 `MeasureRow.image` 来自 per-row owned crop；`kNumber`
   无 crop 仅零高占位）；legacy 1staff(+TAB) 不进入 ownership，行为不变。
-- V 行模式页的容错行兜底（`api/recover.cpp`）保留：只在已有 purify systems 的空档里用
-  `detect_spurious_tolerant_row` 补回带跨帧合并证据的行，补回行 `from_purify=false` 并记
-  `system_row_recovered`；页面 systems 为空时不跑兜底。
+- V 行模式页的容错行兜底（原 `api/recover.cpp`、`detect_spurious_tolerant_row`）已删除：
+  不再在没有 purify systems 的空档里补行；`api/build.cpp` 只保留排序 key 过滤与排序。
 
 ## 4. SkeletonOptions / 阈值配置与失败语义
 

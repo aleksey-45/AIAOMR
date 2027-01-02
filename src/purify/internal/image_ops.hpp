@@ -1,6 +1,6 @@
 #pragma once
 
-// purify 层内部图像算子（不属于 public API）。只依赖 common 与标准库。
+// purify 层内部图像/页面算子与 options 夹取（不属于 public API）。只依赖 common 与标准库。
 // 图像坐标一律“页面坐标”：x 向右、y 向下，矩形 [x0,y0,x1,y1)。
 
 #include <cstddef>
@@ -64,5 +64,15 @@ std::vector<int> count_dark_rows(const common::Image& image, const GrayImage& gr
 
 // 线中心序列相邻间距的中位数；少于 2 根线返回 0（无法判型）。system 判型与跨帧合并共用。
 double median_spacing(std::span<const int> centers);
+
+// 矩形按比例缩放并夹到页内；空结果返回空矩形。
+common::Rect scale_rect(const common::Rect& rect, double scale_x, double scale_y, int max_width,
+                        int max_height);
+
+// options 字段统一夹到合理区间（坏配置不让流程崩）。
+int effective_max_side(int max_side_px);
+int effective_max_pages(int max_pages);
+double effective_min_overlap(double min_overlap);
+double effective_content_margin(double content_margin);
 
 }  // namespace aiaomr::purify::detail

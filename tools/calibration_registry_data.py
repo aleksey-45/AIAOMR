@@ -523,7 +523,7 @@ MEASURE_DERIVED_SEEDS: dict[str, dict[str, str]] = {
             "exempts only accidental-truncated short fragments from pair_min_length_deg."
         ),
     },
-    "cal.ce.measure.staff.marks.slide_lines.kSlideResidualPercentileRatio": {
+    "cal.ce.measure.staff.marks.slide_scan.kSlideResidualPercentileRatio": {
         "owner": "measure.staff.marks",
         "selection_method": "measured_residual_percentile_separation_v4",
         "derivation": (

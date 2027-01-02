@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "internal/image_ops.hpp"
-#include "internal/page_ops.hpp"
 #include "mask/overlay.hpp"
 #include "mask/ui.hpp"
 #include "normalize/color.hpp"

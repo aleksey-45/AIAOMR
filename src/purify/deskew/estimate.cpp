@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "../internal/image_ops.hpp"
-#include "../internal/page_ops.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {

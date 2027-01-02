@@ -314,11 +314,11 @@
 | `kSameInkOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_fusion.cpp:23 | Same墨迹重叠比例；slide 框/弧框重合比下限：≥该比例视为同一墨迹（防止把弧片段当 slide 融合）。 |
 | `kSameInkToleranceDeg` | double | 0.25 | deg | — | src/measure/staff/marks/slide_fusion.cpp:25 | Same墨迹Tolerance角度；slide 端点/中点到弧折线的距离容差：实测弧端残片 3.6–5.0px（0.25deg≈6px@deg24）。 |
 | `kChainXEpsilonDeg` | double | 0.05 | deg | — | src/measure/staff/marks/slide_fusion.cpp:28 | Chain横向Epsilon角度；链上“下一符头在右侧”的坐标 epsilon：0.05deg（deg24≈1.2px），只是 x 顺序比较； 用 deg 比例而非固定 px。 |
-| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:35 | pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
-| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_scan.cpp:37 | 距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
-| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_scan.cpp:39 | 同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
-| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:32 | 单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
-| `kSlideResidualPercentileRatio` | double | 0.9 | ratio | — | src/measure/staff/marks/slide_lines.hpp:16 | 滑线直线性用 90 分位垂距（抗笔画端部 1–2px 毛刺/临时记号残边）；整格候选共用。 |
+| `kPairFaceGapDeg` | double | 2.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:54 | pair 滑线端点距两符头相对面的最大缺口：v4 实测 0–0.6deg、night ~0.7deg；1.33deg 的 ♯ 截断残段也需通过（见 kAccidentalGapDeg），故取 2.0deg；只贴一侧的短碎片缺口 ≥2.7deg。 |
+| `kAccidentalGapDeg` | double | 0.5 | deg | — | src/measure/staff/marks/slide_scan.cpp:56 | 距已检出临时记号框该距离以内（0.5deg）的短滑线残段是“被字形截断”，允许短于 pair 最小长度。 |
+| `kPairDuplicateOverlapRatio` | double | 0.6 | ratio | — | src/measure/staff/marks/slide_scan.cpp:58 | 同一段墨迹的 pair 候选框重合比下限（多符头容差重叠时只留一条）。 |
+| `kSingleExtendDeg` | double | 1.0 | deg | — | src/measure/staff/marks/slide_scan.cpp:51 | 单侧斜线端点只补 1deg 内的缺口（实测 v4 延长量 ≤3px）；旧 4deg 会把小残片走成长假斜线。 |
+| `kSlideResidualPercentileRatio` | double | 0.9 | ratio | — | src/measure/staff/marks/slide_scan.cpp:31 | 滑线直线性用 90 分位垂距（抗笔画端部 1–2px 毛刺/临时记号残边）；整格候选共用。 |
 | `kStemBridgeDeg` | double | 0.15 | deg | — | src/measure/staff/marks/mark_ink.cpp:16 | 符干框抹除会把横跨符干的弧/长连音线切断（v4 整小节 slur 0→7 被高音符干切成 0→6 与 6→7 两段）：在抹除后的符干框两侧，若同一行在该半径内都有墨，就把中间补回。 |
 
 ## 20. 符号装配（constexpr）

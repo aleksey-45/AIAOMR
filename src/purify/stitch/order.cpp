@@ -6,7 +6,6 @@
 #include <limits>
 
 #include "../internal/image_ops.hpp"
-#include "../internal/page_ops.hpp"
 #include "overlap.hpp"
 
 namespace aiaomr::purify::detail {

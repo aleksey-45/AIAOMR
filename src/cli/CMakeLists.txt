@@ -28,7 +28,6 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/options.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/rows.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_stage.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_command.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_stages.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/pipeline_measure_stages.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/staff_stage.cpp"

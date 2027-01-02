@@ -5,7 +5,7 @@
 //   （measure_cell.cpp、measure_cell_rows.cpp、header_cut.cpp）；
 // - 系统级收集：ConsumedSystem/SystemRuntime（build.cpp）；
 // - 单行处理：SystemPlan/ensure_plan_*/process_system_plan（system_plan.cpp）；
-// - V 行排序：SystemPlanKey/PlanKeyWarning 与 sort/filter 声明（row_detect.cpp）；
+// - V 行排序：SystemPlanKey/PlanKeyWarning 与 sort/filter 声明（build.cpp 实现）；
 // - UI 伪小节清理：sanitize_ui_barline_boxes（ui_barline.cpp）；
 // - 收口 meta：finalize_meta/reorder_summary（finalize.cpp）。
 // 坐标始终是虚拟 page 坐标；运行时像素来自系统条（page_rect 窗口，存储只覆盖本系统条），
@@ -201,7 +201,7 @@ struct SystemPlan {
     std::size_t runtime_index{0}; // 指向本次收集的 SystemRuntime
 };
 
-// --- V 行排序（row_detect.cpp 实现；纯数值，不依赖图像） ---
+// --- V 行排序（build.cpp 实现；纯数值，不依赖图像） ---
 
 // 一行（system）的排序输入：该行检测到的第一个 >0 印刷小节号；0=该行缺号。
 struct SystemPlanKey {

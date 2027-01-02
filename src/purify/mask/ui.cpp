@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "../internal/image_ops.hpp"
-#include "../internal/page_ops.hpp"
 #include "overlay.hpp"
 
 namespace aiaomr::purify::detail {
