@@ -10,7 +10,7 @@
     "kind": "synthetic",
     "origin_name": "突然好想你 (五月天) — 板凳音乐「原版伴奏·贝斯谱」",
     "license": "internal-only",
-    "notes": "用户提供 3 页 JPEG（1620×2160，sha256: page1 3c091341…、page2 2c655b37…、page3 58f6a577…）；原谱每行 TAB 下方印有简谱，页眉有「板凳音乐」灰条、二维码与客服文案。本地已抹除简谱与页眉水印（见 whiteout.json）：保留 4 线 TAB、TAB 自带的符干/符梁/符尾/附点/休止/连线、标题、段落号、小节号、页码；左大括号与贯穿简谱的竖线裁到 TAB 底部。TAB-only（无 staff 行），4/4、♩=70；原简谱标注 1=D（已抹除）；m1–75（多小节休止 1–4×4、5–12×8、13–19×7、58–59×2、70–75×6）。 truth 来自用户提供的 GP7 原文件 突然好想你.gp（sha256=d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482；75 小节 / 282 音 / 1 轨 Acoustic Bass / 4 弦标准调弦 / 4/4 / ♩=70 / D 大调；empty runs 1–19、58–59、70–75；tie 6、slide 30；bar mismatch 1：m58）。"
+    "notes": "用户提供 3 页 JPEG（1620×2160，sha256: page1 3c091341…、page2 2c655b37…、page3 58f6a577…）；原谱每行 TAB 下方印有简谱，页眉有「板凳音乐」灰条、二维码与客服文案。本地已抹除简谱与页眉水印（见 whiteout.json）：保留 4 线 TAB、TAB 自带的符干/符梁/符尾/附点/休止/连线、标题、段落号、小节号、页码；左大括号与贯穿简谱的竖线裁到 TAB 底部。TAB-only（无 staff 行），4/4、♩=70；原简谱标注 1=D（已抹除）；m1–75（多小节休止 1–4×4、5–12×8、13–19×7、58–59×2、70–75×6）。truth 基于用户提供的 GP7 原文件 突然好想你.gp（原件 sha256=d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482；75 小节 / 282 音 / 1 轨 Acoustic Bass / 4 弦标准调弦 / 4/4 / ♩=70 / D 大调；empty runs 1–19、58–59、70–75；tie 6、slide 30）；仅把 m58 的 Beat 129 Rhythm 从 Quarter 改为 Whole（整小节休止），修复原 bar mismatch（原 m58 仅 480 ticks vs bar 1920），m18 未动（原本即整小节休止）；修订后 truth sha256=9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348，详见 truth_edit.json。"
   },
   "images": [
     "images/page_001.png",
@@ -38,6 +38,6 @@
     ]
   },
   "expected_version": 1,
-  "notes": "有 truth（GP7；原文件 sha256=d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482）：75 小节 / 282 音 / 1 轨 Acoustic Bass / 4 弦标准调弦 / 4/4 / ♩=70 / D 大调；empty runs 1–19、58–59、70–75；tie_in 6、slide 30；1 个 bar mismatch（m58：truth 仅 1 个四分休止 480 ticks vs bar_ticks 1920；图中属于 m58–59 的 2 小节休止）。truth/tu_ran_hao_xiang_ni.gp 为原 GP 原样副本。图片：同曲 3 页 JPEG（1620×2160），已抹除简谱与页眉水印（whiteout.json）；TAB-only（无 staff 行），bass:tab*。expected/skeleton.json 由 truth + 图面多小节休止构建（layout_pending=true；display_model=explicit 75 小节→53 显示格，sum_multi_rest=75）；expected/measure.json 由 make_expected --freeze-measure 生成。TAB-only 规则未实现前：--instruments 'bass:tab*' 被行计划校验拒绝（TAB-only instrument output is not supported）；不给显式行计划时 P purify 报 p_staff_spacing_unmeasurable（纯 TAB 无 5 线 staff 组）。本单元已 ready（truth 有效），但当前评估会失败，属有意暴露的缺口。",
+  "notes": "有 truth（GP7，sha256=9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348）：75 小节 / 282 音 / 1 轨 Acoustic Bass / 4 弦标准调弦 / 4/4 / ♩=70 / D 大调；empty runs 1–19、58–59、70–75；tie_in 6、slide 30；bar_mismatch=0（m58 已按用户要求改为整小节休止；原 GP 为 1 个四分休止 480 ticks；m18 未动，原本即整小节休止）。truth/tu_ran_hao_xiang_ni.gp 基于用户原 GP（sha256=d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482）仅改 m58 Beat 129 Rhythm Quarter→Whole，其余未变；truth_edit.json 记录差异。图片：同曲 3 页 JPEG（1620×2160），已抹除简谱与页眉水印（whiteout.json）；TAB-only（无 staff 行），bass:tab*。expected/skeleton.json 由 truth + 图面多小节休止构建（layout_pending=true；display_model=explicit 75 小节→53 显示格，sum_multi_rest=75）；expected/measure.json 由 make_expected --freeze-measure 生成。TAB-only 规则未实现前：--instruments 'bass:tab*' 被行计划校验拒绝（TAB-only instrument output is not supported）；不给显式行计划时 P purify 报 p_staff_spacing_unmeasurable（纯 TAB 无 5 线 staff 组）。本单元已 ready（truth 有效），但当前评估会失败，属有意暴露的缺口。",
   "whiteout": "whiteout.json"
 }

@@ -1,0 +1,25 @@
+{
+  "reason": "按用户要求把 truth 的 m58 改成全部休止；m18 不要动（truth 的 m18 原本即整小节休止）",
+  "original": {
+    "sha256": "d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482",
+    "size_bytes": 20711,
+    "bar_mismatches": [
+      {
+        "measure": 58,
+        "sum_duration_ticks": 480,
+        "bar_ticks": 1920,
+        "time_signature": {
+          "beats": 4,
+          "beat_type": 4
+        }
+      }
+    ]
+  },
+  "edited": {
+    "sha256": "9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348",
+    "size_bytes": 20563,
+    "bar_mismatches": []
+  },
+  "change": "Content/score.gpif: <Beat id=\"129\"> (measure 58; bar id 57; voice 51) <Rhythm ref=\"2\" /> (Quarter) -> <Rhythm ref=\"0\" /> (Whole); no other XML text change; all other zip members unchanged",
+  "verification": "read_measure: m58 beats [(0, 1920, rest=True, notes=[])]; only measure changed is 58; notes_total 282 unchanged; structure (250? empty_runs 1-19,58-59,70-75; 75 measures; 4/4; tempo 70; D major; 4-string tuning [43,38,33,28]) unchanged; m18 = [(0,1920,rest=True,notes=[])] unchanged"
+}

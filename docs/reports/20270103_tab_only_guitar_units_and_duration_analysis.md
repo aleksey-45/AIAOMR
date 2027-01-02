@@ -135,12 +135,13 @@
 
 ### 7.2 truth（GP7）与 expected
 
-- truth：用户提供 `突然好想你.gp`（GP7 容器 VERSION 7.0 / GPIF 8.0.0；sha256 `d15e5a2c…`；20,711 bytes）→ 原样复制为 `truth/tu_ran_hao_xiang_ni.gp`。
-- truth 读回：75 小节、282 音、1 轨 `Acoustic Bass`、4 弦标准调弦 `[43,38,33,28]`（G2 D2 A1 E1）、4/4、♩=70、D 大调（fifths=2）；空小节 runs 1–19、58–59、70–75；tie_in 6、slide 30、hammer 0、无多声部小节；时值直方图 `1:1, 2:17, 4:31, 4d:13, 8:148, 8d:12, 16:60`；1 个 bar mismatch（m58：truth 仅 1 个四分休止 480 ticks vs bar 1920）。
-- 与图核对：标题/艺人/4-4/♩=70/D 大调一致；空小节与图片多小节休止一一对应（1–4×4、5–12×8、13–19×7、58–59×2、70–75×6）。`empty_runs` 把 1–19 合为一段，图片分成 3 个计数格；m58 的 truth 时值不自洽但 m58 无音、仍计入 empty_runs，按原样记录、不改 truth。
+- truth：用户提供 `突然好想你.gp`（GP7 容器 VERSION 7.0 / GPIF 8.0.0；原 sha256 `d15e5a2c…`；20,711 bytes）。2027-01-03 按用户要求把 m58 改为全部休止：仅改 GPIF `Beat id=129` 的 `Rhythm ref 2(Quarter)→0(Whole)`（m58；bar id 57；voice 51），其余 XML 与 zip 成员不动；修订后 `truth/tu_ran_hao_xiang_ni.gp` sha256 `9063a113…`（20,563 bytes）。m18 未动（原本即整小节休止）；详见单元内 `truth_edit.json`。
+- truth 读回（修订后）：75 小节、282 音、1 轨 `Acoustic Bass`、4 弦标准调弦 `[43,38,33,28]`（G2 D2 A1 E1）、4/4、♩=70、D 大调（fifths=2）；空小节 runs 1–19、58–59、70–75；tie_in 6、slide 30、hammer 0、无多声部小节；时值直方图 `1:1, 2:17, 4:31, 4d:13, 8:148, 8d:12, 16:60`；**bar_mismatch=0**（原 m58 仅 1 个四分休止 480 ticks vs bar 1920；修订后 m58 = 1 个整小节休止 1920 ticks）。仅 m58 的 measure truth 变化，结构/音符数/其余 74 小节不变。
+- 与图核对：标题/艺人/4-4/♩=70/D 大调一致；空小节与图片多小节休止一一对应（1–4×4、5–12×8、13–19×7、58–59×2、70–75×6）。`empty_runs` 把 1–19 合为一段，图片分成 3 个计数格；修订后 m58、m59 都是整小节休止，与图 m58–59 的 2 小节休止一致；m18 未动（原本即整小节休止）。
 - `expected/skeleton.json`：由 truth + 图面多小节休止构建，`layout_pending=true`（pages/systems 待人工冻结）；`display_model=explicit`（5 段），75 小节 → 53 显示格；`truth_scope=full 1..75`、`sum_multi_rest=75`、`note_count=282`；`p0_marks.multi_rests` 5 条（display_index 1/2/3/42/53，count 4/8/7/2/6）；`meta`：4/4、bass、D 大调、4 弦。
-- `expected/measure.json`：`make_expected.py --freeze-measure --reason ...` 生成（version 1；`truth_sha256` = GP sha；`truth_scope` 同上；pending 记录 tie 6 / slide 30 / bar mismatch m58；gated=true）。
-- 校验：`check_units --strict` 通过（ready=20 / dev-only=20）；`make_expected.py --check --unit tu_ran_hao_xiang_ni`：skeleton cells=53 sum=75、measure cells=53 expanded=75 notes=282 tpb=480 tie=6 bar_mismatch=1，0 failed；全量 `make_expected.py --check`：skeleton=17/measure=17/failed=0。
+- `expected/measure.json`：`make_expected.py --freeze-measure --reason ...` 生成并因 m58 修订重冻（version 2；`truth_sha256` = 修订后 GP sha `9063a113…`；`truth_scope` 同上；pending 记录 tie 6 / slide 30；无 bar mismatch；gated=true）。
+- 校验：`check_units --strict` 通过（ready=20 / dev-only=20）；`make_expected.py --check --unit tu_ran_hao_xiang_ni`：skeleton cells=53 sum=75、measure cells=53 expanded=75 notes=282 tpb=480 tie=6 bar_mismatch=0，0 failed；全量 `make_expected.py --check`：skeleton=17/measure=17/failed=0。
+- `truth_edit.json`：记录 m58 修订（源/新 sha256、mismatch 前后、精确 XML 改动）与 m18 未动。
 
 ### 7.3 当前运行状态（规则未实现）
 
