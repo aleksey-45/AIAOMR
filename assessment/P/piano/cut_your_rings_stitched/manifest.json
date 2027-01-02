@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "cut_your_rings_stitched",
+  "display_name": "Cut Your Rings (Story Theme) — stitched complete systems (dev-only P)",
+  "class": "P",
+  "instrument": "piano",
+  "source": {
+    "kind": "video_screenshot_stitch",
+    "origin_name": "Cut Your Rings (Story Theme) - Limbus Company Canto IX (Studio EIM / Arranged by Black Cow)",
+    "license": "internal-only",
+    "notes": "由 assessment/V/piano/cut_your_rings 的 6 张滚动视频截图拼接成完整谱面后按纯白间隙裁成 3 页：仅保留完整 5+5 线系统，跨帧 NCC 去重 2 组重复系统，切口取相邻系统间白行，去除左右黑边；共 15 个完整双谱表系统，首小节号 1 至末系统小节号 47。无 truth，仅 dev-only smoke。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png"
+  ],
+  "truth": null,
+  "instruments": "piano:staff,staff*",
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，dev-only P 单元。由 V/piano/cut_your_rings 的 6 张截图拼接并按系统间白缝裁成 3 页 P 输入（区别于原 V 单元的 video_row 行模式）。instruments=piano:staff,staff*。"
+}
