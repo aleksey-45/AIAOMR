@@ -30,11 +30,31 @@ bool mute_gate_accepts(const gm::GlyphMatch& digit_match, const gm::GlyphMatch& 
     }
     return any_match.margin >= margin_min || !digit_match.accepted;
 }
+
+// 灰度模型后端裁片：与 training_export::context_crop 同一口径（单通道原样，多通道 BT.601）。
+common::Image gray_crop(const common::Image& image, const common::Rect& box) {
+    if (image.empty()) {
+        return {};
+    }
+    common::Image crop = common::crop_region(image, box);
+    if (crop.channels == 1 || crop.empty()) {
+        return crop;
+    }
+    common::Image gray;
+    gray.width = crop.width;
+    gray.height = crop.height;
+    gray.channels = 1;
+    gray.pixels.resize(static_cast<std::size_t>(crop.width) * static_cast<std::size_t>(crop.height));
+    common::gray_pixels(crop, gray.pixels.data());
+    return gray;
+}
 } // namespace
 
-void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
-                      const ReadOptions& options, std::vector<TabBlock>& blocks) {
+void build_tab_blocks(const common::Image& image, std::vector<std::vector<Candidate*>>& groups,
+                      const MeasureContext& context, const ReadOptions& options,
+                      std::vector<TabBlock>& blocks) {
     gm::GlyphClassifier classifier;
+    const bool model_backend = gm::digit_model_backend() != gm::DigitModelBackend::kBaseline;
     blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
         // 块外接框按整组算（含括号，review 时能看清 `(3)` 的范围）。
@@ -105,14 +125,26 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
             for (const Candidate* candidate : items) {
                 // 数字假设与 X 假设各跑一次：X 只允许在单候选、非括号且明显优于最佳
                 // 数字（或数字假设本就不可接受）时判 mute，否则回落到数字假设。
-                const gm::GlyphMatch digit_match =
-                    classifier.classify(candidate->mask, candidate->width, candidate->height,
-                                        options.thresholds.glyphs.accept_min,
-                                        options.thresholds.glyphs.margin_min, false);
-                const gm::GlyphMatch any_match =
-                    classifier.classify(candidate->mask, candidate->width, candidate->height,
-                                        options.thresholds.glyphs.accept_min,
-                                        options.thresholds.glyphs.margin_min, true);
+                gm::GlyphMatch digit_match;
+                gm::GlyphMatch any_match;
+                if (model_backend) {
+                    const common::Image crop = gray_crop(
+                        image, common::Rect{candidate->x, candidate->y, candidate->width,
+                                            candidate->height});
+                    const gm::GrayImageView gray_view{crop.pixels.data(), crop.width, crop.height,
+                                                      crop.width};
+                    digit_match = *gm::classify_model_digit(gray_view, false);
+                    any_match = *gm::classify_model_digit(gray_view, true);
+                } else {
+                    digit_match = classifier.classify(candidate->mask, candidate->width,
+                                                      candidate->height,
+                                                      options.thresholds.glyphs.accept_min,
+                                                      options.thresholds.glyphs.margin_min, false);
+                    any_match = classifier.classify(candidate->mask, candidate->width,
+                                                    candidate->height,
+                                                    options.thresholds.glyphs.accept_min,
+                                                    options.thresholds.glyphs.margin_min, true);
+                }
                 const bool x_accepted =
                     any_match.accepted && any_match.digit == gm::kMuteDigitLabel;
                 const bool single_mute_candidate = items.size() == 1 && !candidate->paren;

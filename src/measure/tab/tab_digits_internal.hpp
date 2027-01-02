@@ -97,9 +97,10 @@ std::vector<std::vector<Candidate*>>
 group_tab_candidates(std::vector<Candidate>& candidates, double spacing,
                      const MeasureThresholds::TabDigits& digits);
 
-// 逐块求外接框/剥离括号/读字形/给原因码，追加到 blocks；不排序。
-void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
-                      const ReadOptions& options, std::vector<TabBlock>& blocks);
+// 逐块求外接框/剥离括号/读字形/给原因码，追加到 blocks；不排序。灰度模型后端用 image 裁原灰度。
+void build_tab_blocks(const common::Image& image, std::vector<std::vector<Candidate*>>& groups,
+                      const MeasureContext& context, const ReadOptions& options,
+                      std::vector<TabBlock>& blocks);
 
 // 输出按（块中心 x, string, reason）升序：与连通域扫描顺序解耦，保证两跑一致。
 void sort_tab_blocks(std::vector<TabBlock>& blocks);

@@ -39,6 +39,7 @@ FILE_TIERS: dict[str, tuple[str, ...]] = {
         "src/assemble/tests/unit/track_assembly_test.cpp",
         "src/cli/tests/api/review_relayout_writer_test.cpp",
         "src/common/glyph_match/binary_f1.cpp",
+        "src/common/glyph_match/digit_model_backend.cpp",
         "src/measure/audit/audit_masks.cpp",
         "src/measure/evidence/staff_dump.cpp",
         "src/measure/staff/marks/accidental_scan.cpp",

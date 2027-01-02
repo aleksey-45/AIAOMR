@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -267,5 +268,14 @@ GlyphMatch classify_printed_digit(BinaryImageView mask, double accept_min, doubl
 // score >= accept_min。
 GlyphMatch classify_count_glyph(BinaryImageView mask, GrayImageView gray, double accept_min,
                                 double hole_centroid_tol);
+
+// ---- 灰度模型后端 A/B（2027-01-03，装车选型）----
+// 环境变量 AIAOMR_DIGIT_BACKEND：未设或 b0 = 原模板；mlp = MLP-64-NT；dualsvm = Dual-LinearSVM。
+// 启用模型时，调用方对原始灰度裁片调用 classify_model_digit；未启用返回 nullopt，走原 B0 路径。
+enum class DigitModelBackend { kBaseline, kMlp64Nt, kDualLinearSvm };
+DigitModelBackend digit_model_backend();
+// 灰度裁片（0=纸、255=墨）→ 训练同口径 16x24 灰度 → 当前后端的 11 类分/拒识分。
+// allow_mute=true 时 11 类含 X；false 时只读数字，X 胜出即 accepted=false。未启用返回 nullopt。
+std::optional<GlyphMatch> classify_model_digit(GrayImageView gray, bool allow_mute);
 
 } // namespace aiaomr::common::glyph_match

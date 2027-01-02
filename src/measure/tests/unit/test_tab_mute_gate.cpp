@@ -152,7 +152,8 @@ std::vector<detail::TabBlock> classify_group(std::vector<detail::Candidate*>& it
     context.strings = strings;
     const measure::ReadOptions options;
     std::vector<detail::TabBlock> blocks;
-    detail::build_tab_blocks(groups, context, options, blocks);
+    const common::Image image; // B0 路径不读图；灰度模型后端才裁片
+    detail::build_tab_blocks(image, groups, context, options, blocks);
     return blocks;
 }
 

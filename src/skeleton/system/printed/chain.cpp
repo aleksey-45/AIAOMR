@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <vector>
@@ -218,8 +220,21 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         const common::glyph_match::GrayImageView gray_view{glyph.gray.ptr<std::uint8_t>(),
                                                            glyph.gray.cols, glyph.gray.rows,
                                                            static_cast<int>(glyph.gray.step)};
-        item.match = common::glyph_match::classify_count_glyph(mask_view, gray_view, c.digit_accept,
-                                                               c.hole_centroid_tol);
+        if (const auto modeled = common::glyph_match::classify_model_digit(gray_view, false)) {
+            item.match = *modeled;
+        } else {
+            item.match = common::glyph_match::classify_count_glyph(
+                mask_view, gray_view, c.digit_accept, c.hole_centroid_tol);
+        }
+        if (std::getenv("AIAOMR_DEBUG_DIGIT_MODEL") != nullptr) {
+            std::fprintf(stderr,
+                         "[digit-model][count] box=%d,%d,%d,%d backend=%d accepted=%d "
+                         "digit=%d score=%.4f margin=%.4f\n",
+                         glyph.rect.x, glyph.rect.y, glyph.rect.width, glyph.rect.height,
+                         static_cast<int>(common::glyph_match::digit_model_backend()),
+                         item.match.accepted ? 1 : 0, item.match.digit, item.match.score,
+                         item.match.margin);
+        }
         if (item.match.digit >= 0) {
             reading.shape_seen = true;
             reading.candidate_rects.push_back(glyph.rect);
@@ -276,7 +291,10 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
             best_score = min_score;
         }
     }
-    if (best_value > 0 && best_score >= static_cast<float>(c.digit_accept)) {
+    const bool model_backend = common::glyph_match::digit_model_backend() !=
+                               common::glyph_match::DigitModelBackend::kBaseline;
+    if (best_value > 0 &&
+        (model_backend || best_score >= static_cast<float>(c.digit_accept))) {
         reading.count = best_value;
         reading.score = best_score;
     }

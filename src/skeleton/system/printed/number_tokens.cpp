@@ -7,6 +7,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -110,9 +112,27 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
             const common::glyph_match::BinaryImageView view{glyph.mask.ptr<std::uint8_t>(),
                                                             glyph.mask.cols, glyph.mask.rows,
                                                             static_cast<int>(glyph.mask.step)};
-            const common::glyph_match::GlyphMatch match =
-                common::glyph_match::classify_printed_digit(view, scale.digit_accept,
-                                                            p.digit_margin);
+            const std::uint8_t* gray_data =
+                glyph.gray.empty() ? nullptr : glyph.gray.ptr<std::uint8_t>();
+            const common::glyph_match::GrayImageView gray_view{
+                gray_data, glyph.gray.cols, glyph.gray.rows,
+                static_cast<int>(glyph.gray.step)};
+            common::glyph_match::GlyphMatch match;
+            if (const auto modeled =
+                    common::glyph_match::classify_model_digit(gray_view, false)) {
+                match = *modeled;
+            } else {
+                match = common::glyph_match::classify_printed_digit(view, scale.digit_accept,
+                                                                    p.digit_margin);
+            }
+            if (std::getenv("AIAOMR_DEBUG_DIGIT_MODEL") != nullptr) {
+                std::fprintf(stderr,
+                             "[digit-model][printed] box=%d,%d,%d,%d backend=%d accepted=%d "
+                             "digit=%d score=%.4f margin=%.4f\n",
+                             glyph.rect.x, glyph.rect.y, glyph.rect.width, glyph.rect.height,
+                             static_cast<int>(common::glyph_match::digit_model_backend()),
+                             match.accepted ? 1 : 0, match.digit, match.score, match.margin);
+            }
             token.digits.push_back(match.accepted ? match.digit : -1);
             if (!match.accepted) {
                 all_read = false;
