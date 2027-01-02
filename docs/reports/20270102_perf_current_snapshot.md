@@ -1,0 +1,169 @@
+# 当前运行速度与内存快照（2027-01-02）
+
+本报告对**当前 Release 构建**做一次运行速度、CPU 与内存实测，并给出瓶颈分析。测的是 OOP 清理收尾后的最终树（只保留 P3-1/P3-3/P3-4/Info-1 及其后续 `value_or` 收窄；P2/P3-2 已回退，见 [总计划](../plan/20270102_oop_cleanup_plan.md) §6）。**只测量，不改产品代码、阈值、判定、输出或 truth**；测量产物全部在 `build/tmp/perf_current/`（已忽略，不入库）。
+
+## 0. 结论摘要
+
+- **端到端速度（class hint + 离线 stub，无真实 AI）**：P 单页全流程 `kletka` **1.63 s**、`old_man_and_sea` **1.67 s**；P 大页 16 页 `plan_b` **11.60 s**（0.72 s/页）；V 5 页 `hanabi` **1.51 s**、4 页 `nan_hai` **1.75 s**、17 页 `tenshi_ni_fureta_yo` **4.54 s**（0.27–0.44 s/页）。单页 P ≤2 s（不含 AI）的目标满足。
+- **内存**：直接全流程峰值 WSS **226–645 MB**（最大 `plan_b` 644.9 MB），`--no-review` 为 **133–371 MB**；均低于 ≤1 GB 的目标。全量评估 `jobs=4` 的进程树峰值约 **980 MB**。
+- **最大杠杆是 review full 与窗口大小**：相对 `--no-review`，review full 让实际耗时 **+59%~+81%**、峰值 WSS **+93~+304 MB**；`--window-systems 1–2` 再把 P 的峰值降低 **32–43%**，代价是耗时 **+18–22%**（V 上几乎不涨时间）。不需要 review 产物时，`--no-review` 是最大且无副作用的节省。
+- **线程预算**：`AIAOMR_THREADS` 从 1 提到默认 8，`kletka` 加速 **1.80×**、`hanabi` 加速 **1.49×**；T=4 已拿到大部分收益，默认 8 合理，继续加线程无意义（平均 CPU 利用率仅 1.6–3.0 核）。
+- **热点**：P 主要是 decode + purify + skeleton（`kletka plain` 非 decode 阶段中 purify+skeleton 占 75%；decode 212 ms 是预取 worker 时间、与 purify 重叠）；V 由 purify 主导（`hanabi plain` 的 purify 占非 decode 阶段和的 56%）；`plan_b` 的 decode/purify/skeleton 各约 2.2–2.6 s。全量评估 36 单元（`jobs=4`）class-hint 模式 **82.4 s**；开启 stub auto 后 **112.9 s**（+30.5 s / +37%，stub recognition 阶段合计 74.5 s）。
+- **与清理前的关系**：最终树没有性能相关的算法改动（P2/P3-2 已回退；P3-1/P3-3/P3-4/Info-1 均为行为等价或仅错误路径）。本报告即当前基线，未做清理前后 A/B。
+
+## 1. 环境与口径
+
+- 时间：2027-01-02 12:53–13:03（Asia/Shanghai）。机器：Windows 11 专业版 10.0.26200；Intel i7-12700H（14 核 / 20 逻辑线程）；31.7 GiB RAM；`PowerOnline=True`、`Charging=True`（接电）。
+- 构建：`CMAKE_BUILD_TYPE=Release`，MSVC 14.44.35207；HEAD `d9f19f64`；exe `build/ninja/src/cli/aiaomr.exe`（4,350,464 bytes，SHA-256 `a74f6080e08a267b31e4c8f6831226d10a5dadbb596fa6f26b66bf6c4e51b0cc`）。
+- 环境变量：`AIAOMR_THREADS` 未设置 → 外层线程预算默认 `min(hw, 8)=8`；OpenCV 串行段默认 8、外层并行区内收 1（见 `docs/architecture/module_contracts.md`）。平台 `jobs=4` 时评估 harness 会把子进程设为 `AIAOMR_THREADS=3`。
+- 负载：测量期间无并发构建/基准；但 DSH/IDE 后台存在，空闲 CPU 采样 13.3% → 7.8%；所有数据为**同一时段内串行采集**，只用中位数和同会话相对关系下结论，绝对 wall 存在机器漂移（历史 perf 报告已多次记录）。
+- **直接 CLI 用例**：`--class P|V --provider stub --stub-path tools/assessment/fixtures/stub/<P|V>`（不联网、无真实 AI）；输出写 `build/tmp/perf_current/runs/`。`full` = `--until write --review --review-level full --json`（不写 `--dump`，与基线脚本一致）；`plain` = `--until write --no-review --json`；`full_dump` = `--until write --dump --dump-level eval --review --review-level full --json`。
+- **重复次数**：每个 full/plain 配置先 1 次 warm-up；正式取 `kletka`/`old_man`/`hanabi`/`nan_hai` 3 次、`plan_b`/`tenshi` 2 次的中位数；窗口与线程 sweep 每次 2 次；阶段停点 `kletka`/`hanabi` 2 次、`plan_b` 1 次（只看内存高水位，不看其 wall）。所有运行 exit 0（84 次直接 CLI 运行）。
+- **内存口径**：直接用例用 psutil 的 `peak_wset`（Windows 进程峰值工作集，与 2026-12 历史报告同口径）与 `peak_pagefile`（峰值 commit）；每 20 ms 采样辅助。全量评估为 4 个 CLI 子进程的**进程树 RSS 峰值（100 ms 采样，树内求和）**，不是单进程精确高水位。
+- **阶段耗时口径**：取 `run.finished` 事件的 `timings_ms`。各阶段是「该阶段累计墙钟」，**不可直接相加**：`decode` 是预取 worker 的解码时间，会与 recognition/purify 重叠；`total` 是 CLI 内部一次运行的总墙钟，还含 assemble/write 与 review 投影/写出等不在阶段桶里的开销。`measure_audit_sum`/`measure_rests_sum` 是逐格求和，不是墙钟。
+- **全量评估**：`python -m aiaomr_assess --until measure --jobs 4 --no-deterministic --exe ... --report ... --review-root ...`，共 36 单元；测两种模式：**stub auto**（`AIAOMR_ASSESS_STUB_DIR=tools/assessment/fixtures/stub`，CLI 走 `--class auto --provider stub` + dump eval + review full）与 **class hint**（不设该 env，无 recognition/AI）。这是快速测速模式；`--no-deterministic` 与离线 stub 下的质量门（pass/fail/pending）不作质量结论。
+
+## 2. 端到端结果（直接 CLI，中位数）
+
+| 用例 | 类 | 页/小节 | full wall s（范围） | full CPU s（平均核数%） | full 峰值 WSS / commit MB | plain wall s | plain CPU s | plain 峰值 WSS MB | full 页/秒 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| kletka | P | 3 / 65 | **1.629**（1.586–1.653） | 3.125（192%） | 507.6 / 495.6 | 0.899 | 1.938 | 203.5 | 1.84 |
+| old_man_and_sea | P | 1 / 58 | **1.666**（1.546–1.786） | 3.281（197%） | 381.9 / 370.8 | — | — | — | 0.60 |
+| plan_b | P | 16 / 230 | **11.595**（11.494–11.696） | 34.820（300%） | 644.9 / 632.3 | 7.290 | 24.742 | 371.4 | 1.38 |
+| hanabi | V | 5 / 69 | **1.511**（1.479–1.545） | 2.422（160%） | 225.7 / 213.7 | 0.925 | 1.672 | 133.0 | 3.31 |
+| nan_hai | V | 4 / 56 | **1.745**（1.695–1.787） | 2.828（162%） | 277.2 / 264.8 | — | — | — | 2.29 |
+| tenshi_ni_fureta_yo | V | 17 / 131 | **4.538**（4.514–4.562） | 7.406（163%） | 348.1 / 372.3 | — | — | — | 3.75 |
+
+- `–` 表示该用例未测 plain。`full` 带 review full、不写 dump；`plain` 为 `--no-review`。CPU 百分比 = 进程 user+sys 时间 / wall。
+- `plan_b` 追加 `--dump --dump-level eval`（`full_dump`）：**13.119 s**（13.052–13.185），CPU 44.078 s（336%），峰值 WSS 633.3 MB / commit 621.2 MB；相对 full 多 **+1.52 s（+13%）**，峰值在噪声内（644.9→633.3 MB）。
+- 单页 P（`kletka`/`old_man`）全流程 1.63–1.67 s、plain write 0.90 s；`plan_b` 16 页 11.6 s ≈ 0.72 s/页；V 17 页 `tenshi` 4.54 s ≈ 0.27 s/页。均满足 `outline.md` 的「单页 P ≤2 s（不含 AI）、内存 ≤1 GB」初值目标。
+
+## 3. 阶段耗时与热点（中位数，ms）
+
+| 用例 / 模式 | total | decode | purify | skeleton | staff | measure | dump | review_render |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| kletka full | 1554 | 210 | 210 | 338 | 76 | 134 | 22 | 36 |
+| kletka plain | 838 | 212 | 214 | 338 | 85 | 100 | — | — |
+| old_man full | 1595 | 359 | 178 | 267 | 61 | 107 | 19 | 16 |
+| plan_b full | 11528 | 2571 | 2256 | 2616 | 1001 | 1506 | 86 | 271 |
+| plan_b plain | 7237 | 2646 | 2218 | 2556 | 1027 | 1002 | — | — |
+| plan_b full_dump | 13058 | 2851 | 2275 | 2633 | 1008 | 1470 | 1537 | 279 |
+| hanabi full | 1431 | 106 | 428 | 205 | 44 | 88 | 24 | 13 |
+| hanabi plain | 858 | 106 | 413 | 201 | 49 | 76 | — | — |
+| nan_hai full | 1675 | 98 | 498 | 260 | 60 | 97 | 22 | 14 |
+| tenshi full | 4480 | 414 | 1362 | 500 | 130 | 220 | 51 | 38 |
+
+- 阶段值不可相加（见 §1）：例如 `kletka plain` 的 decode 212 ms 在预取 worker 上与后续阶段重叠，各阶段相加超过 `total=838`；`plan_b plain` 同理（decode 2646 ms 与 purify/skeleton 重叠）。**端到端以 `total`/wall 为准**。
+- `total` 与全部阶段桶之和的差额（含 assemble/write 与 review 页投影/写出等未分桶开销；因 decode 预取重叠可为负）：`kletka` full **+562 ms** / plain **−112 ms**；`plan_b` full **+1469 ms** / plain **−2235 ms**；`hanabi` full **+534 ms** / plain **+11 ms**；`old_man` full +604 ms、`nan_hai` full +641 ms、`tenshi` full +1789 ms。
+- **P 类**：`kletka plain` 非 decode 阶段中 skeleton 46%、purify 29%、measure 14%、staff 11%；`old_man`/`plan_b` 的 decode（359/2571 ms）与 purify、skeleton 同量级。P 的骨架 + 解码/净化是大页主要成本。
+- **V 类**：`hanabi plain` 非 decode 阶段中 purify 56%、skeleton 27%、measure 10%、staff 7%；`nan_hai` purify 498 ms 对 skeleton 260 ms；`tenshi` purify 1362 ms 对 skeleton 500 ms。V 的 purify 是首要瓶颈。
+- **review 额外开销**主要是 measure audit（`measure_audit_sum`：kletka 252 ms、plan_b 3033 ms 的逐格和，不是墙钟）与 review 页投影/写出；`review_render` 本身仅 13–271 ms，不是主要成本。
+
+## 4. review / dump 的代价
+
+| 用例 | plain wall s | full wall s | Δwall | plain 峰值 MB | full 峰值 MB | Δ峰值 |
+|---|---:|---:|---:|---:|---:|---:|
+| kletka | 0.899 | 1.629 | **+0.73 s（+81%）** | 203.5 | 507.6 | **+304.1 MB** |
+| hanabi | 0.925 | 1.511 | **+0.59 s（+63%）** | 133.0 | 225.7 | **+92.7 MB** |
+| plan_b | 7.290 | 11.595 | **+4.31 s（+59%）** | 371.4 | 644.9 | **+273.5 MB** |
+
+- review full 把 `kletka` 峰值从 204 MB 推到 508 MB（约 2.5×），`plan_b` 从 371 MB 推到 645 MB（约 1.7×）；`hanabi` 从 133 MB 推到 226 MB。内存不是 review 文件本身（`kletka` review 只有 16 个文件 / 2.8 MB），而是页投影/像素缓冲。
+- `--dump --dump-level eval`（`plan_b`）只增加约 1.5 s，峰值不高于 review full；**review 的页投影/写出比 eval dump 更贵**。
+- 不需要 review 产物时直接 `--no-review`；需要 review 时，降低窗口数可显著降低内存（下一节），或后续评估 `--review-level minimal`（本轮未测）。
+
+## 5. 内存分析
+
+### 5.1 阶段停点（`--no-review`，峰值 WSS MB）
+
+| 用例 | purify | skeleton | staff | measure | write | 峰值阶段 |
+|---|---:|---:|---:|---:|---:|---|
+| kletka | 158.8 | 203.5 | 203.4 | 203.7 | 203.5 | skeleton 后持平 |
+| hanabi | 133.5 | 133.0 | 133.5 | 133.2 | 133.5 | 全程持平 |
+| plan_b | 305.2 | 357.6 | **381.4** | 371.6 | 370.4 | **staff** |
+
+- 对应 wall 中位数：kletka 0.36/0.70/0.77/0.88/0.89 s；hanabi 0.58/0.79/0.83/0.90/0.91 s；plan_b 2.55/5.29/6.61/7.19/7.29 s。
+- `plan_b` 在 staff 阶段达到 381 MB（与 round 5 的「峰值在 staff + 下一帧解码重叠」结论一致）；review full 再把整页投影推高到 645 MB。V 用例在 purify 后基本不增长。
+
+### 5.2 窗口大小与内存/时间取舍（full，`--window-systems` 默认 8）
+
+| 用例 | 窗口 | wall s（相对默认） | 峰值 WSS MB（相对默认） |
+|---|---:|---:|---:|
+| kletka | 8（默认） | 1.629 | 507.6 |
+| kletka | 1 | 1.930（+18%） | **291.5（−43%）** |
+| kletka | 2 | 1.930（+18%） | 293.5（−42%） |
+| kletka | 4 | 1.937（+19%） | 292.8（−42%） |
+| nan_hai | 8（默认） | 1.745 | 277.2 |
+| nan_hai | 2 | 1.756（+1%） | **175.7（−37%）** |
+| plan_b | 8（默认） | 11.595 | 644.9 |
+| plan_b | 1 | 14.173（+22%） | **435.9（−32%）** |
+| plan_b | 2 | 14.012（+21%） | 439.3（−32%） |
+
+- 默认窗口 8 以速度优先，保留更多页/系统缓冲；`--window-systems 1–2` 对 P 省 32–43% 峰值、代价 18–22% wall；V（`nan_hai`）w2 省 37% 峰值而 wall 只 +1%（噪声内）。
+- 并发评估（`jobs=4`）峰值约 980 MB；若提高并发或内存吃紧，优先降窗口/`--no-review`，而不是改线程。
+
+### 5.3 线程预算与并行效率（`--until measure --no-review`，中位数）
+
+| 用例 | T=1 wall / CPU s | T=2 | T=4 | T=8（默认） | T8/T1 加速 |
+|---|---:|---:|---:|---:|---:|
+| kletka | 1.601 / 1.688 | 1.137 / 1.781 | 0.962 / 2.351 | **0.890 / 2.218** | **1.80×** |
+| hanabi | 1.355 / 1.273 | 1.057 / 1.438 | 0.936 / 1.586 | **0.907 / 1.609** | **1.49×** |
+
+- 峰值 WSS 基本不变（kletka 约 203 MB，hanabi 约 133 MB）。T=8 与默认 stage-measure 结果一致（0.877/0.898 s）。
+- 平均 CPU 利用率：直接 full 为 1.6–3.0 核（kletka 192%、old_man 197%、hanabi 160%、tenshi 163%、plan_b 300%）；T=8 measure 也只有 2.49/1.77 核。并行只在 staff/measure 与 review/dump 输出；decode/purify/skeleton 的串行（含预取）部分决定上限，因此继续加线程收益有限。
+
+### 5.4 全量评估 sweep（36 单元，`--jobs 4 --no-deterministic`）
+
+| 模式 | 单元 | wall s | CPU s（平均核） | 进程树峰值 WSS | 单元时长和 | 单元 p50/p90/max | recognition 阶段和 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| stub auto（`--class auto --provider stub` + dump eval + review full） | 36 | **112.9** | 712.8（6.3） | 979 MB | 352.1 s | 8.5 / 19.0 / 29.6 s | 74.5 s（21.3%） |
+| class hint（无 recognition/AI，无 stub env） | 36 | **82.4** | 612.8（7.4） | 980 MB | 264.7 s | 7.0 / 14.1 / 20.6 s | 0 s |
+
+- 并行效率：`单元时长和 / (4 × wall)` ≈ 78–80%；平均 CPU 6.3–7.4 核（上限 4×3=12 核）。峰值树 WSS 两种模式都约 980 MB。
+- **stub auto 相对 class hint**：wall **+30.5 s（+37%）**、CPU +100.0 s；recognition 共 74.5 s（占 stub sweep 阶段和 21.3%）。离线评估若需要 auto-stub 的 class 校验，这是真实成本；仅做速度/CI 计时可用 class hint。
+- 最慢单元（class hint）：`plan_b` 20.6 s、`tenkyuu` 17.8 s、`schubert_symphony_no3` 14.2 s、`go_go_maniac` 14.1 s、`doukoukai` 12.0 s；stub auto 为 29.6 / 25.6 / 19.0 / 19.6 / 18.5 s。大页 P 单元是长尾。
+- class hint 阶段和占比：purify 44.5 s（16.9%）、skeleton 41.1 s（15.6%）、measure 35.4 s（13.5%）、dump 27.9 s（10.6%）、decode 27.1 s（10.3%）、staff 26.4 s（10.0%）、total 263.1 s。
+- **不是质量结论**：快速模式（`--no-deterministic`、离线 stub/class hint）下 36 单元为 17 pass / 15 fail / 4 pending，pass 全部是 dev-smoke 单元；truth 单元质量门在该模式下不通过。本轮只读 wall/CPU/RSS；质量以正式评估/`docs/architecture/assessment.md` 为准。
+
+## 6. 解读与建议（不改代码，仅基于本轮实测）
+
+1. **速度目标**：单页 P 全流程 1.6–1.7 s（≤2 s），V 0.27–0.44 s/页；瓶颈在串行的 decode/purify/skeleton（V 是 purify），而不是线程数。继续提速应针对这些阶段及其预取重叠，或减少 review 页投影/audit 成本，而不是提高 `AIAOMR_THREADS`。
+2. **内存目标**：直接最大 645 MB、全量评估并发峰值 980 MB，均在 ≤1 GB 内。真正推高峰值的是 review full + 默认窗口 8 的整页/多页缓冲；`--window-systems 1–2` 可把 P 峰值降 32–43%，`--no-review` 可降峰值 41–60%（同时省 37–45% wall）。
+3. **并行预算**：默认 8 合适；T=4→8 收益已很小（kletka 1.66×→1.80×、hanabi 1.45×→1.49×），无需再调大。`jobs=4` 评估用 T=3 是合理的（峰值树约 1 GB）。
+4. **离线评估计费**：stub auto 让 36 单元 sweep 从 82.4 s 变 112.9 s（+37%）；CI 只测性能时用 class hint，需 class 校验时再开 stub auto。
+5. **如需继续优化（另立题）**：本轮数据支持优先看 ① P review 页投影/写出（`plan_b` +4.31 s、+274 MB；`kletka` +0.73 s、+304 MB）；② V purify（`tenshi` 1362 ms、`nan_hai` 498 ms）；③ P 大页 decode/purify/skeleton（`plan_b` 各 2.2–2.6 s）。这些是既有结构成本，不在本轮 OOP 清理范围内。
+
+## 7. 与历史报告的对照（仅参考，不作提速结论）
+
+- 2026-12-28 [round 5](20261228_perf_system_direct_round5.md) 报告：`kletka plain measure` 0.96 s / 242 MB；`plan_b full eval+review` 24.9 s / 643 MB；`plan_b plain write` 13.5 s / 431–464 MB。本轮：`kletka plain write` 0.90 s / 204 MB；`plan_b full_dump` 13.1 s / 633 MB；`plan_b plain write` 7.29 s / 371 MB。
+- 绝对值不可直接比较：round 4/5 明确记录了机器负载波动（0–68）与时间漂移，且命令/版本/负载/并发不同。**可比的只有量级和内存峰值**：`plan_b` 全流程峰值 645 MB vs round 5 643 MB 基本一致；当前依旧远低于 2026-11-21/12-25 的旧高水位（`plan_b` 曾 1.9 GB，T4 前）。本报告不声明相对历史有任何提速；最终树也没有性能相关代码改动。
+
+## 8. 局限
+
+- 单机单次会话；后台 DSH/IDE 空闲占用 8–13%；未锁定电源模式/CPU 频率；绝对 wall 会漂移，小差异（<5%）视为噪声；部分配置只有 1–2 次（阶段停点、plan_b/tenshi、窗口/线程 sweep），仅用于量级与内存结论。
+- 无真实 AI（未连网）；无 S 类评估单元（评估集暂无 S）；无火焰图/采样 profiler（只有 CLI 阶段计时与既有 perf 报告）；阶段计时不可相加（decode 预取重叠、review 未分桶），内存与时间分开测量。
+- 全量评估的 pass/fail/pending 是快速测速模式的结果，不是质量评估；未跑 `--deterministic`、完整质量门或 C4。
+- 未对 `--window-systems 1–2` 或线程变化做输出等价性对拍（本轮只测速；这些是既有 CLI 参数，未改代码）。
+
+## 9. 复现
+
+测量脚本与原始数据都在 `build/tmp/perf_current/`（已忽略，不入库）：
+
+```powershell
+# 直接 CLI 矩阵（full/plain/full_dump、阶段停点、窗口、线程；84 次运行，约 5 分钟）
+.venv/Scripts/python.exe build/tmp/perf_current/run_perf.py direct
+# plan_b 小窗口补测
+.venv/Scripts/python.exe build/tmp/perf_current/run_perf.py planb_windows
+# 全量评估 sweep（stub auto / class hint）
+.venv/Scripts/python.exe build/tmp/perf_current/run_perf.py assessment sweep
+.venv/Scripts/python.exe build/tmp/perf_current/run_perf.py assessment-hint
+# 汇总
+.venv/Scripts/python.exe build/tmp/perf_current/summary_numbers.py
+```
+
+原始文件：`runs.jsonl`（逐次 wall/CPU/peak_wset/peak_pagefile/timings）、`runs/<case>/<label>/stdout.jsonl`、`assessment/{sweep,hint}/report.json`、`direct.log`/`assessment.log`/`assessment_hint.log`。单次 CLI 命令形如：
+
+```powershell
+build/ninja/src/cli/aiaomr.exe run --input assessment/P/bass/kletka/images --out build/tmp/perf_current/runs/kletka/full-r1/out --class P --provider stub --stub-path tools/assessment/fixtures/stub/P --review-root build/tmp/perf_current/runs/kletka/full-r1/review --json --until write --review --review-level full
+```
+
+产品代码、阈值、truth、`archive/`、`assessment/V/` 均未改动；本轮只新增本报告文件。
