@@ -141,7 +141,7 @@
 
 **正相关且本轮有证据的因素（按影响从大到小）**：
 
-1. **窗口内同时保留的页/系统像素缓冲（最强、且是因果）**——只改 `--window-systems`、其它条件不变时：`kletka` w1/w2/w4 峰值 291–294 MB vs 默认 w8 508 MB（**−42~−43%**）；`plan_b` w1/w2 436–439 MB vs 645 MB（**−32%**）；`nan_hai` w2 176 MB vs 277 MB（**−37%**）。窗口按整页系统组原子收窗，`kletka` 虽然只有 3 页但有 17 个系统，默认 8 的窗口会保留多页，所以看「窗口覆盖的系统/页」比只看总页数更准。
+1. **窗口内同时保留的页/系统像素缓冲（最强、且是因果）**——只改 `--window-systems`、其它条件不变时：`kletka` w1/w2/w4 峰值 291–294 MB vs 默认 w8 508 MB（**−42~−43%**）；`plan_b` w1/w2 436–439 MB vs 645 MB（**−32%**）；`nan_hai` w2 176 MB vs 277 MB（**−37%**）。窗口按整页系统组原子收窗，`kletka` 虽然只有 3 页但有 17 个系统，默认 8 的窗口会保留多页，所以看「窗口覆盖的系统/页」比只看总页数更准。该效应主要在 review full 路径；no-review 时 `plan_b` w1 峰值 366 MB vs w8 371 MB、wall +75%，窗口不再有用（§5.7）。
 2. **单页像素面积（MP / RGB 字节）**——`old_man_and_sea` 1 页 71.8 MP（205 MB RGB）full 峰值 381.9 MB；`plan_b` 每页 34.8 MP（99.5 MB）峰值 644.9 MB；V 每页 3.7–4.1 MP（11–12 MB）full 峰值 225.7–348.1 MB。页越大、同时解码/裁切/投影的基准缓冲越大。
 3. **review full（页投影/像素缓冲；并开启 measure audit）**——plain→full 峰值增加：`kletka` +304.1 MB、`plan_b` +273.5 MB、`hanabi` +92.7 MB（full/plain ≈ 1.7–2.5×）。而 `--dump --dump-level eval` 在 `plan_b` 上只多 1.5 s、峰值 645→633 MB（不显著抬高）→ 抬峰的是 **review 的整页投影/渲染/审计路径**，不是 dump 文件大小。
 4. **单页系统/小节数与 staff 阶段副本**——`plan_b` 100 系统，plain 阶段停点 305→358→**381 MB**（purify→skeleton→staff），峰值落在 staff；`kletka` 17 系统、plain 159→203 MB 后持平；`hanabi` 13 系统、全程 133 MB。系统越多，裁片/行/staff 图副本越多；但会被页像素面积和窗口一起放大。
@@ -182,10 +182,39 @@
   - **内存**：不要指望图片压缩降内存；当前峰值已满足 ≤1 GB，降内存请用 `--window-systems`/`--no-review`（§5.5）。
   - 未改代码；未做真实 VLM 请求/网络、JPEG 质量消融或输入格式回归。
 
+### 5.7 还能做的内存优化（增量实测与候选）
+
+当前直接用例最大 645 MB、`jobs=4` 评估树峰值约 980 MB，均低于 ≤1 GB 目标；以下是本轮补测的“还能降”空间，按“现成开关 / 需要改代码”分开。
+
+**现成开关（实测，均相对各自 full 默认值）**
+
+| 手段 | kletka full 508 MB / 1.63 s → | plan_b full 645 MB / 11.60 s → | 结论 |
+|---|---|---|---|
+| `--no-review` | 204 MB（−60%）/ 0.90 s（−45%） | 371 MB（−42%）/ 7.29 s（−37%） | 不需要 review 产物时最优；同时关闭 audit |
+| `--review-level minimal` | 291 MB（−43%）/ 1.43 s（−12%） | 422 MB（−35%）/ 8.59 s（−26%） | **需要部分 review 时性价比最好**（只出首屏/首页 review；audit 仍开） |
+| `--review-level minimal --window-systems 1` | **259 MB（−49%）**/ 1.41 s（−13%） | 372 MB（−42%）/ 15.2 s（**+31%**） | kletka 兼得；plan_b 换内存但明显变慢 |
+| `--window-systems 1`（full） | 291 MB（−43%）/ 1.93 s（+18%） | 436 MB（−32%）/ 14.17 s（+22%） | review full 下有效；`nan_hai` w2 277→176 MB（−37%）、wall +1% |
+| `--no-review --window-systems 1` | — | 367 MB（−43%）/ 12.8 s（**+75%**） | 相对 plain w8（371 MB / 7.29 s）**没有内存收益**且变慢；no-review 时不要调窗口 |
+| `--dump --dump-level eval` | — | 633 MB / 13.1 s | 相对 full 645 MB 无实质内存收益（+13% wall） |
+
+- **线程不是内存旋钮**（full 路径补测，`AIAOMR_THREADS`）：`kletka` T=1/2/4/8 → 463/503/508/507 MB、3.15/2.19/1.91/1.78 s；`plan_b` → 570/617/628/647 MB、27.6/16.5/13.3/12.1 s。T=8→T=1 只省 8–12% 峰值，却慢 +77~+128%；T=4 对 plan_b 只省约 19 MB / +10% wall。除非极端内存受限，不建议靠降线程。
+- **峰值发生在流式窗口处理中，不是歌曲收尾**：`plan_b` full 的 20 ms RSS 时间线（T=8）在流式处理期间于 300–620 MB 间周期波动，采样峰值约 623 MB（t≈7.2 s）；到 `purify.done`/`review.render`/`run.finished` 时已回落到约 105 MB；T=4 峰值约 625 MB（t≈8.0 s）。所以降峰值靠减少“窗口内同时驻留 + 下一帧预取 + review 处理”的叠加，而不是清理收尾状态。
+
+**需要改代码的候选（未实现；按预计收益/风险排序）**
+
+1. **review 页整页拷贝（首选，风险中）**：`build_source_pages` 里 `review.image = page.image` 会把投影后的整页再复制一份（`src/cli/review/review_page_build.cpp`）；`render_review_page` 又做一次 RGB→BGR 的新画布（`src/common/review_draw.cpp`）；而 `flush_review` 的 projected pages 还在。`kletka` 每页约 39 MB、`plan_b` 每页约 37 MB；kletka full−minimal 的 217 MB 差与 2 页 × 2–3 份拷贝量级吻合。把投影页 move 进 `ReviewPage`、或渲染时复用/原地转 BGR，估计可省 **每在飞页 1–2 份整页 RGB**（kletka 约 40–120 MB、plan_b 约 40–110 MB，取决于每窗页数），输出像素不变；需改所有权/`write_review` API 并跑输出逐字节对拍。
+2. **staff 阶段 per-cell 深拷贝（风险中）**：`staff_crop_input`（`src/measure/internal/row_frame.hpp`）每格复制 `staff_image`/行图，加上 `parallel_for_cells` worker 的 OpenCV 缓冲；round 5 已指出这是 `plan_b` plain 峰值（381 MB，staff 阶段）的直接位置。把只读帧改为借用/视图（需让 measure reader 接受外部拥有/借用图像）可降低所有模式的 base 峰值，预计数十 MB；改动在 measure 内部契约，需完整回归。
+3. **预取与窗口重叠（风险中高）**：P 流式在 worker 预解码下一页（`plan_b` 一页 RGB ≈ 99.5 MB），时间线显示峰值正是窗口处理与后续页预取叠加。限制/延后预取可降峰值约一页量级，但会牺牲 wall；需单独 A/B，不建议默认改。
+4. **audit 缓冲（待量化）**：review/dump 会打开 `run_audit`（`measure_audit_sum`：kletka 252 ms、plan_b 3033 ms 的逐格和，不是墙钟）；它与 review 同开，当前无法从本轮数据拆出单独内存贡献。若要做，先加时间线/内存打点确认，再考虑流式化；优先级低于 1/2。
+5. **历史残余（高风险/当前基准不覆盖）**：系统条重叠 12.3%（round 5 估 `plan_b` 累计 RGB +74 MB）、多 staff 页 `pages[].systems` 镜像持有 `RowCrop` 像素、restack 旧条未边用边释放、整页灰度/Otsu 两次。当前 P/V 基准多单 staff，未测；不建议在没有对应基准前动。
+6. **不要用降低分辨率换内存**：`--input-max-side-px`/`--page-max-side-px` 会改输出像素/质量，不属于行为等价的纯内存优化。
+
+**建议**：当前 ≤1 GB 目标已满足；若只是给 CI/并发留余量，先用开关——不需要 review 用 `--no-review`，需要部分 review 用 `--review-level minimal`（plan_b 就是 422 MB/8.6 s），review full 必要时 `--window-systems 1–2`（V w2 几乎免费）。若要继续做代码优化，先做 ① review 拷贝消除（收益最直接、不改输出），再做 ② staff 拷贝；每步须跑 8 套件 + 基线字节对拍 + 性能/内存前后测。
+
 ## 6. 解读与建议（不改代码，仅基于本轮实测）
 
 1. **速度目标**：单页 P 全流程 1.6–1.7 s（≤2 s），V 0.27–0.44 s/页；瓶颈在串行的 decode/purify/skeleton（V 是 purify），而不是线程数。继续提速应针对这些阶段及其预取重叠，或减少 review 页投影/audit 成本，而不是提高 `AIAOMR_THREADS`。
-2. **内存目标**：直接最大 645 MB、全量评估并发峰值 980 MB，均在 ≤1 GB 内。真正推高峰值的是 review full + 默认窗口 8 的整页/多页缓冲；`--window-systems 1–2` 可把 P 峰值降 32–43%，`--no-review` 可降峰值 41–60%（同时省 37–45% wall）。
+2. **内存目标**：直接最大 645 MB、全量评估并发峰值 980 MB，均在 ≤1 GB 内。真正推高峰值的是 review full + 默认窗口 8 的整页/多页缓冲；需要 review 时 `--window-systems 1–2` 可把 P 峰值降 32–43%；不需要 review 时直接 `--no-review`（峰值 −41~−60%、wall −37~−45%，此时再降窗口无明显内存收益）。
 3. **并行预算**：默认 8 合适；T=4→8 收益已很小（kletka 1.66×→1.80×、hanabi 1.45×→1.49×），无需再调大。`jobs=4` 评估用 T=3 是合理的（峰值树约 1 GB）。
 4. **离线评估计费**：stub auto 让 36 单元 sweep 从 82.4 s 变 112.9 s（+37%）；CI 只测性能时用 class hint，需 class 校验时再开 stub auto。
 5. **如需继续优化（另立题）**：本轮数据支持优先看 ① P review 页投影/写出（`plan_b` +4.31 s、+274 MB；`kletka` +0.73 s、+304 MB）；② V purify（`tenshi` 1362 ms、`nan_hai` 498 ms）；③ P 大页 decode/purify/skeleton（`plan_b` 各 2.2–2.6 s）。这些是既有结构成本，不在本轮 OOP 清理范围内。
