@@ -201,10 +201,10 @@
 - **线程不是内存旋钮**（full 路径补测，`AIAOMR_THREADS`）：`kletka` T=1/2/4/8 → 463/503/508/507 MB、3.15/2.19/1.91/1.78 s；`plan_b` → 570/617/628/647 MB、27.6/16.5/13.3/12.1 s。T=8→T=1 只省 8–12% 峰值，却慢 +77~+128%；T=4 对 plan_b 只省约 19 MB / +10% wall。除非极端内存受限，不建议靠降线程。
 - **峰值发生在流式窗口处理中，不是歌曲收尾**：`plan_b` full 的 20 ms RSS 时间线（T=8）在流式处理期间于 300–620 MB 间周期波动，采样峰值约 623 MB（t≈7.2 s）；到 `purify.done`/`review.render`/`run.finished` 时已回落到约 105 MB；T=4 峰值约 625 MB（t≈8.0 s）。所以降峰值靠减少“窗口内同时驻留 + 下一帧预取 + review 处理”的叠加，而不是清理收尾状态。
 
-**需要改代码的候选（按预计收益/风险排序；① 已实施，见 §5.8）**
+**需要改代码的候选（按预计收益/风险排序；① 已实施见 §5.8，② 已测上限见 §5.9、未实施）**
 
 1. **review 页整页拷贝（已实施，见 §5.8）**：`build_source_pages` 里 `review.image = page.image` 会把投影后的整页再复制一份（`src/cli/review/review_page_build.cpp`）；`render_review_page` 又做一次 RGB→BGR 的新画布（`src/common/review_draw.cpp`）；而 `flush_review` 的 projected pages 还在。`kletka` 每页约 39 MB、`plan_b` 每页约 37 MB；kletka full−minimal 的 217 MB 差与 2 页 × 2–3 份拷贝量级吻合。把投影页 move 进 `ReviewPage`、或渲染时复用/原地转 BGR，估计可省 **每在飞页 1–2 份整页 RGB**（kletka 约 40–120 MB、plan_b 约 40–110 MB，取决于每窗页数），输出像素不变；需改所有权/`write_review` API 并跑输出逐字节对拍。
-2. **staff 阶段 per-cell 深拷贝（风险中）**：`staff_crop_input`（`src/measure/internal/row_frame.hpp`）每格复制 `staff_image`/行图，加上 `parallel_for_cells` worker 的 OpenCV 缓冲；round 5 已指出这是 `plan_b` plain 峰值（381 MB，staff 阶段）的直接位置。把只读帧改为借用/视图（需让 measure reader 接受外部拥有/借用图像）可降低所有模式的 base 峰值，预计数十 MB；改动在 measure 内部契约，需完整回归。
+2. **staff 阶段 per-cell 深拷贝（已测上限约 10–24 MB，未实施，见 §5.9；风险中）**：`staff_crop_input`（`src/measure/internal/row_frame.hpp`）每格复制 `staff_image`/行图，加上 `parallel_for_cells` worker 的 OpenCV 缓冲；round 5 已指出这是 `plan_b` plain 峰值（381 MB，staff 阶段）的直接位置。把只读帧改为借用/视图（需让 measure reader 接受外部拥有/借用图像）可降低所有模式的 base 峰值，预计数十 MB；改动在 measure 内部契约，需完整回归。
 3. **预取与窗口重叠（风险中高）**：P 流式在 worker 预解码下一页（`plan_b` 一页 RGB ≈ 99.5 MB），时间线显示峰值正是窗口处理与后续页预取叠加。限制/延后预取可降峰值约一页量级，但会牺牲 wall；需单独 A/B，不建议默认改。
 4. **audit 缓冲（待量化）**：review/dump 会打开 `run_audit`（`measure_audit_sum`：kletka 252 ms、plan_b 3033 ms 的逐格和，不是墙钟）；它与 review 同开，当前无法从本轮数据拆出单独内存贡献。若要做，先加时间线/内存打点确认，再考虑流式化；优先级低于 1/2。
 5. **历史残余（高风险/当前基准不覆盖）**：系统条重叠 12.3%（round 5 估 `plan_b` 累计 RGB +74 MB）、多 staff 页 `pages[].systems` 镜像持有 `RowCrop` 像素、restack 旧条未边用边释放、整页灰度/Otsu 两次。当前 P/V 基准多单 staff，未测；不建议在没有对应基准前动。
@@ -235,6 +235,21 @@
 
 - 结论：kletka 这类“一次 flush 多页 + review full”收益最大（每页 3 份整页缓冲 → 1 份）；`plan_b` full 中等收益；`hanabi`/`tenshi` 峰值由 V purify/预取主导、old_man 峰值由大页基础缓冲主导，review 拷贝不是峰值来源，故不变。wall 在噪声内（对照 plain 也 ±1–4%）；纯内存优化，未改输出/阈值/事件。
 - **仍未做**：② staff per-cell 深拷贝（需 measure 借用/视图契约改造）、③ 预取与窗口重叠（需 A/B）、audit 缓冲量化，以及 V row-relayout 路径的页图拷贝（当前仍复制，但 V 峰值不在这里）；见 §5.7。
+
+### 5.9 后续内存优化排查（2027-01-02，未保留代码）
+
+保留标准：**内存实降且 wall 不明显变差、输出逐字节一致**；两条候选都因达不到标准未改动默认路径。
+
+- **② staff per-cell 深拷贝（未实施）**：
+  - 阶段停点：`plan_b` plain `--until skeleton` 358 MB → `--until staff` 381 MB，staff 自身把峰值抬高约 **24 MB**；`kletka`/`hanabi` 的 staff 停点相对 skeleton 基本持平（203→203 / 133→133 MB）。
+  - 线程 sweep（`plan_b` plain）：T=1/2/4/8 → 峰值 **359.8/363.2/367.7/372.5 MB**、wall **16.58/9.99/8.03/7.12 s**；`--until staff` T1/T8 = 358.0/368.4 MB。即并发放大只有约 13 MB，T1 还慢 2.3×。`kletka` plain T1/T4/T8 峰值 201.8/203.7/203.9 MB，几乎不变。
+  - 结论：去掉 `staff_crop_input` 深拷贝的理论收益只有 **~10–24 MB（plan_b）**，却要把 measure reader 的 `MeasureInput` 从拥有图像改成借用/视图契约（跨层、风险中高）；收益/风险不成立，**不改**。round 5 记录的“staff 深拷贝→大峰值”在当前 T4 之后已不是主要项（base 管线占了 358 MB）。
+- **逐页 review 写出原型（试做后回退）**：
+  - 先确认 flush 批量：临时打点（已还原）显示 `flush_review` 一次拿 `kletka` 2 页（2、1）、`plan_b` 每次 2 页、`tenshi` 4/4/4/4/1 页（V 行重排路径不受影响）。
+  - 在 `WindowReviewCoordinator::render_review` 对非行重排窗口把多页拆成逐页 `write_review_window`（`--window-systems`/输出不变）；基线 83 文件仍逐字节一致、cli 70/4549 通过。
+  - 实测（原型 vs 保留版中位数）：`kletka` full **348–349 vs 350.7 MB**（无收益）、wall **2.02–2.13 vs 1.64 s（+25%）**；`plan_b` full **581–625 vs 572 MB**（无收益/波动更差）、wall **14.8–15.2 vs 11.25 s（+33%）**；`plan_b` full_dump 620 vs 610 MB、16.1 vs 12.6 s。
+  - 原因：当前峰值不在“多页 review 同驻”上，而在流式窗口处理 + 后续页预取 + review 工作集的叠加；逐页反而丢掉页间并行渲染。**已回退，不保留**，代码状态仍为 `a7d72e20`（报告 `6f827ffd`）。
+- **当前结论**：① 已拿到主要可做收益（`kletka` full −31%、`plan_b` full −11%，wall 不回退）；② 上限 ~10–24 MB 且需改契约；逐页 review 无内存收益且 wall 明显变差。剩余大头（`old_man` 353 MB、`hanabi` 225 MB、`tenshi` 348 MB、`plan_b` base 373 MB、`plan_b` full 的 review 叠加）来自 base 管线（大页缓冲、V 帧/purify、预取与窗口重叠）或需要可选低内存模式；在 ≤1 GB 目标已满足时，不建议默认继续改。
 
 ## 6. 解读与建议（不改代码，仅基于本轮实测）
 
