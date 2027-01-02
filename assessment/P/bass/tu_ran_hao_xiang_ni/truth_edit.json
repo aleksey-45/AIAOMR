@@ -1,5 +1,5 @@
 {
-  "reason": "按用户要求把 truth 的 m58 改成全部休止；m18 不要动（truth 的 m18 原本即整小节休止）",
+  "reason": "按用户要求修订 truth：m58 改为整小节休止；m24 tick240 的音从 fret 4 改为 fret 5（图/TAB 与简谱为 5→7；F#→G）；m18 未动（原本即整小节休止）",
   "original": {
     "sha256": "d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482",
     "size_bytes": 20711,
@@ -15,11 +15,26 @@
       }
     ]
   },
-  "edited": {
-    "sha256": "9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348",
-    "size_bytes": 20563,
+  "final": {
+    "sha256": "c71c06666b5d31303144e59742852c09193ce69e558a0a96c2b7073a82f25d5f",
+    "size_bytes": 20577,
     "bar_mismatches": []
   },
-  "change": "Content/score.gpif: <Beat id=\"129\"> (measure 58; bar id 57; voice 51) <Rhythm ref=\"2\" /> (Quarter) -> <Rhythm ref=\"0\" /> (Whole); no other XML text change; all other zip members unchanged",
-  "verification": "read_measure: m58 beats [(0, 1920, rest=True, notes=[])]; only measure changed is 58; notes_total 282 unchanged; structure (250? empty_runs 1-19,58-59,70-75; 75 measures; 4/4; tempo 70; D major; 4-string tuning [43,38,33,28]) unchanged; m18 = [(0,1920,rest=True,notes=[])] unchanged"
+  "edits": [
+    {
+      "measure": 58,
+      "beat_id": 129,
+      "change": "Content/score.gpif: <Beat id=\"129\"> (m58; bar id 57; voice 51) <Rhythm ref=\"2\" /> (Quarter) -> <Rhythm ref=\"0\" /> (Whole); m58 becomes a whole-bar rest (480 -> 1920 ticks); no other XML text change; all other zip members unchanged",
+      "sha256_before": "d15e5a2cc0ced96c42d09286d3425130d5bb04ea40725ef1e67780b78dc67482",
+      "sha256_after": "9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348"
+    },
+    {
+      "measure": 24,
+      "note_id": 12,
+      "change": "Content/score.gpif: <Note id=\"12\"> (m24 tick240; GPIF String 2) <Fret>4</Fret> -> <Fret>5</Fret>; ConcertPitch and TransposedPitch F# -> G (Accidental # removed); Midi 42 -> 43; Slide Flags 2 kept (legatoSlideTo start now (3,5) -> (3,7)); no other XML text change",
+      "sha256_before": "9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348",
+      "sha256_after": "c71c06666b5d31303144e59742852c09193ce69e558a0a96c2b7073a82f25d5f"
+    }
+  ],
+  "verification": "read_measure: m58 beats [(0, 1920, rest=True, notes=[])]; m24 tick240 note (string 3, fret 5, slides ['legatoSlideTo']); m18 unchanged [(0, 1920, rest=True, notes=[])]; only measures 24 and 58 differ from original; structure unchanged (75 measures, 282 notes, empty_runs 1-19/58-59/70-75, 4/4, tempo 70, D major, tuning [43,38,33,28]); bar_mismatches=[]; tie_in_total 6; slide_notes_total 30"
 }

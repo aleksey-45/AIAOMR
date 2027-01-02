@@ -3,10 +3,10 @@
   "layer": "measure",
   "unit": "tu_ran_hao_xiang_ni",
   "class": "P",
-  "expected_version": 2,
-  "frozen_at": "2027-01-03T00:35:28",
-  "truth_sha256": "9063a113b498720c37ef7462227edeb62341a13afa6b62823b86eec4293ae348",
-  "change_reason": "truth m58 修正为整小节休止（原 GP 仅 1 个四分休止 480 ticks vs 4/4 bar 1920）；m18 未动；truth sha 更新为 9063a113…；重冻 measure expected",
+  "expected_version": 3,
+  "frozen_at": "2027-01-03T00:54:35",
+  "truth_sha256": "c71c06666b5d31303144e59742852c09193ce69e558a0a96c2b7073a82f25d5f",
+  "change_reason": "truth m24 tick240 音 (3,4)→(3,5)（图/简谱 5→7，F#→G；m58 整小节休止上轮已改）；重冻 measure expected",
   "gated": true,
   "record_only": false,
   "truth_conflicts": null,
@@ -530,7 +530,7 @@
           "notes": [
             {
               "string": 3,
-              "fret": 4,
+              "fret": 5,
               "tie_in": false,
               "tie_out": false,
               "slides": [
